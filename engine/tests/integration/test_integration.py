@@ -15,10 +15,18 @@ Usage:
 
 import json
 import math
+import os
 import random
+import sys
 import time
 from datetime import datetime, timezone
 from typing import List, Tuple
+
+# Add project root to path
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, PROJECT_ROOT)
+
+RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results")
 
 from core.orchestrator import SentinelOrchestrator
 from core.schemas.inputs import (
@@ -421,7 +429,7 @@ def main():
     orchestrator = SentinelOrchestrator()
     session_id = "usr_77252"
     
-    with open("results.md", "w") as f:
+    with open(os.path.join(RESULTS_DIR, "integration_results.md"), "w") as f:
         f.write("# Sentinel Integration Test Results\n\n")
         f.write(f"**Date:** {datetime.now(timezone.utc)}\n\n")
         
