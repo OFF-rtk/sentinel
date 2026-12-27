@@ -5,6 +5,7 @@ Everything goes through the real API, Redis and Postgres. The typing is made up.
 """
 
 import copy
+import json
 import logging
 import os
 import subprocess
@@ -184,6 +185,28 @@ def test_another_user_in_a_session_is_refused(client, database):
     assert stored(database) == before
     for path, body in requests_of(session, owner).items():
         assert client.post(path, json=body, headers=KEY).is_success, path
+
+
+def test_nobody_else_can_find_a_held_key_by_trying_key_ups(client):
+    """Whoever reads Redis sees when a key up fits a held key (D-063). So only the session's own app and user may send one."""
+    owner = new_id("owner")
+    session = start(client, owner)
+
+    def send(kind, user=owner, headers=KEY, number=1, at=1000.0):
+        body = batch(session, user, [{"key": "a", "event_type": kind, "timestamp": at}], number)
+        return client.post("/stream/keyboard", json=body, headers=headers).status_code
+
+    def kept():
+        return state.repo.client.get(f"KEYBOARD_STATE:{session}")
+
+    assert send("DOWN") == 204
+    held = kept()
+    assert len(json.loads(held)["processor"]["downs"]) == 1
+    assert send("UP", headers={}, number=2, at=1100.0) == 401
+    assert send("UP", user=new_id("other"), number=2, at=1100.0) == 403
+    assert kept() == held
+    assert send("UP", number=2, at=1100.0) == 204  # the same key up from its owner fits
+    assert json.loads(kept())["processor"]["downs"] == []
 
 
 @pytest.mark.parametrize("started, asked", [("laptop", "phone"), ("laptop", None), ("laptop", ""), (None, "phone")])

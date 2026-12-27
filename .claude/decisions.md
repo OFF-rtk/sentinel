@@ -611,10 +611,14 @@ developer), **Open** (not decided).
   nothing is stored, and the answer never repeats the input. *Rejected*: cutting texts short or removing characters (the record would then
   say something that was not sent).
 - **Clock**: a typing score fades by the engine's clock. The client's times are used only as differences between two events.
-- **Keys**: of a key only its times and "is a correction" are kept. While it is down, a keyed hash stands for it, with a random secret that
-  lives only in the running engine. *Rejected*: only a category (two letters held at once can't be told apart, so their times get mixed up); a plain
+- **Keys**: of a key only its times and "is a correction" are kept. While it is down, a keyed hash of session ID, keystroke number and key
+  stands for it, with a random secret that lives only in the running engine. The session ID is in it because without it, whoever reads Redis could
+  type every letter in sessions of their own and compare (found in the review of PR 33: 9 of 9 letters). *What is left*: reading Redis and also
+  sending key ups into the victim's own session; since issue 21 a session takes events only with the app key and for its own user (D-064). *Rejected*: only a category (two letters held at once can't be told apart, so their times get mixed up); a plain
   hash (there are so few keys that it can be guessed); a stored secret (whoever reads Redis could read that too).
 - **Complete key presses**: a typing window counts from 40 complete ones of its 50 keystrokes. *Agent assumption*: the one real recording has 44 to 49.
+  It also changes decisions: a bot that leaves out key ups is no longer judged by its typing (P-041), and a held key that repeats no longer gives windows.
+  In the reviewer's replay of 3 made-up people who hold Backspace for 2 seconds, 24 questions went from 12 ALLOW, 3 CHALLENGE and 9 BLOCK to 21, 3 and 0.
 - **Cost**: a key held down while the engine restarts is not matched, so that one key press is lost. With several engine processes this would
   happen often; today there is one.
 
@@ -625,6 +629,8 @@ developer), **Open** (not decided).
   and a warning (a forgotten setting would open the engine again); a slow password hash (the key is 24 random bytes, nobody can try them all).
 - **The session**: its user and device are stored in the session itself, so they can't end at different times. 404 for a session nobody
   started, 403 for another user or device. *Rejected*: letting the app choose the ID (it could be guessed or used twice).
+  This also closes what D-063 left: whoever reads Redis can't find a held key by sending key ups into the victim's session, because that needs
+  the app key, which Redis doesn't hold. *What is left*: someone with the app key too. There is one key, so one app; keys per app come in M2a.
 - **A question that leaves out the device of its session is refused.** *Rejected*: filling in the session's device. The record would then say
   something the app didn't. A session may be started without a device; how such a question is judged is issue 23.
 - **The answer** is kept 60 seconds with a SHA-256 of the whole question, session and times included. Same: same answer. Different: 409.

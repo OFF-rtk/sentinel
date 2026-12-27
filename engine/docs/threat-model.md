@@ -19,6 +19,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: sending events or questions straight to the engine, for any user, in any session.
 *   **What the code does**: without the app key every request but `/health` is refused, and nothing is stored. The app starts each session
     for one user and one device, and the engine refuses any other in it. No page in a browser may call.
+*   **Someone who reads Redis** sees marks for the keys that are down. To find a key they would have to send key ups into that same session and see
+    which one fits. That needs the app key, which is not in Redis, and the session's own user (D-063, D-064).
 *   **What stays**: someone who is logged in to the app can still send invented events *through* it. The key shows which app asks, not that a
     person typed (P-012). Whoever has the key can speak for every user, so it stays on the app's server.
 
@@ -47,8 +49,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
-*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: very many small sessions
-    can still fill Redis, but only an app with a key can start them. Refused requests don't count for the rate limit: it belongs to a
+*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: an app that
+    starts very many sessions can still fill Redis (strangers can't, they have no key). Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
 
 ### 7. Locking the owner out
