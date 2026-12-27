@@ -59,7 +59,7 @@ def main():
                     seen.append(str(reply.status_code))
             windows = [row["feature_window_count"] for row in tables["user_behavior_models"]]
             lines.append(f"  {name}: {' '.join(seen)} | windows learned: {windows[0]}")
-            at = session.at + 400  # a ban has ended
+            at = session.at + 90_000  # a block of the visit before no longer counts
     print(f"{size} events per batch, a question every {every}:", *lines, sep="\n")
 
 

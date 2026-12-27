@@ -63,7 +63,7 @@ def database():
 def clean(database):
     """Every test starts with empty tables."""
     with psycopg.connect(ADDRESS["owner"], autocommit=True) as conn:
-        conn.execute("TRUNCATE engine.audit_logs, auditor.agent_traces, auditor.documents")
+        conn.execute("TRUNCATE engine.audit_logs, engine.blocks, auditor.agent_traces, auditor.documents")
         for table in ("auditor.review_queue", "auditor.reviews"):
             if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
                 conn.execute(f"TRUNCATE {table}")

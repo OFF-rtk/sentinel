@@ -22,7 +22,7 @@ import json
 import logging
 import math
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
 from core.processors import KeyboardProcessor, MouseProcessor, NavigatorContextProcessor
@@ -39,8 +39,10 @@ from persistence.session_repository import (
     KeyboardState,
     MouseState,
 )
-from persistence.audit_logger import AuditLogger
 from persistence.model_store import ModelStore, StoredModel, ModelType
+
+if TYPE_CHECKING:  # audit_logger imports core.version, and with it this file
+    from persistence.audit_logger import AuditLogger
 
 
 logger = logging.getLogger(__name__)

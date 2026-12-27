@@ -116,7 +116,7 @@ def decide_around_the_limits(orchestrator, client, at):
         ("trusted", "CHALLENGE", 0.9, (60, 92)),
     ):
         for hundredths in [m + step for m in middles for step in range(-3, 4)]:
-            at += 301  # a ban from the case before has ended
+            at += 90_000 if hasattr(orchestrator.repo, "start_session") else 301  # a ban or block from the case before no longer counts
             Clock.now = START + at
             name = f"limits-{limits}-{hundredths}"
             repo = orchestrator.repo

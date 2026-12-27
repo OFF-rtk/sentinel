@@ -20,7 +20,7 @@ def review(user, engine, **answer):
 class Auditor(unittest.TestCase):
     def test_ai_allow_does_not_lift_a_ban(self):
         u = new_id("u")
-        redis("SET", f"blacklist:{u}", "provisional_sentinel_block", "EX", 300)
+        block(u)
         review(u, "BLOCK", verdict="ALLOW")
         show("engine BLOCK, AI ALLOW: ban afterwards", ban(u))
         self.assertIsNotNone(ban(u), "the AI alone lifted the ban")

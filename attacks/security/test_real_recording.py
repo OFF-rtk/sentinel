@@ -20,7 +20,7 @@ class RealRecording(unittest.TestCase):
         stranger, bot = ask(u, STRANGER, 1), ask(u, BOT, 2)
         show("windows learned", learned)
         show("after 21 s: owner, stranger, bot (decision, risk, raw score)", [owner, stranger, bot])
-        redis("DEL", f"blacklist:{u}")
+        forget_blocks(u)
         quick(u, STRANGER, 10, 300)
         show("stranger after adding typing; windows then", [ask(u, STRANGER, 3), windows_learned(u)])
         self.assertEqual(owner[0], "ALLOW")

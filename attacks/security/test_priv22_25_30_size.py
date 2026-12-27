@@ -73,7 +73,7 @@ class Size(unittest.TestCase):
     def block(self):
         u = new_id("u")
         s = start_session(u)
-        stream("mouse", s, u, clicks(3, 0))
+        stream("mouse", s, u, robot_line())
         r = evaluate(s, u)
         return r.json()["decision"] if r.ok else r.status_code, bool(ban(u))
 

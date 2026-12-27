@@ -17,7 +17,7 @@ def review_queue(watch, answers, seconds=0):
 
 def attack(user):
     s = start_session(user)
-    stream("mouse", s, user, clicks(3, 0))
+    stream("mouse", s, user, robot_line())
     return evaluate(s, user).json()["decision"]
 
 
@@ -31,7 +31,7 @@ class Queue(unittest.TestCase):
 
     def test_priv31_control_block_keeps_the_ban(self):
         u = new_id("u")
-        redis("SET", f"blacklist:{u}", "provisional_sentinel_block", "EX", 300)
+        block(u)
         review(u, "BLOCK", verdict="BLOCK")
         self.assertIsNotNone(ban(u))
 
@@ -39,7 +39,7 @@ class Queue(unittest.TestCase):
         got = {}
         for word in ("CHALLENGE", "block", ""):
             u = new_id("u")
-            redis("SET", f"blacklist:{u}", "provisional_sentinel_block", "EX", 300)
+            block(u)
             review(u, "BLOCK", verdict=word)
             got[word] = "ban kept" if ban(u) else "ban lifted"
         show("AI's word for an engine BLOCK", got)
@@ -82,20 +82,20 @@ class Queue(unittest.TestCase):
 
     def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
         u = new_id("u")
-        self.assertEqual(attack(u), "BLOCK", "setup")
-        retries = [evaluate(start_session(u), u, action="retry").json()["mode"] for _ in range(2)]
+        s = block(u)
+        retries = [r.json()["mode"] if r.ok else r.status_code for r in (evaluate(s, u, action="retry") for _ in range(2))]
         time.sleep(1)
         rows = json.loads(sql(f"SELECT json_agg(payload->'sentinel_analysis' ORDER BY id) FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{u}'"))
-        show("the 2 tries while banned", retries)
-        show("their records", rows[1:])
-        # The AI finds the first block wrong, and takes the retries for real attacks. Neither may change the ban.
+        show("the 2 tries while blocked", retries)
+        show("records that wait for a review", len(rows))
+        # The AI finds the block wrong, and would take a retry for a real attack. Neither may change the block.
         before = ban(u)
         review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
         show("results of the reviews", reviews(u))
-        show("ban before and after them", [before, ban(u)])
-        self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"], REVIEWED, REVIEWED], "setup: three real reviews")
-        self.assertEqual(before[0], ban(u)[0], "a review changed the ban")
-        self.assertLessEqual(ban(u)[1], before[1], "a review made the ban longer")
+        show("block before and after them", [before, ban(u)])
+        self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"]], "a try while blocked became a case of its own")
+        self.assertEqual(before[0], ban(u)[0], "a review changed the block")
+        self.assertLessEqual(ban(u)[1], before[1], "a review made the block longer")
 
 
 if __name__ == "__main__":

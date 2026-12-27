@@ -9,7 +9,7 @@ const logs = async (query = "") => getLogs(request(`/api/logs${query}`, admin));
 const open = async (id: string) => getCase(request(`/api/logs/${id}`, admin), { params: Promise.resolve({ id }) });
 
 // The files share one database, and feed.test.ts counts on its own records being the newest
-const empty = () => owner.query("TRUNCATE engine.audit_logs, auditor.review_queue, auditor.reviews");
+const empty = () => owner.query("TRUNCATE engine.audit_logs, engine.blocks, auditor.review_queue, auditor.reviews");
 afterAll(empty);
 beforeAll(async () => {
   await empty();

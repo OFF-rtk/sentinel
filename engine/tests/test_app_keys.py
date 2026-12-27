@@ -231,9 +231,8 @@ def test_the_same_question_gets_the_same_answer(client):
     first = ask(session, user)
     answer = client.post("/evaluate", json=first, headers=KEY).json()
     assert answer["decision"] == "CHALLENGE"
-    while client.post("/evaluate", json=ask(session, user), headers=KEY).json()["decision"] != "BLOCK":
-        pass
-    state.repo.client.delete(f"blacklist:{user}")  # the ban is answered first, whatever was asked
+    assert client.post("/stream/keyboard", json=batch(session, user, typing(145)), headers=KEY).status_code == 204
+    assert client.post("/evaluate", json=ask(session, user), headers=KEY).json()["decision"] == "ALLOW"
     assert client.post("/evaluate", json=first, headers=KEY).json() == answer
 
 
@@ -258,11 +257,13 @@ def test_an_old_answer_is_not_given_to_another_session_or_user(client):
 
 # --- Limits, and Redis away ------------------------------------------------------------
 
-def test_a_banned_user_is_limited_too(client, database):
+def test_a_blocked_session_is_limited_too(client, database):
     """Without it, one session writes BLOCK records without end, and other reviews wait behind them (PRIV-26, PRIV-29)."""
+    from tests.test_blocks import line  # that file uses this one
     user = new_id("user")
     session = start(client, user)
-    state.repo.client.set(f"blacklist:{user}", "test", ex=60)
+    client.post("/stream/mouse", json=batch(session, user, line()), headers=KEY)
+    assert client.post("/evaluate", json=ask(session, user), headers=KEY).json()["decision"] == "BLOCK"
     codes = [client.post("/evaluate", json=ask(session, user), headers=KEY).status_code for _ in range(40)]
     assert codes[0] == 200 and codes.count(429) >= 10
 
