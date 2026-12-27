@@ -137,6 +137,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21), and of the two auditor tests on `073e0c2` (issues 21 and 24
     together, just before this fix). The first full run was on `125f734`; the tests touched after it were run again on `ea6c8c0`.
 - **Changed with the fix of issue 23**, because a device is known only after the app's own proof:
+  - PRIV-8: in the tests from the review of PR 38 the owner proves their device first. What they check is the same.
   - The owners in the tests pass that proof once (`own_session()`); strangers, bots and made-up new accounts never do. Without it the owner would be asked for
     more proof, and a test could pass because nobody gets in at all.
   - `known_devices()` reads the proven devices from Postgres, or the old list where a version has that one.

@@ -12,7 +12,7 @@ Traceback (most recent call last):
 AssertionError: 1.8 not less than 1
 
 ----------------------------------------------------------------------
-Ran 3 tests in 15.176s
+Ran 3 tests in 14.597s
 
 FAILED (failures=1)
     database up, unknown device: CHALLENGE
