@@ -35,3 +35,13 @@ export async function addRecord(event: string, createdAt: string) {
   await owner.query("INSERT INTO engine.audit_logs (event_id, created_at, payload) VALUES ($1, $2, $3)", [
     event, createdAt, { event_id: event, sentinel_analysis: { risk_score: 0.9 } }]);
 }
+
+/** A record with any content, for example one the engine should never have accepted. */
+export async function addPayload(event: string, payload: object, createdAt = "2026-02-01T00:00:00Z") {
+  await owner.query("INSERT INTO engine.audit_logs (event_id, created_at, payload) VALUES ($1, $2, $3)",
+    [event, createdAt, { event_id: event, ...payload }]);
+}
+
+export const addReview = (event: string, outcome: string, recommendation: string | null = null) => owner.query(
+  "INSERT INTO auditor.reviews (event_id, user_id, outcome, recommendation, reason) VALUES ($1, 'maker', $2, $3, 'a reason')",
+  [event, outcome, recommendation]);
