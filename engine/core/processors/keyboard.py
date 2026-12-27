@@ -98,7 +98,7 @@ class KeyboardProcessor:
         self._recent_events: List[Optional[bool]] = list(state.get("recent_events", []))
     
     def state(self) -> Dict[str, Any]:
-        """What the next batch needs, ready for JSON. Its size is limited, and only keys still held down are named."""
+        """What the next batch needs, ready for JSON. Its size is limited, and only keys that are not up yet are named."""
         return {
             "keystroke_count": self._keystroke_count,
             "downs": [[d.key, d.press_time, d.keystroke] for d in self._downs],
