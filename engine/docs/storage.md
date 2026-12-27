@@ -30,7 +30,7 @@ Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests 
 1. **Provisional ban** (engine): on a BLOCK decision the engine sets `blacklist:{user_id}` for 5 minutes, unless a ban
    is already there.
 2. **Audit log**: the result is written to `engine.audit_logs`. A trigger puts a copy in
-   `auditor.review_queue`, where the Auditor takes it out for its review.
+   `auditor.review_queue`. It leaves the queue when the Auditor's review has ended.
 3. **Confirmed ban** (Auditor): replaces the key with one of 1 hour or 24 hours, by strike count.
 4. **Pardon** (Auditor): deletes the key.
 

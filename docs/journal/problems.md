@@ -104,6 +104,20 @@ Entry format:
 
 ## Fixed
 
+## P-028: A stop during a review lost the record
+- **Status**: Fixed (verified by a test that stops the auditor half-way, and by `docker stop`, PR 14).
+- **Found**: 2026-12-27, by the reviewer session of PR 14, stopping the auditor during a slow review.
+- **Cause**: taking a record deleted it before the review, as the old webhook also handed each record over only once.
+- **Fix**: the record stays in the queue, locked, until its review has ended (D-045).
+- **Lesson**: a queue needs a test that stops the worker half-way.
+
+## P-027: Two engine tests failed when all tests ran together
+- **Status**: Fixed (verified by running the whole folder in one go, PR 14).
+- **Found**: 2026-12-27, by the reviewer session of PR 14. Issue 4 had run the folder in parts and added up the results.
+- **Cause**: the storage tests write audit records, the new trigger copies them, and they stayed in the review queue.
+- **Fix**: those tests empty the queue too.
+- **Lesson**: run the tests the way the README says. Parts that pass don't prove the whole.
+
 ## P-026: The password script worked in the tests but not in the container
 - **Status**: Fixed (verified by running it in the container, issue 4).
 - **Found**: 2026-12-27, by the developer session of issue 4, starting the stack by hand.

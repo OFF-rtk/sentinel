@@ -35,15 +35,16 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
    `docs/journal/` (problems, posts), the case study, the plan, and the recovered v2 spec and design (now
    `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out for now (D-026).
-5. One compose file for the whole system (fixes the clashing container names, X-1). ✅ Postgres, Redis and the engine: issue 3.
+5. ✅ One compose file for the whole system (fixes the clashing container names, X-1). Postgres, Redis and the engine:
+   issue 3; the auditor and the dashboard: issue 4.
 
 **Local database (D-017, D-018)**
 6. Postgres (with `pgvector`) and Redis run as local containers in that compose file; nothing in development or
    CI touches Supabase or Upstash.
 7. ✅ Issue 3: database schema as migrations in the repo, one schema and role per service; seed data for the demo.
-8. Replace the Supabase client libraries with plain Postgres drivers: the engine's storage (`persistence/`), the
+8. ✅ Issues 3 (engine) and 4 (auditor): replace the Supabase client libraries with plain Postgres drivers: the engine's storage (`persistence/`), the
    auditor's API, and the auditor's policy search (Supabase RPC → pgvector query).
-9. The dashboard's Supabase login and live feed are replaced (login per D-019; the live feed by server-sent events
+9. ✅ Issue 4 (D-046, polling): the dashboard's Supabase login and live feed are replaced (login per D-019; the live feed by server-sent events
    or polling).
 10. Everything reads `DATABASE_URL` and `REDIS_URL`, so deploying later is a configuration change.
 

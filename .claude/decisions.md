@@ -366,12 +366,20 @@ developer), **Open** (not decided).
 
 ## D-045: New audit records wait in a queue in Postgres
 - **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Status**: Proposed, until the developer merges the PR.
-- **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor takes them out one by one.
+- **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor reviews them one by one.
   This replaces the hosted database's webhook, whose only caller was that database, so the webhook is removed.
 - **Rejected**: the engine calling the auditor (the engine would have to know it and wait for it); a database extension
   that sends web requests (ties us to hosts that have it); letting the auditor read the engine's audit log (D-029 keeps
   the logins apart, and it would need to remember where it was).
 - **Assumption**: every new record goes in, as the webhook's description said.
+- **Assumption** (chosen by the coordinator in the review of PR 14; the developer can overturn it): a record leaves the
+  queue only when its review has ended. A review cut off by a stop is done again after the restart. One that ended in an
+  error counts as ended.
+  - *How*: the auditor holds a lock on the row during the review, and the lock ends with its connection. *Rejected*: a
+    "taken" mark, which needs a rule for when a mark is too old.
+  - *A stop between the outcome and the removal*: the record is looked at again. While the confirmed ban lasts, this adds
+    no second strike. After it has expired, or when the stop falls inside setting the ban, a second strike is possible.
+    A pardon is judged again too.
 - **Why**: works on any Postgres, the engine is unchanged, and a record waits when the auditor is down.
 - **Without a Groq key** the auditor starts, sends nothing, and the trace of a flagged record says why it has no verdict.
 

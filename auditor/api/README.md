@@ -86,8 +86,11 @@ flowchart LR
 
 ### Taking new records
 - A trigger on `engine.audit_logs` copies every new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`).
-- One worker takes the oldest record out of the queue, reviews it, then takes the next. Empty queue: it looks again after 1 second.
-- Records that arrive while the auditor is down wait in the queue. Two auditors never take the same record.
+- One worker reviews the oldest record, removes it from the queue, then goes to the next. Empty queue: it looks again after 1 second.
+- During its review a record stays in the queue, locked, so two auditors never review the same one at the same time.
+- Stopped during a review? The lock ends with the connection, and the next start does that review again from the beginning. Its trace then shows the first steps twice.
+- Stopped after the ban, but before the record left the queue? The record is looked at again. While the confirmed ban lasts, that ends at "User Blacklisted (confirmed)" and adds no second strike.
+- Records that arrive while the auditor is down wait for it.
 - Nothing outside the database can start a review: the HTTP API has only a health check.
 
 ### Enforcement & Strike System

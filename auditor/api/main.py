@@ -10,7 +10,7 @@ from agents import (
     check_rate_limit, is_user_blacklisted, get_ban_reason,
     confirm_block, unblock_user, send_pardon_email,
 )
-from agents.database import execute
+from agents.database import connect
 from agents.policies import store_policies
 from agents.utils import log_trace
 
@@ -21,11 +21,8 @@ PAUSE_AFTER_ERROR = 5
 
 # A trigger puts every new audit record in the queue (db/migrations/0005_review_queue.sql).
 # SKIP LOCKED: a second auditor takes the next record instead of the same one.
-TAKE_NEXT = """
-    DELETE FROM auditor.review_queue WHERE id = (
-        SELECT id FROM auditor.review_queue ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
-    ) RETURNING payload
-"""
+LOCK_NEXT = "SELECT id, payload FROM auditor.review_queue ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
+REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
 
 
 def process_audit_log(log_entry: dict):
@@ -149,21 +146,31 @@ def process_audit_log(log_entry: dict):
             print(f" ALLOWING User {user_id}. No enforcement needed.")
 
 
-def take_next_record() -> dict | None:
-    """The oldest audit record that waits for a review, out of the queue. None when there is none."""
-    rows = execute(TAKE_NEXT, {})
-    return rows[0]["payload"] if rows else None
+def review_next_record() -> bool:
+    """
+    Review the oldest record that waits. False when there is none.
+
+    The record stays in the queue, locked, until its review has ended. If the auditor stops before that, its connection
+    closes, Postgres drops the lock, and the next start finds the record again.
+    """
+    with connect() as conn, conn.transaction():
+        record = conn.execute(LOCK_NEXT).fetchone()
+        if record is None:
+            return False
+        try:
+            process_audit_log(record["payload"])
+        except Exception as e:  # an error ends a review too: it is not tried again
+            print(f" REVIEW: {type(e).__name__}: {e}")
+        conn.execute(REMOVE, {"id": record["id"]})
+    return True
 
 
 def review_new_records(stop: threading.Event) -> None:
     """Review records one after the other until told to stop."""
     while not stop.is_set():
         try:
-            record = take_next_record()
-            if record is None:
+            if not review_next_record():
                 stop.wait(PAUSE_WHEN_EMPTY)
-            else:
-                process_audit_log(record)
         except Exception as e:
             print(f" REVIEWS: {type(e).__name__}: {e}")
             stop.wait(PAUSE_AFTER_ERROR)
@@ -177,7 +184,7 @@ async def lifespan(app: FastAPI):
     worker.start()
     yield
     stop.set()
-    worker.join(timeout=8)  # let a running review finish; Docker waits 10 seconds
+    worker.join(timeout=8)  # time for a running review to finish; Docker waits 10 seconds
 
 
 app = FastAPI(lifespan=lifespan)
