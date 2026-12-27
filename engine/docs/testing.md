@@ -202,13 +202,16 @@ assert result1.risk == result2.risk
 |-------|--------------|------------|
 | Engine tests | all of `tests/`, on Postgres and Redis from `compose.yaml` | a test fails, or less than 80% of `core/models`, `core/processors` and `core/schemas` together is covered |
 | Method tests | the tests of `.claude/skills/sentinel-sdlc` | a test fails |
-| Lint | `uvx ruff@0.17.8 check` (rules: `ruff.toml`) | it finds an unused or undefined name, a bare `except` or a similar mistake |
-| Types | `mypy` (rules: `engine/mypy.ini`), not on the tests | types don't fit, or an exception to the rules is no longer needed |
+| Lint | `uvx ruff@0.17.8 check` on all Python except `legacy/` (rules: `ruff.toml`) | it finds an unused or undefined name, a bare `except` or a similar mistake |
+| Types | `mypy` on the engine (rules: `engine/mypy.ini`), not on the tests | types don't fit, or an exception to the rules is no longer needed |
+| Auditor | `mypy` (rules: `auditor/api/mypy.ini`) and all tests of `auditor/api`, on Postgres and Redis from `compose.yaml` | types don't fit, or a test fails |
+| Dashboard | ESLint, the TypeScript check and all tests of `auditor/dashboard`, on Postgres from `compose.yaml` | any of the three finds something |
 
-- **Names**: the four are required on `main` by name, so a renamed check blocks every PR. `tests/stack/test_checks.py`
-  guards the names.
-- **Logs are public**: a failing test shows its assertion, not what the engine printed. Run it locally for the rest.
-- **Not checked yet**: `auditor/`. Its two jobs, Auditor and Dashboard, are off until issue 4 is merged (D-050).
+- **Names**: checks are required on `main` by name, so a renamed check blocks every PR. `tests/stack/test_checks.py`
+  guards the names, and that no check can be skipped.
+- **Logs are public**: a failing test shows its assertion, not what the program printed. Run it locally for the rest.
+- **Auditor and Dashboard** (D-051) use the Python, PyTorch and Node.js of the images, and need no key: the auditor's tests
+  replace the language models and the embedding model. The images themselves are not built.
 
 ### Pre-Commit Workflow
 

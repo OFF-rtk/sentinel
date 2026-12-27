@@ -152,7 +152,9 @@ api/
 ├── setup/               # By hand: made-up audit logs, and a check of the Groq key
 ├── tests/               # On the local stack, without a Groq key
 ├── Dockerfile           # Python 3.13 slim image, with the embedding model
-└── requirements.txt
+├── mypy.ini             # Rules of the type check
+├── requirements.txt
+└── requirements.dev.txt # The same, plus the tests and the type check
 ```
 
 ## Run it
@@ -167,9 +169,13 @@ They need the stack's Postgres and Redis, and use a database of their own. Pytho
 cd auditor/api
 python3.13 -m venv venv && source venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
-pip install -r requirements.txt pytest
+pip install -r requirements.dev.txt
 python -m pytest
+mypy   # the type check; rules in mypy.ini
 ```
+
+Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request runs all three
+([the checks](../../engine/docs/testing.md#required-checks)).
 
 ## Settings
 

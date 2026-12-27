@@ -468,6 +468,19 @@ developer), **Open** (not decided).
     style) and a formatter, which would rewrite most files while two issues are open.
   - Types (`engine/mypy.ini`) cover the engine's own code, not its tests.
   - Actions are named by commit, because a tag can be moved to other code.
-- **Not checked yet**: `auditor/`, because issue 4 is rewriting it. To switch it on after that merge: delete the "if" lines
-  of the jobs **Auditor** and **Dashboard**, delete `auditor` from `ruff.toml`, and give the auditor a type check.
+- **`auditor/`** was left out while issue 4 rewrote it. D-051 added it.
 - **Why**: a rule that a machine checks doesn't depend on a session remembering it (US2).
+
+## D-051: The checks for the auditor and the dashboard
+- **Proposed**: agent, 2026-12-27 (issue 15), adding to D-050. **Status**: Proposed, until the developer merges the PR.
+- **Decision**: two more checks, **Auditor** (type check and tests) and **Dashboard** (ESLint, TypeScript check and tests).
+  The auditor's Python is linted by the check **Lint**, with the same rules as the engine.
+  - They install the versions of the images: Python 3.13, the small PyTorch without graphics cards, Node.js 22. A test
+    compares them. *Rejected*: building the images and testing inside them, which adds minutes and the embedding model to
+    every PR, while the tests replace that model.
+  - Downloads are kept between runs with GitHub's own `actions/cache`, until the list of packages changes. *Rejected*: a
+    third-party action for it, one more party to trust.
+  - What the tests and the type check need is in `auditor/api/requirements.dev.txt`, so that a laptop and GitHub install
+    the same. *Rejected*: adding it to `requirements.txt`, which goes into the image.
+- **Nothing new is ignored**: no extra lint rule is off and no line is excepted. As with the engine, the tests are linted but not
+  type-checked.

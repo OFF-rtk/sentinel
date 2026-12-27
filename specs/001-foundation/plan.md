@@ -31,15 +31,16 @@
 | 5 | **Checks on every PR**: tests with Postgres and Redis containers, lint, types | FR-008, SC-003 | 3 |
 | 6 | **Docs match the code**: D-1 to D-8, one version number, new folder paths | FR-011 | 4, 5 |
 | 7 | **System spec and design**: rewritten from the recovered v2 planning, with a diagram | FR-012 | 1 |
+| 15 | **Checks for the auditor and dashboard**: the two checks that issue 5 left off, and what lint and types find in `auditor/`. Added after the plan; approved by the developer in chat, 2026-12-27 | FR-008, SC-003 | 4, 5 |
 
-Order: 1, then 2 and 3, then 4 and 5, then 6. Issue 7 fits in any free slot. At most 2 at once.
+Order: 1, then 2 and 3, then 4 and 5, then 15, then 6. Issue 7 fits in any free slot. At most 2 at once.
 
 ## After M0
 The developer runs the security-test session and their own attack scripts on the `v2.1` tag, locally (D-025). Then M1 starts.
 
 ## What only the developer can do
 - Create the GitHub Project board and give OFF-rtk-bot write access to it (issue 2).
-- Make the checks required on `main` once they exist (issue 5).
+- Make the checks required on `main` once they exist (issues 5 and 15).
 
 ## Questions for the developer (all four answered 2026-12-27: as recommended)
 1. Redis as a local container too (D-018)? Recommended: yes.

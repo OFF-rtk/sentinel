@@ -6,24 +6,24 @@
 
 ## Phase 1: Tests (US2)
 
-- [ ] T001 The two checks run on every PR and can't be skipped; they run all tests, lint and types; no key of an AI provider;
+- [X] T001 The two checks run on every PR and can't be skipped; they run all tests, lint and types; no key of an AI provider;
   the versions are those of the images, in `engine/tests/stack/test_checks.py` (FR-008, SC-003)
 
 ## Phase 2: Implementation
 
-- [ ] T002 The jobs in `.github/workflows/checks.yml` are on, with their downloads kept between runs (T001)
-- [ ] T003 The dashboard's tests run on a new Postgres, in `auditor/dashboard/tests/database.ts` (SC-003)
-- [ ] T004 `auditor` is linted (`ruff.toml`); the code follows the rules (FR-008)
-- [ ] T005 Type rules in `auditor/api/mypy.ini`; the code follows them (FR-008)
-- [ ] T006 The dashboard's 5 ESLint errors (FR-008)
-- [ ] T007 Docs and records, with the two points from the review of PR 14
+- [X] T002 The jobs in `.github/workflows/checks.yml` are on, with their downloads kept between runs (T001)
+- [X] T003 The dashboard's tests run on a new Postgres, in `auditor/dashboard/tests/database.ts` (SC-003)
+- [X] T004 `auditor` is linted (`ruff.toml`); the code follows the rules (FR-008)
+- [X] T005 Type rules in `auditor/api/mypy.ini`; the code follows them (FR-008)
+- [X] T006 The dashboard's 5 ESLint errors (FR-008)
+- [X] T007 Docs and records, with the two points from the review of PR 14
 
 ## Phase 3: Checks
 
 - [ ] T008 One commit on the PR breaks a test in each part on purpose: both checks turn red. The next commit takes it back
   (US2, first scenario)
 - [ ] T009 All tests, lint and types on this laptop and on GitHub
-- [ ] T010 The changed pages used by hand in Firefox and Chromium
+- [X] T010 The changed pages used by hand in Firefox and Chromium
 
 ## Coverage
 
