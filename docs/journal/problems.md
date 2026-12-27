@@ -34,6 +34,24 @@ Entry format:
 - **Fix**: none yet.
 - **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
 
+## P-041: Typing that gives no window is not judged
+- **Status**: Open. Fix: 23.
+- **Found**: 2026-12-28, by the reviewer session of PR 33; measured again by the agent.
+- **What we saw**: a bot that leaves out every 4th key up is allowed since issue 20. On an account with a trained model, 60 robotic keys per
+  question, 6 questions:
+
+  | What the bot sends | Before issue 20 (`eecc414`) | Now |
+  |---|---|---|
+  | All key ups | C B B B B B | C B B B B B |
+  | Every 4th key up left out | B B B B B B | A A A A A A, risk 0.00 |
+  | No typing, only a few mouse moves | A A A A A A | A A A A A A |
+
+- **Cause**: a window counts only with 40 complete key presses of 50 (PRIV-23). The bot has 36 or 37, so there is no window and no score, and no
+  score counts as no risk.
+- **How bad**: it gives an attacker nothing new. Sending no typing at all gives the same ALLOW today, and did before.
+- **Fix**: proposed for issue 23: typing that arrives but gives no window, and missing typing, must not count as "no risk".
+- **Lesson**: refusing to judge bad data is only safe when "not judged" is not the same as "fine".
+
 ## P-054: Bots get further since typing goes on between batches
 - **Status**: Open, for issue 23: learn only in sessions that have proven themselves, and save a device only after the app's own proof.
 - **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037; written down after the review of PR 30.
