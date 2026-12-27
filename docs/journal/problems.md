@@ -315,7 +315,18 @@ Entry format:
   but not to the sample. Nothing ran it.
 - **Fix**: a refusal is never an ALLOW. Only without an answer the app's own rule counts, and an action it doesn't list is held (D-034). The client also
   goes on in a new session when one ends. A test takes the code out of the guide and runs it.
-- **Lesson**: sample code gets copied, so it is product code. Run it in a test.
+- **Second look** (same reviewer): a broken answer, such as a proxy's web page with status 200, made the client crash. It gave no ALLOW, but the user
+  saw an error. It is held now.
+- **Lesson**: sample code gets copied, so it is product code. Run it in a test, also with answers the engine never gives.
+
+## P-060: The settings script took a real password for an empty one
+- **Status**: Fixed (verified by `test_create_env_keeps_passwords_that_really_are_change_me`, issue 21).
+- **Found**: 2026-12-28, by the reviewer session of PR 34, before anyone ran it.
+- **What we saw**: with an `.env` once copied from `.env.example` by hand, the database's password really is `change-me`. The script called it empty,
+  stopped, and didn't add the new app key. Without that key no `docker compose` command works.
+- **Cause**: the pattern for "no app key yet" (empty, or `change-me`) was used for passwords too, in the fix for an empty key.
+- **Fix**: such a password is kept, with a warning. The script also writes a new file and renames it, so a full disk can't cut `.env` short.
+- **Lesson**: a placeholder can be a real value once a database was made with it.
 
 ## P-053: The tests passed in three groups and failed in one run
 - **Status**: Fixed (GitHub's "Engine tests" on PR 34, issue 21).
