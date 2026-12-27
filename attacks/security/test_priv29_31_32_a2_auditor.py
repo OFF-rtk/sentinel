@@ -16,7 +16,7 @@ def review_queue(watch, answers, seconds=0):
 
 
 def attack(user):
-    s = new_id("s")
+    s = start_session(user)
     stream("mouse", s, user, clicks(3, 0))
     return evaluate(s, user).json()["decision"]
 
@@ -53,7 +53,8 @@ class Queue(unittest.TestCase):
         self.assertTrue(confirmed(ban(u)))
 
     def test_a2_five_harmless_records_do_not_hide_the_attack(self):
-        u, s = trained(8), new_id("s")
+        u = trained(8)
+        s = start_session(u)
         sql("DELETE FROM auditor.review_queue")
         stream("mouse", s, u, clicks(1, 12))
         harmless = [evaluate(s, u).json()["decision"] for _ in range(5)]
@@ -66,7 +67,8 @@ class Queue(unittest.TestCase):
     def test_priv29_strangers_records_do_not_delay_an_attack(self):
         victim, flood = new_id("u"), 6
         for _ in range(flood):
-            evaluate(new_id("no_such_session"), new_id("made_up_user"))
+            made_up = new_id("made_up_user")
+            evaluate(start_session(made_up), made_up)
         self.assertEqual(attack(victim), "BLOCK", "setup")
         time.sleep(1)
         r = review_queue(victim, [["", "BLOCK"]], seconds=2)
@@ -79,7 +81,7 @@ class Queue(unittest.TestCase):
     def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
         u = new_id("u")
         self.assertEqual(attack(u), "BLOCK", "setup")
-        retries = [evaluate(new_id("s"), u, action="retry").json()["mode"] for _ in range(2)]
+        retries = [evaluate(start_session(u), u, action="retry").json()["mode"] for _ in range(2)]
         time.sleep(1)
         rows = json.loads(sql(f"SELECT json_agg(payload->'sentinel_analysis' ORDER BY id) FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{u}'"))
         show("the 2 tries while banned", retries)

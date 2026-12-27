@@ -13,9 +13,9 @@ import uuid
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 
-from main import app, state
+from conftest import app_client
+from main import state
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -24,7 +24,7 @@ HOUR = 3_600_000.0
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with app_client(device="laptop") as client:
         yield client
 
 

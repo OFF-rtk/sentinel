@@ -13,27 +13,33 @@ EV = [{"key": r["key"], "event_type": r["event_type"], "timestamp": float(r["tim
 def owner_account():
     u = new_id("owner")
     for i in range(4):
-        s = new_id("s")
+        s = start_session(u, "owners_device")
         stream("keyboard", s, u, EV[i * 300:(i + 1) * 300])
         evaluate(s, u, device="owners_device")
     return u
 
 
+def ask_as_stranger(s, user):
+    """With the stranger's own device. Since issue 21 a session has one device, so one started without a device goes on without."""
+    r = evaluate(s, user, device="strangers_device")
+    return (r if r.ok else evaluate(s, user, device=None)).json()
+
+
 class Takeover(unittest.TestCase):
     def withdraw(self, user, warm_up):
-        s = new_id("stranger")
+        s = start_session(user, None if warm_up else "strangers_device")
         stream("mouse", s, user, clicks(1, 12))
         steps = []
         for _ in range(15 if warm_up else 0):
             steps.append(evaluate(s, user, device=None, action="view_page").json()["decision"])
             time.sleep(0.12)
         stream("keyboard", s, user, STRANGER(5))
-        r = evaluate(s, user, device="strangers_device").json()
+        r = ask_as_stranger(s, user)
         return steps, r["decision"], r["risk"]
 
     def test_stranger_with_own_device_cannot_withdraw(self):
         u = owner_account()
-        s = new_id("s")
+        s = start_session(u, "owners_device")
         stream("keyboard", s, u, EV[1200:])
         owner = evaluate(s, u, device="owners_device").json()["decision"]
         control = self.withdraw(u, warm_up=False)[1:]

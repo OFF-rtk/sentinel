@@ -30,7 +30,7 @@ def main():
     logging.disable(logging.CRITICAL)
     keys, bot = sessions.keyboard_recording(), sessions._typing(random.Random(7), 540, 50, 50, 0)
     at, lines = 0.0, []
-    with TestClient(engine.app, raise_server_exceptions=False) as client:
+    with TestClient(engine.app, raise_server_exceptions=False, headers=run_engine.KEY) as client:
         for name, events, step in [("visit 1", keys, every), ("visit 2", keys, every), ("visit 3", keys, every), ("bot", bot, 120)]:
             session = sessions.Session(name, "person", at)
             for part in sessions._batches(events, step):
@@ -38,6 +38,8 @@ def main():
                     session.stream("keyboard", batch, wait=4.0 * size / every)
                 session.evaluate()
             seen = []
+            run_engine.Clock.now = run_engine.START + session.steps[0]["at"]
+            run_engine.start_session(engine.state.repo, session.steps)
             for request in session.steps:
                 run_engine.Clock.now = run_engine.START + request["at"]
                 with contextlib.redirect_stdout(io.StringIO()):

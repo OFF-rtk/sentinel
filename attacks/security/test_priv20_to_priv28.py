@@ -7,34 +7,38 @@ MOVES = clicks(1, 12)
 
 class Priv20MissingDevice(unittest.TestCase):
     def test_control_unknown_device_in_new_session_is_challenged(self):
-        u, s = trained(1), new_id("s")
+        u = trained(1)
+        s = start_session(u, "unknown_device")
         stream("mouse", s, u, MOVES)
         self.assertEqual(evaluate(s, u, device="unknown_device").json()["decision"], "CHALLENGE")
 
     def test_control_known_device_is_allowed(self):
-        u, s = trained(2), new_id("s")
+        u = trained(2)
+        s = start_session(u)
         stream("mouse", s, u, MOVES)
         self.assertEqual(evaluate(s, u).json()["decision"], "ALLOW")
 
     def test_leaving_the_device_out_does_not_make_an_unknown_one_known(self):
-        u, s = trained(3), new_id("s")
+        u = trained(3)
+        s = start_session(u, None)
         stream("mouse", s, u, MOVES)
         got = []
         for _ in range(15):
             got.append(evaluate(s, u, device=None).json()["decision"])
             time.sleep(0.12)
         trust = round(session(s)["trust_score"], 2)
-        r = evaluate(s, u, device="unknown_device").json()
+        r = decision(evaluate(s, u, device="unknown_device"))
         known = redis("SMEMBERS", f"PROFILE:{u}:devices").split()
         show("15 calls without a device", {d: got.count(d) for d in set(got)})
-        show("trust, then the unknown device's answer, known devices", [trust, r["decision"], r["risk"], known])
-        self.assertNotEqual(r["decision"], "ALLOW")
+        show("trust, then the unknown device's answer, known devices", [trust, r, known])
+        self.assertNotEqual(r, "ALLOW")
         self.assertNotIn("unknown_device", known)
 
 
 class Priv21NulCharacter(unittest.TestCase):
     def ask(self, resource):
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("mouse", s, u, MOVES)
         code = evaluate(s, u, resource=resource).status_code
         time.sleep(1)
@@ -51,7 +55,8 @@ class Priv21NulCharacter(unittest.TestCase):
 
 class Priv23KeysNeverReleased(unittest.TestCase):
     def ask(self, events):
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("mouse", s, u, MOVES)
         stream("keyboard", s, u, events)
         d = evaluate(s, u).json()["decision"]
@@ -72,7 +77,7 @@ class Priv23KeysNeverReleased(unittest.TestCase):
 class Priv24ChallengeTeaches(unittest.TestCase):
     def run_case(self, device, times):
         u = trained(4, times=1)  # 20 windows: still a young model
-        s = new_id("s")
+        s = start_session(u, device)
         stream("keyboard", s, u, typing(145, seed=71))
         before = windows_learned(u)
         got = [evaluate(s, u, device=device).json()["decision"] for _ in range(times)]
@@ -90,7 +95,8 @@ class Priv24ChallengeTeaches(unittest.TestCase):
 
 class Priv26BannedUserHasNoLimit(unittest.TestCase):
     def burst(self, banned):
-        s, u = new_id("s"), new_id("u")  # no events sent: answered CHALLENGE without strikes, so never banned on the way
+        u = new_id("u")
+        s = start_session(u)  # no events sent
         before = records(u)[0]
         if banned:
             redis("SET", f"blacklist:{u}", "test", "EX", 120)
@@ -113,7 +119,8 @@ class Priv26BannedUserHasNoLimit(unittest.TestCase):
 
 class Priv27HugeStartTime(unittest.TestCase):
     def ask(self, start):
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("mouse", s, u, clicks(3, 0))
         r = evaluate(s, u, start=start)
         time.sleep(1)
@@ -136,7 +143,8 @@ class Priv27HugeStartTime(unittest.TestCase):
 class Priv28FutureTime(unittest.TestCase):
     def scores(self, ahead_ms):
         """Bad typing, then one short normal batch. Returns the stored score before and after, and the new batch's own."""
-        u, s = trained(5), new_id("s")
+        u = trained(5)
+        s = start_session(u)
         t = time.time() * 1000 - 60000
         bad = [{"key": "a", "event_type": k, "timestamp": t + i * 100 + (50 if k == "UP" else 0)} for i in range(60) for k in ("DOWN", "UP")]
         stream("keyboard", s, u, bad)

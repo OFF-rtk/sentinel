@@ -17,6 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 START = 1_770_400_000.0  # the fixed clock starts here
+APP_KEY = "only-for-replays-and-in-no-real-setting"
+KEY = {"Authorization": f"Bearer {APP_KEY}"}  # v2.1 doesn't look at it
 
 
 class Clock:
@@ -31,6 +33,7 @@ def install_fakes(storage, tables):
     memory = fakeredis.FakeServer()
     redis.Redis = lambda connection_pool: fakeredis.FakeRedis(server=memory, decode_responses=True)
     os.environ["REDIS_URL"] = "redis://fake"
+    os.environ["SENTINEL_APP_KEY"] = APP_KEY
     time.time = lambda: Clock.now
 
     if storage != "postgres":
@@ -65,6 +68,15 @@ def read_postgres(tables):
             tables[table] = conn.execute(f"SELECT * FROM engine.{table} ORDER BY {order}").fetchall()
 
 
+def start_session(repo, steps):
+    """This version only: v2.1 makes a session from the first batch. The name stays, so that records can be compared."""
+    if not hasattr(repo, "start_session"):
+        return
+    body = steps[0]["body"]
+    devices = [(s["body"].get("client_fingerprint") or {}).get("device_id") for s in steps if s["path"] == "/evaluate"]
+    repo.start_session(body["session_id"], body.get("user_id") or body["request_context"]["user_id"], (devices or [None])[0])
+
+
 def train_account(orchestrator):
     """Give one account both of its models, saved and loaded through the engine's own storage."""
     from core.models import KeyboardAnomalyModel
@@ -92,7 +104,7 @@ def decide_around_the_limits(orchestrator, client, at):
     Real /evaluate calls with a chosen mouse score, in steps of 0.01 around each of the six limits, so that a limit
     moved by 0.01 or more changes an answer. The sessions alone leave gaps between their scores.
     """
-    from dataclasses import asdict
+    from dataclasses import asdict, replace
 
     from persistence.session_repository import MouseState, SessionState
     from sessions import TRAINED_USER, Session
@@ -108,9 +120,11 @@ def decide_around_the_limits(orchestrator, client, at):
             Clock.now = START + at
             name = f"limits-{limits}-{hundredths}"
             repo = orchestrator.repo
-            repo._save_session(name, SessionState(mode=mode, trust_score=trust, last_strike_decay_ts=Clock.now * 1000))
-            repo.client.set(repo._mouse_key(name), json.dumps(asdict(MouseState(last_score=hundredths / 100))))
             step = Session(name, TRAINED_USER, at).evaluate().steps[0]
+            start_session(repo, [step])
+            started = repo.get_session(name) or SessionState()
+            repo._save_session(name, replace(started, mode=mode, trust_score=trust, last_strike_decay_ts=Clock.now * 1000))
+            repo.client.set(repo._mouse_key(name), json.dumps(asdict(MouseState(last_score=hundredths / 100))))
             answers.append([limits, hundredths, client.post(step["path"], json=step["body"]).json()])
     return answers
 
@@ -154,9 +168,11 @@ def main():
     AuditLogger._build_entry = build_and_keep
 
     answers = []
-    with TestClient(engine.app, raise_server_exceptions=False) as client:
+    with TestClient(engine.app, raise_server_exceptions=False, headers=KEY) as client:
         train_account(engine.state.orchestrator)
         for name, steps in all_sessions().items():
+            Clock.now = START + steps[0]["at"]
+            start_session(engine.state.repo, steps)
             for step in steps:
                 Clock.now = START + step["at"]
                 reply = client.post(step["path"], json=step["body"])

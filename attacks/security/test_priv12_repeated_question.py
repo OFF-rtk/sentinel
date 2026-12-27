@@ -5,13 +5,14 @@ from common import *
 
 class RepeatedQuestion(unittest.TestCase):
     def ask_again(self, same_id):
-        s, u, first = new_id("s"), new_id("u"), new_id("eval")
+        u, first = new_id("u"), new_id("eval")
+        s = start_session(u)
         stream("keyboard", s, u, typing(145, seed=5))
-        a = evaluate(s, u, eval_id=first, action="view_balance").json()
+        a = evaluate(s, u, eval_id=first, action="view_balance")
         stream("mouse", s, u, clicks(3, 0))  # the engine blocks this when it looks
-        b = evaluate(s, u, eval_id=first if same_id else new_id("eval"), action="withdraw").json()
-        show("view_balance, then withdraw", [a["decision"], b["decision"], "same ID" if same_id else "new ID"])
-        return a["decision"], b["decision"]
+        b = evaluate(s, u, eval_id=first if same_id else new_id("eval"), action="withdraw")
+        show("view_balance, then withdraw", [decision(a), decision(b), "same ID" if same_id else "new ID"])
+        return decision(a), decision(b)
 
     def test_control_new_id_is_judged(self):
         self.assertEqual(self.ask_again(False), ("ALLOW", "BLOCK"))

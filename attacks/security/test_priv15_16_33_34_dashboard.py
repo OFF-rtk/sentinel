@@ -110,13 +110,14 @@ class Dashboard(unittest.TestCase):
     def test_priv33_a_strange_amount_does_not_break_the_case(self):
         cases = {}
         for name, amount in (("normal", 400), ("object", {"a": 1})):
-            s, u = new_id("s"), new_id(name)
+            u = new_id(name)
+            s = start_session(u, None)
             stream("mouse", s, u, clicks(3, 0))
             body = {"session_id": s, "role": "seller", "mfa_status": "verified", "session_start_time": time.time() * 1000,
                     "request_context": {"ip_address": "203.0.113.10", "user_agent": "test", "endpoint": "/w", "method": "POST", "user_id": u},
                     "business_context": {"service": "payouts", "action_type": "withdraw", "resource_target": "demo_account",
                                          "transaction_details": {"amount": amount, "currency": "EUR"}}}
-            self.assertEqual(requests.post(f"{ENGINE}/evaluate", json=body, timeout=20).json()["decision"], "BLOCK", "setup")
+            self.assertEqual(post("/evaluate", body).json()["decision"], "BLOCK", "setup")
             time.sleep(1)
             cases[name] = u, sql(f"SELECT event_id FROM engine.audit_logs WHERE payload->'actor'->>'user_id'='{u}'")
         password, fox = new_password(), Firefox()
