@@ -348,7 +348,7 @@ Content-Type: application/json
 |-------|------|----------|-------------|
 | `service` | string | ✅ | Service name (e.g., "banking") |
 | `action_type` | string | ✅ | Action type (e.g., "transfer") |
-| `resource_target` | string | ✅ | Target resource |
+| `resource_target` | string | ✅ | Target resource. Some pairs of role and resource give a BLOCK: [the context rule](decision-engine.md#gating-rules) |
 | `transaction_details` | object | ❌ | Optional transaction metadata |
 
 ### 5.7 Evaluate Response
@@ -472,9 +472,9 @@ async function handleSensitiveAction(actionContext) {
             // Trigger additional verification
             const verified = await triggerMFA();
             if (verified) {
-                // Re-evaluate with updated mfa_status
-                actionContext.mfaStatus = 'verified';
-                return handleSensitiveAction(actionContext);
+                // Go on: your own check has answered the challenge.
+                // Don't ask the engine again here, see below.
+                return performAction(actionContext);
             }
             return { success: false, reason: 'verification_failed' };
             
@@ -486,6 +486,10 @@ async function handleSensitiveAction(actionContext) {
     }
 }
 ```
+
+**Why the sample doesn't ask again after the app's own check**: without new typing, a new user gets CHALLENGE again. Every
+CHALLENGE adds a strike, and with 3 strikes the answer is BLOCK, with a ban of 5 minutes. Ask again only after the user has
+typed something new.
 
 ---
 
@@ -810,9 +814,11 @@ Below these numbers a signal counts only partly, and new users get a CHALLENGE:
 | Typing windows learned for this user | 50 | Until then, an action without new typing gets a CHALLENGE |
 | Typing windows in the session | 15 | For the typing risk to count fully |
 | Time since the first typing window | 20 seconds | For the typing risk to count fully |
-| Typing windows learned by the identity model | 150 | For the identity risk to count fully |
+| Typing windows learned by the identity model | 150 | Meant for the identity risk to count fully; its effect is not proven |
 
-A window is 50 keystrokes; after the first, a new one is ready every 5.
+A window is 50 keystrokes. After a batch that completed a window, counting starts again at zero with the next batch. So
+with a batch every 100 to 200 ms, a window is ready about every 50 keystrokes, and learning 50 windows takes about 2,500
+keystrokes (P-037).
 
 ## Appendix C: API reference
 

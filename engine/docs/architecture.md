@@ -61,11 +61,12 @@ The Orchestrator is the central controller. It:
 
 ### Models (Intelligence)
 Statistical and ML models that analyze behavior.
-*   **Mouse rules** (`PhysicsMouseModel`): fixed limits for speed, straightness and regularity of a movement. No learning.
+*   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a movement. No learning.
 *   **Clicks without movement**: the Orchestrator counts MOVE events before each CLICK. Fewer than 3 counts as a jump.
     From the second click on, the share of such clicks is a risk of its own.
 *   **Typing model** (`KeyboardAnomalyModel`): Half-Space Trees from River, which score how unusual a window of 50
-    keystrokes is. Two per user, in Postgres: one for typing in general (HST), one for the user's identity.
+    keystrokes is. Two per user, in Postgres: one for typing in general (HST), and one meant for the user's identity,
+    whose effect is not proven (P-003).
 *   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rules about the context of the request, such as a new device. It includes TOFU (Trust On First
     Use): the first device is remembered, and a new device raises the risk. An unknown user agent is noted in
     the audit log and adds no risk.

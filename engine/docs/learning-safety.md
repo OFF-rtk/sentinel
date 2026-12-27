@@ -23,13 +23,14 @@ Fewer than 50 windows learned: after ALLOW or CHALLENGE, in any mode
 After that:                    after ALLOW, in NORMAL mode
 ```
 
-At the start, an action without new typing gets a CHALLENGE, so that there is typing to learn from. After an ALLOW the
-windows are cleared, and the next action needs new typing. This goes on until the model has learned 50 windows.
+At the start, an action without new typing gets a CHALLENGE, so that there is typing to learn from. This goes on
+until the model has learned 50 windows.
 
 After an ALLOW, nothing is learned while learning is suspended (point 4).
 
 ### 2. Identity Learning (Per-User Profile)
-The identity model may learn after an ALLOW when all of this is true:
+This model is meant to learn how one user types. Its effect is not proven: no test or number shows it yet (P-003). It may
+learn only when all of this is true:
 
 ```
 ShouldLearn = (Mode == "NORMAL") ∧
@@ -52,8 +53,8 @@ Model updates use a version check and retries (`learn_with_retry`):
 An update that fails 3 times is not made. The same goes for one that starts while the same model is being updated.
 
 ### 4. Learning Suspension
-A navigator risk of 0.85 or more suspends learning after an ALLOW for 30 seconds.
-Each new one starts the 30 seconds again. 60 seconds of evaluations below 0.5 also end it.
+A navigator risk of 0.85 or more suspends learning after an ALLOW for 30 seconds. Each new one starts the 30
+seconds again.
 
 ## The Same Batch Sent Again
 

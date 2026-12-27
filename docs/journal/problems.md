@@ -19,6 +19,17 @@ Entry format:
 
 ## Open
 
+## P-037: Typing between two batches is lost after each full window
+- **Status**: Open, for a later milestone. The documents say what happens now; the code is unchanged, because M0 doesn't
+  change detection (FR-013).
+- **Found**: 2026-12-27, by the reviewer session of PR 17.
+- **What we saw**: the same 300 keystrokes gave 51 typing windows in 1 batch, and 6 in 150 batches of 2 keystrokes. With the
+  small batches that the guide recommends, learning 50 windows takes about 2,500 keystrokes instead of about 300.
+- **Cause**: after a window, the events that wait are dropped (`engine/core/orchestrator.py:239`), and the next batch
+  starts counting from zero (`:179`).
+- **Fix**: none yet. It changes what the engine sees, so it needs numbers before and after (D-024).
+- **Lesson**: try a rule the way a client really sends its data, not only with one large batch.
+
 ## P-017: One request took 24 seconds with the database stopped
 - **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
   also learns takes about 22 seconds, because it makes 11 calls instead of 3. Behaviour must not change in this
@@ -131,7 +142,7 @@ Entry format:
     windows, not 50. `anomaly_vectors` was listed in the answer of `/evaluate`, which doesn't have it.
   - Speed and accuracy figures that nobody measured: "<5ms", "<200ms", "90% of traffic", "high fidelity".
   - The dashboard's arcs were said to show the speed of an attack. They only connect each place with one fixed point.
-- **Cause**: nothing compared the documents with the code. Why each sentence was written is not known.
+- **Cause**: no automatic check compared the documents with the code. Why each sentence was written is not known.
 - **Fix**: each document now says what the code does; figures without a result in the repo are gone (P-001).
 - **Lesson**: write what the code does, and let a test check what a test can check.
 

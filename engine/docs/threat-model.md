@@ -9,7 +9,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: Simple scripts using Selenium, Playwright, or PyAutoGUI to perform actions.
 *   **Characteristics**: Perfect straight-line mouse movements, instant keystrokes (0ms dwell time), fixed timing intervals, cursor teleportation (click events with no preceding mouse movement).
 *   **What the code does**:
-    *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for speed, straightness and regularity of a stroke.
+    *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a stroke.
     *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks is a risk of its
         own, from the second click on.
     *   **Typing model** (`KeyboardAnomalyModel`): scores how much typing differs from what the user's model learned.
@@ -24,8 +24,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 3. Mimicry / Generative Bots
 *   **Attack**: Advanced AI (e.g., generative adversarial networks) treating mouse generation as a pathfinding problem to "look human."
 *   **Characteristics**: Smooth curves, variable timing.
-*   **What the code does**: the identity model compares the typing with that user's, not with people in general. Its
-    weight grows until it has learned 150 windows.
+*   **What the code does**: the identity model is meant to compare the typing with that user's, not with people in
+    general. Its effect is not proven (P-003).
 
 ### 4. Model Poisoning
 *   **Attack**: An attacker slowly changes their behavior over weeks to "train" the model to accept malicious patterns.

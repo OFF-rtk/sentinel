@@ -18,12 +18,11 @@ The engine has four kinds of tests:
 - **Purpose**: Verify correctness of business logic in isolation
 
 ```python
-def test_dwell_time_calculation(processor):
-    down = KeyboardEvent(key="a", event_type=KeyEventType.DOWN, timestamp=1000)
-    up = KeyboardEvent(key="a", event_type=KeyEventType.UP, timestamp=1150)
-    processor.process_event(down)
-    processor.process_event(up)
-    assert processor.last_dwell_time == 150.0
+def test_dwell_time(keyboard_processor):
+    for i in range(50):  # one window; each key is held for 100 ms
+        result = keyboard_processor.process_event(make_event("a", KeyEventType.DOWN, i * 200.0))
+        keyboard_processor.process_event(make_event("a", KeyEventType.UP, i * 200.0 + 100.0))
+    assert result["dwell_time_mean"] == pytest.approx(100.0)
 ```
 
 ### 2. Integration Tests (Real Dependencies)
@@ -174,7 +173,6 @@ assert mouse_model.score_one(stroke) == (1.0, ["inhuman_linearity"])
 
 ```python
 assert dwell_time >= 0  # No negative durations
-assert flight_time >= 0
 ```
 
 ### Idempotency

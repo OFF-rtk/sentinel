@@ -21,7 +21,7 @@
 ## Phase 3: Checks
 
 - [X] T008 Every command of the READMEs from a fresh clone
-- [ ] T009 All tests, lint and types on this laptop and on GitHub
+- [X] T009 All tests, lint and types on this laptop and on GitHub
 
 ## Coverage
 

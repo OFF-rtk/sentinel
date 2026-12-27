@@ -17,8 +17,8 @@ decision, and enforces the answer itself.
 1. **Start**: the engine knows nothing about this session. Until it has learned 50 typing windows of a user, it answers
    CHALLENGE to every action that has no new typing, and learns from what is typed then.
 2. **In between**: low risk raises trust a little each time, high risk lowers it.
-3. **Trusted session**: from a trust score of 0.75 on, typing counts less and the limits are wider. One very strong
-   mismatch with the learned typing, or a block, sets trust back to zero.
+3. **Trusted session**: from a trust score of 0.75 on, typing counts less and the limits are wider. A block sets
+   trust back to zero. So should a strong mismatch with the user's own typing, but that is not proven yet (P-003).
 
 Modes, weights and limits: [decision-engine.md](decision-engine.md).
 

@@ -53,7 +53,17 @@ Not all signals are equal.
     BLOCK, whatever the other signals say.
 *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks counts from the second
     click on.
-*   **Identity**: the identity model needs at least 3 typing windows in the session. Its confidence is what it learned:
+*   **Context rule**: these pairs of `role` and `resource_target` give a BLOCK. The app chooses both texts; upper and lower
+    case make no difference.
+
+    | `role` is | and `resource_target` contains |
+    |---|---|
+    | `intern` | `prod` |
+    | `viewer` | `admin` |
+    | `analyst` | `secret` |
+
+*   **Identity**: meant to notice typing that is not the user's. Its effect is not proven. It needs at least 3 typing
+    windows in the session. Its confidence is what it learned:
     windows / 150 (`IDENTITY_MODEL_SAMPLES_REQUIRED`), at most 1. With a confidence of 0.6 or more, a risk of 0.95 or more
     is a BLOCK. With less, a risk of 0.98 or more is a CHALLENGE, once the session has had an ALLOW.
 

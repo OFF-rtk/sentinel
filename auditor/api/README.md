@@ -100,7 +100,7 @@ flowchart LR
 ### Enforcement & Strike System
 - **Provisional → Confirmed ban pipeline**: the engine sets a 5-minute provisional ban on BLOCK. The auditor's agent pipeline then reviews the audit record. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
 - **Strike escalation**: Strikes 1–2 → 1-hour ban (TTL 3600s). Strike 3+ → 24-hour ban (TTL 86400s). Strike counter persists for 7 days.
-- **False-positive pardons**: If the Judge/CISO overrides a BLOCK to ALLOW, the Enforcer deletes the `blacklist:{user_id}` key and optionally sends a pardon email via SMTP.
+- **False-positive pardons**: If the Judge/CISO overrides a BLOCK to ALLOW, the Enforcer deletes the `blacklist:{user_id}` key. The code can also send a pardon email, but only if the record has an email address. The engine's records have none, so today none is sent.
 - **Rate limiting**: 5 reviews per user in a window of 60 seconds that starts with the first one (Redis key `auditor:rate_limit:`).
 - **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both the engine and the Auditor read/write the same ban state in one Redis.
 
@@ -108,7 +108,8 @@ flowchart LR
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
 - The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
 - pgvector search: per search term, the nearest policy with a cosine similarity over 0.3
-- The models are told to judge only by the policies found
+- When no policy is near enough, a built-in one is used: block suspicious behaviour unless something exempts it
+- The first model is told to judge by these policies, the second to weigh all the signs together as well
 
 ### Resilience Patterns
 - Graceful degradation when Redis is offline
@@ -193,7 +194,7 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 | `REDIS_URL` | The same Redis as the engine |
 | `GROQ_API_KEY` | Optional: your key for the hosted language models |
 | `EMBEDDING_MODEL` | Folder of the embedding model; set in the image. Without it, the model is downloaded at the first start |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional: for pardon emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | For pardon emails. Not used today: the records have no email address |
 
 ## API Endpoints
 

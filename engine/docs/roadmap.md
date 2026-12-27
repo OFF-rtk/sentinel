@@ -18,8 +18,8 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 *   **Mobile Support**: The mouse rules are written for a desktop mouse or trackpad. Touch is not handled.
 *   **No measured results**: how often it is right or wrong, and how fast it is, come with the baseline (M3).
 *   **Session Handoff**: Cross-device sessions are treated as separate sessions with separate trust scores.
-*   **Cold start**: until 50 typing windows are learned (a window is 50 keystrokes, a new one every 5), a user is challenged
-    on every action without new typing.
+*   **Cold start**: until 50 typing windows are learned, a user is challenged on every action without new typing.
+    With small batches, a window takes about 50 keystrokes, so that is about 2,500 keystrokes (P-037).
 
 ## Older Ideas (not planned)
 

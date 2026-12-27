@@ -16,7 +16,9 @@ Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
 ## 2. Feature Extraction
 **File**: `core/processors/`
 
-*   **Keyboard**: windows of 50 keystrokes, a new one every 5. Per window: mean and standard deviation of the dwell time
+*   **Keyboard**: windows of 50 keystrokes. Inside one batch, a new one follows every 5 keystrokes. After a batch
+    that completed a window, counting starts again at zero with the next batch (P-037), so with small batches there is one
+    window about every 50 keystrokes. Per window: mean and standard deviation of the dwell time
     (key down to key up) and of the flight time (key up to the next key down), and the share of corrections.
 *   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
     efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
@@ -31,8 +33,9 @@ The feature vector is passed to multiple models:
     such clicks is a risk.
 *   **HST Anomaly**: River Half-Space Trees (`KeyboardAnomalyModel`) score each typing window against what the user's
     model learned. One per user, in Postgres.
-*   **Identity**: when the user has an identity model and the session has at least 3 typing windows, the model scores the
-    latest 3 to 5 and takes the average. Its confidence grows with what it learned: windows / 150, at most 1.
+*   **Identity**: a second model per user, meant to tell the user's typing from someone else's. Its effect is not proven
+    (P-003). It scores the latest 3 to 5 typing windows of the session and takes the average. Its confidence is meant to
+    grow with what it learned: windows / 150, at most 1.
 
 ## 4. Orchestration
 **File**: `core/orchestrator.py`
@@ -49,11 +52,10 @@ The `SentinelOrchestrator` class manages the lifecycle:
 **Files**: `persistence/model_store.py`, `core/orchestrator.py`
 
 *   **HST, first 50 windows**: an action without new typing windows gets a CHALLENGE instead of an ALLOW. The model learns
-    the session's windows after an ALLOW and after a CHALLENGE, in any mode. The windows are cleared after an ALLOW, so
-    the next action needs new typing.
+    the session's windows after an ALLOW and after a CHALLENGE, in any mode. Every action needs new typing
+    until then.
 *   **HST after that**: learns only after an ALLOW in NORMAL mode.
-*   **Identity**: learns only after an ALLOW with `mode == NORMAL`, `trust ≥ 0.65`, `navigator_risk < 0.50`,
-    `consecutive_allows ≥ 5`, and a context that has been stable for 30 seconds.
+*   **Identity**: has stricter conditions ([learning-safety.md](learning-safety.md)). Its effect is not proven (P-003).
 *   After an ALLOW, neither learns while learning is suspended ([learning-safety.md](learning-safety.md)).
 *   **Saving**: at once, with `learn_with_retry()`. A later BLOCK in the same session does not undo what was learned.
 

@@ -396,7 +396,8 @@ developer), **Open** (not decided).
 - **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
   use a new, published contract from M2. *Rejected*: fitting a product into formats that may not change.
 - **D-032** settles v2 D-022. Before money moves only the app's own proof counts, at least until M4 (confirmed by the
-  developer, 2026-12-27). For the payouts app that is the code of D-039. *Rejected*: only the typing challenge; only the app's own proof.
+  developer, 2026-12-27). For the payouts app that is the code of D-039. *Extended by D-043*: also before a
+  payout method or the account email changes. *Rejected*: only the typing challenge; only the app's own proof.
 - **D-033**: after a block the device is treated more strictly, not blocked (confirmed by the developer, 2026-12-27).
   *Rejected*: blocking the whole account (the owner loses access as well); refusing the device (easily renewed,
   and shared computers suffer); only the session. Depends on D-039.
