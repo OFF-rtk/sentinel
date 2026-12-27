@@ -48,7 +48,7 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 10. Everything reads `DATABASE_URL` and `REDIS_URL`, so deploying later is a configuration change.
 
 **Clean-up that can't wait**
-11. Details held back until fixed (D-026) (P-014).
+11. ✅ Done in the import (D-022): bot settings come from the environment.
 12. ✅ Removed from history in the import (D-022); still to do: download the GeoLite2 database at build time with your
     own MaxMind key (P-005).
 13. Fix the doc drift (D-1 to D-8): risk fusion described correctly, bug statuses, one Python version, one version
@@ -184,7 +184,6 @@ detection by comparing `v2.1` with the fixed version.
 
 | When | Question | Recommendation |
 |---|---|---|
-| Now | Details held back until fixed (D-026) | - |
 | M2 plan | Payment provider: Stripe test mode or a full mock | Stripe test mode for the real integration, a mock for bot runs |
 | M3 plan | How many volunteers, and consent wording for recording | At least 5 people, timing-only data, a clear consent screen |
 | M5 plan | Hosting provider | Decided by current free-tier limits, checked at the time |

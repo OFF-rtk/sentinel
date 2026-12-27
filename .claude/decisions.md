@@ -32,6 +32,7 @@ developer), **Open** (not decided).
 | D-024 | Measure on the real app: security fixes, then the payouts app and DraftKings attack, then the baseline; `v2.1` kept for comparison | Accepted |
 | D-025 | Show each security hole with a failing test on `v2.1`, after M0 and before the M1 fixes | Accepted |
 | D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
+| D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
 
 ---
 
@@ -123,8 +124,8 @@ developer), **Open** (not decided).
 ## D-012: Production grade
 - **Decided**: developer, 2026-12-27 ("make this production level… I want it to be able to do what it sets out to
   do"). **Status**: Accepted.
-- **Decision**: a claim is made only when Sentinel does it, measured; and the app around Sentinel must not have holes
-  bigger than the ones Sentinel closes. Concretely, "production grade" means:
+- **Decision**: a claim is made only when Sentinel does it, measured.
+  Concretely, "production grade" means:
   1. **Claims match evidence**: every README and case-study claim is backed by a result from the harness (D-011).
   2. Details held back until fixed (D-026).
   3. Details held back until fixed (D-026).
@@ -132,7 +133,7 @@ developer), **Open** (not decided).
   5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
   6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
      traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
-- **Why**: the 2026-12-16 audit (P-006 to P-012). Details held back until fixed (D-026).
+- **Why**: Sentinel should do what it sets out to do.
 
 ## D-013: The audit's findings are the bug list
 - **Decided**: developer, 2026-12-27. **Status**: Accepted.
@@ -244,9 +245,9 @@ developer), **Open** (not decided).
   - sentinel-core → `engine/`, sentinel-auditor → `auditor/`, vault-treasury → `legacy/vault-treasury/`, each with its
     full history, rewritten into its folder with `git-filter-repo` on copies (the original repos are untouched).
   - The 63 MB GeoLite2 database was removed from every imported commit (P-005).
-  - sentinel-bot → `attacks/` **without** history. Details held back until fixed (D-026).
+  - sentinel-bot → `attacks/`, imported as current files.
   - Before pushing, every history was scanned for keys, tokens, and connection strings: only
-    placeholders were found. Details held back until fixed (D-026).
+    placeholders were found.
   - These 5 commits were pushed straight to `main` as OFF-rtk, once, while the repo was empty and unprotected.
     Everything after this goes through branches and PRs.
 
@@ -304,5 +305,12 @@ developer), **Open** (not decided).
 ## D-026: What stays local for now
 - **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: Accepted.
 - **Decision**: the audit, P-007 to P-013, post 002 and any other text describing an unfixed hole stay out of the
-  public repo for now; such text is replaced by "Details held back until fixed (D-026)". `how-i-work.md` stays local until the developer confirms it.
+  public repo for now; such text is replaced by "Details held back until fixed (D-026)".
+  It returns when it is fixed or no longer applies. `how-i-work.md` stays local until the developer confirms it.
 - **Why**: publishing an unfixed hole helps an attacker before it helps a reader.
+
+## D-027: Limits for genuine users
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: at most 5% of genuine users may be challenged and at most 0.5% blocked. This replaces the 1% in the
+  first draft of the case study and matches D-014. Revisited once M3 has real numbers.
+- **Why**: a challenge is an extra check; a block locks out a real user, so blocking has the stricter limit.

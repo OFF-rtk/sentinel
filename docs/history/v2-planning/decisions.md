@@ -76,8 +76,7 @@ Status values: **Accepted** (decided), **Proposed** (recommended, waiting for th
   - **Decision path** (synchronous, p95 ≤ 100 ms): reads prepared features, ban state and in-memory models only.
   - **Telemetry path** (asynchronous): batched, onto a stream, turned into features by workers.
   - **Review path** (asynchronous): decision events, policy engine, LLM explanation.
-- **Rejected**: v1's shape, where a decision reloaded models from the database and did work inline.
-- **Why**: v1's 300 ms flush on two streams at 1,000 sessions is ~6,700 requests/s, beyond a free-tier VM and Redis quota. Batching, precomputing and keeping slow work off the request path is what makes the latency target possible.
+- **Why**: batching, precomputing and keeping slow work off the request path is what makes the latency target possible.
 
 ## D-007: The app's backend creates every session
 - **Decided**: agent design, in the diagram. **Status**: Accepted.

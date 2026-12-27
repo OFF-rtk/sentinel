@@ -27,7 +27,7 @@ One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into i
 |---|---|---|---|
 | `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Supabase | ~8,000 lines, ~3,000 of them tests |
 | `auditor/` | sentinel-auditor | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; tests are minimal |
-| `attacks/` | sentinel-bot (without history) | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
+| `attacks/` | sentinel-bot | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
 | `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
 
 Older records cite paths in the earlier repos: `sentinel-core/x` is `engine/x` here.
