@@ -30,7 +30,7 @@
 - [X] T013 Changed decisions in `engine/tests/test_same_decisions.py`; before and after in `results.md`
 - [X] T014 The attack tests before and after; `attacks/security/RESULT.md` and `expected-failures.txt`
 - [X] T015 Docs, the system spec's US4.2, problems, decision D-066
-- [ ] T016 Engine tests in one run, types, lint, method tests
+- [X] T016 Engine tests in one run, types, lint, method tests
 
 ## Coverage
 
