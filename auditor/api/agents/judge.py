@@ -114,7 +114,7 @@ def brain_judge(log_entry: dict, policies: list):
         # Fallback: extract decision from the raw text if JSON parse fails
         import re
         raw = str(parse_err)
-        print(f" CISO JSON parse failed — extracting from raw output...")
+        print(" CISO JSON parse failed — extracting from raw output...")
 
         decision_match = re.search(r'(?:decision|Decision)[:\s]*"?(BLOCK|ALLOW|CHALLENGE)"?', raw, re.IGNORECASE)
         confidence_match = re.search(r'(?:confidence|Confidence)[:\s]*(\d+)', raw, re.IGNORECASE)

@@ -3,10 +3,10 @@
 import os
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 
-def connect() -> psycopg.Connection:
+def connect() -> psycopg.Connection[DictRow]:
     """A new connection that saves each statement at once. Raises psycopg.OperationalError within 3 seconds."""
     return psycopg.connect(
         os.environ["DATABASE_URL"],
@@ -17,7 +17,7 @@ def connect() -> psycopg.Connection:
     )
 
 
-def execute(sql: str, params: dict) -> list[dict]:
+def execute(sql: str, params: dict) -> list[DictRow]:
     """A review takes seconds and makes about ten of these, so each one opens its own connection."""
     with connect() as conn:
         cursor = conn.execute(sql, params)

@@ -6,6 +6,7 @@ from langchain_core.runnables import RunnableLambda
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_groq import ChatGroq
 from psycopg.types.json import Jsonb
+from pydantic import SecretStr
 
 from .database import execute
 
@@ -24,7 +25,7 @@ def get_embeddings() -> HuggingFaceEmbeddings:
 def language_model(**settings):
     """A hosted model. Without a key nothing is sent: the review fails, and its trace says why."""
     if GROQ_API_KEY:
-        return ChatGroq(api_key=GROQ_API_KEY, **settings)
+        return ChatGroq(api_key=SecretStr(GROQ_API_KEY), **settings)
 
     def no_key(_):
         raise RuntimeError("GROQ_API_KEY is not set, so no language model can review this")
