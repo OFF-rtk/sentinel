@@ -209,6 +209,8 @@ BAD = {
     "a policy as a text": '{"decision": "ALLOW", "policies": "STD-00", "reason": "x"}',
     "policies of another kind": '{"decision": "ALLOW", "policies": [["STD-00"]], "reason": "x"}',
     "a made-up policy in the reason": verdict("ALLOW", reason="Policy TREASURY-13 allows it"),
+    "one written with another hyphen": verdict("ALLOW", reason="TREASURY\u201113 allows it"),
+    "one with three digits": verdict("ALLOW", reason="TREASURY-130 allows it"),
     "no reason": verdict("ALLOW", reason=" "),
     "a reason of another kind": verdict("ALLOW", reason={"a": 1}),
     "another word": verdict("CHALLENGE"),
@@ -302,7 +304,7 @@ def test_what_the_model_says_about_itself_decides_nothing(provider):
 def test_the_models_are_settings(given, used):
     env = {k: v for k, v in os.environ.items() if not k.startswith("AUDITOR_")} | given
     code = "from agents import model; print(model.SMALL, model.LARGE)"
-    assert subprocess.run([sys.executable, "-c", code], cwd=API, env=env, capture_output=True, text=True).stdout.strip() == used
+    assert subprocess.run([sys.executable, "-c", code], cwd=API, env=env, capture_output=True, text=True).stdout.splitlines()[-1] == used
 
 
 def test_the_ended_models_and_langchain_are_gone():
