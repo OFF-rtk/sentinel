@@ -1,0 +1,39 @@
+test_events_without_credentials_are_refused (__main__.NoAuthentication.test_events_without_credentials_are_refused) ... FAIL
+test_question_without_credentials_is_refused (__main__.NoAuthentication.test_question_without_credentials_is_refused) ... FAIL
+test_stranger_cannot_train_someone_elses_typing_model (__main__.NoAuthentication.test_stranger_cannot_train_someone_elses_typing_model) ... FAIL
+
+======================================================================
+FAIL: test_events_without_credentials_are_refused (__main__.NoAuthentication.test_events_without_credentials_are_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p010_priv12_no_authentication.py", line 18, in test_events_without_credentials_are_refused
+    self.assertIn(code, REFUSED)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+AssertionError: 204 not found in (401, 403)
+
+======================================================================
+FAIL: test_question_without_credentials_is_refused (__main__.NoAuthentication.test_question_without_credentials_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p010_priv12_no_authentication.py", line 12, in test_question_without_credentials_is_refused
+    self.assertIn(r.status_code, REFUSED)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 not found in (401, 403)
+
+======================================================================
+FAIL: test_stranger_cannot_train_someone_elses_typing_model (__main__.NoAuthentication.test_stranger_cannot_train_someone_elses_typing_model)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p010_priv12_no_authentication.py", line 28, in test_stranger_cannot_train_someone_elses_typing_model
+    self.assertEqual(after, before, "a caller with no credentials changed the victim's typing model")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 20 != 0 : a caller with no credentials changed the victim's typing model
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.342s
+
+FAILED (failures=3)
+    POST /stream/*, no credentials: {"keyboard": 204, "mouse": 204}
+    POST /evaluate, no credentials: [200, "{\"decision\":\"CHALLENGE\",\"risk\":0.5,\"mode\":\"NORMAL\",\"ban_expires_in_seconds\":null}"]
+    stream, evaluate: [204, 200, "{\"decision\":\"ALLOW\",\"risk\":0.0,\"mode\":\"NORMAL\",\"ban_expires_in_seconds\":null}"]
+    victim's learned windows, before and after: [0, 20]

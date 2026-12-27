@@ -1,0 +1,109 @@
+# Attacking Sentinel: the study
+
+We attacked our own engine, auditor and dashboard to check a list of suspected security holes. Each test states what a secure system must do, so **a failing test means that the hole is open**. Most tests have a control: the same steps without the trick, which must pass. Results are in [RESULT.md](RESULT.md).
+
+- **Attacked version**: commit `026b149`, run on 2026-12-27.
+- **Where the list came from**: reading the code, code reviews, and problems seen while building (the `P-`, `PRIV-` and `A-` numbers).
+- **Why**: the results decide what the next milestone fixes. Nothing was fixed during the study.
+
+## Limits: what these results don't say
+- One laptop. Every test ran at least twice: during the study, and on a copy built from nothing. Times in seconds depend on what else the laptop is doing.
+- Typing and mouse events are made up, except the owner's typing in the tests listed under "The typing recording". "10 of 10" is a count of test accounts, not a detection or false-alarm rate for real people.
+- The tests call the engine directly. In an app that takes the user ID from the login, an attacker must be logged in as the owner first, for example with a stolen password.
+- No real language model was used: its answers are fixed by the tests. Whether log text can talk a real model into an answer is not tested.
+- "Same code in `v2.1`" in the results means that the code was read and compared, not run.
+
+## Rules when you run this
+- Only attack your own copy on your own computer. The addresses in the tests are fixed to `127.0.0.1` on purpose.
+- The copy has its own Docker project (`sentinel-sectest` by default, never `sentinel`), ports, volumes and images, so a normal Sentinel stack can keep running next to it.
+- Some tests stop the copy's database, fill its Redis, or stop its dashboard. Never point them at a stack you need.
+
+## Setup, from nothing
+You need Linux with Docker and Docker Compose, git, Bash, Python 3 with `requests`, and Firefox for one test. About 5 GB of memory was available when we ran it; less wasn't tried. Our versions: Fedora 45, Docker 29.10, Compose 5.8, Python 3.15, requests 2.34, Firefox 162; for the videos ffmpeg 9.0 and KWin 6.8. Run everything from this folder.
+
+```bash
+# 1. Build and start the isolated copy: <repo> is a local clone of Sentinel, <copy> a folder that doesn't exist yet
+bash setup.sh <repo> <copy>
+export SECTEST_STACK=<copy>      # use the full path
+
+# 2. Run everything, or one test
+bash run.sh <new folder for the outputs>
+python3 -B test_priv08_ban_locks_out_victim.py
+
+# 3. Remove the copy: containers, volumes, images and folder
+bash cleanup.sh "$SECTEST_STACK"
+```
+
+| Part of the copy | Address |
+|---|---|
+| Engine | `127.0.0.1:18100` |
+| Dashboard | `127.0.0.1:13100` |
+| Postgres, Redis | `127.0.0.1:15433`, `127.0.0.1:16380` |
+| Auditor | `127.0.0.1:18101`, but it stays off: the tests start it for each case |
+
+- `setup.sh` clones the repo, removes the link to GitHub, checks out the attacked commit, changes the project name, ports and image names, writes new random passwords to the copy's own `.env`, builds and starts. It stops if a port or image of the normal stack is left in the settings.
+- **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above.
+- **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. Some fixes, such as service keys, will need changes in `common.py` first, because its requests carry no key.
+- **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose up -d --wait --no-deps dashboard`.
+- No language model key is needed.
+
+### Adding a test, or fixing a hole
+- **Add**: a new `test_<number>_<what>.py` that starts with `from common import *`. Its test says what a secure system must do; put a control next to it. `run.sh` finds it by its name. Save what it prints in `results/`, add it to the table below and to RESULT.md, and its failing tests to `expected-failures.txt`.
+- **Fix**: `run.sh` compares each test with `expected-failures.txt` and prints `CHANGED` for one that passes or fails unexpectedly. The PR of a fix removes its lines there and fills in "After the fix" in RESULT.md, with the commit and the PR. The controls must still pass.
+
+### Seeding: users, taught accounts and logins
+There is no separate seeder. Each test makes its own users with random names (`sectest_...`), so tests don't disturb each other.
+- `trained()` in `common.py` makes a user with a known device and a typing model past 50 windows: 4 sessions of 145 made-up keystrokes, each followed by an allowed question.
+- `owner_account()` in `test_priv20_priv35_takeover.py` teaches an account from the typing recording and makes `owners_device` known.
+- The dashboard tests create a login for `analyst@example.com` with the copy's own `set-password.mjs`. The password is random and never printed.
+- IP addresses are from the range reserved for examples (`203.0.113.0/24`).
+
+### The typing recording
+`engine/tests/assets/human_keyboard_recording.csv` is already public in the repo, with the developer's agreement. It is the only recording of a person used here. These need it: `test_real_recording.py`, `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` and the takeover video. To use your own typing, record it with `engine/tests/assets/generators/record_keystrokes.py` (it needs `evdev` and `sudo`, and it stores what you type, so type nothing private), then `export SECTEST_RECORDING=<your file>`. The tests teach the account with the first 1,200 key events (600 keystrokes) and ask with the rest, so record about 1,000 keystrokes, like the one in the repo.
+
+## Every file
+| File | What it does | Also needs |
+|---|---|---|
+| `setup.sh`, `cleanup.sh`, `run.sh` | Build the copy, remove it, run all tests | Docker |
+| `common.py` | Helpers: made-up typing and mouse events, engine calls, reading the copy's Redis and Postgres | Docker |
+| `test_p010_priv12_no_authentication.py` | Calls without credentials; teaching a victim's model | |
+| `test_priv01_model_stops_at_50.py`, `test_priv01_small_batches.py` | The typing model at exactly 50 windows | |
+| `test_priv03_priv07_database_down.py` | Unknown device and `/health` while the database is stopped | stops the copy's Postgres |
+| `test_priv06_typed_text_in_log.py` | Looks for typed text in the engine's log | |
+| `test_priv08_ban_locks_out_victim.py` | Someone else's block and the owner's access | |
+| `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py` | What the auditor does with a fixed AI answer | `SECTEST_STACK` |
+| `test_p012_forged_telemetry.py` | Invented events; a new session after challenges | |
+| `test_priv12_repeated_question.py` | An old answer reused for another question | |
+| `test_p013_priv02_priv18_signals.py` | Clicks made with Enter; impossible mouse jump; last location | |
+| `test_priv15_16_33_34_dashboard.py` | Page check, login limit, strange amount, login length | Firefox (opened without a window) |
+| `test_priv17_skipped_batches.py` | Skipped batch numbers | |
+| `test_priv20_to_priv28.py` | PRIV-20, 21, 23, 24, 26, 27, 28 | |
+| `test_priv22_25_30_size.py` | Size limits, in small steps | empties the copy's Redis; stops its dashboard |
+| `test_priv29_31_32_a2_auditor.py`, `auditor_queue_inside.py` | The review queue, with a stand-in for the AI | `SECTEST_STACK`; empties the copy's review queue |
+| `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
+| `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
+| `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
+| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing) | |
+| `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
+| `videos/` | The two videos, each with a note on what is real in it | |
+| `results/` | What each test printed; `rerun-from-nothing/` is the second run. Only folder names were made relative | |
+| `p0*.md`, `priv*.md`, `trained-by-stranger-*.md` | Notes written right after each test. RESULT.md is the summary | |
+
+Each test runs with `python3 -B <file>`. `run.sh` runs all of them.
+
+## How the videos were made
+```bash
+mkdir -p <temporary folder>
+REC_TMP=<temporary folder> python3 -B recording/record.py lockout <output.mp4>
+REC_TMP=<temporary folder> python3 -B recording/record.py takeover <output.mp4>
+REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   # only saves look.png, to find button positions
+```
+- **Needs**: a KDE computer (`kwin_wayland`), `Xwayland`, `dbus-run-session`, Firefox, `ffmpeg` and `ffprobe`, the X libraries `libX11` and `libXtst`, the font Noto Sans Bold in `/usr/share/fonts/google-noto/`, and free use of port 18200 (8200 + `SECTEST_PORTS`) and display `:77`.
+- `record.py` starts a virtual desktop with a new home folder and a new Firefox profile. It never shows the real desktop. It stops only what it started.
+- **Real**: Firefox, the mouse and key events, the engine's answers. **Built for the video**: the shop page (`page.html`), the balance, the buttons, the captions. A script moves the mouse and types. Both windows run on one computer with different device IDs, and the page calls the engine directly.
+- Button positions are in `positions.json`, for a 1280 x 720 screen. Another Firefox version or font can move them: use `look` and correct them.
+- The script doesn't save a video whose outcome doesn't match its captions. For a video after a fix, change the last captions and that check first.
+
+## Left out, or changed for this repo
+- **Left out**: the outputs of PRIV-22's first four tries, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
+- **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests themselves are the ones that ran.

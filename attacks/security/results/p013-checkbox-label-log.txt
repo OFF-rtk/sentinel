@@ -1,0 +1,5 @@
+2026-12-27 16:38:41,093 - core.orchestrator - INFO - [MOUSE] Teleportation detected: 0 moves before click (total: 3/3)
+2026-12-27 16:46:33,325 - core.orchestrator - INFO - [MOUSE] Teleportation detected: 0 moves before click (total: 1/2)
+2026-12-27 16:46:42,329 - core.orchestrator - INFO - [MOUSE] Teleportation detected: 0 moves before click (total: 2/5)
+2026-12-27 16:46:53,679 - core.orchestrator - INFO - [EVAL DEBUG] Raw scores: keyboard=0.6163, mouse=0.2857 (physics=0.0000, teleport=0.2857), kb_windows=1
+2026-12-27 16:46:53,680 - core.orchestrator - INFO - [EVAL DEBUG] ★ FINAL: risk=0.8014, decision=SentinelDecision.CHALLENGE, allow_threshold=0.5, challenge_threshold=0.85

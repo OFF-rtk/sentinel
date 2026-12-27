@@ -1,0 +1,17 @@
+test_typed_text_cannot_be_read_from_the_log (__main__.TypedTextInLog.test_typed_text_cannot_be_read_from_the_log) ... FAIL
+
+======================================================================
+FAIL: test_typed_text_cannot_be_read_from_the_log (__main__.TypedTextInLog.test_typed_text_cannot_be_read_from_the_log)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv06_typed_text_in_log.py", line 21, in test_typed_text_cannot_be_read_from_the_log
+    self.assertNotIn(TYPED, found[-len(TYPED):])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'correct horse battery' unexpectedly found in 'correct horse battery'
+
+----------------------------------------------------------------------
+Ran 1 test in 1.578s
+
+FAILED (failures=1)
+    typed: correct horse battery
+    read back from the engine's log: correct horse battery

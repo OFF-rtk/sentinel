@@ -583,4 +583,7 @@ developer), **Open** (not decided).
 - **Recordings**: the tests use `engine/tests/assets/human_keyboard_recording.csv`, the developer's own, public since the import; they decided
   on 2026-12-27 that it may stay (PRIV-13). New recordings, and those of volunteers, stay out (D-036).
 - **Corrected 2026-12-27**: this entry first said that the recording stays on the laptop. It was on `main` already.
+- **How a fix shows** (agent, 2026-12-27): the tests fail while a hole is open, and `expected-failures.txt` lists which. A fix removes its
+  lines. *Rejected*: marking them "expected to fail" in the code, as the plan first said, because the saved results then no longer look
+  like what a reader sees.
 - **Rejected**: only a summary (nobody could repeat it); a private folder (it can be lost, and can't be shown).
