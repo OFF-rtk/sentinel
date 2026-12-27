@@ -6,9 +6,9 @@ test_person_using_the_keyboard_is_not_blocked (__main__.Signals.test_person_usin
 Enter on a focused button makes the browser report a click without any mouse movement. ... ok
 
 ----------------------------------------------------------------------
-Ran 3 tests in 2.270s
+Ran 3 tests in 1.338s
 
 OK
     mouse score, strokes judged: [1.0, [{"velocity_mean": 0.23, "velocity_std": 0.04, "velocity_max": 0.29, "angle_mean": 0.09, "angle_std": 1.27, "curvature_mean": 0.17, "curvature_std": 0.2, "trajectory_efficiency": 1.0, "path_distance": 59.05, "linearity_error": 5.15, "time_diff_std": 1.41, "segment_count": 15}]]
-    decision, stored last visit of the user: ["ALLOW", "[51.5142, -0.0931, 1798409424.2910268, true]"]
+    decision, stored last visit of the user: ["ALLOW", "[51.5142, -0.0931, 1798413778.0287771]"]
     before, and after 2 clicks made with the Enter key: ["ALLOW", "ALLOW", null]

@@ -8,7 +8,7 @@ test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_wo
 test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 89.268s
+Ran 7 tests in 84.971s
 
 OK
     5 harmless, then the attack: model calls, results of the reviews: [2, [["RECOMMENDED", "BLOCK"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"]]]
