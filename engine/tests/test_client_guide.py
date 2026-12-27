@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from conftest import APP_KEY, REPO
 from main import app, state
 from tests.test_bad_input import new_id, typing
+from tests.test_blocks import line
 
 pytestmark = pytest.mark.integration
 
@@ -61,6 +62,20 @@ def test_without_an_answer_the_apps_own_rule_counts(guide, answer, action, rule)
     assert guide["decide"](with_engine_that(guide, answer, sessions=answer), **question(action)) == rule
 
 
+@pytest.mark.parametrize("later", [404, 429, 500, 503])
+def test_a_blocked_login_stays_blocked(guide, later):
+    """Also when the session ends before the block does: no new session, and no rule of the app's own that says ALLOW."""
+    answers, started = [httpx.Response(200, json={"decision": "BLOCK"})], []
+
+    def sessions():
+        started.append(1)
+        return httpx.Response(201, json={"session_id": "ses_x"})
+    client = with_engine_that(guide, lambda: answers.pop() if answers else httpx.Response(later), sessions)
+    assert [guide["decide"](client, **question()) for _ in range(3)] == ["BLOCK"] * 3
+    client.stream("keyboard", [])
+    assert len(started) == 1
+
+
 # --- With the real engine ----------------------------------------------------------
 
 @pytest.fixture
@@ -99,3 +114,14 @@ def test_another_device_in_the_session_is_not_allowed(guide, client):
     client.stream("keyboard", typing(3))
     client.device_id = "phone"
     assert guide["decide"](client, **question()) == "HOLD"
+
+
+def test_after_a_block_the_client_starts_no_new_session(guide, client):
+    """The session ends 30 minutes after its last use, the block after an hour."""
+    assert client.stream("mouse", line())
+    assert guide["decide"](client, **question()) == "BLOCK"
+    blocked = client.session_id
+    end(blocked)
+    assert not client.stream("keyboard", typing(3))
+    assert guide["decide"](client, **question()) == "BLOCK"
+    assert client.session_id == blocked
