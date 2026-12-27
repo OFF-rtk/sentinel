@@ -16,6 +16,12 @@ Three visits with the same 1,518 key events (about 759 keystrokes), on their kno
 
 The margin is thin: the owner's longest run of strange windows is 16 of the 20 that are needed (`engine/tests/replay/strange_runs.py`).
 
+**How 20 was chosen, and what the recording had to do with it.** The reason for a run: an owner's window is at 0.75 or more one time in four by definition, so one says
+nothing. Windows overlap (50 keys each, a new one every 5), so 20 in a row are 145 keys, or only about 3 windows' worth of separate typing; a shorter run happens
+easily by chance. 20 is also the most windows a session keeps. But the choice wasn't blind: runs of 10 and 20 were compared on this same recording (`research.md`), and 10
+asked the owner in 5% of questions, 20 in none. It was not tuned further, for example to 17, and no other person has tested it. So "36 of 36" is partly the
+number's own making. M3 measures it on people it has not seen.
+
 In the fixed sessions of `engine/tests/test_same_decisions.py`, before → after:
 
 | Session | Before | After |

@@ -685,6 +685,7 @@ developer), **Open** (not decided).
 - **Strange typing is 20 windows in a row at 0.75 or more**, judged from 100 learned windows on. An owner's window is that high one time in four, so one says nothing.
   *Rejected, measured on one recording*: the highest score, fading (owner asked in 59% of questions); only the far tail (4%, but only 3% of others noticed);
   runs of 10 (owner 5%); weighing it by how much was typed (PRIV-35).
+  The choice between 10 and 20 was made on the same recording that shows the result, so that result is no independent check. M3 has to give one.
   *Not taken, worth trying in M4*: comparing each feature with the owner's average noticed 90% of others and the owner never. It is a new detector, and one
   recording can't justify one.
 - **Learning only after an ALLOW without a bad sign**, on a known device or in a proven session. Both models learn the same windows once; an open strange run
