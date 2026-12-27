@@ -29,6 +29,8 @@ npm-debug.log*
 *.tsbuildinfo
 
 # Test files
+tests/
+vitest.config.mts
 *.test.ts
 *.test.tsx
 *.spec.ts

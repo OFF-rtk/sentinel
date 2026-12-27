@@ -37,7 +37,7 @@ This document outlines the specific threats Sentinel is designed to detect, as w
 
 When Sentinel issues a BLOCK:
 1.  **Provisional ban**: ML sets `blacklist:{user_id}` in Redis with a 5-minute TTL.
-2.  **Audit log**: The evaluation result is written to Postgres for the Auditor (the local stack connects the two in issue 4).
+2.  **Audit log**: The evaluation result is written to Postgres for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
 3.  **Agent review**: The Auditor's LLM pipeline (Triage → Intel → Judge → CISO) reviews the event against security policies.
 4.  **Confirmed ban**: If the agents confirm BLOCK, the Enforcer escalates to a 1-hour or 24-hour ban (based on strike count), overwriting the provisional TTL.
 5.  **Pardon**: If the agents override to ALLOW, the Enforcer deletes the blacklist key immediately.

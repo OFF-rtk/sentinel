@@ -1,9 +1,18 @@
-from .utils import supabase, embeddings
+from .database import execute
+from .utils import get_embeddings
+
+# <=> is the cosine distance, so 1 minus it is the similarity.
+NEAREST_POLICY = """
+    SELECT content, metadata FROM auditor.documents
+    WHERE 1 - (embedding <=> %(vector)s::vector) > 0.3
+    ORDER BY embedding <=> %(vector)s::vector
+    LIMIT 1
+"""
 
 def brain_intel(search_terms: list):
     """
     Step 2: The Retrieval.
-    Uses Local Embeddings to find the exact Policy ID in Supabase.
+    Uses Local Embeddings to find the exact Policy ID in Postgres (pgvector).
     """
 
     print(f" Intelligence Agent is searching policies for: {search_terms}")
@@ -11,18 +20,11 @@ def brain_intel(search_terms: list):
     found_policies = []
 
     for term in search_terms:
-        vector = embeddings.embed_query(term)
+        vector = get_embeddings().embed_query(term)
 
-        result = supabase.rpc("match_documents", {
-            "query_embedding": vector,
-            "match_threshold": 0.3,
-            "match_count": 1
-        }).execute()
-
-        if result.data:
-            for doc in result.data:
-                policy_text = f"{doc['content']} (Source: {doc['metadata']['policy_id']})"
-                found_policies.append(policy_text)
+        for doc in execute(NEAREST_POLICY, {"vector": str(vector)}):
+            policy_text = f"{doc['content']} (Source: {doc['metadata']['policy_id']})"
+            found_policies.append(policy_text)
 
     unique_policies = list(set(found_policies))
 

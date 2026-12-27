@@ -73,8 +73,7 @@ export default function HoloGlobe({ logs }: { logs: LogEntry[] }) {
     <div className="h-full w-full flex items-center justify-center bg-transparent">
       <Globe
         ref={globeEl}
-        globeImageUrl="//unpkg.com/three-globe/example/img/earth-dark.jpg"
-        bumpImageUrl="//unpkg.com/three-globe/example/img/earth-topology.png"
+        globeImageUrl="/earth.png"
         backgroundColor="rgba(0,0,0,0)"
 
         atmosphereColor="#00ff41"

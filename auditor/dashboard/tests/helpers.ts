@@ -1,0 +1,37 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { Pool } from "pg";
+
+export const owner = new Pool({ connectionString: process.env.TEST_OWNER_URL, max: 1 });
+export const SITE = "http://127.0.0.1:3100";
+
+/** An analyst with a password, made the way the README says. Returns the password. */
+export async function analyst(email: string, role: string) {
+  await owner.query("INSERT INTO dashboard.users (email, role) VALUES ($1, $2) ON CONFLICT DO NOTHING", [email, role]);
+  return setPassword(email);
+}
+
+export function setPassword(email: string) {
+  const script = path.join(import.meta.dirname, "../scripts/set-password.mjs");
+  const output = execFileSync(process.execPath, [script, email], { encoding: "utf8", stdio: "pipe" });
+  return output.trim().split(/\s/).at(-1)!;
+}
+
+/** Logs in and returns the cookie a browser would send. */
+export async function login(email: string, password: string) {
+  const { auth } = await import("@/lib/auth");
+  const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
+  if (!response.ok) throw new Error(`Login refused: ${response.status}`);
+  return cookieOf(response);
+}
+
+export const cookieOf = (response: Response) =>
+  response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+
+export const request = (url: string, cookie = "", init: RequestInit = {}) =>
+  new Request(SITE + url, { ...init, headers: { cookie, origin: SITE, "content-type": "application/json" } });
+
+export async function addRecord(event: string, createdAt: string) {
+  await owner.query("INSERT INTO engine.audit_logs (event_id, created_at, payload) VALUES ($1, $2, $3)", [
+    event, createdAt, { event_id: event, sentinel_analysis: { risk_score: 0.9 } }]);
+}

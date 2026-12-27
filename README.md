@@ -25,8 +25,18 @@ docker compose up --build --wait
 curl http://127.0.0.1:8100/health
 ```
 
-This starts Postgres (port 5433), Redis (6380) and the engine (8100), open to this computer only. The auditor and the
-dashboard join them in issue 4. `docker compose down` stops everything and keeps the data;
+This starts Postgres (port 5433), Redis (6380), the engine (8100), the auditor (8101) and the analyst dashboard (3100),
+open to this computer only. To open the dashboard, make a password for the example analyst, then log in at
+<http://127.0.0.1:3100>:
+
+```bash
+docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
+```
+
+Without your own Groq key the auditor doesn't review flagged records; it says so in their trace
+([the auditor](auditor/README.md)). Do you have a `.env` from before? Run the first line again: it adds what is missing.
+
+`docker compose down` stops everything and keeps the data;
 `docker compose down --volumes` also deletes the data. More: [the engine](engine/README.md),
 [storage](engine/docs/storage.md), [the optional location file](engine/assets/README.md).
 

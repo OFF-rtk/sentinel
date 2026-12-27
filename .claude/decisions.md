@@ -48,6 +48,8 @@ developer), **Open** (not decided).
 | D-040 | While recording, decisions are saved and not enforced | Accepted |
 | D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
 | D-042 | Typed characters may be sent for Sentinel's own challenge sentence only, checked and never stored | Accepted |
+| D-045 | New audit records wait for the auditor in a queue in Postgres | Proposed |
+| D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Proposed |
 | D-050 | What the checks on every pull request are | Proposed |
 
 ---
@@ -418,6 +420,43 @@ developer), **Open** (not decided).
 - **Rejected**: sending no characters (the engine would have to take the browser's word that the sentence was typed);
   sending everything typed there (someone may type something private into the wrong box).
 - **Limit**: a bot that reads the page can send the right characters too. The check shows a fresh answer, not a human.
+
+## D-045: New audit records wait in a queue in Postgres
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Status**: Proposed, until the developer merges the PR.
+- **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor reviews them one by one.
+  This replaces the hosted database's webhook, whose only caller was that database, so the webhook is removed.
+- **Rejected**: the engine calling the auditor (the engine would have to know it and wait for it); a database extension
+  that sends web requests (ties us to hosts that have it); letting the auditor read the engine's audit log (D-029 keeps
+  the logins apart, and it would need to remember where it was).
+- **Assumption**: every new record goes in, as the webhook's description said.
+- **Assumption** (chosen by the coordinator in the review of PR 14; the developer can overturn it): a record leaves the
+  queue only when its review has ended. A review cut off by a stop is done again after the restart. One that ended in an
+  error counts as ended.
+  - *How*: the auditor holds a lock on the row during the review, and the lock ends with its connection. *Rejected*: a
+    "taken" mark, which needs a rule for when a mark is too old.
+  - *Limit*: if the database connection breaks during a review, the lock is gone and the record can be reviewed a second
+    time, by another auditor or by the same one.
+  - *A stop between the outcome and the removal*: the record is looked at again. While the confirmed ban lasts, this adds
+    no second strike. After it has expired, or when the stop falls inside setting the ban, a second strike is possible.
+    A pardon is judged again too.
+- **Why**: works on any Postgres, the engine is unchanged, and a record waits when the auditor is down.
+- **Later**: this is what runs now. The mailbox in the system design (M2a) holds only flagged cases, and the engine adds
+  them itself.
+- **Without a Groq key** the auditor starts, sends nothing, and the trace of a flagged record says why it has no verdict.
+
+## D-046: The dashboard's login and live feed
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-019. **Status**: Proposed, until the developer merges the PR.
+- **Decision**:
+  - **Better Auth** for the login: sessions and users in our Postgres, with passkeys and OIDC as add-ons for later.
+    *Rejected*: Auth.js (its stable version has no own password login with sessions in a database, and its next version is
+    still a beta); writing it ourselves (D-019 asks for a well-known library).
+  - **No sign-up, no default password.** `scripts/set-password.mjs` makes a random one and shows it once.
+    *Rejected*: a password in `.env.example` or the example data, which would be public.
+  - **Sessions last 12 hours and are not extended.** *Assumption*: a working day. The live feed asks every 2 seconds, so an
+    extending session would never end while a page is open.
+  - **The live feed asks every 2 seconds.** *Rejected*: pushing over an open connection (Postgres notifications, a listener
+    per server, reconnecting), more parts for a delay an analyst won't notice.
+- **Why**: the browser only talks to the dashboard's own server, and nothing depends on a hosted service.
 
 ## D-050: The checks on every pull request
 - **Proposed**: agent, 2026-12-27 (issue 5). **Status**: Proposed.

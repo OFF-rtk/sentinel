@@ -1,5 +1,10 @@
 packages:
   - .
 ignoredBuiltDependencies:
+  - esbuild
   - sharp
   - unrs-resolver
+# Up to 0.182 three crashes while loading in a browser without WebGPU, such as Firefox on Linux (P-032).
+# It comes with react-globe.gl, which accepts any version from 0.179 on.
+overrides:
+  three: 0.183.2

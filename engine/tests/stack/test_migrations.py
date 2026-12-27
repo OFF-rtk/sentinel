@@ -14,9 +14,13 @@ ALLOWED = {
     "auditor": {
         "auditor.agent_traces": "SELECT INSERT",
         "auditor.documents": "SELECT INSERT UPDATE DELETE",
+        "auditor.review_queue": "SELECT UPDATE DELETE",
     },
     "dashboard": {
         "dashboard.users": "SELECT INSERT UPDATE DELETE",
+        "dashboard.sessions": "SELECT INSERT UPDATE DELETE",
+        "dashboard.accounts": "SELECT INSERT UPDATE DELETE",
+        "dashboard.verifications": "SELECT INSERT UPDATE DELETE",
         "engine.audit_logs": "SELECT",
         "auditor.agent_traces": "SELECT",
     },
@@ -48,6 +52,22 @@ def test_each_login_can_do_only_what_its_service_needs(database, service):
 def test_a_login_is_really_refused(database):
     with psycopg.connect(database["engine"]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("SELECT * FROM dashboard.users")
+
+
+def test_a_new_audit_record_waits_for_its_review(database):
+    """The engine only adds its record, as before; the auditor finds it in the queue (issue 4)."""
+    with psycopg.connect(database["engine"]) as conn:
+        conn.execute("INSERT INTO engine.audit_logs (event_id, payload) VALUES ('evt_queue', '{\"a\": 1}')")
+    with psycopg.connect(database["auditor"]) as conn:
+        assert conn.execute("DELETE FROM auditor.review_queue RETURNING payload").fetchall() == [({"a": 1},)]
+    with psycopg.connect(database["owner"]) as conn:
+        conn.execute("DELETE FROM engine.audit_logs WHERE event_id = 'evt_queue'")
+
+
+def test_example_data_is_not_reviewed(database):
+    load_migrate().migrate(database["owner"], {}, seed=True)
+    with psycopg.connect(database["owner"]) as conn:
+        assert conn.execute("SELECT count(*) FROM auditor.review_queue").fetchone()[0] == 0
 
 
 def test_policy_search_works(database):

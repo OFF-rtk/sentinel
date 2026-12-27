@@ -1,28 +1,29 @@
-# Python
-FROM python:3.13-slim
+FROM python:3.13.18-slim-trixie
 
-# Set working directory
 WORKDIR /app
 
-# Install system dependencies for ML libraries
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+# The CPU build of PyTorch first (avoids ~1.2GB of CUDA/nvidia packages)
+RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 
-# Copy requirements first for layer caching
 COPY requirements.txt .
-
-# Install CPU-only PyTorch first (avoids ~1.2GB of CUDA/nvidia packages)
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-
-# Install remaining Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
-COPY . .
+# The embedding model goes into the image, at a fixed version. Running it then needs no download.
+ENV EMBEDDING_MODEL=/models/all-MiniLM-L6-v2
+RUN python -c "import os; from sentence_transformers import SentenceTransformer as S; \
+S('sentence-transformers/all-MiniLM-L6-v2', revision='1110a243fdf4706b3f48f1d95db1a4f5529b4d41').save(os.environ['EMBEDDING_MODEL'])" \
+    && rm -rf /root/.cache
+ENV HF_HUB_OFFLINE=1
 
-# Expose the API port
+COPY main.py .
+COPY agents/ agents/
+
+RUN useradd --create-home --uid 1000 appuser
+USER appuser
+
+# So that print() shows up in `docker compose logs` at once
+ENV PYTHONUNBUFFERED=1
+
 EXPOSE 8000
 
-# Run the API server
 CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -29,8 +29,8 @@ Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests 
 ### Ban Lifecycle
 1. **Provisional ban** (engine): on a BLOCK decision the engine sets `blacklist:{user_id}` for 5 minutes, unless a ban
    is already there.
-2. **Audit log**: the result is written to `engine.audit_logs`. In the old hosted setup a webhook then called the
-   Auditor. The local stack has no webhook yet: that comes with the auditor (issue 4).
+2. **Audit log**: the result is written to `engine.audit_logs`. A trigger puts a copy in
+   `auditor.review_queue`. It leaves the queue when the Auditor's review has ended.
 3. **Confirmed ban** (Auditor): replaces the key with one of 1 hour or 24 hours, by strike count.
 4. **Pardon** (Auditor): deletes the key.
 
@@ -45,10 +45,11 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only) | |
-| `auditor` | `sentinel_auditor` | `agent_traces`, `documents` | |
-| `dashboard` | `sentinel_dashboard` | `users` | `engine.audit_logs`, `auditor.agent_traces` |
+| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`) | |
+| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces` |
 
-The auditor and the dashboard start using theirs in issue 4.
+What the auditor and the dashboard do with theirs: [the auditor](../../auditor/api/README.md),
+[the dashboard](../../auditor/dashboard/README.md).
 
 | Engine table | One row per | Holds | Class |
 |---|---|---|---|

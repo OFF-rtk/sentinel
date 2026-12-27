@@ -42,7 +42,7 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | Doc | Describes | Update when |
 |---|---|---|
 | `auditor/README.md` | The two services and how they deploy | Components or setup change |
-| `auditor/api/README.md` | The review pipeline, models, policy search | Pipeline steps, models, prompts, policies or the decision rules change |
+| `auditor/api/README.md` | The review pipeline, models, policy search | Pipeline steps, the review queue, models, prompts, policies or the decision rules change |
 | `auditor/dashboard/README.md` | The analyst dashboard | Screens, auth or data feed change |
 
 ## Attacks (`attacks/`)

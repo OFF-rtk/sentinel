@@ -26,12 +26,12 @@ flowchart LR
     classDef db fill:#2e1065,stroke:#f472b6,stroke-width:2px,color:#fce7f3,shape:cylinder
 
     %% --- Graph ---
-    subgraph External
-        WH[Supabase Webhook]:::input
+    subgraph External["Postgres"]
+        WH[(review_queue)]:::db
     end
     
     subgraph API["Sentinel API"]
-        GW[Gateway + HMAC Verify]:::security
+        GW[Worker: one record at a time]:::security
         ENF1[Rate Limiter]:::security
         ENF2[Blacklist Check]:::security
         
@@ -48,7 +48,7 @@ flowchart LR
     
     subgraph State["State Layer"]
         RD[(Redis)]:::db
-        SB[(Supabase pgvector)]:::db
+        SB[(Postgres pgvector)]:::db
     end
     
     %% --- Connections ---
@@ -80,35 +80,42 @@ flowchart LR
 | **Intel** | MiniLM (Local) | Performs semantic search against policy database via pgvector. | **Privacy & Speed**: Embeddings generated locally within the container; no external API calls. |
 | **Judge** | Llama 3.1 8B (Groq) | Makes initial ALLOW/BLOCK decisions based on policies. | **Cost Efficiency**: Handles 90% of traffic using a smaller, cheaper model. |
 | **CISO** | Llama 3.3 70B (Groq) | Escalation path when Judge confidence is <90%. | **High Fidelity**: Reserves expensive SOTA reasoning only for complex edge cases. |
-| **Enforcer**| Redis | Strike escalation, blacklisting, and false-positive pardons. Provisional bans (5 min, set by Sentinel ML) are escalated to confirmed bans (1h for strikes 1–2, 24h for strike 3+) with a 7-day strike window. | **Distributed State**: Shared `blacklist:{user_id}` and `global_strikes:{user_id}` keys are readable by all services on the same Upstash instance. |
+| **Enforcer**| Redis | Strike escalation, blacklisting, and false-positive pardons. Provisional bans (5 min, set by Sentinel ML) are escalated to confirmed bans (1h for strikes 1–2, 24h for strike 3+) with a 7-day strike window. | **Distributed State**: Shared `blacklist:{user_id}` and `global_strikes:{user_id}` keys are shared with the engine through one Redis. |
 
 ## Core Features
 
-### Webhook Security
-- HMAC-SHA256 signature verification for Supabase webhooks
-- Dual validation support (secret header + cryptographic signature)
-- Request rejection without valid credentials
+### Taking new records
+- A trigger on `engine.audit_logs` copies every new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`).
+- One worker reviews the oldest record, removes it from the queue, then goes to the next. Empty queue: it looks again after 1 second.
+- During its review a record stays in the queue, locked, so a second auditor skips it. If the database connection breaks during a review, the lock is gone and the record can be reviewed a second time, by another auditor or by the same one.
+- Stopped during a review? The lock ends with the connection, and the next start does that review again from the beginning. Its trace then shows the first steps twice.
+- Stopped after the ban, but before the record left the queue? The record is looked at again. While the confirmed ban lasts, that ends at "User Blacklisted (confirmed)" and adds no second strike.
+- Records that arrive while the auditor is down wait for it.
+- Nothing outside the database can start a review: the HTTP API has only a health check.
 
 ### Enforcement & Strike System
-- **Provisional → Confirmed ban pipeline**: Sentinel ML sets a 5-minute provisional ban on BLOCK. When the audit log webhook fires, the auditor's agent pipeline reviews the event. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
+- **Provisional → Confirmed ban pipeline**: Sentinel ML sets a 5-minute provisional ban on BLOCK. The auditor's agent pipeline then reviews the audit record. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
 - **Strike escalation**: Strikes 1–2 → 1-hour ban (TTL 3600s). Strike 3+ → 24-hour ban (TTL 86400s). Strike counter persists for 7 days.
 - **False-positive pardons**: If the Judge/CISO overrides a BLOCK to ALLOW, the Enforcer deletes the `blacklist:{user_id}` key and optionally sends a pardon email via SMTP.
 - **Rate limiting**: Redis-backed sliding window (5 requests/60s per user, prefixed `auditor:rate_limit:`).
-- **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both Sentinel ML and the Auditor read/write the same ban state on a single Upstash Redis instance.
+- **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both Sentinel ML and the Auditor read/write the same ban state in one Redis.
 
 ### RAG Policy Retrieval
-- HuggingFace MiniLM embeddings (local, no API calls)
-- Supabase pgvector for semantic similarity search
+- HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
+- The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
+- pgvector search: per search term, the nearest policy with a cosine similarity over 0.3
 - Policy grounding prevents hallucinated decisions
 
 ### Resilience Patterns
 - Graceful degradation when Redis is offline
 - Fallback search terms when LLM parsing fails
-- Error tracing persisted to Supabase for dashboard replay
+- Error tracing stored for dashboard replay
+- Without `GROQ_API_KEY` nothing is sent to a language model: a flagged record ends with the trace `JUDGE FAILED` and the reason, and no ban changes
+- After an error, such as a database that is away, the worker waits 5 seconds and goes on
 
 ### Real-time Tracing
-- Every agent thought written to `agent_traces` table
-- Supabase Realtime broadcasts to connected dashboards
+- Every agent thought is added to `auditor.agent_traces`
+- The dashboard asks its own server for new steps every 2 seconds
 - Full investigation replay from stored trace history
 
 ### Structured JSON Logging
@@ -133,51 +140,54 @@ Query the `agent_traces` table directly for compliance audits, SIEM integration,
 
 ```
 api/
-├── main.py              # FastAPI app, webhook handler, orchestrator
+├── main.py              # FastAPI app, the worker that takes new records, orchestrator
 ├── agents/
 │   ├── triage.py        # Risk scoring, search term extraction
-│   ├── intel.py         # RAG retrieval via Supabase vector search
+│   ├── intel.py         # Policy search with pgvector
+│   ├── policies.py      # The policies, and storing them at the start
 │   ├── judge.py         # Junior/Senior LLM decision chain
 │   ├── enforcer.py      # Redis blacklist, rate limiting, kill switch
-│   └── utils.py         # LLM clients, embeddings, Supabase client
-├── Dockerfile           # Python 3.13 slim image
+│   ├── utils.py         # LLM clients, embeddings, traces
+│   └── database.py      # Postgres connection
+├── setup/               # By hand: made-up audit logs, and a check of the Groq key
+├── tests/               # On the local stack, without a Groq key
+├── Dockerfile           # Python 3.13 slim image, with the embedding model
 └── requirements.txt
 ```
 
-## Quick Start
+## Run it
+
+It starts with the rest of the stack: [the README at the top](../../README.md). To have flagged records reviewed, put your
+own Groq key in `.env` as `GROQ_API_KEY` and run `docker compose up --wait` again. The records are then sent to Groq.
+
+### Tests
+They need the stack's Postgres and Redis, and use a database of their own. Python 3.13:
 
 ```bash
-# Clone repository
-git clone https://github.com/your-repo/sentinel-auditor.git
-cd sentinel-auditor/auditor
-
-# Configure environment
-cp api/.env.example api/.env
-# Edit api/.env with your keys:
-#   SUPABASE_URL, SUPABASE_KEY, GROQ_API_KEY, SUPABASE_WEBHOOK_SECRET
-
-# Launch full stack
-docker-compose up --build
+cd auditor/api
+python3.13 -m venv venv && source venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
+pip install -r requirements.txt pytest
+python -m pytest
 ```
 
-The API runs at `http://localhost:8000`.
+## Settings
 
-## Environment Variables
+`compose.yaml` sets the first three.
 
 | Variable | Description |
 |----------|-------------|
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_KEY` | Supabase service role key |
-| `GROQ_API_KEY` | Groq API key for LLM inference |
-| `SUPABASE_WEBHOOK_SECRET` | Shared secret for webhook verification |
-| `REDIS_URL` | Upstash Redis connection string (`rediss://...`) |
+| `DATABASE_URL` | Postgres, with the login `sentinel_auditor` |
+| `REDIS_URL` | The same Redis as the engine |
+| `GROQ_API_KEY` | Optional: your key for the hosted language models |
+| `EMBEDDING_MODEL` | Folder of the embedding model; set in the image. Without it, the model is downloaded at the first start |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional: for pardon emails |
 
 ## API Endpoints
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/` | GET | Health check |
-| `/webhook/audit` | POST | Receives audit logs from Supabase. Triggers agent pipeline. |
 
 ## Technology Stack
 
@@ -185,6 +195,6 @@ The API runs at `http://localhost:8000`.
 - **LLM Orchestration**: LangChain, LangGraph
 - **Inference**: Groq (Llama 3.1 8B, Llama 3.3 70B)
 - **Embeddings**: HuggingFace Transformers (MiniLM-L6-v2)
-- **Vector Store**: Supabase with pgvector extension
-- **State**: Redis (Upstash, shared with Sentinel ML)
+- **Vector Store**: Postgres with the pgvector extension
+- **State**: Redis (shared with the engine)
 - **Container**: Docker, Docker Compose

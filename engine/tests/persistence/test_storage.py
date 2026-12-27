@@ -33,10 +33,13 @@ def memory(monkeypatch):
 
 @pytest.fixture
 def owner(database):
-    """The database owner, to look at rows and damage them. Starts every test with empty tables."""
+    """The database owner, to look at rows and damage them. Every test starts with empty tables."""
     with psycopg.connect(database["owner"], autocommit=True) as conn:
-        conn.execute("TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs")
+        # A trigger copies audit records to the review queue. Emptied afterwards too: other tests look at it.
+        empty = "TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs, auditor.review_queue"
+        conn.execute(empty)
         yield conn
+        conn.execute(empty)
 
 
 @pytest.fixture

@@ -113,6 +113,17 @@ Entry format:
 
 ## Fixed
 
+## P-032: The dashboard crashed in Firefox right after the login
+- **Status**: Fixed (verified by `auditor/dashboard/tests/globe.test.tsx` and by the QA steps in Firefox 162 and Chromium, PR 14).
+- **Found**: 2026-12-27, by the developer, testing PR 14 in Firefox.
+- **What we saw**: "Application error: a client-side exception has occurred". The feed was gone too.
+- **Cause**: `three` 0.182, the globe's drawing library, reads a WebGPU constant while loading, and this Firefox has no
+  WebGPU. `main` has the same version. Every browser check until then ran in Chromium, while the developer uses Firefox.
+- **Fix**: `three` 0.183.2, which has its own value for that constant. If the globe still can't load or draw, a short message
+  takes its place and the rest of the page stays. The globe's map now comes from the dashboard itself; the old pictures
+  came from another website, and Firefox blocked them.
+- **Lesson**: test in the browser the developer uses. QA steps name the browsers they were tried in.
+
 ## P-031: A test passed only where the bot is signed in to GitHub
 - **Status**: Fixed (verified by the check "Method tests" on PR 13, on a machine without any account).
 - **Found**: 2026-12-27, by the first run of the new checks: 637 passed, 1 failed. On the laptop all 638 passed.
@@ -128,6 +139,34 @@ Entry format:
 - **Cause**: the numbers were written as goals and ticked by hand. The check that ran asked for 80%, over three folders.
 - **Fix**: the doc shows measured numbers, and the workflow keeps the 80% limit. Raising the coverage is not part of issue 5.
 - **Lesson**: a tick in a document is a claim. Let the check print the number.
+
+## P-028: A stop during a review lost the record
+- **Status**: Fixed (verified by a test that stops the auditor half-way, and by `docker stop`, PR 14).
+- **Found**: 2026-12-27, by the reviewer session of PR 14, stopping the auditor during a slow review.
+- **Cause**: taking a record deleted it before the review, as the old webhook also handed each record over only once.
+- **Fix**: the record stays in the queue, locked, until its review has ended (D-045).
+- **Lesson**: a queue needs a test that stops the worker half-way.
+
+## P-027: Two engine tests failed when all tests ran together
+- **Status**: Fixed (verified by running the whole folder in one go, PR 14).
+- **Found**: 2026-12-27, by the reviewer session of PR 14. Issue 4 had run the folder in parts and added up the results.
+- **Cause**: the storage tests write audit records, the new trigger copies them, and they stayed in the review queue.
+- **Fix**: those tests empty the queue too.
+- **Lesson**: run the tests the way the README says. Parts that pass don't prove the whole.
+
+## P-026: The password script worked in the tests but not in the container
+- **Status**: Fixed (verified by running it in the container, issue 4).
+- **Found**: 2026-12-27, by the developer session of issue 4, starting the stack by hand.
+- **What we saw**: `Cannot find package 'better-auth'`, while all 16 dashboard tests passed.
+- **Cause**: Next.js's small build packs libraries into its own files, so a script beside it can't load them.
+- **Fix**: the build packs the script into one file too (`build:script` in `auditor/dashboard/package.json`).
+- **Lesson**: tests that run on the laptop don't prove the image. Run every documented command where it will run.
+
+## P-025: The dashboard's image could not be built after the import
+- **Status**: Fixed (verified by building and starting it, issue 4).
+- **Found**: 2026-12-27, by the developer session of issue 4, reading the code.
+- **Cause**: the Dockerfile copies Next.js's "standalone" build, but that setting was switched off in `next.config.ts`.
+- **Fix**: the setting is on. The versions of Node.js, Python, pnpm and PyTorch are now fixed too.
 
 ## P-022: The design made an exception to a decision without saying so
 - **Status**: Fixed in PR 12 (no automatic test: every document that mentions typed characters was searched and compared).
@@ -236,5 +275,5 @@ Some rows are held back for now.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
-| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's goes in issue 4 |
+| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's is gone too (issue 4) |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-003 (D-3) | M0 docs pass |

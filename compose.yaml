@@ -1,8 +1,8 @@
 # Sentinel on a laptop: `docker compose up --build --wait`. See README.md.
 #
 # Ports are open on this computer only, on numbers that other projects here don't use:
-#   Postgres 5433, Redis 6380, engine 8100. Kept free for issue 4: auditor 8101, dashboard 3100.
-# Memory limits add up to 1.4 GB, so the auditor and the dashboard fit in the 3 GB of SC-002.
+#   Postgres 5433, Redis 6380, engine 8100, auditor 8101, dashboard 3100.
+# Memory limits add up to 2.75 GB, under the 3 GB of SC-002.
 name: sentinel # the same in every worktree, so there is one database and not one per folder
 
 x-engine: &engine
@@ -82,6 +82,45 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     mem_limit: 512m
+
+  # Reviews every new audit record, one after the other.
+  auditor:
+    image: sentinel-auditor:local
+    build: ./auditor/api
+    environment:
+      DATABASE_URL: postgresql://sentinel_auditor:${AUDITOR_DB_PASSWORD}@postgres:5432/sentinel
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      GROQ_API_KEY: ${GROQ_API_KEY:-} # optional, see .env.example
+    ports:
+      - "127.0.0.1:8101:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 1g
+
+  dashboard:
+    image: sentinel-dashboard:local
+    build: ./auditor/dashboard
+    environment:
+      DATABASE_URL: postgresql://sentinel_dashboard:${DASHBOARD_DB_PASSWORD}@postgres:5432/sentinel
+      BETTER_AUTH_SECRET: ${DASHBOARD_AUTH_SECRET:?run scripts/create-env.sh first}
+      BETTER_AUTH_URL: http://127.0.0.1:3100
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3100
+    ports:
+      - "127.0.0.1:3100:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 384m
 
 volumes:
   database:

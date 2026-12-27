@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // output: "standalone", // uncomment for development
+  output: "standalone", // the Dockerfile copies this small build
 };
 
 export default nextConfig;

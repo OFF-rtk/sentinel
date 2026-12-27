@@ -36,6 +36,9 @@ FROM (VALUES
 ) AS example (event_id, at, user_id, device, ip, country, city, lat, lng, action, risk, decision, signs)
 ON CONFLICT DO NOTHING;
 
+-- The examples come with their reviews, so the auditor doesn't get to see them.
+DELETE FROM auditor.review_queue WHERE payload->>'environment' = 'demo';
+
 INSERT INTO auditor.agent_traces (event_id, agent_role, status, output)
 SELECT 'evt_demo_3', step.*
 FROM (VALUES

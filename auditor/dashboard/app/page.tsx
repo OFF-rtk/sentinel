@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient"
+import { authClient } from "@/lib/authClient";
+import { usePolling } from "@/lib/usePolling";
 import LogFeed from "@/components/dashboard/LogFeed";
+import OnlyIfItWorks from "@/components/dashboard/OnlyIfItWorks";
 
 const HoloGlobe = dynamic(() => import("@/components/dashboard/HoloGlobe"), {
   ssr: false,
@@ -66,71 +68,26 @@ export type LogPayload = {
 };
 
 export type LogEntry = {
-  id: number;
+  id: string;
+  event_id: string;
   created_at: string;
   payload: LogPayload;
 };
 
 export default function Home() {
   const router = useRouter();
-  const [logsMap, setLogsMap] = useState<Map<string, LogEntry>>(new Map());
-
-  const logs = useMemo(() => {
-    return Array.from(logsMap.values()).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    ).slice(0, 25);
-  }, [logsMap]);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    await authClient.signOut();
     router.push("/login");
     router.refresh();
   };
 
-  useEffect(() => {
-    const fetchInitial = async () => {
-      const { data } = await supabase
-        .from("audit_logs")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(25);
-      if (data) {
-        setLogsMap((prev) => {
-          const newMap = new Map(prev);
-          data.forEach((log) => {
-            // Only add if not already present
-            if (!newMap.has(log.payload.event_id)) {
-              newMap.set(log.payload.event_id, log);
-            }
-          });
-          return newMap;
-        });
-      }
-    };
-    fetchInitial();
-
-    const channel = supabase
-      .channel("matrix-feed")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "audit_logs" },
-        (payload) => {
-          const newLog = payload.new as LogEntry;
-          setLogsMap((prev) => {
-            // Skip if already exists
-            if (prev.has(newLog.payload.event_id)) return prev;
-            const newMap = new Map(prev);
-            newMap.set(newLog.payload.event_id, newLog);
-            return newMap;
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    }
-  }, []);
+  // Without a new record the list stays the same object, so the globe doesn't start over
+  usePolling<LogEntry[]>("/api/logs", (newest) => {
+    setLogs((shown) => shown.length === newest.length && shown[0]?.id === newest[0]?.id ? shown : newest);
+  });
 
   const activeThreats = logs.filter(l => (l.payload.sentinel_analysis?.risk_score || 0) > 0.5).length;
 
@@ -171,7 +128,9 @@ export default function Home() {
 
         <div className="col-span-2 relative flex items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-zinc-900 to-black">
           <div className="absolute inset-0 z-0 flex items-center justify-center">
-            <HoloGlobe logs={logs} />
+            <OnlyIfItWorks instead={<p className="text-xs text-zinc-500">The globe can&apos;t be shown in this browser. Everything else works.</p>}>
+              <HoloGlobe logs={logs} />
+            </OnlyIfItWorks>
           </div>
 
           <div className="absolute inset-0 z-10 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10"></div>

@@ -1,31 +1,26 @@
 # Sentinel Auditor
 
-**Agentic Transaction Auditing for Behavioral Security**
+The part of Sentinel that reviews what the engine decided, and shows it to an analyst.
 
-Sentinel Auditor is the investigation and compliance layer of the Sentinel ecosystem. It intercepts flagged transactions from the Vault Treasury pipeline, runs them through a hierarchical LLM reasoning chain (routing between fast and reasoning models), and produces auditable investigation traces — replacing static fraud rules with semantic policy evaluation.
+| Service | What it does | Docs | Address |
+|---|---|---|---|
+| **API** (`api/`) | Reviews every new audit record: triage, policy search, a verdict by hosted language models | [api/README.md](api/README.md) | <http://127.0.0.1:8101> |
+| **Dashboard** (`dashboard/`) | Where analysts log in, watch new records arrive and open an investigation | [dashboard/README.md](dashboard/README.md) | <http://127.0.0.1:3100> |
 
-The system is split into two independently deployable services:
+Both start with the rest of the stack: see [the README at the top](../README.md). No hosted database is needed.
 
-## Components
-
-| Service | Description | Docs |
-|---------|-------------|------|
-| **API** | FastAPI backend — agentic RAG pipeline, LLM orchestration, policy retrieval, Supabase persistence | [API README](auditor/api/README.md) |
-| **Dashboard** | Next.js SOC interface — real-time log feed, 3D threat globe, agent decision replay graph | [Dashboard README](auditor/dashboard/README.md) |
-
-## Quick Start
-
-```bash
-cd auditor
-docker-compose up --build
+```mermaid
+flowchart LR
+    E[Engine] -->|adds a record| L[(engine.audit_logs)]
+    L -->|trigger copies it| Q[(auditor.review_queue)]
+    Q -->|takes the oldest| A[Auditor API]
+    A -->|each step| T[(auditor.agent_traces)]
+    A <-->|bans, strikes| R[(Redis)]
+    A -.->|only with your key| G[Groq]
+    L --> D[Dashboard server]
+    T --> D
+    D -->|asked every 2 seconds| B[Analyst's browser]
 ```
 
-| Service | URL |
-|---------|-----|
-| API | `http://localhost:8000` |
-| Dashboard | `http://localhost:3001` |
-
-## Related Repositories
-
-- [**Sentinel ML**](https://github.com/OFF-rtk/sentinel-core) — Behavioral biometric engine (keystroke dynamics, mouse physics, trust scoring)
-- [**Vault Treasury**](https://github.com/OFF-rtk/vault-treasury) — Treasury management platform protected by Sentinel
+The tables are in [`db/migrations/`](../db/migrations); each service has its own database login
+([storage](../engine/docs/storage.md)).

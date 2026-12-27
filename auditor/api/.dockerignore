@@ -23,8 +23,6 @@ __pycache__/
 tests/
 *.test.py
 
-# Backup
-backup/
 
 # Logs
 *.log
