@@ -1,0 +1,86 @@
+# Sentinel on a laptop: `docker compose up --build --wait`. See README.md.
+#
+# Ports are open on this computer only, on numbers that other projects here don't use:
+#   Postgres 5433, Redis 6380, engine 8100. Kept free for issue 4: auditor 8101, dashboard 3100.
+# Memory limits add up to 1.4 GB, so the auditor and the dashboard fit in the 3 GB of SC-002.
+name: sentinel # the same in every worktree, so there is one database and not one per folder
+
+x-engine: &engine
+  image: sentinel-engine:local
+  build: ./engine
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_DB: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/create-env.sh first}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while the image sets itself up, it already answers on its socket, and then restarts.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    mem_limit: 512m
+
+  redis:
+    image: redis:8.12.2-alpine
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/create-env.sh first} # read by redis-cli
+    # appendonly: bans and sessions survive a restart. When full it refuses writes, it never drops a ban.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes --maxmemory 96mb"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - cache:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    mem_limit: 128m
+
+  # Builds or updates the tables and logins, adds the example data, then ends.
+  migrate:
+    <<: *engine
+    command: ["python", "/db/migrate.py", "--seed"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/sentinel
+      ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:?run scripts/create-env.sh first}
+      AUDITOR_DB_PASSWORD: ${AUDITOR_DB_PASSWORD:?run scripts/create-env.sh first}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?run scripts/create-env.sh first}
+    volumes:
+      - ./db:/db:ro,z
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+
+  engine:
+    <<: *engine
+    environment:
+      DATABASE_URL: postgresql://sentinel_engine:${ENGINE_DB_PASSWORD}@postgres:5432/sentinel
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      SENTINEL_ENV: local
+    ports:
+      - "127.0.0.1:8100:8000"
+    volumes:
+      - ./engine/assets:/app/assets:ro,z # the location file, when you have it (engine/assets/README.md)
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 512m
+
+volumes:
+  database:
+  cache:
