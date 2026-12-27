@@ -22,6 +22,7 @@ from redis.exceptions import ConnectionError as RedisIsAway, OutOfMemoryError
 from conftest import with_database
 from main import app, state
 from persistence import audit_logger, model_store, repository
+from persistence.database import Database
 from persistence.model_store import ModelType
 from tests.test_app_keys import KEY, batch, start
 from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
@@ -96,15 +97,15 @@ def failing(part, **how):
                 raise RedisIsAway("away")
         patch.setattr(AbstractConnection, "send_packed_command", send_or_fail)
     else:
-        execute = state.audit_logger.db.execute
+        execute = Database.execute  # the class: undone on the shared object it would hide later changes of the class
 
-        def execute_or_fail(sql, params):
+        def execute_or_fail(self, sql, params):
             fails = count.fails((sql, params))
-            rows = execute(sql, params) if not fails or count.after else None
+            rows = execute(self, sql, params) if not fails or count.after else None
             if fails:
                 raise psycopg.OperationalError("away")
             return rows
-        patch.setattr(state.audit_logger.db, "execute", execute_or_fail)
+        patch.setattr(Database, "execute", execute_or_fail)
     try:
         yield count
     finally:
@@ -336,14 +337,14 @@ def test_a_user_has_a_limited_number_of_sessions_and_nobody_is_locked_out(client
 
 def slow(monkeypatch, thing, name, seconds=0.3):
     """Makes one function slow, so that a second request surely comes in between. Returns an event: it has begun."""
-    real, begun = getattr(thing, name), threading.Event()
+    real, begun = getattr(type(thing), name), threading.Event()
 
     def slowly(*args, **kwargs):
         result = real(*args, **kwargs)  # read first, then wait: what was read gets old
         begun.set()
         time.sleep(seconds)
         return result
-    monkeypatch.setattr(thing, name, slowly)
+    monkeypatch.setattr(type(thing), name, slowly)
     return begun
 
 
@@ -558,7 +559,9 @@ def in_time(pool, work, seconds):
 def crowd():
     pool = ThreadPoolExecutor(80)
     yield pool
-    pool.shutdown(wait=False, cancel_futures=True)
+    ending = threading.Thread(target=pool.shutdown, kwargs={"cancel_futures": True}, daemon=True)
+    ending.start()
+    ending.join(15)  # calls that outlive the client never end, and then pytest doesn't either
 
 
 def test_a_redis_that_hangs_ends_in_a_challenge(client, relays, crowd, owner):
@@ -601,14 +604,30 @@ def test_others_are_answered_while_one_waits_for_postgres(client, relays, crowd)
     assert question.result(10).status_code == 503
 
 
-def test_a_crowd_that_waits_does_not_stop_the_others_for_long(client, relays, crowd):
-    """More questions than the engine has threads. The first ones find out that Postgres hangs, the next ones are told at once."""
+def test_a_crowd_that_waits_does_not_stop_the_others_for_long(client, relays, crowd, monkeypatch):
+    """
+    More questions than the engine has threads. The first ones find out that Postgres hangs, the next ones are told at once.
+    
+    How many really wait is counted, because that doesn't depend on the computer. 60 questions also cost processor time, whatever
+    Postgres does, so for the time the same crowd with a healthy Postgres is the control: hanging may add less than a second.
+    """
     askers = [App(client, new_id("user")) for _ in range(60)]
     other = App(client, new_id("other"))
+
+    def crowded(number, status):
+        """How long another request takes while all 60 ask."""
+        questions = [crowd.submit(asker.ask) for asker in askers]
+        sent, took = in_time(crowd, lambda: client.post("/stream/mouse", json=batch(other.id, other.user, moves(), number)), 20)
+        assert sent.status_code == 204
+        assert all(q.result(20).status_code == status for q in questions)
+        return took
+
+    tries, take = [], Database._take
+    monkeypatch.setattr(Database, "_take", lambda self: tries.append(1) or take(self))
+    crowded(1, 200)  # the first one also opens connections
+    healthy = crowded(2, 200)
     relays["postgres"].hangs = True
-    questions = [crowd.submit(asker.ask) for asker in askers]
-    assert all(q.result(15).status_code == 503 for q in questions)
-    again = [crowd.submit(asker.ask) for asker in askers]
-    sent, took = in_time(crowd, lambda: client.post("/stream/mouse", json=batch(other.id, other.user, moves())), 10)
-    assert sent.status_code == 204 and took < 1
-    assert all(q.result(15).status_code == 503 for q in again)
+    crowded(3, 503)
+    tries.clear()
+    assert crowded(4, 503) < healthy + 1
+    assert len(tries) <= 5, "one tries after each second, the others are told at once"

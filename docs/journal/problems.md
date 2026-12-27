@@ -261,6 +261,24 @@ Entry format:
 
 ## Fixed
 
+## P-085: Two tests of an outage tested nothing in the whole run
+- **Status**: Fixed in issue 25, before review ended.
+- **Found**: 2026-12-28, agent: 2 of 714 tests failed in the one whole run. In groups all had passed.
+- **What we saw**: Postgres was "away" in the test, and the engine answered 200.
+- **Cause**: two new tests replaced a function on the shared database object. Undoing that leaves the old function on the object, where it hides
+  the one later tests put on the class. The laptop was very busy at that moment, so it first looked like a time limit; the traceback showed the opposite.
+- **Fix**: those tests change the class too.
+- **Lesson**: P-053 again, only the whole run shows it. And read the traceback before blaming the load.
+
+## P-086: A test blamed Postgres for the time the processor needed
+- **Status**: Fixed in issue 25.
+- **Found**: 2026-12-28, agent: the test with 60 questions at once failed once on a busy laptop. Repeated with half a core: 2.4 seconds instead of under 1.
+- **What we measured** (load 17 to 19): with a healthy Postgres the same crowd holds up another request as long: 0.6 to 1.5 seconds on one core, 1.0 to 3.1 on half a
+  core. With a hanging one 0.4 to 0.9. All 360 questions to the healthy one got their normal answer, so no time limit was hit.
+- **Fix**: the test compares with the healthy crowd, and counts how many questions really wait at Postgres (at most 5 of 60; 60 without the pause).
+  The first new version compared times only, and still passed without the pause.
+- **Lesson**: a time alone doesn't say what took it. Put the healthy case next to it, count what can be counted, and switch the fix off to see the test fail.
+
 ## P-083: One hanging call held up everyone, without end
 - **Status**: Fixed in issue 25 (`engine/tests/test_part_down.py`, `attacks/security/test_part_down.py`).
 - **Found**: PRIV-7, 2026-12-27. That a frozen part (not stopped, just silent) never let go: 2026-12-28, agent.

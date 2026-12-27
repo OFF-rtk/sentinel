@@ -97,6 +97,10 @@ is noticed. Each statement is saved on its own.
 | Looking up the name of a stopped container | about 2 s (`dns_opt`) | `compose.yaml` |
 | After a failed try, the next requests fail at once for | 1 s, then one of them tries | `persistence/pause.py` |
 
+**Why these limits**: they are far above what a healthy part needs, also on a busy computer, and short enough for an app that waits. On our laptop at a load of 16 to 19
+(2026-12-28, 40 seconds, 4 callers) the slowest of 52,040 Redis answers took 15 ms, of 2,602 new Postgres connections 53 ms, of 13,010 small statements 20 ms.
+If a part is slower than its limit because the computer is overloaded, users get CHALLENGE or 503, never ALLOW.
+
 What each class did before the move to Postgres: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 
 ### Changing the tables

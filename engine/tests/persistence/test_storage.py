@@ -16,6 +16,7 @@ import pytest
 
 from persistence import model_store, repository
 from persistence.audit_logger import AuditLogger, RecordError
+from persistence.database import Database
 from persistence.model_store import ModelStore, ModelType
 from persistence.repository import SentinelStateRepository
 
@@ -222,15 +223,15 @@ class TestTrouble:
         """Only the read fails, the write after it would work. Then a model that learned 500 windows became one with 5."""
         store = ModelStore()
         store.save_model("u1", ["learned"], 500, ModelType.HST)
-        real = store.db.execute
+        real = Database.execute
 
-        def read_fails(sql, params):
+        def read_fails(self, sql, params):
             if sql == model_store.SELECT_MODEL:
                 raise psycopg.OperationalError("away")
-            return real(sql, params)
+            return real(self, sql, params)
 
         with monkeypatch.context() as broken:
-            broken.setattr(store.db, "execute", read_fails)
+            broken.setattr(Database, "execute", read_fails)  # the class: undone on the shared object it would hide later changes of the class
             with pytest.raises(psycopg.Error):
                 store.learn_with_retry("u1", ModelType.HST, lambda m: m.append("new"), list, 5)
         found = store.load_model("u1", ModelType.HST)
