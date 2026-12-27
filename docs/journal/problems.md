@@ -347,7 +347,18 @@ Entry format:
 - **What we saw**: every `docker compose` command, also `stop` and `down`, ended with "required variable SENTINEL_APP_KEY is missing".
 - **Cause**: Compose fills in the whole file before it does anything, and an older `.env` lacks the new setting. The strict form is on purpose:
   without it the engine would get an empty key.
-- **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. The message says so, and so does the top `README.md`.
+- **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. It also fills in a key that is there but empty. The message says so, and so does the top `README.md`.
+
+## P-055: The guide's sample code turned a refusal into an ALLOW
+- **Status**: Fixed (verified by `engine/tests/test_client_guide.py`, issue 21).
+- **Found**: 2026-12-28, by the reviewer session of PR 34, who ran the guide's Python client.
+- **What we saw**: the sample treated every error as "Sentinel is down" and then allowed harmless-looking actions. Since issue 21 the engine refuses
+  more: another device, an ended session, a changed question. An app that copied the sample would have allowed exactly those.
+- **Cause**: the sample was written when an error could only mean "down". The new refusals were added to the engine and to the table of codes,
+  but not to the sample. Nothing ran it.
+- **Fix**: a refusal is never an ALLOW. Only without an answer the app's own rule counts, and an action it doesn't list is held (D-034). The client also
+  goes on in a new session when one ends. A test takes the code out of the guide and runs it.
+- **Lesson**: sample code gets copied, so it is product code. Run it in a test.
 
 ## P-053: The tests passed in three groups and failed in one run
 - **Status**: Fixed (GitHub's "Engine tests" on PR 34, issue 21).

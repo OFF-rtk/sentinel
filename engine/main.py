@@ -72,7 +72,7 @@ def read_app_key() -> bytes:
     """The hash of the app key from the environment. Without a good key the engine doesn't start."""
     key = os.environ.get("SENTINEL_APP_KEY", "")
     if len(key) < MIN_KEY_LENGTH:
-        raise RuntimeError(f"SENTINEL_APP_KEY is missing or shorter than {MIN_KEY_LENGTH} characters. scripts/create-env.sh makes one.")
+        raise RuntimeError(f"SENTINEL_APP_KEY is missing or shorter than {MIN_KEY_LENGTH} characters. To get one, delete its line in .env and run scripts/create-env.sh.")
     return hashlib.sha256(key.encode()).digest()
 
 

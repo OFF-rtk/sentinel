@@ -1,0 +1,101 @@
+"""
+The Python client in docs/sentinel_middleware.md does what the guide says: the code is taken out of the guide and run.
+
+A refusal by the engine must never become an ALLOW. Only when there is no answer, the app's own rule counts (D-034).
+"""
+
+import re
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from conftest import APP_KEY, REPO
+from main import app, state
+from tests.test_bad_input import new_id, typing
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(scope="module")
+def guide():
+    blocks = re.findall(r"^```python\n(.*?)^```$", (REPO / "engine/docs/sentinel_middleware.md").read_text(), re.M | re.S)
+    [code] = [b for b in blocks if "class SentinelClient" in b]
+    names = {"__name__": "guide"}
+    exec(compile(code, "sentinel_middleware.md", "exec"), names)
+    return names
+
+
+def question(action="view_balance"):
+    return {"ip_address": "192.0.2.1", "user_agent": "test", "endpoint": "/x", "method": "POST", "service": "bank", "action_type": action,
+            "resource_target": "account"}
+
+
+# --- Without an engine: each answer it could give ----------------------------------
+
+def with_engine_that(guide, evaluate, sessions=lambda: httpx.Response(201, json={"session_id": "ses_x"})):
+    client = guide["SentinelClient"]("http://engine", "user", "laptop")
+    client._http = httpx.Client(transport=httpx.MockTransport(lambda r: sessions() if r.url.path == "/sessions" else evaluate()))
+    return client
+
+
+@pytest.mark.parametrize("status", [302, 400, 401, 403, 404, 409, 413, 422, 429])
+@pytest.mark.parametrize("action", ["view_balance", "login", "withdraw"])
+def test_a_refusal_is_never_an_allow(guide, status, action):
+    refused = lambda: httpx.Response(status, json={"decision": "ALLOW"})
+    assert guide["decide"](with_engine_that(guide, refused), **question(action)) == "HOLD"
+    assert guide["decide"](with_engine_that(guide, refused, sessions=refused), **question(action)) == "HOLD"
+
+
+def away(error):
+    def answer():
+        raise error("no answer")
+    return answer
+
+
+@pytest.mark.parametrize("answer", [lambda: httpx.Response(500), lambda: httpx.Response(503), away(httpx.ConnectError), away(httpx.ReadTimeout)],
+                         ids=["500", "503", "not reachable", "too slow"])
+@pytest.mark.parametrize("action, rule", [("view_balance", "ALLOW"), ("login", "CHALLENGE"), ("withdraw", "HOLD"), ("not in the list", "HOLD")])
+def test_without_an_answer_the_apps_own_rule_counts(guide, answer, action, rule):
+    assert guide["decide"](with_engine_that(guide, answer), **question(action)) == rule
+    assert guide["decide"](with_engine_that(guide, answer, sessions=answer), **question(action)) == rule
+
+
+# --- With the real engine ----------------------------------------------------------
+
+@pytest.fixture
+def client(guide, local_stack):
+    with TestClient(app, raise_server_exceptions=False, headers={"Authorization": f"Bearer {APP_KEY}"}) as http:
+        client = guide["SentinelClient"]("http://testserver", new_id("user"), "laptop")
+        client._http = http
+        yield client
+
+
+def end(session):
+    state.repo.client.delete(f"SESSION:{session}", f"KEYBOARD_STATE:{session}", f"MOUSE_STATE:{session}")
+
+
+def test_the_engine_answers_the_client(guide, client):
+    assert client.stream("keyboard", typing(3))
+    assert guide["decide"](client, **question()) == "CHALLENGE"  # a new user
+
+
+def test_after_the_session_ended_work_goes_on_in_a_new_one(guide, client):
+    for _ in range(15):
+        assert client.stream("keyboard", typing(1))
+    first = client.session_id
+    end(first)
+    assert client.stream("keyboard", typing(3))  # this batch isn't lost
+    second = client.session_id
+    kept = state.repo.get_session(second)
+    assert second != first
+    assert (kept.user_id, kept.last_keyboard_batch_id, kept.strikes) == (client.user_id, 1, 0)  # counted from 1 again, so no gap
+    end(second)
+    assert guide["decide"](client, **question()) == "CHALLENGE"
+    assert client.session_id not in (first, second)
+
+
+def test_another_device_in_the_session_is_not_allowed(guide, client):
+    client.stream("keyboard", typing(3))
+    client.device_id = "phone"
+    assert guide["decide"](client, **question()) == "HOLD"

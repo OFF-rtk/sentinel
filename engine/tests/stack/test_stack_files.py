@@ -124,6 +124,43 @@ def test_create_env_adds_what_an_older_env_misses(tmp_path):
     assert "kept" not in done.stdout + done.stderr
 
 
+@pytest.mark.parametrize("empty", ["SENTINEL_APP_KEY=", 'SENTINEL_APP_KEY=""', "SENTINEL_APP_KEY=  ", "SENTINEL_APP_KEY=change-me"])
+def test_create_env_fills_an_empty_key(tmp_path, empty):
+    """Compose says "run scripts/create-env.sh first" for an empty key, so that one step must be enough."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / ".env.example", tmp_path)
+    shutil.copy(REPO / "scripts" / "create-env.sh", tmp_path / "scripts")
+    run = lambda: subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True)
+    assert run().returncode == 0
+    made = tmp_path / ".env"
+    before = made.read_text()
+    [line] = re.findall(r"^SENTINEL_APP_KEY=.*$", before, re.M)
+    made.write_text(before.replace(line, empty))
+
+    done = run()
+    assert done.returncode == 0, done.stderr
+    [key] = re.findall(r"^SENTINEL_APP_KEY=(.*)$", made.read_text(), re.M)
+    assert len(key) == 48 and key.isalnum() and key not in line
+    assert made.read_text().replace(key, "") == before.replace(line, "SENTINEL_APP_KEY=")  # nothing else changed
+    assert made.stat().st_mode & 0o777 == 0o600
+    assert key not in done.stdout + done.stderr
+
+
+def test_create_env_does_not_make_up_a_password_for_an_old_database(tmp_path):
+    """The database was made with the old password, so a new one would not fit it."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / ".env.example", tmp_path)
+    shutil.copy(REPO / "scripts" / "create-env.sh", tmp_path / "scripts")
+    run = lambda: subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True)
+    assert run().returncode == 0
+    made = tmp_path / ".env"
+    broken = re.sub(r"^REDIS_PASSWORD=.*$", "REDIS_PASSWORD=", made.read_text(), flags=re.M)
+    made.write_text(broken)
+    done = run()
+    assert done.returncode != 0 and "REDIS_PASSWORD" in done.stderr
+    assert made.read_text() == broken
+
+
 @pytest.mark.parametrize("path", [".env", "engine/.env", "engine/assets/GeoLite2-City.mmdb"])
 def test_private_files_are_ignored_by_git(path):
     assert subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO).returncode == 0

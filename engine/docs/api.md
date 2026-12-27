@@ -16,6 +16,9 @@ Authorization: Bearer <SENTINEL_APP_KEY>
 without one of at least 32 characters. Without the right key every address answers `401 Unauthorized`, before the body is read, and
 nothing is stored. That includes `/docs` and `/openapi.json`. There is no CORS rule, so a browser refuses to let a page read an answer.
 
+**The app checks the login, the engine doesn't.** The engine believes the user and the device the app names. So the app must check its own login on
+every request it passes on, and take the user, the device and the session from there, never from the page.
+
 ## Start a session
 `POST /sessions`, after the user logged in to your app:
 
@@ -28,7 +31,7 @@ It ends 30 minutes after its last use.
 
 A session belongs to that user and that device. Every batch and question in it is checked before anything is stored:
 
-*   `404 Not Found`: nobody started this session, or it has ended. Start a new one.
+*   `404 Not Found`: nobody started this session, or it has ended. Start a new one, and count its batches from 1.
 *   `403 Forbidden`: the session belongs to another user, or the question names another device. Leaving the device out of a question
     also counts as another one, when the session has one.
 *   `503 Service Unavailable`: the session storage (Redis) can't be reached. For batches and `POST /sessions` only.
