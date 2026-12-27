@@ -96,6 +96,22 @@ Entry format:
 
 ---
 
+## Fixed
+
+## P-015: The tooling's own tests missed two bugs
+- **Status**: Fixed (verified by tests in `.claude/skills/sentinel-sdlc/tests/`).
+- **Found**: 2026-12-27, agent, while building the method tooling (issue 2).
+- **What we saw**: (1) the guard judged `git -c x=y -C <folder> commit --amend` by the wrong folder; (2) for a board that
+  does not exist, the board helper showed GitHub's raw error instead of what to do.
+- **Cause**: (1) the search for `-C` stopped at the value of the first option; (2) the fake GitHub in the tests answered
+  "nothing found", and the real one answers with an error.
+- **How we found it**: (1) by reading the new code again after its tests passed; (2) by sending the real queries, read-only,
+  with a board number that does not exist.
+- **Fix**: a failing test for each, then the fix, both by the agent.
+- **Lesson**: a fake is a guess about the real service. Ask the real one once, and copy its answer into the fake.
+
+---
+
 ## Before this log (from the project's history)
 
 Recorded from `sentinel-core/bugs.md` and the git history, fixed by the developer before the remaster.
