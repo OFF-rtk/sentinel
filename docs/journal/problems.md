@@ -275,6 +275,14 @@ Entry format:
   without it the engine would get an empty key.
 - **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. The message says so, and so does the top `README.md`.
 
+## P-053: The tests passed in three groups and failed in one run
+- **Status**: Fixed (GitHub's "Engine tests" on PR 34, issue 21).
+- **Found**: 2026-12-28, by the check on GitHub: 216 of 455 tests got 401. On the laptop, all 455 had passed in three separate runs.
+- **Cause**: two test files import `tests.conftest`, the others `conftest`. Python takes these for two modules and runs the file twice, and each time
+  it made a new app key. So the engine knew one key and the tests sent the other. In separate runs the two never met.
+- **Fix**: the key is made once per run and kept in the environment, where the second loading finds it.
+- **Lesson**: groups are fine for speed, but only one whole run shows what tests do to each other. Say in the PR which of the two was run.
+
 ## P-052: Tests that compare all of Redis failed when an entry ended meanwhile
 - **Status**: Fixed (the tests of `test_bad_input.py` and `test_app_keys.py` pass together, issue 21).
 - **Found**: 2026-12-28, agent: 33 tests of `test_bad_input.py` failed, others in each run.

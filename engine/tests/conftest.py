@@ -43,7 +43,9 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SERVICES = ("engine", "auditor", "dashboard")
 
 load_dotenv(REPO / ".env")  # made by scripts/create-env.sh; variables that are already set win
-APP_KEY = os.environ["SENTINEL_APP_KEY"] = secrets.token_hex(24)  # a new one for each run, not the one in .env
+# A new key for each run, not the one in .env. Some tests import this file as `tests.conftest`, so Python loads it twice: the second
+# time must find the same key (P-053).
+APP_KEY = os.environ["SENTINEL_APP_KEY"] = os.environ.setdefault("SENTINEL_TEST_APP_KEY", secrets.token_hex(24))
 
 
 def app_client(device=None):
