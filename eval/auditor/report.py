@@ -18,7 +18,8 @@ def is_measurement(lines: list[dict]) -> bool:
 
 
 # What a review has to beat: rules that anybody can write in one line. They ask no model
-HISTORY = ("earlier_payments", "earlier_withdrawals", "card_used_before", "device_known_for_days", "payout_method_added_days_ago")
+HISTORY = ("earlier_payments", "earlier_withdrawals", "card_used_before", "device_known_for_days", "payout_method_added_days_ago",
+           "account_age_days", "same_invoice_paid_days_ago")
 
 
 def unproven(record: dict) -> bool:

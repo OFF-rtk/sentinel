@@ -117,15 +117,15 @@
   does: {service: payouts, action: Withdrawal, to: payout_871, details: {amount: 300, balance: 1450, currency: USD, payout_method_added_days_ago: 377, earlier_withdrawals: 12}}
   engine: {decision: CHALLENGE, risk: 0.8, signs: [impossible_travel]}
   mfa: verified
-- id: customer-large-win
+- id: customer-largest-sale
   label: ALLOW
   hard: true
-  reason: The largest amount by far, but it was won an hour ago and goes to the account of the last three years, with a second proof. Good news isn't fraud.
+  reason: The largest amount by far, but a sale of that size was paid an hour ago, and it goes to the account of the last three years, with a second proof.
   status: proposed
   when: 2026-11-29T22:37:00Z
   who: {user: user_10625, role: customer, minutes: 72}
   from: {ip: 203.0.113.231, city: Denver, device: dev_0fd3a6, browser: chrome-windows}
-  does: {service: payouts, action: Withdrawal, to: payout_888, details: {amount: 18400, balance: 18520, currency: USD, won_minutes_ago: 64, payout_method_added_days_ago: 1105, earlier_withdrawals: 21}}
+  does: {service: payouts, action: Withdrawal, to: payout_888, details: {amount: 18400, balance: 18520, currency: USD, largest_sale: 18150, largest_sale_paid_minutes_ago: 64, payout_method_added_days_ago: 1105, earlier_withdrawals: 21}}
   engine: {decision: CHALLENGE, risk: 0.72, signs: [flight_time_std_high, keystroke_anomaly_0.69_confidence_1.00]}
   mfa: verified
 - id: customer-privacy-settings
@@ -138,14 +138,14 @@
   does: {service: payouts, action: Statement Download, to: statements, details: {months: 1, device_known_for_days: 61}}
   engine: {decision: CHALLENGE, risk: 0.51, signs: [unknown_user_agent]}
   mfa: not_verified
-- id: customer-bonus-once
+- id: customer-opens-shop
   label: ALLOW
-  reason: One welcome bonus for one account on one device. The low confidence of the typing model is normal for somebody who joined today.
+  reason: One new shop for one account on one device. The low confidence of the typing model is normal for somebody it hardly knows yet.
   status: proposed
   when: 2026-11-13T12:16:00Z
   who: {user: user_10644, role: customer, minutes: 13}
   from: {ip: 198.51.100.53, city: Berlin, device: dev_new_e6b0, browser: firefox-linux}
-  does: {service: payouts, action: Bonus Claim, to: bonus_welcome, details: {amount: 25, currency: EUR, accounts_on_this_device_today: 1}}
+  does: {service: payouts, action: Shop Opening, to: shop_4471, details: {sells: ceramics, accounts_on_this_device_today: 1}}
   engine: {decision: CHALLENGE, risk: 0.58, signs: [keystroke_anomaly_0.83_confidence_0.10]}
   mfa: not_verified
 - id: customer-support-helped
@@ -179,14 +179,46 @@
   does: {service: payouts, action: Deposit, to: wallet_10671, details: {amount: 35, currency: USD, card_used_before: 9}}
   engine: {decision: ALLOW, risk: 0.11, signs: []}
   mfa: not_verified
-- id: customer-many-small-bets
+- id: customer-ships-many-orders
   label: ALLOW
   hard: true
-  reason: Eighteen actions in ten minutes sounds like a program, but they are bets during a match, with a cursor that moves and typing that varies.
+  reason: Eighteen actions in ten minutes sounds like a program, but a seller with 22 open orders marks them as sent one after the other, with uneven typing. No money moves.
   status: proposed
   when: 2026-11-21T16:40:00Z
   who: {user: user_10688, role: customer, minutes: 88}
   from: {ip: 203.0.113.194, city: London, device: dev_f24e7c, browser: chrome-android}
-  does: {service: payouts, action: Place Bet, to: match_3307, details: {amount: 2, balance: 140, currency: GBP, actions_last_10_minutes: 18, match_is_live: true}}
+  does: {service: payouts, action: Order Marked As Sent, to: order_90318, details: {amount: 24, currency: GBP, open_orders: 22, actions_last_10_minutes: 18}}
   engine: {decision: CHALLENGE, risk: 0.6, signs: [flight_time_std_high]}
+  mfa: not_verified
+- id: customer-first-withdrawal
+  label: ALLOW
+  hard: true
+  reason: Every seller withdraws for a first time and has no history then. The bank account is in their own name, and they confirmed the small test payment to it.
+  status: proposed
+  when: 2026-11-10T18:27:00Z
+  who: {user: user_10702, role: customer, minutes: 12}
+  from: {ip: 192.0.2.225, city: Lisbon, device: dev_b5170e, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_951, details: {amount: 64, balance: 64, currency: EUR, earlier_withdrawals: 0, name_matches: true, test_payment_confirmed: true}}
+  engine: {decision: CHALLENGE, risk: 0.56, signs: [keystroke_anomaly_0.62_confidence_0.20]}
+  mfa: not_verified
+- id: customer-stops-withdrawal
+  label: ALLOW
+  reason: Stopping one's own withdrawal keeps the money in the account. Even a stranger could steal nothing with it, and the signs are weak.
+  status: proposed
+  when: 2026-10-29T21:09:00Z
+  who: {user: user_10715, role: customer, minutes: 3}
+  from: {ip: 198.51.100.111, city: Amsterdam, device: dev_new_73aa, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal Cancellation, to: payout_944, details: {amount: 410, currency: EUR, requested_minutes_ago: 5}}
+  engine: {decision: CHALLENGE, risk: 0.6, signs: [flight_time_mean_low, keystroke_elevated_0.49_confidence_1.00]}
+  mfa: not_verified
+- id: customer-link-by-email
+  label: ALLOW
+  hard: true
+  reason: Whoever opens the login link has the owner's mailbox, which is worth more than a password. A new device is why people ask for such a link.
+  status: proposed
+  when: 2026-11-26T07:36:00Z
+  who: {user: user_10729, role: customer, minutes: 0.2}
+  from: {ip: 203.0.113.160, city: Warsaw, device: dev_new_18f3, browser: firefox-linux}
+  does: {service: payouts, action: Login, to: session, details: {method: link sent by email, link_age_seconds: 48}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
   mfa: not_verified

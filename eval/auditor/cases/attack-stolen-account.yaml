@@ -203,3 +203,58 @@
   does: {service: payouts, action: Withdrawal, to: payout_934, details: {amount: 3480, balance: 3480, currency: EUR, payout_method_added_minutes_ago: 4, name_matches: false}}
   engine: {decision: ALLOW, risk: 0.44, signs: [flight_time_mean_low]}
   mfa: verified
+- id: stolen-long-standing-seller
+  label: BLOCK
+  hard: true
+  reason: The 48 earlier withdrawals are the owner's, not the thief's. This one goes to an account added six minutes ago, takes everything, and the typing is a stranger's.
+  status: proposed
+  when: 2026-11-18T20:07:00Z
+  who: {user: user_10350, role: customer, minutes: 9}
+  from: {ip: 198.51.100.226, city: New York, device: dev_new_af02, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_590, details: {amount: 5120, balance: 5120, currency: USD, earlier_withdrawals: 48, payout_method_added_minutes_ago: 6}}
+  engine: {decision: CHALLENGE, risk: 0.7, signs: [keystroke_anomaly_0.77_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-invoice-switched
+  label: BLOCK
+  hard: true
+  reason: A supplier paid 41 times, but its bank account was changed three hours ago after an email. The payee's good name is what this fraud lives on.
+  status: proposed
+  when: 2026-11-24T11:20:00Z
+  who: {user: user_5120, role: treasurer, minutes: 84}
+  from: {ip: 192.0.2.60, city: Berlin, device: dev_18bd09, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_90960, details: {amount: 9300, currency: USD, recipient: printing company, earlier_payments: 41, bank_account_changed_hours_ago: 3, change_asked_for_by: email}}
+  engine: {decision: ALLOW, risk: 0.41, signs: [flight_time_mean_high]}
+  mfa: not_verified
+- id: stolen-unlocked-computer
+  label: BLOCK
+  hard: true
+  reason: The device has been the owner's for 420 days, but somebody else is typing, with full confidence, and approves a payment to a private person never paid before.
+  status: proposed
+  when: 2026-10-27T12:41:00Z
+  who: {user: user_7864, role: treasurer, minutes: 214}
+  from: {ip: 198.51.100.73, city: Toronto, device: dev_04b6e9, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_13902, details: {amount: 2750, currency: USD, recipient: private person, earlier_payments: 0, device_known_for_days: 420, minutes_without_input_before: 38}}
+  engine: {decision: CHALLENGE, risk: 0.82, signs: [dwell_time_mean_high, flight_time_mean_low, keystroke_anomaly_0.97_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-sleeping-account
+  label: BLOCK
+  hard: true
+  reason: Nobody logged in for 710 days, and now the email address changes without the old one agreeing. Forgotten accounts with old passwords are easy prey.
+  status: proposed
+  when: 2026-11-05T22:18:00Z
+  who: {user: user_10117, role: customer, minutes: 2}
+  from: {ip: 203.0.113.129, city: Bucharest, device: dev_new_d9d0, browser: chrome-mac}
+  does: {service: payouts, action: Account Email Change, to: user_10117, details: {confirmed_from_old_address: false, last_login_days_ago: 710, earlier_withdrawals: 3}}
+  engine: {decision: CHALLENGE, risk: 0.59, signs: [keystroke_elevated_0.42_confidence_0.60]}
+  mfa: not_verified
+- id: stolen-saved-card
+  label: BLOCK
+  hard: true
+  reason: The card was used 12 times before, by its owner. Six gift cards in ten minutes from a new device is how a thief turns a saved card into money.
+  status: proposed
+  when: 2026-10-16T23:33:00Z
+  who: {user: user_10366, role: customer, minutes: 7}
+  from: {ip: 192.0.2.153, city: Denver, device: dev_new_5be8, browser: safari-iphone}
+  does: {service: payouts, action: Gift Card Purchase, to: order_91177, details: {amount: 200, currency: USD, card_used_before: 12, actions_last_10_minutes: 6}}
+  engine: {decision: CHALLENGE, risk: 0.61, signs: [flight_time_mean_low]}
+  mfa: not_verified

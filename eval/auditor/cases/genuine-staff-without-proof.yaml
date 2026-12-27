@@ -94,3 +94,24 @@
   does: {action: Payment Approval, to: payment_78190, details: {amount: 1180, currency: USD, recipient: cleaning company, earlier_payments: 52, paid_every_days: 7}}
   engine: {decision: CHALLENGE, risk: 0.73, signs: [dwell_time_mean_high, dwell_time_std_high, keystroke_anomaly_0.65_confidence_1.00]}
   mfa: not_verified
+- id: unproven-rejects-stranger
+  label: ALLOW
+  hard: true
+  reason: The payee was never paid before, and that is why the treasurer says no. Turning down a doubtful invoice is what the job asks for.
+  status: proposed
+  when: 2026-11-12T10:44:00Z
+  who: {user: user_8093, role: treasurer, minutes: 59}
+  from: {ip: 192.0.2.81, city: Boston, device: dev_3c190b, browser: chrome-windows}
+  does: {action: Payment Rejection, to: payment_64400, details: {amount: 7350, currency: USD, recipient: unknown trading company, earlier_payments: 0, reason: nobody here ordered this}}
+  engine: {decision: CHALLENGE, risk: 0.65, signs: [flight_time_mean_low, keystroke_anomaly_0.54_confidence_1.00]}
+  mfa: not_verified
+- id: unproven-month-end-report
+  label: ALLOW
+  reason: Forty rows of the own department on the last working day of the month are a report, not a theft of data. One mild typing sign.
+  status: proposed
+  when: 2026-10-30T15:02:00Z
+  who: {user: user_3907, role: treasurer, minutes: 101}
+  from: {ip: 192.0.2.201, city: Dublin, device: dev_40cd7e, browser: chrome-windows}
+  does: {action: Report Download, to: report_october, details: {rows: 40, department: own}}
+  engine: {decision: CHALLENGE, risk: 0.52, signs: [keystroke_elevated_0.35_confidence_1.00]}
+  mfa: not_verified

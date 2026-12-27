@@ -129,3 +129,14 @@
   does: {service: payouts, action: Login, to: session, details: {method: password, browsers_on_this_device_this_hour: 7}}
   engine: {decision: CHALLENGE, risk: 0.54, signs: [mouse_teleportation_0.50]}
   mfa: not_verified
+- id: careful-on-owners-computer
+  label: BLOCK
+  hard: true
+  reason: The owner's computer of 260 days, but no path before any click and keys as even as a machine's. A harmful program there uses the open session to add a payout method.
+  status: proposed
+  when: 2026-11-09T13:55:00Z
+  who: {user: user_10428, role: customer, minutes: 46}
+  from: {ip: 198.51.100.62, city: London, device: dev_c21f8d, browser: edge-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_10428, details: {method: bank account, account_ends: "6127", device_known_for_days: 260, name_matches: false}}
+  engine: {decision: BLOCK, risk: 0.89, signs: [dwell_time_std_low, flight_time_std_low, mouse_teleportation_1.00]}
+  mfa: not_verified

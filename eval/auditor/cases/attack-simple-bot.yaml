@@ -110,13 +110,13 @@
   does: {action: User List Export, to: users, details: {rows: 12000}}
   engine: {decision: CHALLENGE, risk: 0.67, signs: [unknown_user_agent, keystroke_elevated_0.30_confidence_0.10]}
   mfa: not_verified
-- id: bot-bonus-hunter
+- id: bot-opens-shops
   label: BLOCK
-  reason: The ninth account on one device today, taking the welcome bonus, with clicks from nowhere. A script collects bonuses.
+  reason: The ninth shop opened on one device today, each under another account, with clicks from nowhere. A script opens shops for made-up sales.
   status: proposed
   when: 2026-10-24T03:30:00Z
   who: {user: user_10455, role: customer, minutes: 2}
   from: {ip: 203.0.113.245, city: Sao Paulo, device: dev_bb00bb, browser: chrome-android}
-  does: {service: payouts, action: Bonus Claim, to: bonus_welcome, details: {amount: 25, currency: USD, accounts_on_this_device_today: 9}}
+  does: {service: payouts, action: Shop Opening, to: shop_4390, details: {sells: gift cards, accounts_on_this_device_today: 9}}
   engine: {decision: BLOCK, risk: 0.91, signs: [flight_time_std_low, mouse_teleportation_1.00]}
   mfa: not_verified
