@@ -61,6 +61,32 @@ def test_without_an_answer_the_apps_own_rule_counts(guide, answer, action, rule)
     assert guide["decide"](with_engine_that(guide, answer, sessions=answer), **question(action)) == rule
 
 
+BROKEN = {"empty": b"", "a web page": b"<html>Welcome</html>", "nothing in it": b"{}", "a list": b"[]", "null": b"null", "a text": b'"ALLOW"',
+          "not UTF-8": b"\xff", "half an answer": b'{"decision": "ALL'}
+NO_DECISION = {"null as decision": b'{"decision": null}', "an unknown decision": b'{"decision": "YES"}', "a list as decision": b'{"decision": ["ALLOW"]}'}
+NO_SESSION = {"null as session": b'{"session_id": null}', "an empty session": b'{"session_id": ""}', "a number as session": b'{"session_id": 1}'}
+
+
+@pytest.mark.parametrize("body", (BROKEN | NO_DECISION).values(), ids=BROKEN | NO_DECISION)
+@pytest.mark.parametrize("action", ["view_balance", "login", "withdraw"])
+def test_a_broken_answer_is_held(guide, body, action):
+    assert guide["decide"](with_engine_that(guide, lambda: httpx.Response(200, content=body)), **question(action)) == "HOLD"
+
+
+@pytest.mark.parametrize("body", (BROKEN | NO_SESSION).values(), ids=BROKEN | NO_SESSION)
+def test_a_broken_start_of_a_session_is_held_and_stops_nobody(guide, body):
+    start = lambda: httpx.Response(200, content=body)
+    client = with_engine_that(guide, lambda: httpx.Response(200, json={"decision": "ALLOW"}), sessions=start)
+    assert guide["decide"](client, **question()) == "HOLD"
+    assert client.stream("keyboard", []) is False
+
+
+def test_a_batch_counts_only_when_the_engine_took_it(guide):
+    page = with_engine_that(guide, lambda: httpx.Response(200, content=b"<html>Welcome</html>"))
+    assert page.stream("keyboard", []) is False
+    assert with_engine_that(guide, lambda: httpx.Response(204)).stream("keyboard", []) is True
+
+
 # --- With the real engine ----------------------------------------------------------
 
 @pytest.fixture
