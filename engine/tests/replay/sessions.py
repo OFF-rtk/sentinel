@@ -14,7 +14,7 @@ LONDON, MILTON = "81.2.69.142", "216.160.83.56"  # both are in MaxMind's test fi
 TRAINED_USER = "trained_owner"
 # Whose laptop was proven before. The bots with accounts of their own ("typist_*", "mouse_*" with a made-up line) never prove anything
 HONEST = {"person", TRAINED_USER, "mouse_person", "traveller", "quiet", "script", "intern", "o'brien \"%s\" ключ", "repeat", "replayer",
-          "gapper", "hurry"}
+          "gapper", "hurry", "edge_person", "jump_person"}
 EPOCH_MS = 1_770_400_000_000.0
 
 
@@ -108,6 +108,21 @@ def _line(points, step_ms, step_px, click=True):
     return events
 
 
+def _edge(rng, length=600):
+    """The cursor pushed down along the left edge of the screen by a hand: uneven steps, but x is always 0."""
+    events, y, at = [], 0, 0
+    while y < length:
+        y, at = y + max(3, round(rng.gauss(18, 9))), at + rng.choice((15, 16, 17, 18, 24))
+        events.append({"x": 0, "y": y, "event_type": "MOVE", "timestamp": at})
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 120}]
+
+
+def _jump(moves):
+    """Ordinary movement, then 1,900 pixels in 5 ms."""
+    start = [m for m in moves if m["event_type"] == "MOVE"][:12]
+    return [*start, {**start[-1], "x": start[-1]["x"] + 1900, "timestamp": start[-1]["timestamp"] + 5}]
+
+
 def all_sessions():
     """Every session, in the order it is sent. Sessions of one user build on each other."""
     rng = random.Random(7)
@@ -195,6 +210,17 @@ def all_sessions():
         s.stream("mouse", moves[:5], wait=0)
     for _ in range(12):
         s.evaluate(wait=0)
+    add(s)
+
+    # What a person does by chance (issue 42), and the first of it on an unknown device. Last, so that nothing above moves.
+    for name, user in (("edge", "edge_person"), ("edge-stranger", "edge_stranger")):
+        s = Session(name, user, at)
+        for _ in range(4):
+            s.stream("mouse", _edge(rng)).evaluate()
+        add(s)
+    s = Session("jump-and-clicks", "jump_person", at).stream("mouse", _jump(moves))
+    for _ in range(4):
+        s.stream("mouse", _line(1, 10, 5)).stream("mouse", _line(1, 10, 5)).evaluate()
     add(s)
 
     return {s.name: s.steps for s in sessions}

@@ -6,8 +6,9 @@ Validates stroke termination (click, pause), segment filtering,
 feature calculation, and human data integration.
 """
 
+import pytest
 
-from core.schemas.inputs import MouseEventType
+from core.schemas.inputs import MouseEvent, MouseEventType
 
 # Import helper from conftest
 from tests.conftest import make_mouse_event as make_event
@@ -248,3 +249,21 @@ class TestProcessorReset:
         
         # Should produce features for the new stroke
         assert result is not None, "Reset should allow new strokes to be processed"
+
+
+# =============================================================================
+# A line in which x or y never changes: the edge of the screen (P-078)
+# =============================================================================
+
+@pytest.mark.parametrize("point, one_axis", [
+    (lambda i: (0, i * 14), 1.0),
+    (lambda i: (i * 14, 0), 1.0),
+    (lambda i: (0, abs(20 - i) * 14), 1.0),  # there and back
+    (lambda i: (i * 14, i * 14), 0.0),
+    (lambda i: (int(i == 20), i * 14), 0.0),  # one point is one pixel off
+], ids=["down", "across", "there and back", "diagonal", "almost"])
+def test_the_processor_tells_when_x_or_y_never_changes(mouse_processor, point, one_axis):
+    events = [MouseEvent(x=point(i)[0], y=point(i)[1], event_type=MouseEventType.MOVE, timestamp=i * 17.0) for i in range(40)]
+    events.append(events[-1].model_copy(update={"event_type": MouseEventType.CLICK, "timestamp": 800.0}))
+    features = [f for e in events if (f := mouse_processor.process_event(e))]
+    assert [f["one_axis"] for f in features] == [one_axis]
