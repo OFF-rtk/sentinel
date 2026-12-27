@@ -19,9 +19,9 @@
 
 ## Phase 3: Checks
 
-- [ ] T006 One commit on the PR breaks a test, a lint rule and a type on purpose: every check turns red. The next commit
+- [X] T006 One commit on the PR breaks a test, a lint rule and a type on purpose: every check turns red. The next commit
   takes it back (US2, first scenario)
-- [ ] T007 All tests, lint and types on this laptop and on GitHub
+- [X] T007 All tests, lint and types on this laptop and on GitHub
 
 ## Coverage
 
