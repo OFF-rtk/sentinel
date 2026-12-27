@@ -82,7 +82,8 @@ def evaluate():
     """What the engine does after /evaluate: add one audit record, with its own login."""
     def add(user="maker", risk=0.9, decision="BLOCK", signs=("mouse_teleportation_1.00",)):
         event = f"evt_{uuid.uuid4()}"
-        payload = {"event_id": event, "actor": {"user_id": user},
+        payload = {"event_id": event, "actor": {"user_id": user, "role": "customer", "session_age_seconds": 120},
+                   "network_context": {"geo_location": {"country": "NL"}}, "action_context": {"action_type": "Withdrawal"},
                    "sentinel_analysis": {"risk_score": risk, "decision": decision, "anomaly_vectors": list(signs)}}
         query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)",
               (event, psycopg.types.json.Jsonb(payload)), "engine")
