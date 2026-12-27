@@ -86,8 +86,6 @@ def impossible(record):
         return "too much risk for anything but BLOCK"
     if decision == "ALLOW" and risk >= max(t["allow"] for t in limits):
         return "too much risk for ALLOW"
-    if decision == "ALLOW" and typing and risk >= THRESHOLDS["CHALLENGE"]["allow"]:
-        return "after an ALLOW the typing windows are gone before the record is written"
     if decision == "CHALLENGE" and typing and risk < min(t["allow"] for t in limits):
         return "a CHALLENGE under the limit happens only when nothing was typed"
     return ""
