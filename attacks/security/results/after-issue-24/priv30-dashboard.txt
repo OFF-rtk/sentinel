@@ -1,0 +1,10 @@
+test_2_priv30_big_records_do_not_slow_the_dashboard (__main__.Size.test_2_priv30_big_records_do_not_slow_the_dashboard) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 18.101s
+
+OK
+    25 records: {"MB per record": 0, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.02, "dashboard MB of 384": 60, "engine": "running"}
+    25 records: {"MB per record": 1, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.07, "dashboard MB of 384": 60, "engine": "running"}
+    25 records: {"MB per record": 4, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.42, "dashboard MB of 384": 60, "engine": "running"}
+    25 records: {"MB per record": 6, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.92, "dashboard MB of 384": 60, "engine": "running"}

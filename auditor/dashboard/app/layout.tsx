@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { getAnalyst } from "@/lib/access";
-import { headers } from "next/headers";
-import AccessDenied from "@/components/auth/AccessDenied";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,30 +17,18 @@ export const metadata: Metadata = {
   description: "AI-Powered Security Monitoring and Audit Intelligence Platform",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Get the current path to check if we're on login page
-  const headersList = await headers();
-  const pathname = headersList.get("x-pathname") || "";
-  const isLoginPage = pathname.startsWith("/login");
-
-  // Skip role check for login page
-  let isAdmin = true;
-  if (!isLoginPage) {
-    const analyst = await getAnalyst(headersList);
-    isAdmin = analyst?.role === "admin";
-  }
-
   return (
     <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
         suppressHydrationWarning
       >
-        {isAdmin ? children : <AccessDenied />}
+        {children}
       </body>
     </html>
   );

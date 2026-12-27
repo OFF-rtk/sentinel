@@ -15,6 +15,7 @@ ALLOWED = {
         "auditor.agent_traces": "SELECT INSERT",
         "auditor.documents": "SELECT INSERT UPDATE DELETE",
         "auditor.review_queue": "SELECT UPDATE DELETE",
+        "auditor.reviews": "SELECT INSERT",
     },
     "dashboard": {
         "dashboard.users": "SELECT INSERT UPDATE DELETE",
@@ -23,6 +24,7 @@ ALLOWED = {
         "dashboard.verifications": "SELECT INSERT UPDATE DELETE",
         "engine.audit_logs": "SELECT",
         "auditor.agent_traces": "SELECT",
+        "auditor.reviews": "SELECT",
     },
 }
 

@@ -65,6 +65,7 @@ developer), **Open** (not decided).
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
 | D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
+| D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
 
 ---
 
@@ -634,3 +635,22 @@ developer), **Open** (not decided).
 - **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
 - **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
   opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.
+
+## D-067: How a review ends, in what order, and the login limit of a known browser
+- **Proposed**: agent, 2026-12-27, issue 24, within the approved plan (D-060). **Status**: Proposed; accepted by merging its PR.
+  Numbers D-062 to D-066 are left for the issues before it.
+- **One result per record** in `auditor.reviews`: recommended, waits for a person, or cleared without the AI. The auditor's login can
+  add a result, not change one, and it no longer gets Redis's address or password.
+- **An answer that can't be read is not asked again** and not guessed from its text: it waits for a person. Readable means one whole JSON
+  object and nothing else; one code fence around all of it is fine. M1b's baseline should know this, and that a low-risk BLOCK now
+  reaches the AI. Only errors are tried
+  again, 3 times in all. *Rejected*: asking again until it can be read (D-060: it can be wrong several times); the old search for a
+  word in the text (a word quoted from the record could be taken for the answer).
+- **Blocks first, then challenges**; 5 reviews by the AI per user and minute, and what is over it waits. *Rejected*: dropping
+  (A-2); a limit for all users together (one flood would hold up everyone).
+- **`engine.audit_logs.needs_review`**, true unless the engine says otherwise, for tries made while blocked (issue 22). *Rejected*: a
+  field in the record itself, whose format is frozen (D-008).
+- **A known browser has its own login limit** (PRIV-16), at the account it logged in to. It is told by a signed mark in a cookie,
+  which is no login. *Rejected*: a limit per
+  account (a stranger who knows the email uses it up); a limit per address (nothing in front of the dashboard tells us one we can
+  trust). *Limit*: an analyst on a new browser still shares the limit with strangers.

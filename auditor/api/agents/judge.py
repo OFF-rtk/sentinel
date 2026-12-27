@@ -1,12 +1,41 @@
 import json
+import re
+from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import JsonOutputParser
+from .reviews import as_percent
 from .utils import llm_junior, llm_senior
+
+
+def unreadable(role: str) -> dict:
+    """No word is guessed from an answer that isn't the JSON we asked for. main.py sends the case to a person."""
+    return {"decision": None, "confidence": None, "reasoning": "The AI's answer could not be read", "model_used": role}
+
+
+def _each_key_once(pairs: list) -> dict:
+    answer = dict(pairs)
+    if len(answer) != len(pairs):
+        raise ValueError("a key is there twice")
+    return answer
+
+
+def read_answer(text: str) -> dict | None:
+    """The answer, if it is one JSON object and nothing else. One code fence around all of it is fine. LangChain's own
+    parser also takes JSON from the middle of a text, or one that was cut off: that could be a quote from the record."""
+    text = text.strip()
+    if fenced := re.fullmatch(r"```(?:json)?\s*\n(.*)\n\s*```", text, re.DOTALL):
+        text = fenced[1]
+    try:
+        answer = json.loads(text, object_pairs_hook=_each_key_once)
+    except (ValueError, RecursionError):
+        return None
+    return answer if isinstance(answer, dict) else None
+
 
 def brain_judge(log_entry: dict, policies: list):
     """
     Step 3: The Verdict.
     First, the Junior tries to decide. If unsure, the Senior steps in.
+    The answer is only a recommendation, and main.py checks its word.
     """
 
     context_str = "\n".join(policies)
@@ -53,16 +82,19 @@ def brain_judge(log_entry: dict, policies: list):
     RESPOND WITH ONLY THE JSON OBJECT. NO text before or after. NO explanations. NO markdown.
     """)
 
-    chain = junior_prompt | llm_junior | JsonOutputParser()
-    verdict = chain.invoke({"log": json.dumps(log_entry), "policies": context_str})
+    chain = junior_prompt | llm_junior | StrOutputParser()
+    verdict = read_answer(chain.invoke({"log": json.dumps(log_entry), "policies": context_str}))
+    confidence = as_percent(verdict.get("confidence")) if verdict else None
+    if verdict is None or confidence is None:
+        return unreadable("Junior Analyst")
 
-    if verdict["confidence"] >= 90:
-        print(f" Junior is confident ({verdict['confidence']}%). Verdict: {verdict['decision']}")
+    if confidence >= 90:
+        print(f" Junior is confident ({confidence}%). Verdict: {verdict.get('decision')!r}")
 
         verdict["model_used"] = "Junior Analyst"
         return verdict
 
-    print(f" Escalating to CISO (Junior confidence only {verdict['confidence']}%)...")
+    print(f" Escalating to CISO (Junior confidence only {confidence}%)...")
 
     senior_prompt = ChatPromptTemplate.from_template("""
     You are a CISO (Chief Information Security Officer).
@@ -102,30 +134,15 @@ def brain_judge(log_entry: dict, policies: list):
     {{"decision": "BLOCK" or "ALLOW", "reasoning": "one sentence citing policy", "confidence": 0-100}}
     """)
 
-    chain_senior = senior_prompt | llm_senior | JsonOutputParser()
+    chain_senior = senior_prompt | llm_senior | StrOutputParser()
 
-    try:
-        final_verdict = chain_senior.invoke({
-            "log": json.dumps(log_entry),
-            "policies": context_str,
-            "junior_opinion": verdict["reasoning"]
-        })
-    except Exception as parse_err:
-        # Fallback: extract decision from the raw text if JSON parse fails
-        import re
-        raw = str(parse_err)
-        print(" CISO JSON parse failed — extracting from raw output...")
-
-        decision_match = re.search(r'(?:decision|Decision)[:\s]*"?(BLOCK|ALLOW|CHALLENGE)"?', raw, re.IGNORECASE)
-        confidence_match = re.search(r'(?:confidence|Confidence)[:\s]*(\d+)', raw, re.IGNORECASE)
-        reasoning_match = re.search(r'(?:reasoning|Reasoning)[:\s]*"([^"]+)"', raw, re.IGNORECASE)
-
-        final_verdict = {
-            "decision": decision_match.group(1).upper() if decision_match else "BLOCK",
-            "confidence": int(confidence_match.group(1)) if confidence_match else 80,
-            "reasoning": reasoning_match.group(1) if reasoning_match else "CISO analysis inconclusive — defaulting to BLOCK based on anomaly evidence",
-        }
-        print(f" Fallback verdict: {final_verdict}")
+    final_verdict = read_answer(chain_senior.invoke({
+        "log": json.dumps(log_entry),
+        "policies": context_str,
+        "junior_opinion": verdict.get("reasoning", "")
+    }))
+    if final_verdict is None:
+        return unreadable("CISO")
 
     # Normalize keys — LLMs sometimes use alternate names
     if "verdict" in final_verdict and "decision" not in final_verdict:
@@ -133,9 +150,9 @@ def brain_judge(log_entry: dict, policies: list):
     if "reason" in final_verdict and "reasoning" not in final_verdict:
         final_verdict["reasoning"] = final_verdict.pop("reason")
     if "reasoning" not in final_verdict or not final_verdict["reasoning"]:
-        final_verdict["reasoning"] = f"CISO verdict: {final_verdict.get('decision', 'BLOCK')} with confidence {final_verdict.get('confidence', 0)}%"
+        final_verdict["reasoning"] = f"CISO verdict: {final_verdict.get('decision')} with confidence {final_verdict.get('confidence', 0)}%"
 
     final_verdict["model_used"] = "CISO"
 
-    print(f" CISO Verdict: {final_verdict['decision']}")
+    print(f" CISO Verdict: {final_verdict.get('decision')!r}")
     return final_verdict
