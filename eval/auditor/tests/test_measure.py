@@ -12,7 +12,7 @@ import cases as tool
 import measure
 from conftest import REPO
 
-ALL = tool.load()
+ALL = tool.load_all()  # the known cases, then the held-out ones
 
 
 def lines_of(folder):
