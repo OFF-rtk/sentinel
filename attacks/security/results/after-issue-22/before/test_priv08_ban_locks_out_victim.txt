@@ -1,0 +1,54 @@
+test_control_other_session_with_normal_mouse_does_not_ban (__main__.LockOut.test_control_other_session_with_normal_mouse_does_not_ban) ... ok
+test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked) ... FAIL
+test_owner_keeps_access_after_the_clicks_of_the_video (__main__.LockOut.test_owner_keeps_access_after_the_clicks_of_the_video)
+Clicks without mouse movement, as in the video. Since issue 22 they alone are no block any more, only a CHALLENGE. ... FAIL
+
+======================================================================
+FAIL: test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv08_ban_locks_out_victim.py", line 35, in test_owner_keeps_access_after_someone_else_is_blocked
+    self.assertEqual([after["decision"], after["mode"]], ["ALLOW", "NORMAL"], "the owner is locked out by someone else's block")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['BLOCK', 'BANNED'] != ['ALLOW', 'NORMAL']
+
+First differing element 0:
+'BLOCK'
+'ALLOW'
+
+- ['BLOCK', 'BANNED']
++ ['ALLOW', 'NORMAL'] : the owner is locked out by someone else's block
+
+======================================================================
+FAIL: test_owner_keeps_access_after_the_clicks_of_the_video (__main__.LockOut.test_owner_keeps_access_after_the_clicks_of_the_video)
+Clicks without mouse movement, as in the video. Since issue 22 they alone are no block any more, only a CHALLENGE.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv08_ban_locks_out_victim.py", line 42, in test_owner_keeps_access_after_the_clicks_of_the_video
+    self.assertEqual([after["decision"], after["mode"]], ["ALLOW", "NORMAL"], "the owner is locked out by someone else's session")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['BLOCK', 'BANNED'] != ['ALLOW', 'NORMAL']
+
+First differing element 0:
+'BLOCK'
+'ALLOW'
+
+- ['BLOCK', 'BANNED']
++ ['ALLOW', 'NORMAL'] : the owner is locked out by someone else's session
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.909s
+
+FAILED (failures=2)
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban in Redis: null
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["BLOCK", "NORMAL"]
+    owner after: ["BLOCK", "BANNED", 300]
+    ban in Redis: ["provisional_sentinel_block", 300]
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["BLOCK", "NORMAL"]
+    owner after: ["BLOCK", "BANNED", 300]
+    ban in Redis: ["provisional_sentinel_block", 300]
