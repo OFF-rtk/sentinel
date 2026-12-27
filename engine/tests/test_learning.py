@@ -5,6 +5,7 @@ Everything goes through the real orchestrator, Redis and Postgres. The typing is
 """
 
 import base64
+import json
 import pickle
 import random
 import subprocess
@@ -98,3 +99,69 @@ print(base64.b64encode(pickle.dumps(model)).decode())
     send(orchestrator, user, session, typing(145))
     ask(orchestrator, user, session)
     assert learned(orchestrator, user) > 50
+
+
+# --- P-037: the size of a batch --------------------------------------------------
+
+def cut(events, sizes):
+    """The events in pieces of these sizes, over and over. An odd size cuts a key press in two."""
+    pieces, at = [], 0
+    while at < len(events):
+        size = sizes[len(pieces) % len(sizes)]
+        pieces.append(events[at:at + size])
+        at += size
+    return pieces
+
+
+@pytest.mark.parametrize("sizes", [[1], [2], [6], [7, 1, 30], [99], [100], [250]], ids=str)
+def test_the_same_typing_gives_the_same_windows_in_batches_of_any_size(orchestrator, sizes):
+    events, whole, pieces = typing(300), new_id("whole"), new_id("pieces")
+    send(orchestrator, whole, whole, events)
+    for number, piece in enumerate(cut(events, sizes), start=1):
+        send(orchestrator, pieces, pieces, piece, batch=number)
+
+    one, many = (orchestrator.repo.get_keyboard_state(s).completed_windows for s in (whole, pieces))
+    assert [w["features"] for w in many] == [w["features"] for w in one]
+    counts = [orchestrator.repo.get_session(s).keyboard_window_count for s in (whole, pieces)]
+    assert counts == [51, 51]
+
+
+def test_an_answer_between_two_batches_loses_no_window(orchestrator):
+    """300 keys give 51 windows. They are all learned, each once, when a question comes in between."""
+    user, session = new_id("user"), new_id("session")
+    for number, piece in enumerate(cut(typing(300), [100]), start=1):
+        send(orchestrator, user, session, piece, batch=number)
+        ask(orchestrator, user, session)
+    assert learned(orchestrator, user) == 51
+
+
+def test_five_users_go_on_learning_past_50_windows_in_small_batches(orchestrator):
+    """SC-004 in short. In full, with 3,060 keys each, it is an attack test against a running engine."""
+    counts = []
+    for person in range(5):
+        user = new_id("user")
+        for visit in range(3):  # a new session each time, because a CHALLENGE stops the learning past 50 windows
+            session = new_id("session")
+            for number, piece in enumerate(cut(typing(180, seed=person * 10 + visit), [6]), start=1):
+                send(orchestrator, user, session, piece, batch=number)
+                if number % 15 == 0:
+                    ask(orchestrator, user, session)
+        counts.append(learned(orchestrator, user))
+    assert min(counts) > 50, counts
+
+
+def test_no_typed_character_waits_in_redis_after_its_key_is_up(orchestrator):
+    session = new_id("session")
+    send(orchestrator, session, session, [{"key": k, "event_type": kind, "timestamp": 1000.0 + i * 100 + (50 if kind == "UP" else 0)}
+                                          for i, k in enumerate("\u00e9\u00df\u00e7") for kind in ("DOWN", "UP")])
+    stored = orchestrator.repo.client.get(orchestrator.repo._keyboard_key(session))
+    assert not any(json.dumps(k)[1:-1] in stored for k in "\u00e9\u00df\u00e7")
+
+
+def test_a_session_saved_by_the_version_before_goes_on(orchestrator):
+    """It was saved with the raw events that waited. They are left out, and typing goes on."""
+    session = new_id("session")
+    orchestrator.repo.client.set(orchestrator.repo._keyboard_key(session), json.dumps({
+        "completed_windows": [], "pending_events": typing(10), "last_score": 0.0, "last_event_ts": 1.0}))
+    send(orchestrator, session, session, typing(50))
+    assert len(orchestrator.repo.get_keyboard_state(session).completed_windows) == 1

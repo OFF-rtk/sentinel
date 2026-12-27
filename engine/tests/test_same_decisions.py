@@ -1,5 +1,5 @@
 """
-Fixed sessions give the same decisions and scores on v2.1 and on this version (FR-013, SC-004).
+Fixed sessions give the same decisions and scores on v2.1 and on this version, except the ones listed below.
 
 The sessions are in replay/sessions.py. They go through the real API with a fixed clock:
 
@@ -15,7 +15,16 @@ Compared exactly: every answer (status, decision, full score, mode), every audit
 as the storage holds it, the learned models (windows, version, checksum of the model itself) and the stored devices
 and places. "limits" adds decisions in small steps on both sides of every limit.
 
-This holds for M0. A later change that is meant to alter decisions replaces it with its own comparison (D-024).
+A change that is meant to alter decisions writes them into CHANGED_DECISIONS, with the reason. In these sessions only the
+decisions may differ from v2.1, exactly as listed; every other session has to be the same in every part.
+
+Changed by issue 19 (P-037): typing goes on from one batch to the next, so sessions with several batches give more windows.
+- Bots with new accounts ("typing-*") and "travel-*": every question now finds new typing, so the cold start no longer
+  asks for more after every second question, and its strikes no longer add up to a block.
+- "person-*" and "owner", a real recording: the model has 50 windows sooner and then judges its own user too strictly
+  (P-038). v2.1 does the same as soon as it has 50 windows.
+- "takeover-bot": what the bot types is learned faster too, so it looks like the owner sooner. Issue 23 stops that.
+- "other-typist-*" get the same decisions with other scores.
 """
 
 import io
@@ -33,8 +42,28 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from tests.replay.sessions import all_sessions
+
 ENGINE = Path(__file__).resolve().parents[1]
 MAXMIND_TEST_FILE = ENGINE / "tests" / "assets" / "location" / "GeoLite2-City-Test.mmdb"
+
+# Session: (decisions on v2.1, decisions now), one letter per question: Allow, Challenge, Block.
+CHANGED_DECISIONS = {
+    "person-0": ("AAAAAAAAAAAA", "AAAAAABBBBBB"),
+    "person-1": ("CCCBBBBBBBBB", "BBBBBBBBBBBB"),
+    "person-2": ("BBBBBBBBBBBB", "BBBABBBBBBBB"),
+    "owner": ("AAAAAAAABBBB", "AACBBBBBBBBB"),
+    "other-typist-steady": ("CBBBB", "CBBBB"),
+    "other-typist-close": ("CBBBB", "CBBBB"),
+    "takeover-bot": ("AAAAACCCC", "AAAAAAAAA"),
+    **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
+    **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},
+}
+# Without a database no model is stored, so only the sessions that wait for new typing differ.
+CHANGED_WHEN_DOWN = {
+    "owner": ("CACACACBBBBB", "CAAAAAAAAAAA"),
+    **{name: change for name, change in CHANGED_DECISIONS.items() if name.startswith(("travel-", "typing-"))},
+}
 
 
 def old_engine(folder):
@@ -88,13 +117,42 @@ def test_the_sessions_cover_what_matters(runs):
     assert {"GB", "US"} <= {log["network_context"]["geo_location"]["country"] for log in old["logs"]}
 
 
-@pytest.mark.parametrize("before, after", [("old", "new"), ("old", "postgres"), ("old_down", "new_down")])
+def unchanged(part, entries, changed):
+    """The entries of a part that have nothing to do with the changed sessions."""
+    names = {s: steps[0]["body"] for s, steps in all_sessions().items() if s in changed}
+    users = {body.get("user_id") or body["request_context"]["user_id"] for body in names.values()}
+    session_of = {"answers": lambda e: e[0], "logs": lambda e: e["actor"]["session_id"],
+                  "stored_logs": lambda e: e[1]["actor"]["session_id"]}
+    if part in session_of:
+        return [e for e in entries if session_of[part](e) not in changed]
+    return [e for e in entries if part != "models" or e[0] not in users]
+
+
+@pytest.mark.parametrize("before, after, changed", [
+    ("old", "new", CHANGED_DECISIONS), ("new", "postgres", {}), ("old_down", "new_down", CHANGED_WHEN_DOWN)],
+    ids=["old-new", "new-postgres", "old_down-new_down"])
 @pytest.mark.parametrize("part", ["answers", "limits", "logs", "stored_logs", "models", "contexts"])
-def test_identical(runs, before, after, part):
-    old, new = runs[before][part], runs[after][part]
+def test_identical(runs, before, after, changed, part):
+    old, new = (unchanged(part, runs[run][part], changed) for run in (before, after))
     different = [(o, n) for o, n in zip_longest(old, new) if o != n]
     evaluations = sum(path == "/evaluate" for _, path, *_ in runs[before]["answers"])
     print(f"\n{before} -> {after}: {len(old)} {part}, {len(different)} different"
           + (f" ({evaluations} of them decisions)" if part == "answers" else ""))
     assert len(old) == len(new)
+    assert old or not runs[before][part], "nothing is left to compare"
     assert not different, different[:3]
+
+
+@pytest.mark.parametrize("before, after, changed", [
+    ("old", "new", CHANGED_DECISIONS), ("old_down", "new_down", CHANGED_WHEN_DOWN)], ids=["old-new", "old_down-new_down"])
+def test_only_the_listed_decisions_change(runs, before, after, changed):
+    def decisions(run):
+        found = {name: "" for name in changed}
+        for name, path, status, body in runs[run]["answers"]:
+            if name in changed:
+                assert status == (200 if path == "/evaluate" else 204), (name, path, status)
+                found[name] += body["decision"][0] if path == "/evaluate" else ""
+        return found
+
+    old, new = decisions(before), decisions(after)
+    assert {name: (old[name], new[name]) for name in changed} == changed
