@@ -1,0 +1,30 @@
+# Environments & Secrets
+.env
+.env.local
+.venv/
+env/
+
+# Python Artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Testing Artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDEs
+.vscode/
+.idea/
+
+# Infrastructure & Database Data
+infrastructure/redis/data/
+*.rdb
+*.aof
+dump.rdb
+
+# OS Junk
+.DS_Store
+Thumbs.db
