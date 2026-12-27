@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel v2 system overview</title>
+<meta name="claude:search" content="A full-page flowchart of the system design for a behavioural risk platform and a demo payments marketplace that uses it. Shows services, data stores, streams and external providers left to right, with a numbered request path. An architecture or container diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e8e8ee);--mute:light-dark(#5d6168,#9aa0ab);--acc:light-dark(#1d2bd8,#8f98ff);--line:light-dark(#e3e5ea,#252838);--panel:light-dark(#f6f7f9,#141626)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{padding:12px}
+header{padding-top:32px}
+h1{font:500 clamp(32px,5vw,48px)/1.05 Spectral,Georgia,serif;margin:0 0 10px}
+h2{font:500 24px/1.2 Spectral,Georgia,serif;margin:40px 0 12px}
+header p{color:var(--mute);margin:0;max-width:70ch}
+.scroll{overflow-x:auto}
+#dia{padding:16px;height:calc(100vh - 84px);overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:grab}
+#dia.drag{cursor:grabbing;user-select:none}
+#dia svg{max-width:none!important;height:auto;display:block}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.bar button{font:500 16px Inter,sans-serif;min-width:44px;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.bar button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#pct{color:var(--mute);font-size:14px;min-width:4em}
+#status{color:var(--mute);font-size:14px}
+ol{padding-left:0;list-style:none;counter-reset:s;display:grid;gap:10px;max-width:80ch}
+ol li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start}
+ol li::before{content:counter(s);font:500 15px/34px Inter,sans-serif;text-align:center;width:34px;height:34px;border-radius:50%;background:var(--acc);color:var(--bg)}
+ul{max-width:80ch;padding-left:20px}
+li strong{font-weight:500}
+footer{max-width:1240px;margin:40px auto 32px;padding:0 20px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+
+<main>
+<div class="bar"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="one">100%</button><span id="pct"></span></div>
+<div id="dia"><p id="status">Drawing the diagram…</p></div>
+
+</main>
+
+
+<script type="text/plain" id="src">flowchart LR
+
+  subgraph people["People"]
+    EU["Buyer / Seller<br/>(web browser)"]
+    OP["Marketplace operator"]
+    AN["Security analyst /<br/>Platform admin"]
+  end
+
+  subgraph mkt["Demo Marketplace (tenant #1)"]
+    MW["Marketplace Web<br/>Next.js + Sentinel SDK"]
+    MA["Marketplace API<br/>NestJS"]
+    MDB[("Marketplace DB<br/>ledger · payouts · outbox")]
+  end
+
+  subgraph idp["Identity"]
+    KC["Identity Provider<br/>self-hosted OIDC"]
+  end
+
+  subgraph sen["Sentinel Platform"]
+    GW["Platform gateway<br/>TLS · tenant auth · rate limits"]
+    ING["Ingest API<br/>verify signature · nonce · sequence"]
+    TS[["Telemetry stream"]]
+    FW["Feature workers<br/>physics · interaction · integrity"]
+    RPL[("Replay index<br/>near-duplicate search")]
+    POP["Population aggregator<br/>campaigns · device reuse"]
+    RS[("Session state<br/>features · flags · ban cache")]
+    DEC["Decision API<br/>integrity rules → classifiers →<br/>calibrated fusion → per-action thresholds"]
+    CHAL["Challenge service<br/>random sentence · random layout"]
+    REG[("Model registry<br/>versioned models")]
+    BUS[["Decision event stream"]]
+    REV["Review service<br/>policy engine + LLM explainer"]
+    CASE["Cases & bans service<br/>audit log · human-only lifts"]
+    SDB[("Sentinel DB<br/>schema per service")]
+    CON["Sentinel Console<br/>cases · campaigns · admin"]
+  end
+
+  subgraph offline["Offline / CI"]
+    RED["Red-team bot generator<br/>L0–L4 · adaptive rounds"]
+    DATA[("Training data<br/>public datasets · consented collection<br/>· verified labels · bot sessions")]
+    TRAIN["Training pipeline<br/>boosted trees · anomaly ·<br/>sequence challenger"]
+    EVAL["Evaluation gate<br/>held-out bot families ·<br/>friction budget"]
+  end
+
+  subgraph ext["External (free tier / test mode)"]
+    PSP["Payment provider<br/>test mode"]
+    LLM["LLM API"]
+    OBS["Observability<br/>traces · metrics · logs"]
+  end
+
+  EU --> MW
+  OP --> MW
+  AN --> CON
+
+  MW -. "OIDC login" .-> KC
+  CON -. "OIDC login" .-> KC
+  GW -. "verify tenant<br/>client-credential tokens" .-> KC
+
+  MW -- "1 pages & actions" --> MA
+  MA --> MDB
+  MA -- "charges · payouts" --> PSP
+  PSP -- "webhooks" --> MA
+
+  MA -- "2 create session →<br/>token + signing key" --> GW
+  MW -- "3 signed, numbered<br/>timing-only batches" --> GW
+  GW --> ING
+  ING -- "integrity flags" --> RS
+  ING -- "append" --> TS
+  TS --> FW
+  FW -- "features · replay flag" --> RS
+  FW -- "store & search<br/>timing vectors" --> RPL
+  FW -- "session summaries" --> POP
+  POP -- "campaign scores" --> RS
+
+  MA -- "4 decide(action)" --> GW
+  GW --> DEC
+  DEC -- "read state" --> RS
+  DEC -- "cached models" --> REG
+  DEC -- "challenge →<br/>issue step-up" --> CHAL
+  MW -- "challenge attempt" --> GW
+  GW --> CHAL
+  CHAL -- "challenge result" --> RS
+  DEC -- "5 decision event" --> BUS
+
+  BUS -- "all decisions" --> CASE
+  BUS -- "flagged only" --> REV
+  REV -- "explain (structured output)" --> LLM
+  REV -- "6 recommendation" --> CASE
+  CASE --> SDB
+  CASE -- "ban state" --> RS
+  CON -- "7 verdicts · ban lifts" --> CASE
+
+  SDB -- "verified labels" --> DATA
+  RED -- "labelled bot sessions" --> DATA
+  DATA --> TRAIN
+  TRAIN -- "candidate model" --> EVAL
+  EVAL -- "publish only if better" --> REG
+  EVAL -- "weak spots →<br/>next bot round" --> RED
+  RED -- "attack L0–L3" --> MW
+  RED -- "forged telemetry L4" --> GW
+
+  sen -. "OpenTelemetry" .-> OBS
+  mkt -. "OpenTelemetry" .-> OBS</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+{
+  const box = document.getElementById('dia');
+  const status = document.getElementById('status');
+  const draw = async () => {
+    const t = document.documentElement.dataset.theme;
+    const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    try {
+      mermaid.initialize({
+        startOnLoad: false, theme: 'base', securityLevel: 'strict',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 30, rankSpacing: 55 },
+        themeVariables: {
+          darkMode: dark, fontSize: '13px', fontFamily: 'Inter, system-ui, sans-serif',
+          primaryColor: dark ? '#1b1e3a' : '#eef0ff',
+          primaryBorderColor: dark ? '#8f98ff' : '#1d2bd8',
+          primaryTextColor: dark ? '#e8e8ee' : '#14110f',
+          lineColor: dark ? '#8a8fa0' : '#6b6f78',
+          textColor: dark ? '#e8e8ee' : '#14110f',
+          clusterBkg: dark ? '#141626' : '#ffffff',
+          clusterBorder: dark ? '#3a3e55' : '#c9ccd6',
+          edgeLabelBackground: dark ? '#0d0e18' : '#ffffff'
+        }
+      });
+      const { svg } = await mermaid.render('sys' + Date.now(), document.getElementById('src').textContent);
+      box.innerHTML = svg;
+      const s = box.querySelector('svg');
+      const vb = s.viewBox.baseVal;
+      base = vb && vb.width ? vb.width : s.getBBox().width;
+      s.removeAttribute('width'); s.style.maxWidth = 'none';
+      setZoom(zoom);
+    } catch (e) {
+      status.textContent = 'The diagram could not be drawn.';
+    }
+  };
+  let base = 1600, zoom = 1.4;
+  const pct = document.getElementById('pct');
+  function setZoom(z) {
+    zoom = Math.min(4, Math.max(0.3, z));
+    const s = box.querySelector('svg');
+    if (s) s.style.width = (base * zoom) + 'px';
+    pct.textContent = Math.round(zoom * 100) + '%';
+  }
+  const fit = () => setZoom((box.clientWidth - 32) / base);
+  document.getElementById('in').addEventListener('click', () => setZoom(zoom * 1.25));
+  document.getElementById('out').addEventListener('click', () => setZoom(zoom / 1.25));
+  document.getElementById('fit').addEventListener('click', fit);
+  document.getElementById('one').addEventListener('click', () => setZoom(1));
+  box.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+  let dx = 0, dy = 0, sx = 0, sy = 0, down = false;
+  box.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; down = true; dx = e.clientX; dy = e.clientY; sx = box.scrollLeft; sy = box.scrollTop; box.classList.add('drag'); });
+  addEventListener('pointermove', e => { if (!down) return; box.scrollLeft = sx - (e.clientX - dx); box.scrollTop = sy - (e.clientY - dy); });
+  addEventListener('pointerup', () => { down = false; box.classList.remove('drag'); });
+  if (window.mermaid) draw(); else status.textContent = 'The diagram library did not load.';
+  const mo = new MutationObserver(() => { if (window.mermaid) draw(); });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+</script>
+</body>
+</html>

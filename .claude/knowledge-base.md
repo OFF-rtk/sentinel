@@ -1,0 +1,50 @@
+# Knowledge base: Sentinel
+
+Last updated: 2026-12-27. The remaster has started; nothing has been changed in the code yet.
+The bar is production grade (D-012): Sentinel must do what it claims, and the app around it must be secure. The
+2026-12-16 audit is the bug list (D-013, `docs/journal/problems.md`).
+If code and this file disagree, the code wins: fix this file in the same PR.
+
+## What it is
+A real-time behavioural security engine. It checks *how* a person types and moves the mouse during a session, not only
+which password they gave, and decides ALLOW, CHALLENGE or BLOCK at sensitive actions. An LLM auditor reviews flagged
+sessions.
+
+## Why the remaster (the developer's goal, 2026-12-27)
+1. **Portfolio-worthy evidence.** Version 2.1 works but has no measured numbers: no detection rate, false-alarm rate or
+   speed. The remaster adds an evaluation harness and reports real numbers, including where Sentinel fails.
+2. **A real attack as the proof point.** The 2022 DraftKings account takeover is rebuilt step by step and Sentinel is
+   measured against it (`docs/case-study-draftkings-2022.md`, D-002).
+3. **A demo app startups recognise.** `vault-treasury` (a corporate treasury portal) is replaced by a fictional
+   marketplace payouts dashboard (D-003).
+4. **Build in public.** Each milestone and each problem worth telling becomes a LinkedIn and X post (D-006).
+5. **A record of how the developer works**, for a "how I work" page in the portfolio (D-005).
+
+## The repos (all owned by OFF-rtk, cloned here on 2026-12-27)
+| Folder | What | State |
+|---|---|---|
+| `sentinel-core/` | Detection engine: FastAPI, River online models, mouse physics, Redis + Supabase | ~8,000 lines, ~3,000 of them tests; last commit 2026-05-19 |
+| `sentinel-auditor/` | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) and a Next.js SOC dashboard | ~800 lines of API code; tests are minimal |
+| `vault-treasury/` | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
+| `sentinel-bot/` | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
+
+The old private `OFF-rtk/Sentinel` repo is an empty scaffold from December 2025 (only an executive summary PDF); not used.
+
+They move into one new monorepo with their history (D-009); the code is reworked behind frozen contracts; the baseline is measured on the payouts app under the DraftKings attack, with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
+
+## Known facts about the code (checked 2026-12-27)
+- About 20 hand-set thresholds in `sentinel-core/core/orchestrator.py` (lines 51–92), none backed by data.
+- Integration tests need the developer's live Upstash and Supabase (`.github/workflows/test.yml`).
+- `sentinel-core/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`core/orchestrator.py:822`, `:874`). Neither is proven to work by a test or number (P-003).
+- Details held back until fixed (D-026).
+- A 63 MB GeoLite2 database is committed in `sentinel-core/assets/`; MaxMind's licence limits redistributing it.
+
+## Rules every change must keep
+- No claim without a measured number and the commit it was measured on.
+- Evaluation-affecting changes (thresholds, models, features, prompts) report before → after numbers in the PR.
+- The demo app never uses a real company's name, branding or look.
+- Honest limits are part of every result: what Sentinel did not catch is reported, not hidden.
+
+## Accounts and git
+- GitHub: OFF-rtk (personal). Never a work account.
+- Agents write to GitHub as OFF-rtk-bot (D-010), as in OpsAgent.
