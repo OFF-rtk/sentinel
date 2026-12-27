@@ -6,6 +6,8 @@ Validates human baseline training, bot pattern detection, cold start behavior,
 and feature attribution.
 """
 
+import random
+
 import pytest
 
 
@@ -326,3 +328,41 @@ class TestStreamingSimulation:
         
         # All scores should be identical (deterministic)
         assert all(s == scores[0] for s in scores), "Scores should be consistent"
+
+
+# =============================================================================
+# The first windows after the cold start (PRIV-1)
+# =============================================================================
+
+def made_up_windows(count, seed=1):
+    """Feature windows of one invented person."""
+    rng = random.Random(seed)
+    return [{
+        "dwell_time_mean": rng.gauss(95, 5), "dwell_time_std": rng.gauss(18, 2),
+        "flight_time_mean": rng.gauss(110, 8), "flight_time_std": rng.gauss(40, 4),
+        "error_rate": max(0.0, rng.gauss(0.04, 0.01)),
+    } for _ in range(count)]
+
+
+class TestEveryNumberOfWindows:
+    """A score never depends on an estimate that has no value yet."""
+
+    def test_scores_at_every_count_past_the_cold_start(self, keyboard_model):
+        """Score after each learned window, 0 to 120. It failed at exactly 50."""
+        failed = []
+        for learned, window in enumerate(made_up_windows(121)):
+            try:
+                score, _ = keyboard_model.score_one(window)
+                assert 0.0 <= score <= 1.0
+            except TypeError as error:
+                failed.append((learned, str(error)))
+            keyboard_model.learn_one(window)
+        assert failed == []
+
+    def test_without_an_estimate_the_raw_score_counts(self, keyboard_model):
+        """At 50 windows the model answers as it does during the cold start."""
+        windows = made_up_windows(51)
+        for window in windows[:50]:
+            keyboard_model.learn_one(window)
+        scaled = keyboard_model._scaler.transform_one(windows[50])
+        assert keyboard_model.score_one(windows[50])[0] == keyboard_model._detector.score_one(scaled)

@@ -262,6 +262,9 @@ class KeyboardAnomalyModel:
         quantile_values = []
         for q in self._QUANTILE_CHECKPOINTS:
             val = self._quantile_estimators[q].get()
+            if val is None:
+                # The estimates get their first value from the first window after the cold start: no data yet
+                return raw_score
             quantile_values.append((q, val))
         
         if DEBUG:

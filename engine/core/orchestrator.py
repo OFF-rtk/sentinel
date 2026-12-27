@@ -28,7 +28,6 @@ from core.schemas.inputs import (
     KeyboardStreamPayload,
     MouseStreamPayload,
     EvaluatePayload,
-    KeyboardEvent,
     MouseEvent,
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision
@@ -174,25 +173,9 @@ class SentinelOrchestrator:
                 f"got {payload.batch_id} (gap={gap})"
             )
         
-        # Reconstruct processor from pending events, capturing any windows
-        # that trigger during replay (e.g. when cumulative count hits 50)
-        processor = KeyboardProcessor()
-        replay_window_idx = -1  # Track last window position in pending
+        # Go on where the last batch ended, so the windows don't depend on the size of a batch (P-037)
+        processor = KeyboardProcessor(keyboard_state.processor)
         features_list = []
-        
-        for idx, event_dict in enumerate(keyboard_state.pending_events):
-            event = KeyboardEvent(**event_dict)
-            features = processor.process_event(event)
-            if features is not None:
-                features_list.append((features, event_dict.get("timestamp", 0)))
-                replay_window_idx = idx
-        
-        # If replay produced windows, trim pending to only keep events after
-        # the last window (those events haven't been consumed yet)
-        if replay_window_idx >= 0:
-            keyboard_state.pending_events = keyboard_state.pending_events[replay_window_idx + 1:]
-            logger.info(f"Replay produced {len(features_list)} window(s), "
-                        f"{len(keyboard_state.pending_events)} events remain pending")
         
         # Load HST model for scoring (Uses payload.user_id)
         stored_hst = self.model_store.load_model(payload.user_id, ModelType.HST)
@@ -202,14 +185,12 @@ class SentinelOrchestrator:
             hst_model = KeyboardAnomalyModel()
         
         # Process new events
-        new_pending = list(keyboard_state.pending_events)  # Start from trimmed pending
         last_event_ts = keyboard_state.last_event_ts
         now = time.time() * 1000.0  # Milliseconds
         
         for event in payload.events:
             last_event_ts = max(last_event_ts, event.timestamp)
             features = processor.process_event(event)
-            new_pending.append(event.model_dump())
             
             if features is not None:
                 features_list.append((features, event.timestamp))
@@ -236,14 +217,13 @@ class SentinelOrchestrator:
                 "event_ts": event_ts,
                 "vectors": vectors,
             })
-            new_pending = []
             
             # Track first window timestamp
             if session.keyboard_first_window_ts == 0.0:
                 session.keyboard_first_window_ts = now
             session.keyboard_window_count += 1
         
-        keyboard_state.pending_events = new_pending
+        keyboard_state.processor = processor.state()
         keyboard_state.last_event_ts = last_event_ts
         
         def update_session(s: SessionState) -> SessionState:

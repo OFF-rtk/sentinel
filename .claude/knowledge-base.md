@@ -1,6 +1,6 @@
 # Knowledge base: Sentinel
 
-Last updated: 2026-12-27. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). Detection and review are unchanged from `v2.1`.
+Last updated: 2026-12-27. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). The review is unchanged from `v2.1`. Detection differs where M1 changed it: `engine/tests/test_same_decisions.py` lists every decision that changed.
 The bar is production grade (D-012): Sentinel must do what it claims, and the app around it must be secure. The
 2026-12-16 audit is the bug list (D-013, `docs/journal/problems.md`).
 If code and this file disagree, the code wins: fix this file in the same PR.
@@ -39,7 +39,7 @@ with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 `specs/000-system/spec.md` (what and why) and `docs/architecture/system-design.md` (parts, contracts, failure, and which
 milestone brings what). They describe the goal; the engine and auditor docs describe what runs now.
 
-## Known facts about the code (checked 2026-12-27)
+## Known facts about the code (checked 2026-12-27, engine line numbers as on `026b149`)
 - The weights, limits and times in `engine/core/orchestrator.py` (lines 51–99) are set by hand, none backed by data.
 - Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and type checks, for the engine, the auditor and the dashboard (`.github/workflows/checks.yml`, D-050, D-051).
 - The fixes for BUG-002 and BUG-003 (`engine/bugs.md`) are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).

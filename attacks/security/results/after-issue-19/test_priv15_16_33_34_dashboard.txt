@@ -1,0 +1,55 @@
+test_priv15_page_check_cannot_be_skipped (__main__.Dashboard.test_priv15_page_check_cannot_be_skipped) ... FAIL
+test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out) ... FAIL
+test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... FAIL
+/usr/lib64/python3.15/unittest/case.py:690: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 42518), raddr=('127.0.0.1', 44831)>
+  with outcome.testPartExecutor(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_priv34_control_login_lasts_12_hours (__main__.Dashboard.test_priv34_control_login_lasts_12_hours) ... ok
+test_priv34_remember_me_false_is_not_longer (__main__.Dashboard.test_priv34_remember_me_false_is_not_longer) ... FAIL
+
+======================================================================
+FAIL: test_priv15_page_check_cannot_be_skipped (__main__.Dashboard.test_priv15_page_check_cannot_be_skipped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv15_16_33_34_dashboard.py", line 108, in test_priv15_page_check_cannot_be_skipped
+    self.assertFalse([v for v in got.values() if v.startswith("page shown")])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ['page shown: LOADING_CASE_FILE...'] is not false
+
+======================================================================
+FAIL: test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv15_16_33_34_dashboard.py", line 97, in test_priv16_strangers_cannot_keep_analysts_out
+    self.assertEqual(right, 200)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 429 != 200
+
+======================================================================
+FAIL: test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv15_16_33_34_dashboard.py", line 133, in test_priv33_a_strange_amount_does_not_break_the_case
+    self.assertIn(cases["object"][0], pages["object"], "the case can't be opened")
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'sectest_object_f5b2f274' not found in 'Application error: a client-side exception has occurred while loading 127.0.0.1 (see the browser console for more information).' : the case can't be opened
+
+======================================================================
+FAIL: test_priv34_remember_me_false_is_not_longer (__main__.Dashboard.test_priv34_remember_me_false_is_not_longer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv15_16_33_34_dashboard.py", line 89, in test_priv34_remember_me_false_is_not_longer
+    self.assertLessEqual(h, 12.0)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+AssertionError: 24.0 not less than or equal to 12.0
+
+----------------------------------------------------------------------
+Ran 5 tests in 119.822s
+
+FAILED (failures=4)
+    without a login: {"normal address": "sent to login", "ends in .png": "access denied", "ends in .png, with header x-pathname": "page shown: LOADING_CASE_FILE..."}
+    the data behind it: 401
+    3 wrong logins by a stranger, the analyst's right one, the same after 11 seconds: [[401, 401, 401], 429, 200]
+    page with normal amount shows: INVESTIGATION ID: evt_fb7c8918-3d58-478f-b466-f8cb20521667 RUN SIMULATION TARGET IDENTITY sectest_normal_24821fc2 SELLER 0 NETWORK CONTEXT Geolocation
+    page with object amount shows: Application error: a client-side exception has occurred while loading 127.0.0.1 (see the browser console for more information).
+    login with rememberMe false lasts, hours: 24.0

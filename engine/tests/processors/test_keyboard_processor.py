@@ -6,8 +6,9 @@ Validates window thresholds, stride intervals, dwell/flight time calculations,
 and coffee break filtering.
 """
 
+import json
 
-from core.processors.keyboard import WINDOW_SIZE, WINDOW_STRIDE
+from core.processors.keyboard import KeyboardProcessor, WINDOW_SIZE, WINDOW_STRIDE
 from core.schemas.inputs import KeyEventType
 
 # Import helper from conftest
@@ -219,3 +220,70 @@ class TestProcessorReset:
             result = keyboard_processor.process_event(make_event('a', KeyEventType.DOWN, i * 100.0))
             keyboard_processor.process_event(make_event('a', KeyEventType.UP, i * 100.0 + 50))
             assert result is None, "State was not properly reset"
+
+
+# =============================================================================
+# Going on in the next batch (P-037)
+# =============================================================================
+
+def tap(processor, key, at, hold=50.0):
+    """One complete key press. Returns the features, when it filled a window."""
+    features = processor.process_event(make_event(key, KeyEventType.DOWN, at))
+    processor.process_event(make_event(key, KeyEventType.UP, at + hold))
+    return features
+
+
+def last_window(processor, start, keys=WINDOW_SIZE + 10):
+    """Normal typing: every key is held 50 ms. Returns the features of the last window."""
+    return [f for i in range(keys) if (f := tap(processor, "ab"[i % 2], start + i * 100.0))][-1]
+
+
+class TestGoingOn:
+    """What is kept between two batches is enough, small, and heals."""
+
+    def test_human_typing_cut_after_every_event(self, human_keyboard_events):
+        """The recording gives the same windows when every event goes through a new processor."""
+        whole, state, expected, got = KeyboardProcessor(), {}, [], []
+        for event in human_keyboard_events:
+            expected.append(whole.process_event(event))
+            part = KeyboardProcessor(json.loads(json.dumps(state)))
+            got.append(part.process_event(event))
+            state = part.state()
+        assert got == expected
+        assert sum(f is not None for f in got) > 50
+
+    def test_what_is_kept_stays_small(self, keyboard_processor):
+        """However much is typed, and whatever never comes up again."""
+        for i in range(3000):
+            keyboard_processor.process_event(make_event(f"key {i}", KeyEventType.DOWN, i * 100.0))
+            tap(keyboard_processor, "a", i * 100.0 + 10)
+        assert len(json.dumps(keyboard_processor.state())) < 10_000
+
+    def test_a_held_key_counts_from_its_first_down(self, keyboard_processor):
+        """A held key repeats its DOWN. The next press of that key is a new one."""
+        for i in range(30):
+            keyboard_processor.process_event(make_event("Backspace", KeyEventType.DOWN, i * 30.0))
+        keyboard_processor.process_event(make_event("Backspace", KeyEventType.UP, 900.0))
+        tap(keyboard_processor, "Backspace", 5000.0)
+        assert [p.dwell_time for p in keyboard_processor._key_presses] == [900.0, 50.0]
+
+    def test_a_lost_key_up_is_forgotten_after_a_window(self, keyboard_processor):
+        """Shift let go first: "T" goes down and "t" comes up. A "T" typed much later is a new press."""
+        keyboard_processor.process_event(make_event("T", KeyEventType.DOWN, 0.0))
+        keyboard_processor.process_event(make_event("t", KeyEventType.UP, 60.0))
+        last_window(keyboard_processor, 100.0, keys=WINDOW_SIZE)
+        tap(keyboard_processor, "T", 9000.0)
+        assert keyboard_processor._key_presses[-1].dwell_time == 50.0
+
+    def test_a_lost_key_up_costs_one_press_at_most(self, keyboard_processor):
+        """Within a window the first DOWN still counts, as in v2.1. After that one press the key is right again."""
+        keyboard_processor.process_event(make_event("T", KeyEventType.DOWN, 0.0))
+        for i in range(3):
+            tap(keyboard_processor, "T", 9000.0 + i * 100.0)
+        assert [p.dwell_time for p in keyboard_processor._key_presses] == [9050.0, 50.0, 50.0]
+
+    def test_a_jump_of_the_clock_leaves_the_windows_again(self, keyboard_processor):
+        """Slow typing with a clock a day ahead, then normal typing with the right one."""
+        for i in range(60):
+            tap(keyboard_processor, "a", 86_400_000.0 + i * 1000.0, hold=400.0)
+        assert last_window(keyboard_processor, 0.0, keys=70)["dwell_time_mean"] == 50.0

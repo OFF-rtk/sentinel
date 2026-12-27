@@ -1,0 +1,101 @@
+test_control_known_device_is_allowed (__main__.Priv20MissingDevice.test_control_known_device_is_allowed) ... ok
+test_control_unknown_device_in_new_session_is_challenged (__main__.Priv20MissingDevice.test_control_unknown_device_in_new_session_is_challenged) ... ok
+test_leaving_the_device_out_does_not_make_an_unknown_one_known (__main__.Priv20MissingDevice.test_leaving_the_device_out_does_not_make_an_unknown_one_known) ... FAIL
+test_control_normal_text_is_recorded (__main__.Priv21NulCharacter.test_control_normal_text_is_recorded) ... ok
+test_nul_character_does_not_hide_the_action (__main__.Priv21NulCharacter.test_nul_character_does_not_hide_the_action) ... FAIL
+test_control_no_typing_is_challenged (__main__.Priv23KeysNeverReleased.test_control_no_typing_is_challenged) ... ok
+test_control_real_pairs_count (__main__.Priv23KeysNeverReleased.test_control_real_pairs_count) ... ok
+test_keys_never_released_do_not_count_as_typing (__main__.Priv23KeysNeverReleased.test_keys_never_released_do_not_count_as_typing) ... FAIL
+test_control_one_allow_learns_once (__main__.Priv24ChallengeTeaches.test_control_one_allow_learns_once) ... ok
+test_failed_challenges_do_not_teach (__main__.Priv24ChallengeTeaches.test_failed_challenges_do_not_teach) ... FAIL
+test_banned_user_is_limited_too (__main__.Priv26BannedUserHasNoLimit.test_banned_user_is_limited_too) ... FAIL
+test_control_other_users_are_limited (__main__.Priv26BannedUserHasNoLimit.test_control_other_users_are_limited) ... ok
+test_control_same_session_is_blocked (__main__.Priv27HugeStartTime.test_control_same_session_is_blocked) ... ok
+test_huge_start_time_does_not_avoid_the_block (__main__.Priv27HugeStartTime.test_huge_start_time_does_not_avoid_the_block) ... FAIL
+test_control_bad_score_stays_for_a_while (__main__.Priv28FutureTime.test_control_bad_score_stays_for_a_while) ... ok
+test_time_in_the_future_does_not_clear_a_bad_score (__main__.Priv28FutureTime.test_time_in_the_future_does_not_clear_a_bad_score) ... FAIL
+
+======================================================================
+FAIL: test_leaving_the_device_out_does_not_make_an_unknown_one_known (__main__.Priv20MissingDevice.test_leaving_the_device_out_does_not_make_an_unknown_one_known)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 31, in test_leaving_the_device_out_does_not_make_an_unknown_one_known
+    self.assertNotEqual(r["decision"], "ALLOW")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' == 'ALLOW'
+
+======================================================================
+FAIL: test_nul_character_does_not_hide_the_action (__main__.Priv21NulCharacter.test_nul_character_does_not_hide_the_action)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 49, in test_nul_character_does_not_hide_the_action
+    self.assertTrue(code == 422 or rows == [1, 1], "answered, but no record of it")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : answered, but no record of it
+
+======================================================================
+FAIL: test_keys_never_released_do_not_count_as_typing (__main__.Priv23KeysNeverReleased.test_keys_never_released_do_not_count_as_typing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 69, in test_keys_never_released_do_not_count_as_typing
+    self.assertEqual((d, n), ("CHALLENGE", 0))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('ALLOW', 1) != ('CHALLENGE', 0)
+
+First differing element 0:
+'ALLOW'
+'CHALLENGE'
+
+- ('ALLOW', 1)
++ ('CHALLENGE', 0)
+
+======================================================================
+FAIL: test_failed_challenges_do_not_teach (__main__.Priv24ChallengeTeaches.test_failed_challenges_do_not_teach)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 88, in test_failed_challenges_do_not_teach
+    self.assertEqual(learned, 0)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 40 != 0
+
+======================================================================
+FAIL: test_banned_user_is_limited_too (__main__.Priv26BannedUserHasNoLimit.test_banned_user_is_limited_too)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 111, in test_banned_user_is_limited_too
+    self.assertGreater(refused, 0)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 0 not greater than 0
+
+======================================================================
+FAIL: test_huge_start_time_does_not_avoid_the_block (__main__.Priv27HugeStartTime.test_huge_start_time_does_not_avoid_the_block)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 132, in test_huge_start_time_does_not_avoid_the_block
+    self.assertIn(self.decision, ("CHALLENGE", "BLOCK"))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: None not found in ('CHALLENGE', 'BLOCK')
+
+======================================================================
+FAIL: test_time_in_the_future_does_not_clear_a_bad_score (__main__.Priv28FutureTime.test_time_in_the_future_does_not_clear_a_bad_score)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_to_priv28.py", line 167, in test_time_in_the_future_does_not_clear_a_bad_score
+    self.assertGreaterEqual(ahead, normal - 0.05, "the date cleared the bad score")
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.33 not greater than or equal to 0.9099999999999999 : the date cleared the bad score
+
+----------------------------------------------------------------------
+Ran 16 tests in 46.060s
+
+FAILED (failures=7)
+    15 calls without a device: {"ALLOW": 15}
+    trust, then the unknown device's answer, known devices: [0.89, "ALLOW", 0.5, ["demo_laptop", "unknown_device"]]
+    HTTP, [audit records, waiting for review]: [200, [0, 0]]
+    50 keys pressed, none released: decision, windows learned: ["ALLOW", 1]
+    answers, windows learned from one batch of 20: [["CHALLENGE", "CHALLENGE", "CHALLENGE"], 40]
+    banned, 60 calls: refused, records, seconds: [0, 60, 0.4]
+    not banned, 60 calls: refused, records, seconds: [45, 15, 0.3]
+    HTTP, strikes, banned, records: [500, 0.0, false, 0]
+    normal date: stored score, last window alone: [0.96, 0.33]
+    three people: stored score with a normal date, an hour ahead, last window alone: [[0.96, 0.33, 0.33], [0.96, 0.41, 0.41], [0.98, 0.41, 0.41]]

@@ -73,7 +73,7 @@ class SessionState:
 class KeyboardState:
     """Keyboard behavioral state stored in Redis."""
     completed_windows: List[Dict[str, Any]] = field(default_factory=list)
-    pending_events: List[Dict[str, Any]] = field(default_factory=list)
+    processor: Dict[str, Any] = field(default_factory=dict)  # KeyboardProcessor.state(): what the next batch needs
     last_score: float = 0.0
     last_event_ts: float = 0.0
     
@@ -126,7 +126,7 @@ class SessionRepository:
     BATCH_TOLERANCE: int = 3
     STREAM_RATE_LIMIT: int = 20  # per second
     EVAL_RATE_LIMIT: int = 10   # per second
-    MAX_PENDING_EVENTS: int = 300  # Must hold 120-char challenge text (240 raw events)
+    MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
     
     def __init__(self) -> None:
@@ -288,7 +288,6 @@ class SessionRepository:
                 
                 # Cap buffers
                 keyboard_state.completed_windows = keyboard_state.completed_windows[-self.MAX_COMPLETED_ITEMS:]
-                keyboard_state.pending_events = keyboard_state.pending_events[-self.MAX_PENDING_EVENTS:]
                 
                 # Execute atomic write
                 pipe.multi()

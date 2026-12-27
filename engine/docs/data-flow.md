@@ -10,15 +10,16 @@ Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
     `batch_id` is 1 or more.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
     A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far.
-*   **State**: the Orchestrator processes each batch against the state in Redis. Events that don't fill a window yet
-    wait there.
+*   **State**: the Orchestrator processes each batch against the state in Redis. What the next typing window or mouse stroke
+    needs waits there.
 
 ## 2. Feature Extraction
 **File**: `core/processors/`
 
-*   **Keyboard**: windows of 50 keystrokes. Inside one batch, a new one follows every 5 keystrokes. After a batch
-    that completed a window, counting starts again at zero with the next batch (P-037), so with small batches there is one
-    window about every 50 keystrokes. Per window: mean and standard deviation of the dwell time
+*   **Keyboard**: windows of 50 keystrokes. After the first one, a new one follows every 5 keystrokes of the session. The
+    size of a batch makes no difference: typing goes on from one batch to the next (P-037). A held key counts from its
+    first key down. A key down without its key up is dropped after 50 keystrokes.
+    Per window: mean and standard deviation of the dwell time
     (key down to key up) and of the flight time (key up to the next key down), and the share of corrections.
 *   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
     efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
@@ -52,8 +53,8 @@ The `SentinelOrchestrator` class manages the lifecycle:
 **Files**: `persistence/model_store.py`, `core/orchestrator.py`
 
 *   **HST, first 50 windows**: an action without new typing windows gets a CHALLENGE instead of an ALLOW. The model learns
-    the session's windows after an ALLOW and after a CHALLENGE, in any mode. Every action needs new typing
-    until then.
+    the session's windows after an ALLOW and after a CHALLENGE, in any mode. Until then every action needs a
+    new window: 50 keystrokes for the first one of a session, then 5.
 *   **HST after that**: learns only after an ALLOW in NORMAL mode.
 *   **Identity**: has stricter conditions ([learning-safety.md](learning-safety.md)). Its effect is not proven (P-003).
 *   After an ALLOW, neither learns while learning is suspended ([learning-safety.md](learning-safety.md)).

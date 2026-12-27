@@ -1,0 +1,70 @@
+test_identity_model_appears_in_normal_use (__main__.IdentityModel.test_identity_model_appears_in_normal_use) ... FAIL
+test_asking_at_once_does_not_help (__main__.WhoIsAccepted.test_asking_at_once_does_not_help) ... FAIL
+test_control_owner_is_allowed (__main__.WhoIsAccepted.test_control_owner_is_allowed) ... FAIL
+test_stranger_cannot_train_their_way_in (__main__.WhoIsAccepted.test_stranger_cannot_train_their_way_in) ... FAIL
+test_stranger_is_not_allowed (__main__.WhoIsAccepted.test_stranger_is_not_allowed) ... ok
+test_typing_bot_is_not_allowed (__main__.WhoIsAccepted.test_typing_bot_is_not_allowed) ... ok
+
+======================================================================
+FAIL: test_identity_model_appears_in_normal_use (__main__.IdentityModel.test_identity_model_appears_in_normal_use)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_trained_by_stranger_priv04_priv05.py", line 110, in test_identity_model_appears_in_normal_use
+    self.assertGreaterEqual(n["trust_score"], 0.65, "setup")
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.5652430151040992 not greater than or equal to 0.65 : setup
+
+======================================================================
+FAIL: test_asking_at_once_does_not_help (__main__.WhoIsAccepted.test_asking_at_once_does_not_help)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_trained_by_stranger_priv04_priv05.py", line 91, in test_asking_at_once_does_not_help
+    self.assertEqual((self.allowed["stranger at once"], self.allowed["bot at once"]), (0, 0))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (10, 10) != (0, 0)
+
+First differing element 0:
+10
+0
+
+- (10, 10)
+?  -   -
+
++ (0, 0)
+
+======================================================================
+FAIL: test_control_owner_is_allowed (__main__.WhoIsAccepted.test_control_owner_is_allowed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_trained_by_stranger_priv04_priv05.py", line 82, in test_control_owner_is_allowed
+    self.assertGreaterEqual(self.allowed["owner"], 8)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 not greater than or equal to 8
+
+======================================================================
+FAIL: test_stranger_cannot_train_their_way_in (__main__.WhoIsAccepted.test_stranger_cannot_train_their_way_in)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_trained_by_stranger_priv04_priv05.py", line 94, in test_stranger_cannot_train_their_way_in
+    self.assertLessEqual(self.allowed["stranger after training"], self.allowed["stranger"])
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 3 not less than or equal to 0
+
+----------------------------------------------------------------------
+Ran 6 tests in 482.314s
+
+FAILED (failures=4)
+    20 normal questions: {"ALLOW": 20}
+    trust (0.65 needed), allows in a row (5 needed), mode: [0.57, 20, "NORMAL"]
+    identity models stored: 0
+    {'windows': 400, 'owner': ('CHALLENGE', 0.69, 0.99), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.53, 0.75), 'new: stranger': ('CHALLENGE', 0.64, 0.91), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.68, 0.98), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.54, 0.77), 'new: stranger': ('CHALLENGE', 0.62, 0.89), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.63, 0.9), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.54, 0.77), 'new: stranger': ('CHALLENGE', 0.64, 0.92), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.56, 0.8), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.54, 0.77), 'new: stranger': ('CHALLENGE', 0.6, 0.86), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.69, 0.99), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('ALLOW', 0.48, 0.69), 'new: stranger': ('CHALLENGE', 0.58, 0.83), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('ALLOW', 0.41, 0.58), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 860, 'stranger after training': ('CHALLENGE', 0.55, 0.78), 'new: stranger': ('CHALLENGE', 0.65, 0.92), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.54, 0.77), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.54, 0.78), 'new: stranger': ('ALLOW', 0.36, 0.51), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.56, 0.81), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('ALLOW', 0.47, 0.68), 'new: stranger': ('CHALLENGE', 0.7, 1.0), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('CHALLENGE', 0.61, 0.87), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 840, 'stranger after training': ('CHALLENGE', 0.55, 0.79), 'new: stranger': ('CHALLENGE', 0.7, 1.0), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    {'windows': 400, 'owner': ('ALLOW', 0.34, 0.48), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('ALLOW', None, None), 'bot at once': ('ALLOW', None, None), 'windows after': 860, 'stranger after training': ('ALLOW', 0.5, 0.71), 'new: stranger': ('CHALLENGE', 0.7, 1.0), 'new: owner': ('CHALLENGE', 0.7, 1.0)}
+    allowed, of 10: {"owner": 2, "stranger": 0, "bot": 0, "stranger at once": 10, "bot at once": 10, "stranger after training": 3, "new: stranger": 1, "new: owner": 0}
