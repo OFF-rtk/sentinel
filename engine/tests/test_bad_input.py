@@ -7,12 +7,14 @@ Everything goes through the real API, Redis and Postgres. The typing is made up.
 import copy
 import json
 import logging
+import os
 import random
 import time
 import uuid
 
 import psycopg
 import pytest
+import redis
 
 from conftest import app_client
 from main import state
@@ -20,6 +22,12 @@ from main import state
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
 HOUR = 3_600_000.0
+
+
+@pytest.fixture(autouse=True)
+def empty_redis(local_stack):
+    """The tests compare all of Redis before and after, so nothing of an earlier test may expire in between."""
+    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
 
 
 @pytest.fixture(scope="module")
@@ -73,9 +81,9 @@ NORMAL = {
 
 def stored(database):
     """Everything the engine keeps: all of Redis (without the counters of requests per second), and all rows in Postgres."""
-    redis = state.repo.client
-    readers = {"string": redis.get, "set": lambda k: sorted(redis.smembers(k)), "hash": redis.hgetall}
-    keys = {k: readers[redis.type(k)](k) for k in redis.keys("*") if "_RATE:" not in k}
+    client = state.repo.client
+    readers = {"string": client.get, "set": lambda k: sorted(client.smembers(k)), "hash": client.hgetall}
+    keys = {k: readers[client.type(k)](k) for k in client.keys("*") if "_RATE:" not in k}
     with psycopg.connect(database["owner"]) as conn:
         tables = conn.execute("SELECT schemaname || '.' || tablename FROM pg_tables "
                               "WHERE schemaname IN ('engine', 'auditor') ORDER BY 1").fetchall()

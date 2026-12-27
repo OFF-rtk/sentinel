@@ -16,7 +16,7 @@ from redis.exceptions import ConnectionError as RedisIsAway
 
 from conftest import APP_KEY, REPO
 from main import app, state
-from tests.test_bad_input import changed, moves, new_id, question, stored, typing
+from tests.test_bad_input import changed, empty_redis, moves, new_id, question, stored, typing  # noqa: F401 (empty_redis runs by itself)
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -125,7 +125,7 @@ def test_the_key_is_in_no_log_answer_or_storage(client, database, caplog, capfd)
         assert APP_KEY not in text
 
 
-@pytest.mark.parametrize("key", [None, "", "short"], ids=["no key", "an empty key", "a short key"])
+@pytest.mark.parametrize("key", [None, "", "tiny-key"], ids=["no key", "an empty key", "a short key"])
 def test_the_engine_does_not_start_without_a_good_key(tmp_path, key):
     env = {k: v for k, v in os.environ.items() if k != "SENTINEL_APP_KEY"} | ({} if key is None else {"SENTINEL_APP_KEY": key})
     code = "import main\nfrom fastapi.testclient import TestClient\nwith TestClient(main.app): print('started')"
@@ -133,7 +133,7 @@ def test_the_engine_does_not_start_without_a_good_key(tmp_path, key):
                           capture_output=True, text=True, timeout=60)
     assert done.returncode != 0 and "started" not in done.stdout
     assert "SENTINEL_APP_KEY" in done.stderr
-    assert not key or key not in done.stderr.replace("too short", "")
+    assert not key or key not in done.stderr
 
 
 def test_a_browser_gets_no_permission_to_call(client):
