@@ -2,8 +2,9 @@
 
 **Input**: issue 5, `specs/001-foundation/spec.md` (US2, FR-008, SC-003), `specs/001-foundation/plan.md`
 **Tests**: written first and seen to fail, then committed before the workflow.
-**No trace**: no behaviour of existing code changes. Lint and type fixes touch imports, annotations and comments only;
-`engine/tests/test_same_decisions.py` shows that decisions stay the same.
+**No trace**: no behaviour of existing code changes. Lint and type fixes touch unused imports, needless `f` prefixes,
+annotations, comments, a check for `None` in `core/processors/context.py` that was already implied, and the start values
+in `main.py`. `engine/tests/test_same_decisions.py` shows that decisions stay the same.
 
 ## Phase 1: Tests (US2)
 

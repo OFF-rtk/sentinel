@@ -45,6 +45,8 @@ def test_names_are_stable(jobs):
 def test_only_the_checks_waiting_for_issue_4_can_be_skipped(jobs):
     """GitHub counts a skipped check as passed."""
     assert {name for name, job in jobs.items() if "if" in job or "needs" in job} <= OFF_UNTIL_ISSUE_4
+    skippable = [(name, step) for name, job in jobs.items() for step in job["steps"] if "if" in step]
+    assert not skippable  # the check would be green without that step
 
 
 def test_no_secrets_and_read_only(text, checks, jobs):
