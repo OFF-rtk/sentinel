@@ -6,13 +6,13 @@ test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_wo
 test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 46.559s
+Ran 6 tests in 83.138s
 
 OK
     5 harmless, then the attack: model calls, results of the reviews: [1, [["RECOMMENDED", "BLOCK"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"]]]
-    6 made-up records, then the attack; 2 s per model call: {"model calls": 7, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 2.2}
+    6 made-up records, then the attack; 2 s per model call: {"model calls": 7, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 2.3}
     AI's word for an engine BLOCK: {"CHALLENGE": "ban kept", "block": "ban kept", "": "ban kept"}
     the 2 tries while banned: ["BANNED", "BANNED"]
     their records: [{"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}, {"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}]
     results of the reviews: [["RECOMMENDED", "ALLOW"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"]]
-    ban before and after them: [["provisional_sentinel_block", 299], ["provisional_sentinel_block", 296]]
+    ban before and after them: [["provisional_sentinel_block", 298], ["provisional_sentinel_block", 291]]

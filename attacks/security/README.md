@@ -117,6 +117,6 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
 - **Changed with the fix of issue 24**: `test_priv29_31_32_a2_auditor.py` and `auditor_queue_inside.py` read the review's stored result, because a review no longer changes a ban. The old versions are in commit `37462e3`, and are the ones to use on `026b149`.
 - **Changed with issue 27**, which removed LangChain from the auditor: the stand-ins for the AI in `auditor_inside.py` and `auditor_queue_inside.py`, and the number of model calls that
-  `test_priv30_auditor_big_records.py` expects (1 instead of 2, because search terms no longer need a model). What the tests ask is the same. They passed on `73e0492`, and
+  `test_priv30_auditor_big_records.py` expects (1 instead of 2, because search terms no longer need a model). What the tests ask is the same. They passed on `5271375`, and (run on `73e0492`)
   `results/after-issue-27/must-fail-without-a-real-review.txt` shows that PRIV-29, PRIV-32 and A-2 fail when no real review happens. For the code before issue 27, use
   the versions in `f011982`.

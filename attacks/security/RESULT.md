@@ -263,7 +263,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Before**: the whole record went into the prompts, in the middle of the instructions (read on `026b149`, not run).
 - **How bad**: high for privacy, and the way in for a text that wants to steer the AI.
 - **Files**: `test_priv09_what_the_ai_gets.py`
-- **After the fix**: `73e0492` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
+- **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 
