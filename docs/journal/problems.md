@@ -48,7 +48,8 @@ Entry format:
 > **PRIV-1 to PRIV-35** were found on 2026-12-27 while M0 was built and reviewed, and by two code reviews before M1. They were held
 > back until D-053. "Real" means that an attack test showed it on `026b149`; how, and the control beside it, is in
 > [`attacks/security/RESULT.md`](../../attacks/security/RESULT.md). The number after "Fix" is the GitHub issue. Numbers that
-> are missing are not open holes in the engine, the auditor or the dashboard.
+> are missing are not open holes in the engine, the auditor or the dashboard. **PRIV-13 is closed**: a real typing recording of the
+> developer stands in `engine/tests/assets/`; it is their own and may stay (developer, 2026-12-27).
 
 ## PRIV-20 to PRIV-28, PRIV-35: Ways around the engine
 - **Status**: Open, for M1.

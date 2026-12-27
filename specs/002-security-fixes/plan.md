@@ -21,7 +21,7 @@ more proof. The auditor recommends and changes nobody's access.
 | III. Trace before plan | pass | pass | 58 citations checked |
 | IV. No claim without a number | pass | pass | SC-001 to SC-007; results saved per fix |
 | V. Every change to detection | pass | pass | issues 2, 3, 5 and 6 change what is judged and say so for M3 |
-| VI. Privacy | pass | pass | the developer's recording stays on the laptop (D-036) |
+| VI. Privacy | pass | pass | the tests use the one typing recording that is already public (D-061); new ones stay out (D-036) |
 | VII. Test first | pass | pass | the attack tests exist and fail today |
 | VIII. Simplicity | pass | pass | nothing new to run; one new table for blocks, one for review results |
 | IX, X. Developer accepts, bot writes | pass | pass | |
@@ -89,7 +89,7 @@ mark, so a test can't pass or fail unnoticed. They then use an app key and start
 | Scenario | Test | Why it fails today |
 |---|---|---|
 | US1 | PRIV-8, P-013, PRIV-26 tests | ban on the user ID |
-| US2 | takeover on 10 accounts, PRIV-24, PRIV-4, real recording (laptop only) | trust from empty questions |
+| US2 | takeover on 10 accounts, PRIV-24, PRIV-4, real recording | trust from empty questions |
 | US3 | P-010, P-012, `eval_id` tests | nobody is asked for a key |
 | US4 | PRIV-1 tests, small batches | no estimate at sample 50 |
 | US5, US6 | PRIV-6, 20 to 28 tests | no limits, debug output |
@@ -121,9 +121,9 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
   - `README.md`: what was tested and why, the setup from nothing to a running copy, every script with its command, how to add one, the limits;
   - `RESULT.md`: every hole with what was done, expected and found, the control, the commit, how bad, the result file, and its fix (empty for
     now); also what was not real and what was not tested.
-- **Acceptance**: a person with only the repo can set up the copy and repeat every attack that needs no private data; the results match the saved
+- **Acceptance**: a person with only the repo can set up the copy and repeat every attack; the results match the saved
   ones; every file of the study is in the repo or listed in `README.md` with the reason it is not; checks are green; must not: a secret, a home
-  folder or anything made from the developer's typing beyond the engine's answers is in the diff.
+  folder or a new recording of a person is in the diff.
 - **You check**: follow the `README.md` and run two attacks yourself.
 - **Labels**: `type:docs`, `area:method`
 

@@ -580,5 +580,7 @@ developer), **Open** (not decided).
   the repo with their setup and results in a README.md and a RESULT.md so that we don't lose this valuable research point on the project that
   can be shown publically". **Status**: Accepted.
 - **Decision**: it lives in `attacks/security/`. Each fix adds its result after the fix to `RESULT.md`.
-- **Exception**: the developer's typing recording and models made from it stay on the laptop (D-036). The README says how to use your own.
+- **Recordings**: the tests use `engine/tests/assets/human_keyboard_recording.csv`, the developer's own, public since the import; they decided
+  on 2026-12-27 that it may stay (PRIV-13). New recordings, and those of volunteers, stay out (D-036).
+- **Corrected 2026-12-27**: this entry first said that the recording stays on the laptop. It was on `main` already.
 - **Rejected**: only a summary (nobody could repeat it); a private folder (it can be lost, and can't be shown).
