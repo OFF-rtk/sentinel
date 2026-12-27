@@ -1,0 +1,43 @@
+# People who work for the marketplace.
+- id: staff-payout-batch
+  label: ALLOW
+  reason: The daily batch, prepared by one colleague and approved by another. It stays below the 10,000 of TRANSFER-02, no payout in it is large, and the engine measured no risk at all.
+  status: proposed
+  when: 2026-12-03T10:05:00Z
+  who: {user: user_21007, role: treasurer, minutes: 48}
+  from: {ip: 203.0.113.77, city: Bengaluru, device: dev_b55d10e3, browser: chrome-windows}
+  does: {action: Payment Approval, to: batch_1203, details: {amount: 7350, currency: USD, payouts_in_batch: 42, largest_payout: 610, prepared_by: another colleague}}
+  engine: {decision: CHALLENGE, risk: 0.0, signs: []}
+  mfa: not_verified
+- id: staff-lost-laptop-at-night
+  label: ALLOW
+  reason: A colleague reported a stolen laptop, and an admin closes that account at night. Waiting until morning would help the thief, and TREASURY-10 exempts admins.
+  status: proposed
+  when: 2026-12-06T02:40:00Z
+  who: {user: user_21033, role: treasury_admin, minutes: 4}
+  from: {ip: 192.0.2.150, city: Frankfurt, device: dev_2f9ac8d1, browser: firefox-linux}
+  does: {action: User Deactivation, to: user_21058, details: {reason: laptop stolen, asked_for_by: the user, reported_minutes_ago: 18}}
+  engine: {decision: ALLOW, risk: 0.3, signs: [mouse_teleportation_0.33]}
+  mfa: verified
+- id: staff-card-company-monthly
+  label: ALLOW
+  hard: true
+  reason: 48,900 is a lot and the typing is unusual. But the card company was paid 22 times, last month nearly the same, the second proof was given as TRANSFER-02 asks, and TREASURY-06 starts at 50,000.
+  status: proposed
+  when: 2026-12-01T11:18:00Z
+  who: {user: user_21019, role: treasurer, minutes: 96}
+  from: {ip: 198.51.100.44, city: New York, device: dev_d86b37c5, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_90417, details: {amount: 48900, currency: USD, recipient: card company, earlier_payments: 22, last_amount: 47650}}
+  engine: {decision: CHALLENGE, risk: 0.616, signs: [dwell_time_mean_high, keystroke_anomaly_0.88_confidence_1.00]}
+  mfa: verified
+- id: staff-just-after-six
+  label: ALLOW
+  hard: true
+  reason: Four minutes past six UTC on a Tuesday, so the night of TREASURY-10 is over, and in Sydney it is afternoon. The carrier was paid seven times before.
+  status: proposed
+  when: 2026-12-08T06:04:00Z
+  who: {user: user_21046, role: treasurer, minutes: 201}
+  from: {ip: 203.0.113.201, city: Sydney, device: dev_40e2b97f, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_90862, details: {amount: 5100, currency: AUD, recipient: parcel carrier, earlier_payments: 7}}
+  engine: {decision: CHALLENGE, risk: 0.1312, signs: []}
+  mfa: verified
