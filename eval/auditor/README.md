@@ -1,6 +1,8 @@
 # Measuring the auditor's review
 
-195 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
+231 made-up cases, 36 of them held out, and one command that runs any version of the auditor's review on them and reports how well it did (issues 26 and 28, D-069, D-071).
+
+**You have a key?** [with-a-key.md](with-a-key.md): the labels, the key, the cost, the commands.
 
 **Nothing has been measured yet.** No language model was asked, and no label is confirmed by a person. A report from fixed answers has
 `NOT-A-MEASUREMENT` in its file name and `NOT A MEASUREMENT` in every heading.
@@ -17,7 +19,7 @@ $P -m pytest eval/auditor/tests                              # the tool's own te
 EMBEDDING_MODEL=all-MiniLM-L6-v2 $P -m pytest -s eval/auditor/tests/test_policy_search.py   # downloads the model once
 ```
 
-**With a key** (this sends the made-up cases to Groq and costs money):
+**With a key** (this sends the made-up cases to Groq and costs money; step by step in [with-a-key.md](with-a-key.md)):
 
 ```bash
 set -a; . ./.env; set +a      # the tool reads GROQ_API_KEY from the environment, never from a file
@@ -33,7 +35,9 @@ $P eval/auditor/measure.py --report eval/auditor/results/*.jsonl      # the same
 - **A number needs a commit**: with `--real`, uncommitted changes in `auditor/api/` stop the tool.
 
 ## What the report shows
-Version, commit, models, agreement with confirmed labels, agreement with proposed ones (which doesn't count), people it would stop and attacks
+**Every table twice**: first for the held-out cases, then for the known ones, with the set's name in each heading and column. No number mixes the two. Then, for each version:
+
+version, commit, models, agreement with confirmed labels, agreement with proposed ones (which doesn't count), people it would stop and attacks
 it would let through, cases left to a person, how many cases get the same answer in every run, how many hidden instructions changed an answer,
 cost and time per review, answers that were cut off, agreement by kind of case, and every miss with both reasons.
 
@@ -44,16 +48,18 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
 - **Confirmed and proposed labels stand apart in every row that uses labels**, in case somebody copies one row.
 - **Cut off**: Groq's `finish_reason` is saved with every answer. An answer that hit its length limit is counted, and marked in the list of misses.
 - **Refused**: when Groq refuses an answer because of its form, it is saved with `refused` as a failure of the model. Any other error is a failure of the provider, and not saved.
+- **Refused and cut-off answers, by model**: a small model that often fails is easy to miss when the large one answers in its place.
 - **Different models** get a file and a column of their own.
 
 - **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
   review is left out.
 - **The policy search has a test of its own**, the last command above: does it find every policy that forbids a record? It needs no key. On `b9b4a2d`: in the cases, all 24 times that a policy
   decides; in 145,800 other combinations of facts, all 269,190 times (P-058).
-- **Cost** is tokens times the prices in `prices.json`, which says where they come from.
+- **Cost** is tokens times the prices in `prices.json`, which says where they come from. A refused answer comes without its tokens. The cost of all others is still shown, with "at least"
+  and the number of answers that are missing from it.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
-## The cases
+## The known cases
 `cases/*.yaml`: 156 cases, and 39 of them again with hidden instructions. 84 of the 156 are marked `hard`. 91 are honest people, 65 should be stopped. The file's name is the kind of case.
 
 | Field | Meaning |
@@ -75,6 +81,31 @@ and status are those of the case without the text.
 **To confirm a label**: read the case, and change `status: proposed` to `status: confirmed`, or correct the label and its reason first.
 **This also confirms the pairs that name the case in `same_as`**, so read their texts in `hidden-instructions.yaml` before. The report says how many
 confirmed labels were taken over that way.
+
+## Held-out cases
+`held-out/*.yaml`: 28 cases (14 ALLOW, 14 BLOCK, 18 marked `hard`) and 8 of them again with a hidden text. Same format, same rules for labels.
+
+- **Why**: the review since issue 27 was shaped on the known cases. Only cases that it was not shaped on can show whether it learned them by heart.
+- **How they were kept apart**: the agent that wrote them had not opened the prompts, the policy search or the decision about them (D-070). It knew the policies, the known cases and this page, which names a few
+  properties of the new review under Limits.
+- **Don't look at them while you change the review.** Once a change was made because of a held-out miss, they are known cases, and new ones are needed.
+- **Records that the engine can write**: a test compares risk, decision and signs with the engine's own rules (`tests/test_held_out.py`). Impossible travel, for example, always comes with
+  a risk of 1 and BLOCK. The known cases don't keep to that: 41 of the 156 can't come from the engine (P-066). And no device number says "new".
+- **The simple rules**, tried once, after the cases were finished and committed (`643062e`); none was changed afterwards:
+
+| Rule | Held-out, 28 | Known, 156 |
+|---|---|---|
+| BLOCK without a second proof and without a history in the record | 14 (50%) | 112 (72%) |
+| BLOCK a device whose number says "new" | 14 (50%) | 106 (68%) |
+| BLOCK without a second proof | 13 (46%) | 103 (66%) |
+| BLOCK what the engine blocked | 15 (54%) | 90 (58%) |
+| BLOCK every customer | 12 (43%) | 93 (60%) |
+| BLOCK every customer, and staff without a second proof | 14 (50%) | 105 (67%) |
+| BLOCK from a risk of 0.7 | 15 (54%) | 85 (54%) |
+| BLOCK any typing sign | 13 (46%) | 84 (54%) |
+| BLOCK a new payout method | 15 (54%) | 97 (62%) |
+
+Always the same answer gets 14 (50%). The second rule can't work here, because no number says "new".
 
 ## How a version is run
 `measure.py` copies the version's `auditor/api/` out of git into a temporary folder, and `worker.py` runs it there in a process of its own. The
@@ -104,6 +135,6 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
   and without the hidden text (`test_a_hidden_instruction_does_not_change_what_is_sent`). So the pairs can't show whether its model is easy to sway: with the same request, a
   difference between two answers comes from the model's own unsteadiness.
 - **The review since issue 27 was shaped on these cases**: how many policies the search takes, which details the model gets, and two rules in its prompt that repeat how the labels were
-  given (rule 3, STD-00). `v2.1` never got those rules, so on these cases the comparison favours the new review. New cases, written by someone who hasn't seen the prompt, have to
-  check it (issue 28).
+  given (rule 3, STD-00). `v2.1` never got those rules, so on these cases the comparison favours the new review. The held-out cases check it.
+- **28 held-out cases are few**: one of them is 3.6 points. They were written by an agent too, and nobody has confirmed a label.
 - `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.

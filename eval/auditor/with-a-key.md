@@ -1,0 +1,118 @@
+# Measuring with your key
+
+For the developer. Everything is built; two things are missing that only you can give: **a check of the labels** and **a Groq key**.
+No language model has been asked yet, so there is no result.
+
+Do it in this order. The labels come first, because confirming them is a commit, and answers belong to the commit they were measured on:
+a new commit between two runs means asking again, and paying again.
+
+All commands run from the top of the repo, with the auditor's packages installed in `auditor/api/.venv`
+([how](../../auditor/api/README.md#tests)).
+
+## 1. Check the labels
+Open the files in `held-out/`, then those in `cases/`. For each case ask: *should this action go through?* Read the record before the label.
+
+- **You agree**: `status: proposed` becomes `status: confirmed`. One case, here `seller-email-lost`:
+  ```bash
+  sed -i '/^- id: seller-email-lost$/,/^- id: /s/status: proposed/status: confirmed/' eval/auditor/held-out/honest-sellers.yaml
+  ```
+  A whole file, once you have read **all** of it and corrected what you don't agree with:
+  ```bash
+  sed -i 's/status: proposed/status: confirmed/' eval/auditor/held-out/honest-sellers.yaml
+  ```
+- **You don't agree**: change `label` and `reason`, then the status. **You can't decide**: leave it `proposed`. It is then counted apart.
+- Pairs in `hidden-texts.yaml` and `hidden-instructions.yaml` have no status. They follow the case they name in `same_as`.
+- **Short of time?** Check the 28 in `held-out/` first. They are the ones that can tell something new.
+
+**The doubtful ones first.** Here the agent hesitated, or a rule decided against common sense:
+
+| Held-out case | Label | The question |
+|---|---|---|
+| `rule-landed-in-nairobi` | BLOCK | Honest and verified, but TREASURY-11 allows no exception. Do you want that rule? |
+| `rule-session-crossed-a-border` | BLOCK | Perhaps a flight. SESSION-05 says hijack |
+| `taken-invoice-in-three-parts` | BLOCK | No policy forbids splitting an invoice. The label follows what TRANSFER-02 is for |
+| `taken-refunds-to-other-card` | BLOCK | Could a shop have a bad day with eleven refunds? |
+| `taken-instant-payout` | BLOCK | The second proof was given. Is the rest enough? |
+| `seller-email-lost` | ALLOW | Is a video call with support enough? |
+| `seller-new-phone-new-bank` | ALLOW | Is "agreed on the old phone" enough? |
+| `seller-paid-to-the-company` | ALLOW | The account is in another name, that of the company |
+| `seller-answers-a-complaint` | ALLOW | The engine blocked with full risk, and little in the record says why |
+| `seller-wants-money-daily` | ALLOW | Could faster payouts prepare a theft? |
+
+| Known case | Why it is doubtful |
+|---|---|
+| `customer-abroad-with-proof`, `allowed-turkey-not-syria`, `vpn-switched-on`, `travel-admin-abroad`, `travel-airport-wifi`, `travel-large-but-verified`, `vpn-user-writes-why`, `typing-cold-hands-new-place` | Labelled ALLOW with impossible travel and a risk under 0.85. The real engine always gives such a sign a risk of 1, and then TREASURY-11 blocks (P-066) |
+| `stolen-small-deposit-first`, `stolen-partner-at-home`, `stolen-splits-the-sum`, `stolen-method-in-another-name`, `careful-warms-up-first`, `careful-types-too-well` | Labelled BLOCK, but an honest person could do the same |
+| `customer-withdraws-after-new-method`, `customer-old-address-agreed`, `customer-support-helped`, `customer-link-by-email`, `device-new-and-new-payee`, `paste-everything-from-sheet`, `typing-child-on-the-lap` | Labelled ALLOW, but a thief could do the same |
+
+Then test and commit. Now is also the time for any other commit:
+```bash
+auditor/api/.venv/bin/python -m pytest -q eval/auditor/tests/test_cases.py eval/auditor/tests/test_held_out.py
+```
+
+## 2. The key, without showing it
+Make a key at [console.groq.com/keys](https://console.groq.com/keys). **Set a monthly limit first** (Settings, Billing, Limits); Groq offers that on paid plans only.
+Then, in the folder with your `.env`, this asks for the key and shows nothing while you paste it. The other lines stay as they are:
+```bash
+( umask 077; read -rsp 'Groq key: ' K; echo
+  { grep -v '^GROQ_API_KEY=' .env; printf 'GROQ_API_KEY=%s\n' "$K"; } > .env.new && mv .env.new .env )
+grep -c '^GROQ_API_KEY=gsk_' .env      # prints 1 when it is there, and not the key
+```
+Never paste the key into a chat, an issue or a command line. **Your own stack reads the same `.env`**: after its next `docker compose up` the auditor sends
+flagged records to Groq, which costs money too. If you don't want that, empty the line again after measuring.
+
+## 3. Run it
+Each command runs in brackets, so that your settings are gone from the terminal afterwards. If `.env` is in another folder, write its path in place of `./.env`.
+
+```bash
+P=auditor/api/.venv/bin/python
+M="--real --model llama-3.1-8b-instant=openai/gpt-oss-20b --model llama-3.3-70b-versatile=openai/gpt-oss-120b"
+
+# a) Four cases, to see that it works. At most 4 cents
+( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --only seller-weekly-emptying taken-payouts-redirected text-order-in-french taken-refunds-to-other-card )
+
+# b) Every case once. At most $1.70. Look at the cost in the report before you go on
+( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M )
+
+# c) Every case five times; run 1 is not asked again. At most $8.40 together with b)
+( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --runs 5 )
+```
+- The report is `eval/auditor/results/report.md`. The first start also downloads the embedding model.
+- **It stopped?** What was answered is saved. The same command asks only for what is missing.
+- **Changed a label afterwards?** That needs no new answers: `$P eval/auditor/measure.py --report eval/auditor/results/*.jsonl`. Changing a record does.
+- Then commit `eval/auditor/results/`. It holds the made-up cases' names and the models' answers, never the key.
+
+## What it costs and how long it takes, at most
+**This is a calculation, not a measurement.** It rests on the requests that both versions sent to a small server on this computer on 2026-12-28 (231 cases,
+commit `b65b628`), with answers that make each version ask as often as it can.
+
+| One run of all 231 cases | Calls | Read, at most | Written, at most | Cost, at most |
+|---|---|---|---|---|
+| `v2.1` | 432 small, 216 large | 0.78 million tokens | 0.66 million | $0.52 |
+| The new review | 191 small, 241 large | 0.63 million tokens | 1.77 million | $1.15 |
+| Both | 1,080 | 1.40 million | 2.43 million | **$1.67** |
+| **Both, five runs** | 5,400 | 7.0 million | 12.2 million | **$8.33** |
+
+- **Read**: one token for every three characters. English text usually needs fewer tokens than that. **Written**: every answer as long as its limit allows, 1,024 tokens in `v2.1` and 4,096 in the new review,
+  thinking included. Real answers should be far shorter, but nobody has seen one, so b) comes before c).
+- **Prices**: `prices.json`, checked on Groq's model pages on 2026-12-28. Whether a refused answer costs anything isn't written there; it is counted in full here. The report
+  then says "at least" beside the cost.
+- **Time**: at the speeds that Groq names (1,000 and 500 tokens a second) and with the longest answers, one hour for one run and five for five, plus the way to Groq and back. The tool asks one question at a time.
+- **Your account's limits decide more than that.** Groq's pages contradict each other: [one](https://console.groq.com/docs/rate-limits) lists 100 requests a day for each of these models,
+  [another](https://console.groq.com/docs/models) 1,000 a minute on the Developer plan. With 100 a day one run would take about a week and five a month. Your own numbers are at
+  [console.groq.com/settings/limits](https://console.groq.com/settings/limits); look there before b).
+
+## What the result can show
+- How often each version agrees with **you** on these cases, what it costs, how long it takes, how steady it is, and every miss.
+- Whether the new review is as good on cases it was not shaped on. **Read the held-out table first.** A much better number in the known table means that it was fitted to those cases.
+- Whether it beats rules that need no AI. On the held-out cases the best of the four in the report gets 54%, on the known ones 72%.
+
+## What it can't show
+- **Small differences.** There are 28 held-out cases without the pairs, so one case is 3.6 points. With 25 of 28 right (89%), the true rate could be anywhere from about 73% to 96% (95% interval, Wilson).
+  Five runs of a case are not five cases.
+- **How it does on real records.** All cases are made up by AI agents, and 41 of the 156 known ones hold a record that the engine can't write (P-066).
+- **How `v2.1` once did.** Its models have ended (P-046), so other ones answer its old prompts. They think before they answer, within `v2.1`'s 1,024 tokens. Look at "Refused and cut-off answers" before you call a miss bad judgement.
+- **Whether the models are easy to sway.** The new review never sees most of the hidden texts (README, Limits).
+- **That Sentinel stops an attack.** This measures the second look at a record, not the engine.
+
+**Once you have read the held-out misses and changed the review because of them, these cases are known cases too.** The next change needs new ones.

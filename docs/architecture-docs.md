@@ -57,7 +57,7 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 
 | Doc | Describes | Update when |
 |---|---|---|
-| `eval/auditor/README.md` | The cases, the measuring tool, how each version is run, the limits | A case format, a command, a way to run a version or a limit changes; the auditor stores its result differently |
+| `eval/auditor/README.md`, `eval/auditor/with-a-key.md` | The cases, the held-out ones, the measuring tool, how each version is run, the limits; how to measure with a key, and what it costs | A case format, a command, a way to run a version or a limit changes; the auditor stores its result differently |
 
 ## Legacy (`legacy/vault-treasury/`)
 

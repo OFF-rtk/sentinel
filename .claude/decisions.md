@@ -64,6 +64,7 @@ developer), **Open** (not decided).
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
+| D-071 | Held-out cases, written blind and reported apart, judge the auditor's new review | Proposed |
 
 ---
 
@@ -658,3 +659,16 @@ developer), **Open** (not decided).
 - **STD-00 is always shown, and reworded**: "weigh the facts as a whole" instead of "if suspicious, BLOCK". Otherwise it would pull every case to BLOCK.
 - **What is sent is stored** with the review's steps, and shown in the case. *Rejected*: only a log line (the analyst doesn't see it).
 - **LangChain stays in `eval/auditor/requirements.txt`** only, so that older versions can still be measured.
+
+## D-071: Held-out cases judge the auditor's new review
+- **Proposed**: agent, 2026-12-28, issue 28, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR.
+- **Decision**: 36 new cases in `eval/auditor/held-out/`, written by a session that had not opened the prompts, the search or the decision about them. The report shows them in
+  tables of their own, before the known ones, and never adds the two together.
+  - *Rejected*: only the 195 known cases (the new review was shaped on them, so they flatter it); a random part of them (all of them were seen while it was shaped);
+    one number over both sets (the 195 would drown the 36).
+- **Their records are ones that the engine can write**, and a test checks it. *Rejected*: copying the known cases' style (41 of 156 can't come from the engine, P-066), and correcting
+  those now (the review was shaped and tested on them; whether to correct them is the developer's choice).
+- **The simple rules were tried after the cases were committed**, and are reported whatever they give. *Rejected*: a limit in a test, as the known cases have: it would push the next author to shape
+  cases against rules.
+- **A refused answer leaves the cost visible**, as "at least", with the number of answers it lacks. *Rejected*: guessing its tokens, or counting it as free without saying so.
+- **Used up by one use**: once the review is changed because of a held-out miss, these are known cases, and the next change needs new ones.

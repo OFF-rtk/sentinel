@@ -377,6 +377,29 @@ Entry format:
 
 ---
 
+## P-066: 41 of the 156 known cases hold a record that the engine can't write
+- **Status**: Open. The developer decides whether they are corrected.
+- **Found**: 2026-12-28, agent, issue 28, reading the engine's code before writing the held-out cases.
+- **What we saw**: 35 cases have impossible travel, or a mouse that never moves before a click, with a risk between 0.61 and 0.98. The engine answers both at once with a risk of 1 and BLOCK
+  (`engine/core/orchestrator.py:482`, `:492`). 6 have `infra_mismatch` or `policy_violation`: the engine never knows an address as a VPN (`engine/core/processors/context.py:219`), and the
+  second is only for the roles intern, viewer and analyst, which this app doesn't have (`:367`).
+- **What follows**: 8 of them are labelled ALLOW with impossible travel. As real records they would have a risk of 1, and TREASURY-11 would block them. The policies that ask for a softer
+  answer to that sign (EXEC-01, BIO-04) can't be reached with this engine: every honest traveller it flags is blocked by the written rules.
+- **Cause**: the test of the known cases compares the form of a record with the engine's, not whether its values can occur together.
+- **Fix**: none for the known cases. The held-out cases have a test for it (`eval/auditor/tests/test_held_out.py`, `impossible`).
+- **Lesson**: a record in the right form can still be one that never happens.
+
+## P-067: The engine blocks without writing why
+- **Status**: Open, not planned yet.
+- **Found**: 2026-12-28, agent, issue 28, by reading the code; not tried on a running engine.
+- **What we saw**: four things block at once with a risk of 1: three strikes, a mouse that breaks physics, a hard block of the context rules, and typing that contradicts the owner's profile
+  (`engine/core/orchestrator.py:479`). The audit record gets signs from the context rules, the typing windows and the clicks without movement only (`:980`). So strikes, mouse physics
+  and the profile leave no sign of their own. Travel close to the limit doesn't either: from 425 mph it blocks, but `impossible_travel` is written only above 500 mph
+  (`engine/core/models/navigator.py:69`, `:119`).
+- **What follows**: a review, by a person or a model, can get "BLOCK, risk 1" without any reason and can't judge it. No held-out case asks for a label on a record without any sign and with full risk.
+- **Fix**: none yet. The record needs a sign for each of them, which is a change to the engine.
+- **Lesson**: the reason for a decision has to be written where the decision is made.
+
 ## Fixed
 
 ## P-036: The auditor's test commands did not work on a new Fedora
@@ -560,6 +583,14 @@ Entry format:
   D-030). Without it the engine starts and says so once.
 
 ---
+
+## P-068: One refused answer hid what a whole version cost
+- **Status**: Fixed
+- **Found**: 2026-12-28, by reading `report.py`, before issue 28 was started. No real report was made with it.
+- **What we saw**: Groq names no tokens for an answer that it refuses. The report then wrote "the provider named no tokens" in place of the cost of all reviews of that version.
+- **Fix**: agent, issue 28: the other answers are added up, and the cell says "at least" and how many answers are missing. A new row counts refused and cut-off answers per model.
+- **How we know**: `test_a_refused_answer_does_not_hide_the_cost_of_the_others` and `test_refused_and_cut_off_answers_are_counted_per_model` in `eval/auditor/tests/test_report.py`.
+- **Lesson**: one missing number should be named, not make the others disappear.
 
 ## Before this log (from the project's history)
 
