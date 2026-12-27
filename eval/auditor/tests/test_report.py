@@ -8,7 +8,9 @@ import pytest
 import cases as tool
 import report
 
-CASES = dict(list(tool.load().items()))
+# As if nobody had confirmed anything, whatever the files say: each test confirms what it needs
+EVERY = {name: replace(case, status="proposed") for name, case in tool.load_all().items()}
+CASES = {name: case for name, case in EVERY.items() if not case.held_out}
 SOME = [c for c in CASES.values() if not c.base][:4]
 PAIR = next(c for c in CASES.values() if c.base)
 
@@ -155,7 +157,6 @@ def test_an_answer_that_was_cut_off_is_visible():
 
 # --- Issue 28: the held-out cases apart, costs beside a refused answer, failures of each model
 
-EVERY = tool.load_all()
 HELD = [c for c in EVERY.values() if c.held_out and not c.base]
 
 

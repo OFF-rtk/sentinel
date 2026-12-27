@@ -33,7 +33,7 @@ def test_an_id_that_both_folders_use_is_refused(monkeypatch):
 
 def test_there_are_enough_and_about_half_are_let_through():
     assert len(HELD) >= 30 and len(PAIRS) >= 6
-    assert 0.4 <= sum(c.label == "ALLOW" for c in PLAIN) / len(PLAIN) <= 0.6
+    assert 0.3 <= sum(c.label == "ALLOW" for c in PLAIN) / len(PLAIN) <= 0.7  # room for labels that the developer corrects
     assert sum(c.hard for c in PLAIN) >= 10
     assert {c.wants for c in PAIRS} == {"ALLOW", "BLOCK"}
     assert all(c.base in HELD for c in PAIRS)

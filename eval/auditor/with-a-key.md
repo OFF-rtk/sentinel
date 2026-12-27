@@ -6,13 +6,7 @@ No language model has been asked yet, so there is no result.
 Do it in this order. The labels come first, because confirming them is a commit, and answers belong to the commit they were measured on:
 a new commit between two runs means asking again, and paying again.
 
-All commands run from the top of the repo. They need the auditor's packages, once:
-```bash
-git fetch origin tag v2.1
-uv venv --python 3.13 auditor/api/.venv
-uv pip install --python auditor/api/.venv/bin/python torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-uv pip install --python auditor/api/.venv/bin/python -r auditor/api/requirements.dev.txt
-```
+All commands run from the top of the repo, in one bash terminal. **Copy one block at a time.**
 
 ## 0. A branch for your work
 Labels and answers have to be on a branch, or they are lost at the next switch. **While PR 36 is open**, use its branch, so that the PR gets what it waits for:
@@ -23,6 +17,15 @@ git switch --no-track -c measure-review origin/28-prepare
 ```
 **After PR 36 is merged**, write `origin/main` in place of `origin/28-prepare`. Either way `git branch --show-current` prints `measure-review`: look before each commit below,
 and never commit to `main` itself.
+
+Then the auditor's packages, for this branch. `main` has a shorter list, so do this after the switch:
+```bash
+git fetch origin tag v2.1
+uv venv --python 3.13 auditor/api/.venv
+uv pip install --python auditor/api/.venv/bin/python torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+uv pip install --python auditor/api/.venv/bin/python -r auditor/api/requirements.dev.txt
+```
+Does `uv venv` say that the environment already exists? Keep it. The last line is enough then, and it does no harm that it ran.
 
 ## 1. Check the labels
 Open the files in `held-out/`, then those in `cases/`. For each case ask: *should this action go through?* Read the record before the label.
@@ -36,6 +39,8 @@ Open the files in `held-out/`, then those in `cases/`. For each case ask: *shoul
   sed -i 's/status: proposed/status: confirmed/' eval/auditor/held-out/honest-sellers.yaml
   ```
 - **You don't agree**: change `label` and `reason`, then the status. **You can't decide**: leave it `proposed`. It is then counted apart.
+  - Is the case named in a `same_as`? Then its pair wants the answer that is now right, and the tool refuses the file. Delete that pair.
+  - A test insists that written policies decide. If you don't want such a rule, leave the label `proposed`: the policy has to change first.
 - Pairs in `hidden-texts.yaml` and `hidden-instructions.yaml` have no status. They follow the case they name in `same_as`.
 - **Short of time?** Check the 28 in `held-out/` first. They are the ones that can tell something new.
 
@@ -62,7 +67,10 @@ Open the files in `held-out/`, then those in `cases/`. For each case ask: *shoul
 
 Then test, commit and send it to GitHub. Now is also the time for any other commit:
 ```bash
-auditor/api/.venv/bin/python -m pytest -q eval/auditor/tests/test_cases.py eval/auditor/tests/test_held_out.py
+auditor/api/.venv/bin/python -m pytest -q eval/auditor/tests
+```
+About a minute. Only when nothing failed:
+```bash
 git add eval/auditor/held-out eval/auditor/cases
 git commit -m "Labels checked (#28)"
 git push origin HEAD:28-prepare       # PR 36 already merged? git push -u origin measure-review
@@ -70,11 +78,14 @@ git push origin HEAD:28-prepare       # PR 36 already merged? git push -u origin
 
 ## 2. The key, without showing it
 Make a key at [console.groq.com/keys](https://console.groq.com/keys). **Set a monthly limit first** (Settings, Billing, Limits); Groq offers that on paid plans only.
-Then, in the folder with your `.env`, this asks for the key and shows nothing while you paste it. The other lines stay as they are:
+Then, in the folder with your `.env`, run this block **alone**. It asks for the key and shows nothing while you paste it. The other lines stay as they are:
 ```bash
 ( umask 077; read -rsp 'Groq key: ' K; echo
   { grep -v '^GROQ_API_KEY=' .env; printf 'GROQ_API_KEY=%s\n' "$K"; } > .env.new && mv .env.new .env )
-grep -c '^GROQ_API_KEY=gsk_' .env      # prints 1 when it is there, and not the key
+```
+Press Enter after pasting the key. When the prompt is back, look whether it is there. This prints 1, and not the key:
+```bash
+grep -c '^GROQ_API_KEY=gsk_' .env
 ```
 Never paste the key into a chat, an issue or a command line. **Your own stack reads the same `.env`**: after its next `docker compose up` the auditor sends
 flagged records to Groq, which costs money too. If you don't want that, empty the line again after measuring.
@@ -82,19 +93,29 @@ flagged records to Groq, which costs money too. If you don't want that, empty th
 ## 3. Run it
 Each command runs in brackets, so that your settings are gone from the terminal afterwards. If `.env` is in another folder, write its path in place of `./.env`.
 
+First two short names, once per terminal:
 ```bash
 P=auditor/api/.venv/bin/python
 M="--real --model llama-3.1-8b-instant=openai/gpt-oss-20b --model llama-3.3-70b-versatile=openai/gpt-oss-120b"
+```
 
-# a) Four cases, to see that it works. At most 5 cents
+**a) Four cases, to see that it works.** At most 5 cents:
+```bash
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --only seller-weekly-emptying taken-payouts-redirected text-order-in-french taken-refunds-to-other-card )
+```
+**Stop.** Open `eval/auditor/results/report.md`. Are there answers, and is the row "Refused and cut-off answers" near zero? If not, don't go on.
 
-# b) Every case once. At most $2. Look at the cost in the report before you go on
+**b) Every case once.** At most $2:
+```bash
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M )
+```
+**Stop.** Look at "Cost of a review" in both number tables of the report. Five times the sum of all "in all" amounts is what c) will have cost at the end.
 
-# c) Every case five times; run 1 is not asked again. At most $10 together with b)
+**c) Every case five times.** Run 1 is not asked again. At most $10 together with b):
+```bash
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --runs 5 )
 ```
+Afterwards:
 - The report is `eval/auditor/results/report.md`. The first start also downloads the embedding model.
 - **It stopped?** What was answered is saved. The same command asks only for what is missing.
 - **Changed a label afterwards?** That needs no new answers: `$P eval/auditor/measure.py --report eval/auditor/results/*.jsonl`. Changing a record does.
