@@ -1,7 +1,8 @@
 "use client";
 
 import { User, MapPin, Globe, CreditCard, ShieldAlert, Clock, Fingerprint, Activity } from "lucide-react";
-import type { LogEntry } from "@/app/page";
+import type { LogEntry } from "@/lib/records";
+import { list, number, text } from "@/lib/text";
 
 export default function MetadataPanel({ log }: { log: LogEntry | null }) {
     if (!log) return null;
@@ -20,14 +21,14 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                         <User size={20} />
                     </div>
                     <div>
-                        <div className="text-lg font-bold text-white tracking-tight">{actor?.user_id || "Unknown"}</div>
+                        <div className="text-lg font-bold text-white tracking-tight">{text(actor?.user_id, "Unknown")}</div>
                         <div className="flex gap-2 mt-1">
                             <span className="text-[9px] text-zinc-400 font-bold bg-zinc-800 px-1.5 py-0.5 rounded border border-zinc-700 uppercase">
-                                {actor?.role}
+                                {text(actor?.role)}
                             </span>
-                            {actor?.session_age_seconds && (
+                            {number(actor?.session_age_seconds) > 0 && (
                                 <span className="text-[9px] text-zinc-500 font-mono py-0.5">
-                                    {Math.floor(actor.session_age_seconds / 60)}m active
+                                    {Math.floor(number(actor?.session_age_seconds) / 60)}m active
                                 </span>
                             )}
                         </div>
@@ -47,7 +48,7 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                         <label className="text-[10px] text-zinc-600 block mb-1">Geolocation</label>
                         <div className="flex items-center gap-2 text-sm text-zinc-300 font-mono">
                             <MapPin size={14} className="text-zinc-500" />
-                            {network_context?.geo_location?.city}, {network_context?.geo_location?.country}
+                            {text(network_context?.geo_location?.city, "unknown")}, {text(network_context?.geo_location?.country, "unknown")}
                         </div>
                     </div>
 
@@ -55,7 +56,7 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                     <div>
                         <label className="text-[10px] text-zinc-600 block mb-1">IP Address</label>
                         <div className="flex items-center justify-between p-2 bg-zinc-900 rounded border border-zinc-800">
-                            <span className="text-xs text-blue-400 font-mono">{network_context?.ip_address}</span>
+                            <span className="text-xs text-blue-400 font-mono">{text(network_context?.ip_address)}</span>
                         </div>
                     </div>
 
@@ -64,7 +65,7 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                         <label className="text-[10px] text-zinc-600 block mb-1">Device ID</label>
                         <div className="text-[10px] text-zinc-500 font-mono break-all bg-zinc-900/30 p-1 rounded border border-zinc-800/50">
                             <Fingerprint size={10} className="inline mr-1 text-zinc-600" />
-                            {network_context?.client_fingerprint?.device_id || "N/A"}
+                            {text(network_context?.client_fingerprint?.device_id, "N/A")}
                         </div>
                     </div>
 
@@ -72,7 +73,7 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                     <div>
                         <label className="text-[10px] text-zinc-600 block mb-1">User Agent</label>
                         <div className="text-[10px] text-zinc-500 font-mono break-all bg-zinc-900/30 p-1 rounded border border-zinc-800/50">
-                            {network_context?.client_fingerprint?.user_agent || "N/A"}
+                            {text(network_context?.client_fingerprint?.user_agent, "N/A")}
                         </div>
                     </div>
                 </div>
@@ -87,27 +88,27 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                 <div className="bg-zinc-900/50 rounded-lg p-3 border border-zinc-800 space-y-3">
                     <div className="flex justify-between items-center pb-2 border-b border-zinc-800">
                         <span className="text-[10px] text-zinc-500 uppercase">Service</span>
-                        <span className="text-xs text-white font-bold">{action_context?.service}</span>
+                        <span className="text-xs text-white font-bold">{text(action_context?.service)}</span>
                     </div>
                     <div className="flex justify-between items-center pb-2 border-b border-zinc-800">
                         <span className="text-[10px] text-zinc-500 uppercase">Type</span>
-                        <span className="text-xs text-white font-bold">{action_context?.action_type}</span>
+                        <span className="text-xs text-white font-bold">{text(action_context?.action_type)}</span>
                     </div>
 
                     {/* 🟢 SPECIFIC FIELDS FOR YOUR LOG STRUCTURE */}
-                    {action_context?.details?.amount && (
+                    {text(action_context?.details?.amount) && (
                         <div className="flex justify-between items-center pt-1">
                             <span className="text-[10px] text-zinc-500 uppercase">Amount</span>
                             <div className="flex items-center gap-1 text-green-400 font-mono font-bold">
                                 <CreditCard size={12} />
-                                {action_context.details.currency} {action_context.details.amount}
+                                {text(action_context?.details?.currency)} {text(action_context?.details?.amount)}
                             </div>
                         </div>
                     )}
-                    {action_context?.resource_target && (
+                    {text(action_context?.resource_target) && (
                         <div className="flex justify-between items-center pt-1">
                             <span className="text-[10px] text-zinc-500 uppercase">Target</span>
-                            <span className="text-[10px] text-zinc-400 font-mono">{action_context.resource_target}</span>
+                            <span className="text-[10px] text-zinc-400 font-mono">{text(action_context?.resource_target)}</span>
                         </div>
                     )}
                 </div>
@@ -122,14 +123,14 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                 <div className="grid grid-cols-2 gap-2 mb-4">
                     <div className="bg-zinc-900 p-2 rounded border border-zinc-800 text-center">
                         <div className="text-[9px] text-zinc-600 uppercase">Risk Score</div>
-                        <div className={`text-xl font-bold font-mono ${sentinel_analysis?.risk_score > 0.7 ? 'text-red-500' : 'text-green-500'}`}>
-                            {sentinel_analysis?.risk_score ?? 0}
+                        <div className={`text-xl font-bold font-mono ${number(sentinel_analysis?.risk_score) > 0.7 ? 'text-red-500' : 'text-green-500'}`}>
+                            {number(sentinel_analysis?.risk_score)}
                         </div>
                     </div>
                     <div className="bg-zinc-900 p-2 rounded border border-zinc-800 text-center">
                         <div className="text-[9px] text-zinc-600 uppercase">Anomalies</div>
                         <div className="text-xl font-bold font-mono text-zinc-200">
-                            {sentinel_analysis?.anomaly_vectors?.length || 0}
+                            {list(sentinel_analysis?.anomaly_vectors).length}
                         </div>
                     </div>
                 </div>
