@@ -581,7 +581,8 @@ def test_a_batch_never_makes_a_session(client, monkeypatch, kind, events):
             yield
     monkeypatch.setattr(SessionRepository, "locked", ends_just_before)
     assert client.post(f"/stream/{kind}", json=batch(session.id, session.user, events())).status_code == 404
-    assert not list(state.repo.client.scan_iter(f"*:{session.id}*"))
+    assert not state.repo.client.exists(*state.repo._keys_of(session.id))
+    assert not state.repo.client.exists("USER_SESSIONS:None")
 
 
 def test_two_sessions_teach_at_once_and_nothing_is_lost(client, monkeypatch):

@@ -264,7 +264,7 @@ class SessionRepository:
                 if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
                     raise SessionBusy("The lock of this session was lost")
                 before = {key: (pipe.get(key), pipe.pttl(key)) for key in keys}
-                if session.user_id is not None and before[self._session_key(session_id)][0] is None:
+                if before[self._session_key(session_id)][0] is None:
                     raise SessionEnded("The session ended meanwhile")
                 now = dict(writes)
                 strict = self._strict_entry(session.strikes, before[strict_key][0]) if strict_key else None
@@ -276,6 +276,9 @@ class SessionRepository:
                         pipe.setex(key, *value)
                     else:
                         pipe.delete(key)
+                # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
+                pipe.sadd(f"USER_SESSIONS:{session.user_id}", session_id)
+                pipe.expire(f"USER_SESSIONS:{session.user_id}", self.SESSION_TTL)
                 try:
                     pipe.execute()
                     return lambda: self._take_back(lock, session_id, now, before)
@@ -408,10 +411,12 @@ class SessionRepository:
         data = self._read(self._session_key(session_id))
         return SessionState.from_dict(data) if data and data.get("user_id") is not None else None
     
-    def get_or_create_session(self, session_id: str) -> SessionState:
-        """The session, or a new one that isn't stored yet."""
-        now = time.time() * 1000.0
-        return self.get_session(session_id) or SessionState(last_activity_ts=now, last_strike_decay_ts=now)
+    def get_open_session(self, session_id: str) -> SessionState:
+        """The session, to change it. Raises SessionEnded: only start_session() makes one."""
+        session = self.get_started_session(session_id)
+        if session is None:
+            raise SessionEnded("The session ended meanwhile")
+        return session
     
     def _save_session(self, session_id: str, session: SessionState) -> None:
         self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))

@@ -747,7 +747,7 @@ developer), **Open** (not decided).
 - **A batch that arrives after a later one still gets a 400.** Nothing that got a 204 is lost. *Rejected*: taking late batches (typing in the wrong order gives wrong times); waiting for the missing one (it may never come).
 - **Time limits**: Redis 1 second; Postgres 2, or 2.5 when it hangs; after a failed try the next requests fail at once for 1 second, then one tries.
   A healthy part needed at most 0.053 seconds on our busy laptop (`engine/docs/storage.md`), so about 20 times less than the shortest limit. Whoever is slower gets CHALLENGE or 503, never ALLOW. *Rejected*: only a time limit (a crowd would use up all 40 threads); asynchronous code (every storage class rewritten for the same result).
-- **No limit on the device names of a user with strikes.** They fade by themselves in seconds (D-065), and one account reached about 1,030 entries, 0.26 MB (`engine/docs/storage.md`).
+- **No limit on the device names of a user with strikes.** They fade by themselves in seconds (D-065), so there are about as many as arrive in 10 seconds: 1,030 and 1,564 in two runs, under 0.4 MB (`engine/docs/storage.md`).
   *Rejected*: keeping only the newest (a stranger could push their own out); a user whose unknown devices are all strict (more to explain, for no gain now).
 - **A damaged model asks for proof, and is replaced only after one.** *Rejected*: a new model at once (until now; the typing wasn't judged and nobody noticed);
   keeping it for good (the owner would be asked for ever, H-001).

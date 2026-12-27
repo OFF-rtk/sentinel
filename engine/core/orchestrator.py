@@ -164,7 +164,7 @@ class SentinelOrchestrator:
             self._process_keyboard(payload)
     
     def _process_keyboard(self, payload: KeyboardStreamPayload) -> None:
-        session = self.repo.get_or_create_session(payload.session_id)
+        session = self.repo.get_open_session(payload.session_id)
         keyboard_state = self.repo.get_keyboard_state(payload.session_id)
         
         # Validate batch_id (high-water-mark — tolerates out-of-order proxy delivery)
@@ -262,7 +262,7 @@ class SentinelOrchestrator:
             self._process_mouse(payload)
     
     def _process_mouse(self, payload: MouseStreamPayload) -> None:
-        session = self.repo.get_or_create_session(payload.session_id)
+        session = self.repo.get_open_session(payload.session_id)
         mouse_state = self.repo.get_mouse_state(payload.session_id)
         
         # Validate batch_id (high-water-mark — tolerates out-of-order proxy delivery)

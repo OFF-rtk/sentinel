@@ -278,6 +278,8 @@ Entry format:
 - **The limit of 20 sessions ended the one that began first**, also when it was the only one in use. Now the one unused for the longest time.
 - **A session that was ended came back**, when a batch was just working on it. Now it gets a 404.
 - **A damaged model was replaced silently**, and the typing wasn't judged. Now it asks for a proof first.
+- **The second review found two more**: the list behind the limit ended 30 minutes after the last start, so with 20 sessions kept in use 20 more could be started, again and
+  again (80 in its test). And a batch whose session ended just before it was locked got a 204, and left a session of nobody. Both fixed the same day.
 - **Lesson**: a new rule ("at most 20") needs a test for the person it must not hit, not only for the one it stops.
 
 ## P-087: Questions that got no answer blocked the owner

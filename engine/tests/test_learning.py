@@ -45,6 +45,8 @@ def typing(keys, seed=1):
 
 
 def send(orchestrator, user, session, events, batch=1):
+    if orchestrator.repo.get_session(session) is None:
+        orchestrator.repo.start_session(session, user, "laptop")
     orchestrator.process_keyboard_stream(
         KeyboardStreamPayload(session_id=session, user_id=user, batch_id=batch, events=events))
 

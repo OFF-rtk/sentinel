@@ -26,7 +26,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
-| `USER_SESSIONS:{user_id}` | Engine | 30 min after the last start | The IDs of the user's sessions, at most 20 |
+| `USER_SESSIONS:{user_id}` | Engine | 30 min after the last use of any of them | The IDs of the user's sessions, at most 20 |
 
 ### One request at a time for each session
 A batch, a question and a proof take the session's lock first and read everything after that, so none works with an old state.
@@ -38,8 +38,9 @@ and doesn't touch the session, so it starts after the lock is released.
 A user has at most 20 sessions. One more ends the one that wasn't used for the longest time. A new session is never refused, because then a stranger who starts many
 could lock the owner out. This limits what the sessions of one account take, not everything: `POST /sessions` has no limit per second until M2a, and many accounts together can still fill Redis (below).
 
-Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: one account that used 2,300 new device names in 25 seconds
-never had more than about 1,030 of them, and Redis grew by 0.26 of its 96 MB (measured on 2026-12-28 on one laptop, 8 callers). Until issue 22 changed them they lasted 24 hours.
+Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
+account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute
+later none were left. Until issue 22 changed them they lasted 24 hours.
 
 `PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
