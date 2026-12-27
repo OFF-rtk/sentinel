@@ -9,21 +9,21 @@
 - [X] T001 [US4] Scores work after every number of windows, 0 to 120, in `engine/tests/models/test_keyboard_model.py` (US4/1)
 - [X] T002 [US4] Typing is accepted and learned past exactly 50 windows; the control jumps from 40 to 60, in `engine/tests/test_learning.py` (US4/1)
 - [X] T003 [US4] A model with 50 windows made by the code of `v2.1` works again, in `engine/tests/test_learning.py` (US4/2)
-- [ ] T004 [US4] An estimate without a value means "no data yet", in `engine/core/models/keyboard.py`. Alone in its commit, so that M3 can
+- [X] T004 [US4] An estimate without a value means "no data yet", in `engine/core/models/keyboard.py`. Alone in its commit, so that M3 can
   apply it to `v2.1`
 
 ## Phase 2: P-037, the size of a batch
 
-- [ ] T005 [US4] The same keys give the same windows in batches of any size, in `engine/tests/test_learning.py` (US4/3)
-- [ ] T006 [US4] A held key, a lost key-up and a jump of the clock don't spoil the windows that follow, in
+- [X] T005 [US4] The same keys give the same windows in batches of any size, in `engine/tests/test_learning.py` (US4/3)
+- [X] T006 [US4] A held key, a lost key-up and a jump of the clock don't spoil the windows that follow, in
   `engine/tests/processors/test_keyboard_processor.py`
-- [ ] T007 [US4] The list of decisions that change, and the check that no other does, in `engine/tests/test_same_decisions.py` (SC-001)
-- [ ] T008 [US4] The processor keeps what the next window needs, and the session stores it, in `engine/core/processors/keyboard.py`,
+- [X] T007 [US4] The list of decisions that change, and the check that no other does, in `engine/tests/test_same_decisions.py` (SC-001)
+- [X] T008 [US4] The processor keeps what the next window needs, and the session stores it, in `engine/core/processors/keyboard.py`,
   `engine/core/orchestrator.py`, `engine/persistence/session_repository.py`
 
 ## Phase 3: Records and checks
 
-- [ ] T009 Engine docs, P-037 and PRIV-1 in `docs/journal/problems.md`, decisions
+- [X] T009 Engine docs, P-037 and PRIV-1 in `docs/journal/problems.md`, decisions
 - [ ] T010 The attack tests for PRIV-1 on a running engine, before and after; the results in `attacks/security/RESULT.md` once issue 18 has it
 - [ ] T011 Engine tests, types, lint, method tests
 

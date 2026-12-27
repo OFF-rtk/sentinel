@@ -23,8 +23,12 @@ Fewer than 50 windows learned: after ALLOW or CHALLENGE, in any mode
 After that:                    after ALLOW, in NORMAL mode
 ```
 
-At the start, an action without new typing gets a CHALLENGE, so that there is typing to learn from. This goes on
-until the model has learned 50 windows.
+At the start, an action without a new window of typing gets a CHALLENGE, so that there is typing to learn from. This goes
+on until the model has learned 50 windows, which takes about 300 keystrokes in one session, in batches of any size (P-037).
+
+The risk of a window is its place among the scores of the windows learned before. The first 50 windows have no scores that
+count, so until window 51 is learned the raw score is the risk (PRIV-1). The model then judges its own user strictly
+(P-039).
 
 After an ALLOW, nothing is learned while learning is suspended (point 4).
 

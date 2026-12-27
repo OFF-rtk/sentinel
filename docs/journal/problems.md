@@ -19,16 +19,20 @@ Entry format:
 
 ## Open
 
-## P-037: Typing between two batches is lost after each full window
-- **Status**: Open, for a later milestone. The documents say what happens now; the code is unchanged, because M0 doesn't
-  change detection (FR-013).
-- **Found**: 2026-12-27, by the reviewer session of PR 17.
-- **What we saw**: the same 300 keystrokes gave 51 typing windows in 1 batch, and 6 in 150 batches of 2 keystrokes. With the
-  small batches that the guide recommends, learning 50 windows takes about 2,500 keystrokes instead of about 300.
-- **Cause**: after a window, the events that wait are dropped (`engine/core/orchestrator.py:239`), and the next batch
-  starts counting from zero (`:179`).
-- **Fix**: none yet. It changes what the engine sees, so it needs numbers before and after (D-024).
-- **Lesson**: try a rule the way a client really sends its data, not only with one large batch.
+## P-039: The typing model is too strict with its own user
+- **Status**: Open. It needs numbers from many people before a limit is changed (M3, then M4). Issue 22 makes its effect smaller:
+  strikes and blocks then stop a session, not the account.
+- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037.
+- **What we saw**: one recorded person types the same text three times. As soon as their model has 50 windows, they get a CHALLENGE and
+  then BLOCKs. On `v2.1` with large batches the first CHALLENGE comes in visit 2. With small batches it never comes, because PRIV-1
+  had stopped the model: every action was allowed, those of a typing bot too. With both fixes it comes in visit 1, for small batches.
+  All numbers: `specs/002-security-fixes/issues/19-learning/results.md`.
+- **Cause**: the risk is the place of a score among the scores learned so far (`engine/core/models/keyboard.py`,
+  `_compute_percentile_risk`). An ordinary window is above the middle half of the time, and a session keeps its highest one. The limit
+  for ALLOW is 0.50. After a CHALLENGE nothing more is learned, and 3 strikes are a BLOCK.
+- **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
+- **Fix**: none yet.
+- **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
 
 ## P-017: One request took 24 seconds with the database stopped
 - **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
@@ -104,9 +108,7 @@ Entry format:
 
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
 - **Status**: Open, for M1, except PRIV-9 and PRIV-10. The engine code is the same in `v2.1`.
-- **PRIV-1 (real, critical for the product)**: when a user's typing model has learned exactly 50 windows, every later typing batch
-  returns error 500 and the model never learns again (`engine/core/models/keyboard.py:273`). With small batches 5 of 5 test users got
-  stuck there. Fix: 19, first.
+- **PRIV-1**: fixed, see below.
 - **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
   as the first one. By reading only: a nearly empty model can replace the learned one. Fix: 25.
@@ -258,6 +260,29 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-037: Typing between two batches was lost after each full window
+- **Status**: Fixed in issue 19. Closed.
+- **Found**: 2026-12-27, by the reviewer session of PR 17.
+- **What we saw**: the same 300 keystrokes gave 51 typing windows in 1 batch, and 6 in 150 batches of 2 keystrokes. With the
+  small batches that the guide recommends, learning 50 windows took about 2,500 keystrokes instead of about 300.
+- **Cause**: after a window, the events that waited were dropped, and the next batch started counting from zero.
+- **Fix**: the session keeps what the next window needs: the times of the last 60 key presses, the keys that are still down, and the
+  count. A key down whose key up got lost would now wait for the rest of the session and be paired with a later press, up to 74 seconds
+  later in the recording. It is dropped after 50 keystrokes.
+- **How we know**: `engine/tests/test_learning.py`: 51 windows with the same values for batches of 1, 2, 6, 99, 100 and 250 events.
+  It changes decisions; `engine/tests/test_same_decisions.py` lists each one.
+- **Lesson**: try a rule the way a client really sends its data, not only with one large batch.
+
+## PRIV-1: The typing model stopped at exactly 50 windows
+- **Status**: Fixed in issue 19, in a commit of its own (`47e216d`). Closed.
+- **What we saw**: with exactly 50 windows learned, every later typing batch got error 500 and the model never learned again. With
+  small batches 5 of 5 test users got stuck there, after 2,601 keystrokes.
+- **Cause**: the score was compared with an estimate that gets its first value from window 51.
+- **Fix**: an estimate without a value means "no data yet", and the raw score counts, as it does before window 50. A stuck model
+  works again by itself.
+- **How we know**: `engine/tests/test_learning.py`, with a model made by the code of `v2.1`, and the attack tests before and after.
+- **Lesson**: "from 50 on" and "after 50" are different. Test the number itself, not only both sides of it.
 
 ## P-036: The auditor's test commands did not work on a new Fedora
 - **Status**: Fixed (the new commands were run from a fresh clone: all 16 tests and the type check pass; issue 6).

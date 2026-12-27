@@ -788,7 +788,7 @@ curl -X POST http://127.0.0.1:8100/evaluate \
 | Invalid batch_id (replay) | 400 Bad Request |
 | Missing required field | 422 Unprocessable Entity |
 | Rate limit exceeded | 429 Too Many Requests |
-| Evaluate after enough typing (at least 50 keystrokes since the last ALLOW) | ALLOW when the risk is under 0.5 |
+| Evaluate after enough typing (50 keystrokes in the session, and 5 since the last ALLOW) | ALLOW when the risk is under 0.5 |
 
 ### 10.3 Load Testing
 
@@ -816,9 +816,8 @@ Below these numbers a signal counts only partly, and new users get a CHALLENGE:
 | Time since the first typing window | 20 seconds | For the typing risk to count fully |
 | Typing windows learned by the identity model | 150 | Meant for the identity risk to count fully; its effect is not proven |
 
-A window is 50 keystrokes. After a batch that completed a window, counting starts again at zero with the next batch. So
-with a batch every 100 to 200 ms, a window is ready about every 50 keystrokes, and learning 50 windows takes about 2,500
-keystrokes (P-037).
+The first window of a session is ready after 50 keystrokes, then one every 5. The size of the batches makes no difference
+(P-037). Learning 50 windows takes about 300 keystrokes in one session.
 
 ## Appendix C: API reference
 

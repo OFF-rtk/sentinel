@@ -19,7 +19,8 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 *   **No measured results**: how often it is right or wrong, and how fast it is, come with the baseline (M3).
 *   **Session Handoff**: Cross-device sessions are treated as separate sessions with separate trust scores.
 *   **Cold start**: until 50 typing windows are learned, a user is challenged on every action without new typing.
-    With small batches, a window takes about 50 keystrokes, so that is about 2,500 keystrokes (P-037).
+    That is about 300 keystrokes in one session.
+*   **Strict with its own user**: once a typing model has 50 windows, it often gives its own user a high risk (P-039).
 
 ## Older Ideas (not planned)
 

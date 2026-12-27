@@ -22,7 +22,7 @@ Changed by issue 19 (P-037): typing goes on from one batch to the next, so sessi
 - Bots with new accounts ("typing-*") and "travel-*": every question now finds new typing, so the cold start no longer
   asks for more after every second question, and its strikes no longer add up to a block.
 - "person-*" and "owner", a real recording: the model has 50 windows sooner and then judges its own user too strictly
-  (P-038). v2.1 does the same as soon as it has 50 windows.
+  (P-039). v2.1 does the same as soon as it has 50 windows.
 - "takeover-bot": what the bot types is learned faster too, so it looks like the owner sooner. Issue 23 stops that.
 - "other-typist-*": the owner's model learned other windows before. One BLOCK becomes a CHALLENGE, the rest stays.
 """

@@ -584,3 +584,15 @@ developer), **Open** (not decided).
   on 2026-12-27 that it may stay (PRIV-13). New recordings, and those of volunteers, stay out (D-036).
 - **Corrected 2026-12-27**: this entry first said that the recording stays on the laptop. It was on `main` already.
 - **Rejected**: only a summary (nobody could repeat it); a private folder (it can be lost, and can't be shown).
+
+## D-062: How typing goes on from one batch to the next
+- **Proposed**: agent, 2026-12-27 (issue 19), within the approved plan of M1. **Status**: Proposed; accepted when the PR is merged.
+- **Decision**: the session keeps the times of the last 60 key presses, the keys still down, the last 100 events as "down", "correction" or "up",
+  and the count of keystrokes. Keys that are up again are no longer kept.
+- **Rejected**: keeping the raw events (a key press cut in two gives other windows, and typed characters stay in Redis longer); one window per 50
+  keystrokes for every batch size (as few samples as small batches gave before, and against the plan).
+- **Agent assumption**: a key that goes down again before it went up counts from its first key down, as on `v2.1`, and is forgotten after 50
+  keystrokes. *Rejected*: counting it from the later one. That is truer when a key up got lost, but it changed 6 of 40 answers for typing in one
+  batch, against 1. What counts as a complete key press is issue 20.
+- **Cost**: users reach 50 windows sooner, and with them the strict typing model of P-039. Decisions change; the list is in
+  `engine/tests/test_same_decisions.py`.

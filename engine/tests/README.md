@@ -42,11 +42,12 @@ tests/
 ├── schemas/          # Schema validation tests
 ├── persistence/      # Storage on real Postgres (integration)
 ├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub (integration)
-├── replay/           # Fixed sessions and fakes for test_same_decisions.py
+├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py is run by hand
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_location_file.py    # With and without the location file
 ├── test_version.py          # One version number, in the code and the docs
+├── test_learning.py         # The typing model keeps learning, in batches of any size (integration)
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)
 ```

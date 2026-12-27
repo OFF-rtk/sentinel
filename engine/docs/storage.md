@@ -15,7 +15,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
 | `SESSION:{session_id}` | Engine | 30 min after the last use | Mode, strikes, trust score, last batch numbers, last decision |
-| `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows and events not yet in a window |
+| `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and the keys that are not up yet |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests per second: 20 stream batches and 10 evaluations a second |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | Marks an evaluation that was already answered |
