@@ -53,8 +53,15 @@ developer), **Open** (not decided).
 | D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Accepted |
 | D-050 | What the checks on every pull request are | Accepted |
 | D-051 | The checks for the auditor and the dashboard | Accepted |
-| D-052 | The engine's version number is 2.1.0, written once | Proposed |
+| D-052 | The engine's version number is 2.1.0, written once | Accepted |
 | D-053 | Unfixed holes may be named in the public repo | Accepted |
+| D-054 | M1, then M1b (the auditor's AI), M2a, M2b, a first public version, then the security post | Accepted |
+| D-055 | Only the app's backend calls the engine, with a key, and it starts every session | Proposed |
+| D-056 | A device is known only after the app's own proof | Proposed |
+| D-057 | Blocks are kept per session in Postgres, saved with their record | Proposed |
+| D-058 | One sign that a genuine person can cause asks for proof, it never blocks | Proposed |
+| D-059 | Not sure means CHALLENGE; no record means no answer | Proposed |
+| D-060 | Until analysts can act (M2a), the auditor only recommends | Proposed |
 
 ---
 
@@ -514,7 +521,7 @@ developer), **Open** (not decided).
   type-checked.
 
 ## D-052: The engine's version number
-- **Proposed**: agent, 2026-12-27 (issue 6). **Status**: Proposed, until the developer merges the PR.
+- **Proposed**: agent, 2026-12-27 (issue 6). **Status**: Accepted, by merging PR 17 (2026-12-27).
 - **Decision**: the number is **2.1.0**, written once in `engine/core/version.py`. `/health`, the API description, the
   navigator and the audit record read it from there. A test compares them, and the docs that name a version.
 - **Agent assumption**: 2.1.0, because the audit record, `docs/api.md` and the roadmap already said so, the import is
@@ -532,3 +539,27 @@ developer), **Open** (not decided).
   local (D-026).
 - **Rejected**: neutral texts until the fix (D-026). Issues and specs then can't say what they are about.
 - **Cost**: a stranger can read about a hole before it is fixed. Whether the old demo app is still online was not checked.
+
+## D-054: The order up to the security post
+- **Decided**: developer, 2026-12-27, in chat. **Status**: Accepted. Amends D-024 and D-041.
+- **Decision**: M1 security fixes → M1b the auditor's AI → M2a → M2b → a first public version anyone can visit → the portfolio with all
+  fixes, the new system design and a new recorded demo → the security post. M3 to M5 follow. Every confirmed hole is fixed before the post.
+- **Changes**: hosting basics move forward from M5; the load test and full monitoring stay there. The auditor's baseline (D-024, point 5) is
+  taken at the start of M1b, before its AI changes. The attack tests for M1 were written and run by an agent session at the
+  developer's request (changes D-025); the holes of the old demo app became requirements for the payouts app and were not tested.
+- **Rejected**: posting first with three holes fixed.
+
+## D-055 to D-060: How M1 fixes the holes
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/002-security-fixes/plan.md`. **Status**: Proposed, until the developer approves it.
+- **D-055**: *Rejected*: browsers calling the engine with signed batches (a signature shows where events come from, not that a person made
+  them; it comes with the browser package in M2a if needed); a login service in front (one more thing to run).
+- **D-056**: *Rejected*: trust earned by using the account (that is the takeover); Sentinel's typing challenge (a stranger can type too); the
+  field `mfa_status` (it says how someone logged in, not that they just proved themselves); trusting a new account's first device.
+  *Cost*: one extra proof per new device.
+- **D-057**: *Rejected*: Redis (a block and its record could then be saved one without the other); a ban on the account (D-033).
+- **D-058**: covers clicks without movement, mouse jumps and impossible travel (a VPN). *Rejected*: dropping these signs, because bots cause
+  them too. *Cost*: a simple bot is challenged first and blocked only when several signs agree.
+- **D-059**: refines D-034 for the engine itself. *Rejected*: ALLOW on errors (today's behaviour in places); BLOCK on errors (locks everyone
+  out when a part is down).
+- **D-060**: *Rejected*: the AI confirming blocks but not lifting them (a wrong answer still locks someone out); asking the AI several times
+  (it can be wrong several times).
