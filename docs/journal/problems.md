@@ -50,13 +50,14 @@ Entry format:
 - **Status**: Open.
 
 ## P-005: A licensed GeoIP database is committed to the repo
-- **Status**: Partly fixed: removed from every commit of the new repo (D-022, 2026-12-27). Still open: the engine has
-  to download it at build time, or the location lookup fails.
+- **Status**: Fixed (verified by `engine/tests/test_location_file.py`, issue 3). Removed from every commit of the new
+  repo (D-022, 2026-12-27); the engine runs without it.
 - **Found**: 2026-12-27, agent, during the repo review.
 - **What we saw**: `sentinel-core/assets/GeoLite2-City.mmdb` (63 MB) is in git.
 - **Cause**: committed so the app could look up locations without a download step.
 - **Risk**: makes every clone 63 MB heavier, and MaxMind's GeoLite2 licence limits redistributing the file.
-- **Fix**: planned: download it at build time with the developer's own MaxMind key.
+- **Fix**: the file is optional and added by hand with the developer's own MaxMind key (`engine/assets/README.md`,
+  D-030). Without it the engine starts and says so once.
 
 ## P-004: Details held back until fixed (D-026)
 - **Status**: Open.
@@ -94,6 +95,32 @@ Entry format:
 - **Fix**: planned: M3, the baseline on the payouts app under the DraftKings attack, for `v2.1` and the fixed version (D-024).
 - **Lesson so far**: a demo shows that something can work, not how often it does.
 
+## P-016: The engine's container could not be built after the import
+- **Status**: Fixed (verified by building it from a fresh clone, issue 3).
+- **Found**: 2026-12-27, agent, reading `engine/Dockerfile` for issue 3.
+- **What we saw**: the build copies `assets/`, but that folder disappeared with the location file (P-005).
+- **Cause**: git keeps no empty folders, and nothing built the container after the import.
+- **Fix**: the build no longer copies it. `assets/` holds a README, and compose shows the folder to the engine.
+- **Lesson**: removing a file from history needs a build afterwards, not only a search for what opens it.
+
+## P-017: One request took 24 seconds with the database stopped
+- **Status**: Reduced to about 6 seconds (measured, no automatic test).
+- **Found**: 2026-12-27, agent, stopping Postgres while the engine ran.
+- **What we saw**: `/evaluate` answered correctly but after 24 seconds, although a connection may take at most 3.
+- **Cause**: a stopped container has no address. Docker took 8 seconds per call to say so, and Postgres's time limit
+  doesn't cover looking up a name. One evaluation makes several calls. The tests didn't show it: they use an address
+  that refuses at once.
+- **Fix**: `dns_opt` in `compose.yaml` limits a lookup to about 2 seconds.
+- **Lesson**: test an outage by stopping the real thing, not only with an address that refuses.
+
+## P-018: A compiled Python file with a private path was almost published
+- **Status**: Fixed (checked: no compiled file in the branch).
+- **Found**: 2026-12-27, agent, reading the list of files in a commit before any push.
+- **What we saw**: `db/__pycache__/` was in a local commit. Compiled files contain the full path of their source.
+- **Cause**: only `engine/.gitignore` ignored them, and `db/` is new.
+- **Fix**: the top `.gitignore` ignores `__pycache__/` everywhere; the commit was redone before the first push.
+- **Lesson**: a text scan of the diff doesn't look inside binary files. Read the list of files too.
+
 ---
 
 ## Before this log (from the project's history)
@@ -129,5 +156,5 @@ Some rows are held back for now.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
-| X-1 | Low | Two composes use the same container name and port | not yet | M0 (one repo, one compose) |
+| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's goes in issue 4 |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-003 (D-3) | M0 docs pass |

@@ -92,7 +92,7 @@ Used synchronously at decision points (login, payment approval, admin actions).
 
 **Side Effects**:
 - On `BLOCK`: Sets a provisional 5-minute ban in Redis (`blacklist:{user_id}`).
-- On every call: Writes a structured audit log to Supabase `audit_logs` table (triggers auditor webhook).
+- On every call: Writes a structured audit log to the Postgres table `engine.audit_logs`.
 
 ## Error Handling
 

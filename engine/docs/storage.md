@@ -1,56 +1,90 @@
 # Storage & State Management
 
-Sentinel separates "Hot State" (Session) from "Cold State" (Long-term Profile). Both Sentinel ML and the Sentinel Auditor share a single **Upstash Redis** instance for ban enforcement.
+Sentinel separates "Hot State" (sessions and bans, in **Redis**) from "Cold State" (what must outlive a session, in
+**Postgres**). Both are reached through one address each, so a different host is only a different setting:
 
-## 1. Hot State: Redis (Upstash) ⚡
+| Setting | Example | Without it |
+|---|---|---|
+| `REDIS_URL` | `redis://:password@127.0.0.1:6380/0` | The engine doesn't start |
+| `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts, warns, and keeps no devices, models or audit log |
 
-Redis is used for all high-frequency, low-latency operations during an active session.
+On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at the top of the repo (D-017, D-018).
 
-### What's stored?
-*   **Session Metadata**: `session_id` -> `user_id`, `start_time`
-*   **Current Trust Score**: Floating point value (0.0 - 1.0).
-*   **Temporal Windows**: Recent event lists for calculating velocity/jitter.
-*   **Batch Counters**: Last processed `batch_id` (for replay protection).
-*   **Blacklist State**: `blacklist:{user_id}` — ban reason string with TTL-based expiry.
-*   **Strike Counters**: `global_strikes:{user_id}` — integer counter with 7-day TTL.
+## 1. Hot State: Redis
 
-### Keyspace Design
+| Key | Written by | Expires | Holds |
+|---|---|---|---|
+| `SESSION:{session_id}` | Engine | 30 min after the last use | Mode, strikes, trust score, last batch numbers, last decision |
+| `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows and events not yet in a window |
+| `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
+| `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Request counters: 20 stream batches and 10 evaluations a second |
+| `EVAL_DEDUP:{eval_id}` | Engine | 60 s | Marks an evaluation that was already answered |
+| `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
+| `blacklist:{user_id}` | Engine (provisional) / Auditor (confirmed) | 5 min / 1 h / 24 h | Why the user is banned |
+| `global_strikes:{user_id}` | Auditor | 7 days | Strike counter |
+| `auditor:rate_limit:{user_id}` | Auditor | 60 s | Sliding window rate limit |
 
-| Key Pattern | Owner | TTL | Purpose |
-|-------------|-------|-----|---------|
-| `session:{uuid}:state` | Sentinel ML | 30 min idle | Session state hash |
-| `blacklist:{user_id}` | ML (provisional) / Auditor (confirmed) | 5 min / 1h / 24h | Ban enforcement |
-| `global_strikes:{user_id}` | Auditor | 7 days | Strike escalation counter |
-| `auditor:rate_limit:{user_id}` | Auditor | 60s | Sliding window rate limit |
+Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
 
 ### Ban Lifecycle
-1. **Provisional ban** (Sentinel ML): On a BLOCK decision, ML sets `blacklist:{user_id}` with a 5-minute TTL and value `provisional_ban|{reason}`.
-2. **Audit log fires**: The evaluate result is written to Supabase `audit_logs`, which triggers a webhook to the Auditor.
-3. **Confirmed ban** (Auditor Enforcer): If the agent pipeline confirms BLOCK, the Enforcer calls `SETEX blacklist:{user_id}` with a 1-hour or 24-hour TTL (based on strike count), *overwriting* the provisional key.
-4. **Pardon** (Auditor Enforcer): If the agent pipeline overrides to ALLOW, the Enforcer calls `DEL blacklist:{user_id}` to immediately unban.
+1. **Provisional ban** (engine): on a BLOCK decision the engine sets `blacklist:{user_id}` for 5 minutes, unless a ban
+   is already there.
+2. **Audit log**: the result is written to `engine.audit_logs`. In the old hosted setup a webhook then called the
+   Auditor. The local stack has no webhook yet: that comes with the auditor (issue 4).
+3. **Confirmed ban** (Auditor): replaces the key with one of 1 hour or 24 hours, by strike count.
+4. **Pardon** (Auditor): deletes the key.
 
 ### Persistence
-Upstash Redis is a managed serverless instance with built-in durability. No local AOF/RDB configuration required.
+The local container writes every change to its volume (`--appendonly yes`), so bans and sessions survive a restart. It
+may use 96 MB. When that is full it refuses new writes; it never drops a ban to make room.
 
-## 2. Cold State: Supabase / Postgres 🧊
+## 2. Cold State: Postgres
 
-Supabase is the source of truth for long-term identity models and audit logs.
+The tables are built by the files in [`db/migrations/`](../../db/migrations), one schema and one login per service:
 
-### What's stored?
-*   **User Profiles**: `user_id` -> encrypted model binaries (pickled River objects) in `user_models` table.
-*   **Audit Logs**: Every `/evaluate` call is logged (structured JSON payload) for compliance and auditor consumption.
+| Schema | Login | Tables | May also read |
+|---|---|---|---|
+| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only) | |
+| `auditor` | `sentinel_auditor` | `agent_traces`, `documents` | |
+| `dashboard` | `sentinel_dashboard` | `users` | `engine.audit_logs`, `auditor.agent_traces` |
 
-### The Storage Loop
-1.  **Load**: On first request of a session, Sentinel fetches the user's Model Binary from Supabase.
-2.  **Cache**: It deserializes the model and stores it in the Redis session state.
-3.  **Update**: As the session progresses, the model updates in memory.
-4.  **Save**: On session termination (or periodically), the updated model is serialized and written back to Supabase.
+The auditor and the dashboard start using theirs in issue 4.
+
+| Engine table | One row per | Holds | Class |
+|---|---|---|---|
+| `user_context` | user | Known devices, last address, last place | `persistence/repository.py` |
+| `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
+| `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
+
+### When models are read and written
+- **Read**: on every keyboard batch and every evaluation. They are not cached in Redis or in memory.
+- **Written**: after an evaluation that is allowed to learn ([learning-safety.md](learning-safety.md)). An update only
+  succeeds if the version is still the one that was read; otherwise it is tried again, up to 3 times.
+
+### Connections, and when Postgres is down
+`persistence/database.py` keeps up to 4 connections open and tests one before using it again, so a restarted Postgres
+is noticed. Each statement is saved on its own.
+
+A storage error never becomes an HTTP error: it is logged, and the class returns "nothing found" or "not saved". An
+unreachable Postgres fails at once, or after 3 seconds when nothing answers. Each evaluation makes several calls. With
+the container stopped, looking up its name takes about 2 seconds each time, and one `/evaluate` took about 6 seconds
+in all (measured 2026-12-27, issue 3).
+
+What each class did before the move, and still does: [the trace](../../specs/001-foundation/trace-engine-storage.md).
+
+### Changing the tables
+Add a new numbered file to `db/migrations/`; never edit one that was applied (`db/migrate.py` refuses it).
+`docker compose up --wait` applies it. `db/seed.sql` holds invented example data for a laptop.
+
+## 3. The location file (optional)
+`assets/GeoLite2-City.mmdb` turns an address into a place. Without it the engine starts, says so once in its log, and
+every place is unknown. [How to add it](../assets/README.md).
 
 ## Stateless API Design
 
-The API nodes themselves hold **no state**.
+The API nodes themselves hold **no session state**.
 *   Request 1 can go to Server A.
 *   Request 2 can go to Server B.
-*   Both servers read the same `session:{uuid}` from the shared Redis instance.
+*   Both servers read the same `SESSION:{session_id}` from the shared Redis instance.
 
 This eliminates the need for "Sticky Sessions" at the load balancer level.

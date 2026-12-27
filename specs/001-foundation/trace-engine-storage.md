@@ -71,5 +71,5 @@ No SQL for these tables exists in any repo: they were made by hand in the hosted
 - Known devices are saved with one insert-or-update instead of a read and then a write. Same result for one request
   at a time; two at once can no longer lose a device.
 - `get_trusted_context` says `"source": "postgres"` instead of `"supabase"`. Nothing reads that value.
-- An unreachable database fails within about 3 seconds per call. The old library waited for its own, longer limit.
+- An unreachable database fails at once, or after 3 seconds when nothing answers. The old library had its own limit.
 - The missing location file is reported once, not twice.

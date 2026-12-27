@@ -10,7 +10,7 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 
 | Doc | Describes | Update when |
 |---|---|---|
-| `README.md` | What Sentinel is, the folders, the headline results | A component is added, removed or renamed; new results |
+| `README.md` | What Sentinel is, how to run it, the folders, the headline results | A component, port or start command changes; new results |
 | `docs/architecture/system-overview.mmd` (+ rendered view) | All components and how they connect | Any component, connection, data store or trust boundary changes |
 | `specs/000-system/spec.md` | What the platform must do and why | What is being built changes (spec first, then code) |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
@@ -28,7 +28,8 @@ settings, data isolation), the SDK integration contract, and the developer quick
 | `engine/docs/data-flow.md` | How events move from the browser to a decision | Ingestion, batching or the evaluate path changes |
 | `engine/docs/decision-engine.md` | Risk fusion, thresholds, modes, lifecycle | Any threshold, weight, signal or decision rule changes |
 | `engine/docs/learning-safety.md` | When models learn, and poisoning defences | Learning rules or model storage change |
-| `engine/docs/storage.md` | Redis keys, database tables, ban lifecycle | Any key, table, schema or expiry changes |
+| `engine/docs/storage.md` | Redis keys, database tables and logins (all services, `db/`), ban lifecycle | Any key, table, schema or expiry changes |
+| `engine/assets/README.md` | The optional location file and how to add it | The file, its path or its download changes |
 | `engine/docs/api.md` | `/stream/*` and `/evaluate` contracts | Any request or response format changes |
 | `engine/docs/threat-model.md` | What is and isn't defended | A defence is added or removed, or the attacker levels change |
 | `engine/docs/testing.md` | Test strategy and what the tests guarantee | Test layout, CI or the eval harness changes |
