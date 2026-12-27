@@ -40,11 +40,11 @@ STILL_CLEARED = [(None, None), (COUNTRY, "private"), (COUNTRY, "unknown"), (AGE,
 REVIEWED = [
     *((COUNTRY, value) for value in ("IR", "KP", "SY", "ir", "Iran", "", None, 7, MISSING)),
     *((ROLE, value) for value in ("treasurer", "treasury_admin", "seller", "Customer", "customer ", "", None, ["customer"], MISSING)),
-    *((AGE, value) for value in (28_801, 10**6, "120", None, True, MISSING)),
+    *((AGE, value) for value in (28_801, 10**6, "120", None, True, MISSING, -1, -0.5)),
     *((ACTION, value) for value in ("Payment Approval", "Account Limit Update", "Account Balance Update", "ERP Simulator Start",
                                     "payment approval", "PAYMENT_APPROVAL", "Payment  Approval", "PaymentApproval", "payment-approval",
                                     "Zahlung.freigeben", "", None, MISSING)),
-    *((RISK, value) for value in (0.5, "0.1", None, True, MISSING)),
+    *((RISK, value) for value in (0.5, "0.1", None, True, MISSING, -1, -0.01)),
     *((SIGNS, value) for value in (["impossible_travel"], ["?"], "none", None, MISSING)),
     *((DECISION, value) for value in ("BLOCK", "block", None, MISSING)),
 ]
