@@ -340,14 +340,82 @@ def test_sessions_without_a_device_have_no_record_in_common(client, device):
     assert App(client, user, device).like_a_person().ask().json()["mode"] == "NORMAL"
 
 
-def test_strikes_follow_the_device_into_a_new_session(client):
+def get_blocked(client, user):
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+
+
+def skip_batches(client, user, times=20):
+    session = App(client, user).send("mouse", moves())
+    for _ in range(times):
+        session.send("mouse", moves(), skip=14)
+    assert session.strikes() == times / 2
+
+
+def later(monkeypatch, hours):
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + hours * HOUR)
+
+
+def test_strikes_follow_the_device_into_a_new_session(client, monkeypatch):
+    """They ask for proof there, and never block: a session that names the device may be someone else's (US1/4)."""
     user = new_id("user")
-    first = App(client, user).send("mouse", moves())
-    for _ in range(6):
-        first.send("mouse", moves(), skip=14)
-    assert first.strikes() == 3
+    skip_batches(client, user, times=6)
     assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
-    assert App(client, user).like_a_person().decision() == "BLOCK"
+    again = App(client, user).like_a_person()
+    assert (again.strikes(), again.decision()) == (0, "CHALLENGE")
+    later(monkeypatch, 0.1)
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+@pytest.mark.parametrize("others", [[get_blocked], [get_blocked, get_blocked], [skip_batches], [get_blocked, skip_batches, get_blocked]])
+@pytest.mark.parametrize("hours", [0, 23])
+def test_sessions_that_name_the_owners_device_never_get_the_owner_blocked(client, owner, monkeypatch, others, hours):
+    monkeypatch.setattr(state.repo, "STREAM_RATE_LIMIT", 1000)  # the test sends faster than an app
+    monkeypatch.setattr(state.repo, "USER_STREAM_RATE_LIMIT", 1000)
+    user = new_id("owner")
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+    for other in others:
+        other(client, user)
+    before = len(blocks(owner, user))
+    if hours:
+        later(monkeypatch, hours)
+    expected = "ALLOW" if hours and get_blocked not in others else "CHALLENGE"
+    for login in range(3):
+        home = App(client, user)
+        assert [home.like_a_person(10 * login + n).decision() for n in range(3)] == [expected] * 3
+    assert len(blocks(owner, user)) == before
+
+
+def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
+    """A stranger's sessions can use up the owner's limit. The owner's app counts on, and must get no strikes for the hole."""
+    user = new_id("owner")
+    home = App(client, user).like_a_person()
+    assert home.decision() == "ALLOW"
+    for _ in range(4):
+        with monkeypatch.context() as flood:
+            flood.setattr(state.repo, "check_stream_rate_limit", lambda *_: False)
+            for kind, events in (("keyboard", typing(3)), ("mouse", moves(3))):
+                for _ in range(14):
+                    home.batches[kind] += 1
+                    reply = client.post(f"/stream/{kind}", json=batch(home.id, user, events, home.batches[kind]))
+                    assert reply.status_code == 429
+        home.like_a_person()
+    assert home.strikes() == 0
+    assert home.decision() == "ALLOW"
+    assert home.send("mouse", moves(), skip=14).strikes() == 0.5  # numbers that never came still count
+
+
+def test_a_long_list_of_devices_does_not_make_the_owners_device_unknown(client, owner):
+    """Redis keeps 20 devices and drops any of them. On an unknown device, strange typing blocks."""
+    user = new_id("owner")
+    for device in ("laptop", *(f"device_{n}" for n in range(25))):
+        known(user, device)
+    state.repo.client.srem(f"PROFILE:{user}:devices", "laptop")
+    home = App(client, user).send("mouse", moves())
+    for _ in range(5):
+        bad_typing(home)
+        assert home.decision() == "CHALLENGE"
+    assert home.strikes() == 0 and not blocks(owner, user)
 
 
 def test_an_honest_client_whose_session_ends_collects_no_strikes(client, owner, monkeypatch):
