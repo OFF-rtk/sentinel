@@ -7,6 +7,7 @@ import { LogOut } from "lucide-react";
 import { authClient } from "@/lib/authClient";
 import { usePolling } from "@/lib/usePolling";
 import LogFeed from "@/components/dashboard/LogFeed";
+import OnlyIfItWorks from "@/components/dashboard/OnlyIfItWorks";
 
 const HoloGlobe = dynamic(() => import("@/components/dashboard/HoloGlobe"), {
   ssr: false,
@@ -127,7 +128,9 @@ export default function Home() {
 
         <div className="col-span-2 relative flex items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-zinc-900 to-black">
           <div className="absolute inset-0 z-0 flex items-center justify-center">
-            <HoloGlobe logs={logs} />
+            <OnlyIfItWorks instead={<p className="text-xs text-zinc-500">The globe can&apos;t be shown in this browser. Everything else works.</p>}>
+              <HoloGlobe logs={logs} />
+            </OnlyIfItWorks>
           </div>
 
           <div className="absolute inset-0 z-10 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10"></div>

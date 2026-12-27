@@ -113,6 +113,17 @@ Entry format:
 
 ## Fixed
 
+## P-032: The dashboard crashed in Firefox right after the login
+- **Status**: Fixed (verified by `auditor/dashboard/tests/globe.test.tsx` and by the QA steps in Firefox 162 and Chromium, PR 14).
+- **Found**: 2026-12-27, by the developer, testing PR 14 in Firefox.
+- **What we saw**: "Application error: a client-side exception has occurred". The feed was gone too.
+- **Cause**: `three` 0.182, the globe's drawing library, reads a WebGPU constant while loading, and this Firefox has no
+  WebGPU. `main` has the same version. Every browser check until then ran in Chromium, while the developer uses Firefox.
+- **Fix**: `three` 0.183.2, which has its own value for that constant. If the globe still can't load or draw, a short message
+  takes its place and the rest of the page stays. The globe's map now comes from the dashboard itself; the old pictures
+  came from another website, and Firefox blocked them.
+- **Lesson**: test in the browser the developer uses. QA steps name the browsers they were tried in.
+
 ## P-031: A test passed only where the bot is signed in to GitHub
 - **Status**: Fixed (verified by the check "Method tests" on PR 13, on a machine without any account).
 - **Found**: 2026-12-27, by the first run of the new checks: 637 passed, 1 failed. On the laptop all 638 passed.

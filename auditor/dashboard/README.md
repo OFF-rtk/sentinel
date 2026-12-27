@@ -91,6 +91,8 @@ flowchart LR
 | **Tech** | `react-globe.gl` |
 | **Function** | Visualizes the origin of authentication attempts using IP geolocation. |
 | **UX** | Threats appear in Red, legitimate traffic in Green. Arcs show attack velocity. |
+| **Map** | `public/earth.png`, drawn for Sentinel from the land outlines of [Natural Earth](https://www.naturalearthdata.com) 5.1.2 (1:50m), which are in the public domain |
+| **Without it** | A browser that can't load or draw the globe shows a short message in its place. The feed and everything else keep working |
 
 ### 2. The Investigation Graph (Agent Replay)
 
