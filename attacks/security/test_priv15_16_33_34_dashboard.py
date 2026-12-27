@@ -96,6 +96,20 @@ class Dashboard(unittest.TestCase):
         show("3 wrong logins by a stranger, the analyst's right one, the same after 11 seconds", [wrong, right, login(password).status_code])
         self.assertEqual(right, 200)
 
+    def test_priv16_strangers_cannot_keep_a_known_browser_out(self):
+        """Since issue 24: a browser that logged in before has a limit of its own. The test above, a new browser, still fails."""
+        password = new_password()
+        known = login(password).cookies  # the analyst's browser, an earlier day
+        time.sleep(11)
+        wrong = [login("wrong" + str(i)).status_code for i in range(3)]
+        new = login(password).status_code
+        right = requests.post(f"{DASH}/api/auth/sign-in/email", json={"email": ANALYST, "password": password},
+                              headers={"Origin": DASH}, cookies=known, timeout=20).status_code
+        show("3 wrong logins by a stranger, then the right one in a new browser, and in the analyst's own", [wrong, new, right])
+        self.assertEqual(new, 429, "setup: the strangers' limit is used up")
+        self.assertEqual(right, 200)
+        time.sleep(11)
+
     def test_priv15_page_check_cannot_be_skipped(self):
         def look(path, **headers):
             r = requests.get(DASH + path, headers=headers, allow_redirects=False, timeout=20)
