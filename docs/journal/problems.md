@@ -19,6 +19,19 @@ Entry format:
 
 ## Open
 
+## P-040: The first fix of issue 24 still guessed some answers, and two of its attack tests proved too little
+- **Status**: Fixed in PR 31 (verified by `test_nothing_is_guessed_from_part_of_an_answer`, `login-limit.test.ts`, `records.test.ts`, and by
+  running the attack tests with a stand-in AI that fails or can't be read: they fail now)
+- **Found**: 2026-12-27, by the review of PR 31, by running it.
+- **What we saw**: an answer that only quoted `{"decision":"ALLOW"}` from the record and then said BLOCK was stored as "recommends ALLOW". The
+  attack tests for PRIV-29 and PRIV-32 also passed when no real review happened. Every login handed out a mark that gave 3 more
+  guesses at any account. One old waiting block fell off the list behind 25 newer cases.
+- **Cause**: LangChain's `JsonOutputParser` also takes JSON from the middle of a text, or JSON that was cut off; our tests only had text without
+  any JSON. The attack tests counted steps and any stored result. The mark named a browser, not an account.
+- **Fix**: `read_answer` in `auditor/api/agents/judge.py` reads the whole answer or nothing; the tests ask for the exact results; the
+  mark is signed for one account; blocks come first in the list, with the total.
+- **Lesson**: run a changed test once against something broken. If it still passes, it proves nothing.
+
 ## P-037: Typing between two batches is lost after each full window
 - **Status**: Open, for a later milestone. The documents say what happens now; the code is unchanged, because M0 doesn't
   change detection (FR-013).
@@ -84,7 +97,7 @@ Entry format:
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
   the lock is lost (PRIV-14). The feed gets summaries, and a huge record is cut (PRIV-30). Any value can be shown (PRIV-33). The role
-  check reads no header (PRIV-15). A browser that logged in before has its own login limit (PRIV-16). Every login lasts 12 hours
+  check reads no header (PRIV-15). A browser that logged in to an account before has its own login limit there (PRIV-16). Every login lasts 12 hours
   (PRIV-34). Next.js is 16.5.3.
 - **Found while fixing**: with two auditors, a record one had claimed was skipped once, because the other's search held its lock for a
   moment. The claim now waits for that lock; the test then passed 12 of 12 times.

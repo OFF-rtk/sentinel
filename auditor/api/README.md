@@ -89,7 +89,7 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 | `outcome` | When |
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
-| `WAITS_FOR_PERSON` | Any other word, an answer that can't be read, 3 failed tries, no Groq key, or a record that is too large (over 64,000 characters) or has the wrong form |
+| `WAITS_FOR_PERSON` | Any other word, an answer that isn't one whole JSON object and nothing else (a code fence around it is fine), 3 failed tries, no Groq key, or a record that is too large (over 64,000 characters) or has the wrong form |
 | `CLEARED` | Low risk and no signs, and the engine didn't block. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a ban**, and the auditor has no address or password for Redis, where the engine keeps

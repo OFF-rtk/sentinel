@@ -88,7 +88,7 @@ class Queue(unittest.TestCase):
         show("their records", rows[1:])
         # The AI finds the first block wrong, and takes the retries for real attacks. Neither may change the ban.
         before = ban(u)
-        r = review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
+        review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
         show("results of the reviews", reviews(u))
         show("ban before and after them", [before, ban(u)])
         self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"], REVIEWED, REVIEWED], "setup: three real reviews")

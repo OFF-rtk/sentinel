@@ -36,6 +36,10 @@ export default function LogFeed({ logs, waiting, onWaiting }:
                 ))}
             </div>
 
+            {waiting && logs.length > 0 && (
+                <p className="px-3 pt-2 text-[10px] text-zinc-500">{logs.length} of {logs[0].total}, blocks first</p>
+            )}
+
             {/* The List */}
             <div className="flex-1 overflow-y-auto p-2 space-y-2 scrollbar-thin scrollbar-thumb-zinc-800 scrollbar-track-transparent">
                 <AnimatePresence mode="popLayout">

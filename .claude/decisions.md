@@ -594,13 +594,16 @@ developer), **Open** (not decided).
   Numbers D-062 to D-066 are left for the issues before it.
 - **One result per record** in `auditor.reviews`: recommended, waits for a person, or cleared without the AI. The auditor's login can
   add a result, not change one, and it no longer gets Redis's address or password.
-- **An answer that can't be read is not asked again** and not guessed from its text: it waits for a person. Only errors are tried
+- **An answer that can't be read is not asked again** and not guessed from its text: it waits for a person. Readable means one whole JSON
+  object and nothing else; one code fence around all of it is fine. M1b's baseline should know this, and that a low-risk BLOCK now
+  reaches the AI. Only errors are tried
   again, 3 times in all. *Rejected*: asking again until it can be read (D-060: it can be wrong several times); the old search for a
   word in the text (a word quoted from the record could be taken for the answer).
 - **Blocks first, then challenges**; 5 reviews by the AI per user and minute, and what is over it waits. *Rejected*: dropping
   (A-2); a limit for all users together (one flood would hold up everyone).
 - **`engine.audit_logs.needs_review`**, true unless the engine says otherwise, for tries made while blocked (issue 22). *Rejected*: a
   field in the record itself, whose format is frozen (D-008).
-- **A known browser has its own login limit** (PRIV-16). It is told by a signed mark in a cookie, which is no login. *Rejected*: a limit per
+- **A known browser has its own login limit** (PRIV-16), at the account it logged in to. It is told by a signed mark in a cookie,
+  which is no login. *Rejected*: a limit per
   account (a stranger who knows the email uses it up); a limit per address (nothing in front of the dashboard tells us one we can
   trust). *Limit*: an analyst on a new browser still shares the limit with strangers.
