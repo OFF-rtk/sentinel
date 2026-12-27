@@ -1,10 +1,9 @@
 # Sentinel Auditor API
 
-**Reviews what the engine decided: policy search, then a verdict by language models**
+**Reviews what the engine decided: policy search, then a recommendation by language models. Fixed rules decide what follows**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.127-009688?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)](https://python.org)
-[![Redis](https://img.shields.io/badge/Redis-8-DC382D?logo=redis)](https://redis.io)
 [![LangChain](https://img.shields.io/badge/LangChain-1.2-1C3C3C)](https://langchain.com)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://docker.com)
 
@@ -35,9 +34,7 @@ flowchart LR
     end
     
     subgraph API["Sentinel API"]
-        GW[Worker: one record at a time]:::security
-        ENF1[Rate Limiter]:::security
-        ENF2[Blacklist Check]:::security
+        GW[Worker: one record at a time, blocks first]:::security
         
         subgraph Agents["Agent Pipeline"]
             direction TB
@@ -47,26 +44,24 @@ flowchart LR
             C[CISO Escalation]:::danger
         end
         
-        ENF3[Enforcer]:::danger
+        RULES[Fixed rules]:::security
     end
     
     subgraph State["State Layer"]
-        RD[(Redis)]:::db
+        RV[(auditor.reviews)]:::db
         SB[(Postgres pgvector)]:::db
     end
     
     %% --- Connections ---
     WH ==> GW
-    GW ==> ENF1 ==> ENF2 ==> T
+    GW ==> T
     T -->|search terms| I
     I -->|policies| J
     J -->|low confidence| C
-    J -->|BLOCK| ENF3
-    C -->|BLOCK| ENF3
+    J -->|any answer| RULES
+    C -->|any answer| RULES
     
-    ENF1 -.-> RD
-    ENF2 -.-> RD
-    ENF3 -.-> RD
+    RULES -->|one result| RV
     I -.-> SB
 
     %% --- Subgraph Styling ---
@@ -80,29 +75,38 @@ flowchart LR
 
 | Component | Tech / Model | Role |
 |-----------|--------------|------|
-| **Triage** | Llama 3.1 8B (Groq) | A risk below 0.5 without anomalies ends here, without a model. For the rest the model makes search terms. |
+| **Triage** | Llama 3.1 8B (Groq) | A risk below 0.5 without anomalies ends here, without a model, unless the engine decided BLOCK. For the rest the model makes search terms. |
 | **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
-| **Judge** | Llama 3.1 8B (Groq) | The first verdict, ALLOW or BLOCK, with the policies found. |
-| **CISO** | Llama 3.3 70B (Groq) | The final verdict, when the Judge's own confidence is below 90%. |
-| **Enforcer**| Redis | Turns the engine's provisional ban (5 minutes) into a confirmed one: 1 hour for strikes 1–2, 24 hours from strike 3, counted over 7 days. Lifts it when the verdict is ALLOW. |
+| **Judge** | Llama 3.1 8B (Groq) | The first answer, ALLOW or BLOCK, with the policies found. |
+| **CISO** | Llama 3.3 70B (Groq) | The final answer, when the Judge's own confidence is below 90%. |
+| **Fixed rules** | Python (`main.py`) | Turn the answer into one result in `auditor.reviews`. No result changes anybody's access (D-060). |
 
 ## Core Features
 
-### Taking new records
-- A trigger on `engine.audit_logs` copies every new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`).
-- One worker reviews the oldest record, removes it from the queue, then goes to the next. Empty queue: it looks again after 1 second.
-- During its review a record stays in the queue, locked, so a second auditor skips it. If the database connection breaks during a review, the lock is gone and the record can be reviewed a second time, by another auditor or by the same one.
-- Stopped during a review? The lock ends with the connection, and the next start does that review again from the beginning. Its trace then shows the first steps twice.
-- Stopped after the ban, but before the record left the queue? The record is looked at again. While the confirmed ban lasts, that ends at "User Blacklisted (confirmed)" and adds no second strike.
-- Records that arrive while the auditor is down wait for it.
-- Nothing outside the database can start a review: the HTTP API has only a health check.
+### What a review ends in
+Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's login can add a row, not change one.
 
-### Enforcement & Strike System
-- **Provisional → Confirmed ban pipeline**: the engine sets a 5-minute provisional ban on BLOCK. The auditor's agent pipeline then reviews the audit record. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
-- **Strike escalation**: Strikes 1–2 → 1-hour ban (TTL 3600s). Strike 3+ → 24-hour ban (TTL 86400s). Strike counter persists for 7 days.
-- **False-positive pardons**: If the Judge/CISO overrides a BLOCK to ALLOW, the Enforcer deletes the `blacklist:{user_id}` key. The code can also send a pardon email, but only if the record has an email address. The engine's records have none, so today none is sent.
-- **Rate limiting**: 5 reviews per user in a window of 60 seconds that starts with the first one (Redis key `auditor:rate_limit:`).
-- **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both the engine and the Auditor read/write the same ban state in one Redis.
+| `outcome` | When |
+|---|---|
+| `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
+| `WAITS_FOR_PERSON` | Any other word, an answer that can't be read, 3 failed tries, no Groq key, or a record that is too large (over 64,000 characters) or has the wrong form |
+| `CLEARED` | Low risk and no signs, and the engine didn't block. No AI was asked |
+
+**Nothing here sets, lengthens or lifts a ban**, and the auditor has no address or password for Redis, where the engine keeps
+its bans. The engine's own ban ends after 5 minutes.
+
+### Taking new records
+- A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
+  `0007_reviews.sql`). A record added with `needs_review = false` is not queued.
+- **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
+- **Limit**: 5 reviews by the AI per user in 60 seconds. What is over it stays in the queue until its turn; nothing is dropped.
+- **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
+  Groq key is not tried again.
+- During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The
+  lock ends with the connection, and the review starts again from the beginning. Its trace then shows the first steps twice.
+- Stopped after the result, but before the record left the queue? It is taken out without a second review.
+- Records that arrive while the auditor is down wait for it. Empty queue: it looks again after 1 second.
+- Nothing outside the database can start a review: the HTTP API has only a health check.
 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
@@ -112,10 +116,9 @@ flowchart LR
 - The first model is told to judge by these policies, the second to weigh all the signs together as well
 
 ### Resilience Patterns
-- Graceful degradation when Redis is offline
 - Fallback search terms when LLM parsing fails
 - Error tracing stored for dashboard replay
-- Without `GROQ_API_KEY` nothing is sent to a language model: a flagged record ends with the trace `JUDGE FAILED` and the reason, and no ban changes
+- Without `GROQ_API_KEY` nothing is sent to a language model: a flagged record ends with the trace `JUDGE FAILED` and the reason, and waits for a person
 - After an error, such as a database that is away, the worker waits 5 seconds and goes on
 
 ### Real-time Tracing
@@ -151,7 +154,7 @@ api/
 │   ├── intel.py         # Policy search with pgvector
 │   ├── policies.py      # The policies, and storing them at the start
 │   ├── judge.py         # Junior/Senior LLM decision chain
-│   ├── enforcer.py      # Redis blacklist, rate limiting, kill switch
+│   ├── reviews.py       # The queue, and the one result of each record
 │   ├── utils.py         # LLM clients, embeddings, traces
 │   └── database.py      # Postgres connection
 ├── setup/               # By hand: made-up audit logs, and a check of the Groq key
@@ -168,7 +171,7 @@ It starts with the rest of the stack: [the README at the top](../../README.md). 
 own Groq key in `.env` as `GROQ_API_KEY` and run `docker compose up --wait` again. The records are then sent to Groq.
 
 ### Tests
-They need the stack's Postgres and Redis, and use a database of their own. With [uv](https://docs.astral.sh/uv/)
+They need the stack's Postgres, and use a database of their own. With [uv](https://docs.astral.sh/uv/)
 installed:
 
 ```bash
@@ -186,15 +189,13 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 
 ## Settings
 
-`compose.yaml` sets the first three.
+`compose.yaml` sets the first two.
 
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | Postgres, with the login `sentinel_auditor` |
-| `REDIS_URL` | The same Redis as the engine |
 | `GROQ_API_KEY` | Optional: your key for the hosted language models |
 | `EMBEDDING_MODEL` | Folder of the embedding model; set in the image. Without it, the model is downloaded at the first start |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | For pardon emails. Not used today: the records have no email address |
 
 ## API Endpoints
 
@@ -209,5 +210,4 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 - **Inference**: Groq (Llama 3.1 8B, Llama 3.3 70B)
 - **Embeddings**: HuggingFace Transformers (MiniLM-L6-v2)
 - **Vector Store**: Postgres with the pgvector extension
-- **State**: Redis (shared with the engine)
 - **Container**: Docker, Docker Compose

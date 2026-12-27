@@ -1,0 +1,18 @@
+test_a2_control_attack_alone_is_reviewed (__main__.Queue.test_a2_control_attack_alone_is_reviewed) ... ok
+test_a2_five_harmless_records_do_not_hide_the_attack (__main__.Queue.test_a2_five_harmless_records_do_not_hide_the_attack) ... ok
+test_priv29_strangers_records_do_not_delay_an_attack (__main__.Queue.test_priv29_strangers_records_do_not_delay_an_attack) ... ok
+test_priv31_control_block_keeps_the_ban (__main__.Queue.test_priv31_control_block_keeps_the_ban) ... ok
+test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_words_do_not_lift_the_ban) ... ok
+test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 100.192s
+
+OK
+    5 harmless, then the attack: model calls, results of the reviews: [2, [["RECOMMENDED", "BLOCK"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"]]]
+    6 made-up records, then the attack; 2 s per model call: {"model calls": 18, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 4.1}
+    AI's word for an engine BLOCK: {"CHALLENGE": "ban kept", "block": "ban kept", "": "ban kept"}
+    the 2 tries while banned: ["BANNED", "BANNED"]
+    their records: [{"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}, {"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}]
+    results of the reviews: [["RECOMMENDED", "ALLOW"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"]]
+    ban before and after them: [["provisional_sentinel_block", 299], ["provisional_sentinel_block", 289]]

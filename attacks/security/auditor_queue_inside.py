@@ -2,7 +2,7 @@
 import json, sys, time
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 import main, agents.judge, agents.triage
-from agents.enforcer import r
+from agents.database import execute
 
 case, calls, start = json.loads(sys.argv[1]), [], time.time()
 
@@ -24,5 +24,6 @@ main.brain_intel = lambda terms: ["policy"]
 steps = []
 while main.review_next_record():
     w = case["watch"]
-    steps.append([round(time.time() - start, 1), len(calls), r.get(f"blacklist:{w}"), r.ttl(f"blacklist:{w}")])
+    done = execute("SELECT outcome, recommendation FROM auditor.reviews WHERE user_id = %(w)s ORDER BY id DESC LIMIT 1", {"w": w})
+    steps.append([round(time.time() - start, 1), len(calls), done[0]["outcome"] if done else None])
 print("RESULT" + json.dumps({"steps": steps, "calls": len(calls)}))

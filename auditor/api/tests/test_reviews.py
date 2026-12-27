@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 
 import pytest
-import redis
 from fastapi.testclient import TestClient
 
 from conftest import query
@@ -29,9 +28,12 @@ def wait_for(check, seconds=10):
     pytest.fail("nothing happened in time")
 
 
+def results(event):
+    return query("SELECT outcome, recommendation FROM auditor.reviews WHERE event_id = %s", (event,))
+
+
 def finished(event):
-    return lambda: [s for s in steps(event) if s[1] not in ("THINKING", "COMPLETED")] or \
-        [s for s in steps(event) if s[2].get("risk") == "LOW"]
+    return lambda: results(event) and steps(event)
 
 
 @pytest.fixture
@@ -63,9 +65,9 @@ def test_a_new_audit_record_is_reviewed(auditor, evaluate):
         ("TRIAGE", "THINKING"), ("TRIAGE", "COMPLETED"),
         ("INTEL", "THINKING"), ("INTEL", "COMPLETED"),
         ("JUDGE", "THINKING"), ("JUDGE", "COMPLETED"),
-        ("ENFORCER", "THINKING"), ("ENFORCER", "BLOCK_CONFIRMED"),
     ]
-    assert query("SELECT count(*) FROM auditor.review_queue") == [(0,)]
+    assert results(event) == [("RECOMMENDED", "BLOCK")]
+    wait_for(lambda: query("SELECT count(*) FROM auditor.review_queue") == [(0,)])
 
 
 def test_records_from_before_the_start_are_reviewed_in_order(main, evaluate):
@@ -156,10 +158,6 @@ def start_auditor(judge, extra=""):
     return subprocess.Popen([sys.executable, "-c", STOPPED % (judge, extra)], cwd=API, env=os.environ | {"PYTHONPATH": str(API)})
 
 
-def strikes(user):
-    return redis.Redis.from_url(os.environ["REDIS_URL"]).get(f"global_strikes:{user}")
-
-
 def test_a_review_cut_off_by_a_stop_is_done_after_the_restart(main, evaluate):
     event, behind = evaluate(), evaluate(user="other")
     stopped = start_auditor(NEVER_ANSWERS)
@@ -171,30 +169,19 @@ def test_a_review_cut_off_by_a_stop_is_done_after_the_restart(main, evaluate):
     with TestClient(main.app):
         wait_for(finished(event))
         wait_for(finished(behind))
-    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCK_CONFIRMED")
-    assert strikes("maker") == b"1"
+    assert results(event) == [("RECOMMENDED", "BLOCK")]
     wait_for(lambda: query("SELECT count(*) FROM auditor.review_queue") == [(0,)])
 
 
-def test_a_stop_after_the_outcome_does_not_count_the_ban_twice(main, evaluate):
+def test_a_stop_after_the_outcome_does_not_judge_twice(main, evaluate):
     event = evaluate()
     start_auditor(BLOCKS, STOPS_AFTER_THE_OUTCOME).wait(30)
-    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCK_CONFIRMED")
+    assert results(event) == [("RECOMMENDED", "BLOCK")]
+    before = steps(event)
     with TestClient(main.app):
         wait_for(lambda: query("SELECT count(*) FROM auditor.review_queue") == [(0,)])
-    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCKED")  # "User Blacklisted (confirmed)": looked at again, not judged again
-    assert strikes("maker") == b"1"
-
-
-def test_a_review_that_ends_in_an_error_is_not_repeated(main, evaluate, monkeypatch):
-    evaluate()
-
-    def broken(log):
-        raise RuntimeError("broken")
-
-    monkeypatch.setattr(main, "process_audit_log", broken)
-    assert main.review_next_record()
-    assert not main.review_next_record()
+    assert steps(event) == before
+    assert results(event) == [("RECOMMENDED", "BLOCK")]
 
 
 def test_without_a_key_the_review_says_so_and_calls_nobody(fake_embeddings, evaluate, monkeypatch):
@@ -213,3 +200,5 @@ def test_without_a_key_the_review_says_so_and_calls_nobody(fake_embeddings, eval
         failed = wait_for(finished(event))
     assert failed[-1][:2] == ("JUDGE", "FAILED")
     assert "GROQ_API_KEY" in failed[-1][2]["error"]
+    assert [s[:2] for s in failed].count(("JUDGE", "FAILED")) == 1  # trying again would change nothing
+    assert results(event) == [("WAITS_FOR_PERSON", None)]

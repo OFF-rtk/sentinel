@@ -20,9 +20,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests per second: 20 stream batches and 10 evaluations a second |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | Marks an evaluation that was already answered |
 | `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
-| `blacklist:{user_id}` | Engine (provisional) / Auditor (confirmed) | 5 min / 1 h / 24 h | Why the user is banned |
-| `global_strikes:{user_id}` | Auditor | 7 days | Strike counter |
-| `auditor:rate_limit:{user_id}` | Auditor | 60 s | Reviews of this user in a 60-second window |
+| `blacklist:{user_id}` | Engine | 5 min | Why the user is banned |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
 
@@ -30,9 +28,8 @@ Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests 
 1. **Provisional ban** (engine): on a BLOCK decision the engine sets `blacklist:{user_id}` for 5 minutes, unless a ban
    is already there.
 2. **Audit log**: the result is written to `engine.audit_logs`. A trigger puts a copy in
-   `auditor.review_queue`. It leaves the queue when the Auditor's review has ended.
-3. **Confirmed ban** (Auditor): replaces the key with one of 1 hour or 24 hours, by strike count.
-4. **Pardon** (Auditor): deletes the key.
+   `auditor.review_queue`, unless its `needs_review` is false. It leaves the queue when it has a result in `auditor.reviews`.
+3. **Review** (Auditor): recommends, and changes no ban. It has no access to Redis. The ban ends by itself.
 
 ### Persistence
 The local container writes every change to its volume (`--appendonly yes`), so bans and sessions survive a restart. It
@@ -45,8 +42,8 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only) | |
-| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`) | |
-| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces` |
+| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | |
+| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
 
 What the auditor and the dashboard do with theirs: [the auditor](../../auditor/api/README.md),
 [the dashboard](../../auditor/dashboard/README.md).

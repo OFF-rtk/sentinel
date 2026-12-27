@@ -2,7 +2,7 @@
 
 **Where analysts watch new records and open an investigation**
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.1-000000?logo=next.js)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?logo=next.js)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)](https://typescriptlang.org)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://docker.com)
@@ -101,7 +101,7 @@ flowchart LR
 | | |
 |---|---|
 | **Tech** | XYFlow (React Flow), one fixed column per agent |
-| **Function** | The steps of a review, in the order they were made. |
+| **Function** | The steps of a review, in the order they were made. A line above it says what the review ended in: a recommendation, or "Waits for a person" with the reason. |
 | **UX** | **RUN SIMULATION** plays the steps again, one every 0.6 seconds. It only replays what is stored; no review runs. |
 
 ### 3. Log Feed
@@ -109,7 +109,7 @@ flowchart LR
 | | |
 |---|---|
 | **Tech** | Polling: the page asks `/api/logs` every 2 seconds |
-| **Function** | The newest 25 audit records. |
+| **Function** | Summaries of the newest 25 audit records, or of the newest 25 that wait for a person. |
 | **UX** | New logs appear in the stack; clicking one opens its investigation. |
 
 ## Core Features
@@ -117,17 +117,22 @@ flowchart LR
 ### Login
 - **Our own** (D-019, D-046), with the library [Better Auth](https://better-auth.com). Analysts, sessions and password
   hashes (scrypt) are in the `dashboard` schema. Nobody can sign up.
-- **Sessions** last 12 hours, also when the page stays open, and end at sign-out or when the password is replaced. The
+- **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`) and the role `admin` (`app/layout.tsx`). **Data routes** check both themselves.
+- **Pages** need a session (`proxy.ts`) and the role `admin`. `app/(analyst)/layout.tsx` checks both, from the cookie and the
+  database only. **Data routes** check both themselves.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
-  tells us a visitor's address reliably.
+  tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts
+  of its own, so strangers can't use them up. **Limit**: an analyst on a new browser still shares the attempts with strangers.
 - The only login addresses open to the outside are `sign-in/email` and `sign-out`.
 
 ### Live feed
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
   (`sentinel_dashboard`: audit records and traces are read-only).
-- `GET /api/logs`: the newest 25 records. `GET /api/logs/<event id>`: one record and the steps of its review.
+- `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, of those that wait for
+  a person. `GET /api/logs/<event id>`: one record, the steps of its review and its result. A record over 100,000 characters
+  is sent as its summary and its first 20,000 characters.
+- **Any value can be shown**: one that isn't a text appears as JSON. If a page still fails, an error page takes its place.
 - **Risk**: from 0 to 1. Above 0.5 a record is marked in red.
 
 ### Replay System
@@ -139,16 +144,21 @@ flowchart LR
 ```
 dashboard/
 ├── app/
-│   ├── page.tsx              # Main dashboard (globe + feed)
+│   ├── (analyst)/            # Pages behind the login; its layout.tsx checks the role
+│   │   ├── page.tsx          # Main dashboard (globe + feed)
+│   │   ├── investigate/[id]/ # Investigation replay page
+│   │   └── error.tsx         # Takes the place of a page that fails
 │   ├── login/page.tsx        # Login UI
-│   ├── investigate/[id]/     # Investigation replay page
 │   ├── api/auth/             # Sign in, sign out
 │   ├── api/logs/             # The data: feed, and one investigation
-│   └── layout.tsx            # Root layout with fonts, and the role check
+│   └── layout.tsx            # Root layout with fonts
 ├── components/               # Globe, feed, investigation graph, "Access denied"
 ├── lib/
 │   ├── auth.ts               # Login settings
 │   ├── access.ts             # Who is logged in, and may they see data?
+│   ├── browser.ts            # The mark and the login limit of a known browser
+│   ├── records.ts            # What a record looks like, and the SQL of its summary
+│   ├── text.ts               # Any value as a text that can be shown
 │   ├── database.ts           # Postgres (server only)
 │   ├── authClient.ts         # Login calls from the browser
 │   └── usePolling.ts         # Asks for new data every 2 seconds

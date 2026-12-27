@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { knownBrowser } from "./browser";
 import { pool } from "./database";
 
 const HOUR = 60 * 60; // seconds
@@ -22,6 +23,14 @@ export const auth = betterAuth({
     expiresIn: 12 * HOUR,
     disableSessionRefresh: true, // the live feed asks every 2 seconds, so an open page would never be logged out
   },
+  databaseHooks: {
+    session: {
+      create: {
+        // Without this, a login with "rememberMe": false lasts 24 hours instead of 12 (PRIV-34)
+        before: async (session) => ({ data: { ...session, expiresAt: new Date(Date.now() + 12 * HOUR * 1000) } }),
+      },
+    },
+  },
   account: {
     modelName: "accounts",
     fields: {
@@ -31,10 +40,17 @@ export const auth = betterAuth({
     },
   },
   verification: { modelName: "verifications", fields: { ...times, expiresAt: "expires_at" } },
-  rateLimit: { enabled: true }, // 3 login attempts per 10 seconds
+  rateLimit: {
+    enabled: true,
+    // 3 login attempts per 10 seconds, for all strangers together. A browser that logged in before has its own limit,
+    // in app/api/auth/sign-in/email/route.ts (PRIV-16).
+    customRules: {
+      "/sign-in/email": (request: Request) => knownBrowser(request.headers) ? false : { window: 10, max: 3 },
+    },
+  },
   advanced: {
     database: { generateId: "uuid" },
-    // No proxy in front of the dashboard sets an address we could trust, so all visitors share one limit.
+    // No proxy in front of the dashboard sets an address we could trust, so visitors share one limit.
     ipAddress: { ipAddressHeaders: [] },
   },
 });

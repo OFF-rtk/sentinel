@@ -40,7 +40,6 @@ ADDRESS = {s: with_database(OWNER, TEST_DATABASE, f"sentinel_{s}", os.environ[f"
 
 # Before the auditor is imported: it reads these once.
 os.environ["DATABASE_URL"] = ADDRESS["auditor"]
-os.environ["REDIS_URL"] = with_database(local_address("REDIS_URL"), "14")  # only these tests use 14
 os.environ["GROQ_API_KEY"] = ""
 
 
@@ -62,13 +61,12 @@ def database():
 
 @pytest.fixture(autouse=True)
 def clean(database):
-    """Every test starts with empty tables and an empty Redis."""
-    import redis
-    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
+    """Every test starts with empty tables."""
     with psycopg.connect(ADDRESS["owner"], autocommit=True) as conn:
         conn.execute("TRUNCATE engine.audit_logs, auditor.agent_traces, auditor.documents")
-        if conn.execute("SELECT to_regclass('auditor.review_queue')").fetchone()[0]:
-            conn.execute("TRUNCATE auditor.review_queue")
+        for table in ("auditor.review_queue", "auditor.reviews"):
+            if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
+                conn.execute(f"TRUNCATE {table}")
 
 
 def query(sql, params=(), login="owner"):
