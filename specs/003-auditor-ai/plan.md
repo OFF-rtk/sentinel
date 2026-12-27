@@ -1,7 +1,18 @@
 # Implementation Plan: M1b The auditor's AI
 
-**Status**: started on the developer's general go-ahead (chat, 2026-12-27). They have not read this plan yet: every choice below is open
+**Status**: approved by the developer, 2026-12-27
+**Their words** (chat): "if the M1B findings are real then it is approved". They saw the summary of the three parts, not this file.
 **Builds on**: issue 24 | **Spec**: `spec.md`
+
+## The findings, checked in the code before counting it as approved
+| Finding | Shown |
+|---|---|
+| The whole record, with the network address and text from the browser, goes into the prompts unmarked (`auditor/api/agents/judge.py:57`, `auditor/api/agents/judge.py:109`, `auditor/api/agents/triage.py:37`) | Yes, by reading |
+| Nothing checks that a policy the AI names exists (no such check in `auditor/api/agents/`) | Yes, by reading |
+| The small model's own confidence decides whether the larger one is asked (`auditor/api/agents/judge.py:59`) | Yes, by reading |
+| Nothing measures how good the reviews are (no test or tool for it in `auditor/api/`) | Yes, by reading |
+| What the AI answers acted without a check (P-011, PRIV-11, 19, 31) | Yes, by tests; to be fixed in M1, issue 24 |
+| **Whether such text really sways the model** | **Not tested**: it needs a key. Part 3 measures it |
 
 ## Design
 - **Measuring tool** in `eval/auditor/`: cases as files, a runner that takes a version (a git tag or commit, or this folder), a report. Real
@@ -22,7 +33,7 @@
 
 Issue 3 waits for the developer. Nothing else depends on it.
 
-## Decisions, all open for the developer
+## Decisions (small ones the developer can still change)
 - **Build before the baseline**: *rejected* waiting for the key, because the old version doesn't go away.
 - **No agent framework**: *rejected* keeping LangChain (it hides the prompt and the checks), or a bigger one.
 - **Escalate on facts**: *rejected* the model's own confidence, which an attacker's text can raise.

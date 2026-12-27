@@ -1,7 +1,7 @@
 # Feature Specification: M1b The auditor's AI
 
 **Milestone**: M1b | **Feature Branch**: `m1b-auditor-ai` | **Builds on**: issue 24 (M1) | **Created**: 2026-12-27
-**Status**: Draft. Started on the developer's general go-ahead (chat, 2026-12-27); they have not read it yet
+**Status**: approved together with the plan, 2026-12-27
 
 **Goal**: the auditor's review is measured, before and after its AI is reworked, and nothing written by an attacker can steer it.
 
