@@ -27,6 +27,6 @@ A session is not finished until these are updated. Facts only: never record an a
 - **Secrets:** never commit `.env` files, keys or tokens; never print their values. Posts never contain keys, URLs of private services, or user data.
 - **Machine:** Fedora Linux, 16 GB RAM. Give commands as Bash; for `sudo`, give the command for the developer to run in another Konsole tab. Keep memory use low.
 - **Public repo:** text that describes an unfixed security hole stays out until it is fixed (D-026).
-- **Do not use SDLC plugins that belong to other projects.** Take ideas from OpsAgent's `opsagent-sdlc`, but don't run its skills or guard here; their GitHub settings point at OpsAgent.
+- **Use this repo's `sentinel-sdlc` skills** (`sdlc.md`, Tooling), not SDLC plugins that belong to other projects. Take ideas from OpsAgent's `opsagent-sdlc`, but don't run its skills or guard here; their GitHub settings point at OpsAgent.
 
 Code is the truth once it exists: when it disagrees with these files, fix the files in the same PR.
