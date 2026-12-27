@@ -13,7 +13,11 @@ A fixed rule such as "block above $10k" knows nothing about the case. The audito
 record and lets a language model judge it: a small model first (Llama 3.1 8B), and a larger one (Llama 3.3 70B) when
 the small one is less than 90% sure of itself.
 
-**How good the verdicts are is not measured yet.** That comes with M4 ([plan](../../docs/remaster-plan.md)).
+**How good the verdicts are is not measured yet.** The cases and the tool for it are in [`eval/auditor/`](../../eval/auditor/README.md); the
+numbers come with M1b.
+
+**Both models have ended**: since 2026-08-16 Groq offers them only to companies with a contract
+([its list](https://console.groq.com/docs/deprecations)). With a normal key the reviews are expected to fail and wait for a person (P-046).
 
 ## System Architecture
 

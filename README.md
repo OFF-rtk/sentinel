@@ -12,6 +12,7 @@ They come from a baseline on a rebuilt real attack ([plan](docs/remaster-plan.md
 | `engine/` | The real-time detection engine | [sentinel-core](https://github.com/OFF-rtk/sentinel-core) |
 | `auditor/` | LLM review of flagged sessions, and the analyst dashboard | [sentinel-auditor](https://github.com/OFF-rtk/sentinel-auditor) |
 | `attacks/` | Bots used to attack the demo | [sentinel-bot](https://github.com/OFF-rtk/sentinel-bot) (imported without history) |
+| `eval/auditor/` | Made-up cases, and the tool that measures the auditor's review | new |
 | `db/` | Database tables as SQL migrations, one schema and login per service | new |
 | `legacy/vault-treasury/` | The old demo app, kept until the new payouts app replaces it | [vault-treasury](https://github.com/OFF-rtk/vault-treasury) |
 

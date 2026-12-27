@@ -19,6 +19,57 @@ Entry format:
 
 ## Open
 
+## P-050: One simple rule was right in 81% of the auditor's cases
+- **Status**: Fixed (verified by `eval/auditor/tests/test_cases.py::test_no_simple_rule_gives_the_labels_away`).
+- **Found**: 2026-12-27, by the reviewer session of PR 32.
+- **What we saw**: "BLOCK when there is no second proof" agreed with 93 of the 115 labels. All 16 customers were attackers, so nothing showed whether a
+  review locks out honest customers.
+- **Cause**: the agent wrote the honest people as careful ones, and tested only that the engine's decision doesn't give the label away.
+- **Fix**: agent, PR 32: 27 honest customers and staff, 25 of all honest cases without a second proof, 3 attackers with one. No label was changed. The rule now gets
+  103 of 156 (66%), eight simple rules are held at 70% or less, and the report shows the strongest ones.
+- **Second look**: the second review found a rule of two facts, "no second proof and no history in the record", that got 112 of 145 (77%). The cases lacked thieves in
+  accounts with a long history, which the thief inherits, and honest newcomers without one. With 6 and 5 of them it gets 112 of 156 (72%), and is shown as the number to beat.
+- **Lesson**: before a score is believed, look what a rule of one line gets.
+
+## P-049: Answers of different models could mix in one measurement
+- **Status**: Fixed (verified by `test_answers_of_different_models_never_mix` and `test_answers_of_different_models_get_columns_of_their_own`).
+- **Found**: 2026-12-27, by the reviewer session of PR 32, before any real measurement.
+- **What we saw**: with the two stand-in models swapped, the tool asked nothing and showed the first run's answers as the new result.
+- **Cause**: the file's name held the new models but not which model each replaced. The report also put two files of one version into one column.
+- **Fix**: agent, PR 32: the name holds both, and the report has a column per version, commit and choice of models.
+- **Lesson**: a saved answer needs everything that produced it in its key.
+
+## P-048: The policies ask for answers that a review can't give
+- **Status**: Open, for issue 27 and the developer. The labels follow the rules in `eval/auditor/README.md`.
+- **Found**: 2026-12-27, agent, while labelling the cases of issue 26.
+- **What we saw**: five of the twelve policies ask for a CHALLENGE in some case (EXEC-01, BIO-04, TREASURY-07, 09 and 10), but a review recommends only ALLOW or BLOCK. TREASURY-10 also blocks treasurers from 00:00 to 06:00 UTC, which is
+  05:30 to 11:30 in India, and says both "CHALLENGE" and "BLOCKED" for them. TREASURY-07 counts payments in 10 minutes, which one record doesn't show.
+- **Cause**: the policies were written for the old demo app, before the review had fixed words for its answer.
+- **Fix**: none yet. They have to be rewritten with the payouts app in any case.
+- **Lesson**: labelling cases by hand tests the rules as much as the model.
+
+## P-047: The same record gives the model a different prompt after a restart
+- **Status**: Open, for issue 27.
+- **Found**: 2026-12-27, agent, while making runs repeatable for issue 26.
+- **What we saw**: the policies found are put through a Python `set` (`auditor/api/agents/intel.py:29`), whose order for texts changes at every
+  start. Three starts gave three orders of the same three policies. Whether that changes an answer is not measured.
+- **Fix**: none in the auditor yet. The measuring tool fixes the order per run, so that five runs see different orders and can be repeated.
+- **Lesson**: "the same input" has to be checked where the model gets it.
+
+## P-046: Both of the auditor's language models have ended
+- **Status**: Open. The developer chooses new ones; issue 27 changes them.
+- **Found**: 2026-12-27, agent, looking up prices for issue 26.
+- **What we saw**: Groq's [list of ended models](https://console.groq.com/docs/deprecations) says that `llama-3.1-8b-instant` and
+  `llama-3.3-70b-versatile` stopped on 2026-08-16 for free and developer keys. Only companies with a contract still have them. The auditor asks
+  for exactly these two (`auditor/api/agents/utils.py:43`, `:49`).
+- **What follows** (not tried, there is no key): with a normal key every flagged record would fail 3 times and wait for a person. `v2.1` can no longer
+  be measured with the models it was built with, and the plan of M1b, "the same models as today", can't be kept.
+- **Fix**: none in the auditor yet. The measuring tool can ask another model instead and names it in the report. Groq suggests
+  `openai/gpt-oss-20b` for the small one, and `openai/gpt-oss-120b` or a Qwen model for the large one.
+- **To watch**: the suggested models think before they answer. If that counts towards the 1,024 tokens an answer may have, answers could be cut off, which `v2.1`
+  can turn into a BLOCK. Not tested. The measuring tool saves and shows it.
+- **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
+
 ## P-040: The first fix of issue 24 still guessed some answers, and two of its attack tests proved too little
 - **Status**: Fixed in PR 31 (verified by `test_nothing_is_guessed_from_part_of_an_answer`, `login-limit.test.ts`, `records.test.ts`, and by
   running the attack tests with a stand-in AI that fails or can't be read: they fail now)

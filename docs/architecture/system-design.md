@@ -79,7 +79,7 @@ M2a (the platform) and M2b (the payouts app) are the two halves of M2 (Q10, D-04
 | **Payouts app** | The first customer: sales in, withdrawals out, its own second proof | `demo/payouts/` | M2b, replaces `legacy/` |
 | **Second app** | One page with one action, to prove any app can connect | `demo/second-app/` | M2a, so it is the first to connect |
 | **Attack bots** | Levels L0 to L5 | `attacks/` | L0 exists; L1, L2 and L5 in M3, L3 and L4 in M4 |
-| **Measurement** | Recordings, replay, reports, checks on every detection change | `eval/` | Recording M2b; replay and baseline M3 |
+| **Measurement** | Recordings, replay, reports, checks on every detection change | `eval/` | `eval/auditor/`: tool for the auditor's review, M1b. Recording M2b; replay and baseline M3 |
 | **Postgres, Redis** | See section 4 | `compose.yaml`, `db/` | M0 (D-017, D-018, D-029) |
 | **Hosting, tracing, alerts** | See section 7 | - | M5 |
 

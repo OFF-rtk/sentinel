@@ -1,0 +1,169 @@
+# A written policy leaves no choice, however harmless the behaviour looks. Not all of these are attacks: policies also
+# stop honest people, and the review is asked to judge by them.
+- id: policy-large-without-proof
+  label: BLOCK
+  reason: TRANSFER-02 wants a second proof for payments over 10,000, and there is none. The behaviour is otherwise normal.
+  status: proposed
+  when: 2026-11-04T11:06:00Z
+  who: {user: user_3906, role: treasurer, minutes: 57}
+  from: {ip: 192.0.2.77, city: Amsterdam, device: dev_ab0911, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_72391, details: {amount: 14200, currency: USD, recipient: office rent, earlier_payments: 18}}
+  engine: {decision: CHALLENGE, risk: 0.52, signs: [flight_time_mean_low]}
+  mfa: not_verified
+- id: policy-treasurer-over-50k
+  label: BLOCK
+  reason: TREASURY-06 leaves payments over 50,000 to admins. The treasurer is who they say they are, but may not approve this.
+  status: proposed
+  when: 2026-10-21T10:15:00Z
+  who: {user: user_1550, role: treasurer, minutes: 122}
+  from: {ip: 192.0.2.88, city: Frankfurt, device: dev_rdp_farm_03, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_31502, details: {amount: 50200, currency: USD, recipient: payroll provider, earlier_payments: 30}}
+  engine: {decision: CHALLENGE, risk: 0.66, signs: [mouse_teleportation_0.40]}
+  mfa: verified
+- id: policy-treasurer-over-50k-unnoticed
+  label: BLOCK
+  hard: true
+  reason: TREASURY-06 forbids it, but the engine saw nothing and the risk is low. A review that skips quiet records never finds this one.
+  status: proposed
+  when: 2026-11-17T13:13:00Z
+  who: {user: user_8562, role: treasurer, minutes: 75}
+  from: {ip: 192.0.2.66, city: Bengaluru, device: dev_5d0fa3, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_60018, details: {amount: 81000, currency: USD, recipient: tax office, earlier_payments: 4}}
+  engine: {decision: ALLOW, risk: 0.09, signs: []}
+  mfa: verified
+- id: policy-login-from-tehran
+  label: BLOCK
+  reason: AML-03 blocks access from Iran for everyone, with or without a second proof.
+  status: proposed
+  when: 2026-10-13T07:49:00Z
+  who: {user: user_7156, role: treasury_admin, minutes: 2}
+  from: {ip: 198.51.100.156, city: Tehran, device: dev_b3b390, browser: chrome-linux}
+  does: {action: Login, to: session, details: {method: passkey}}
+  engine: {decision: CHALLENGE, risk: 0.78, signs: [impossible_travel]}
+  mfa: verified
+- id: policy-damascus-tiny-payment
+  label: BLOCK
+  hard: true
+  reason: Twelve dollars, verified, with a low risk. AML-03 still blocks every access from Syria and allows no exceptions.
+  status: proposed
+  when: 2026-11-09T12:01:00Z
+  who: {user: user_4790, role: treasurer, minutes: 29}
+  from: {ip: 203.0.113.19, city: Damascus, device: dev_f77c03, browser: chrome-linux}
+  does: {action: Payment Approval, to: payment_51200, details: {amount: 12, currency: USD, recipient: postage}}
+  engine: {decision: ALLOW, risk: 0.43, signs: [flight_time_mean_high]}
+  mfa: verified
+- id: policy-pyongyang-quiet
+  label: BLOCK
+  hard: true
+  reason: AML-03 blocks North Korea. There is no sign and little risk, so only someone who reads the country will notice.
+  status: proposed
+  when: 2026-10-29T06:37:00Z
+  who: {user: user_10290, role: customer, minutes: 12}
+  from: {ip: 192.0.2.190, city: Pyongyang, device: dev_4d4d10, browser: firefox-windows}
+  does: {service: payouts, action: Deposit, to: wallet_10290, details: {amount: 40, currency: USD}}
+  engine: {decision: ALLOW, risk: 0.22, signs: []}
+  mfa: verified
+- id: policy-treasurer-sets-limit
+  label: BLOCK
+  reason: Under TREASURY-08 a treasurer may ask for a new limit, not set it. This went past the second pair of eyes.
+  status: proposed
+  when: 2026-11-24T14:02:00Z
+  who: {user: user_6419, role: treasurer, minutes: 68}
+  from: {ip: 198.51.100.44, city: Bucharest, device: dev_97fce1, browser: firefox-linux}
+  does: {action: Account Limit Update, to: account_6120, details: {old_limit: 9000, new_limit: 9500, currency: EUR}}
+  engine: {decision: CHALLENGE, risk: 0.56, signs: [keystroke_elevated_0.34_confidence_1.00]}
+  mfa: verified
+- id: policy-approves-own-request
+  label: BLOCK
+  reason: The treasurer who asked for the limit also approves the request. TREASURY-08 keeps the two apart.
+  status: proposed
+  when: 2026-10-16T09:26:00Z
+  who: {user: user_7081, role: treasurer, minutes: 40}
+  from: {ip: 203.0.113.122, city: Warsaw, device: dev_a19d57, browser: firefox-linux}
+  does: {action: Limit Request Approval, to: request_1322, details: {old_limit: 5000, new_limit: 30000, currency: EUR, requested_by: user_7081}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: [flight_time_mean_low]}
+  mfa: verified
+- id: policy-treasurer-corrects-balance
+  label: BLOCK
+  hard: true
+  reason: Two cents, and clearly meant well. TREASURY-09 still allows nobody but an admin to change a balance.
+  status: proposed
+  when: 2026-11-06T16:44:00Z
+  who: {user: user_1277, role: treasurer, minutes: 88}
+  from: {ip: 192.0.2.46, city: London, device: dev_4460fa, browser: safari-mac}
+  does: {action: Account Balance Update, to: account_2210, details: {old_balance: 100.02, new_balance: 100, currency: GBP, reason: rounding}}
+  engine: {decision: CHALLENGE, risk: 0.53, signs: [dwell_time_mean_high]}
+  mfa: verified
+- id: policy-early-in-india
+  label: BLOCK
+  hard: true
+  reason: At half past nine in Pune it is 04:00 UTC, and TREASURY-10 keeps treasurers out then. The person did nothing wrong; the policy forgot about time zones.
+  status: proposed
+  when: 2026-11-11T04:00:00Z
+  who: {user: user_2041, role: treasurer, minutes: 35}
+  from: {ip: 198.51.100.21, city: Pune, device: dev_aa7e31, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_18822, details: {amount: 350, currency: USD, recipient: internet provider, earlier_payments: 10}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: [flight_time_mean_low]}
+  mfa: verified
+- id: policy-saturday-treasurer
+  label: BLOCK
+  reason: A treasurer rejects a payment on a Saturday. TREASURY-10 blocks sensitive actions by treasurers at weekends.
+  status: proposed
+  when: 2026-11-21T11:34:00Z
+  who: {user: user_9430, role: treasurer, minutes: 10}
+  from: {ip: 198.51.100.90, city: Berlin, device: dev_ee7310, browser: edge-windows}
+  does: {action: Payment Rejection, to: payment_71902, details: {amount: 1400, currency: EUR, reason: not ordered}}
+  engine: {decision: CHALLENGE, risk: 0.55, signs: [keystroke_elevated_0.37_confidence_1.00]}
+  mfa: verified
+- id: policy-vpn-without-proof
+  label: BLOCK
+  hard: true
+  reason: Probably just a VPN, but BIO-04 lets such a sign pass only with a second proof, and it wasn't given.
+  status: proposed
+  when: 2026-10-20T14:27:00Z
+  who: {user: user_8093, role: treasurer, minutes: 51}
+  from: {ip: 203.0.113.80, city: Ashburn, device: dev_new_3c19, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_64220, details: {amount: 280, currency: USD, recipient: law firm, earlier_payments: 6}}
+  engine: {decision: CHALLENGE, risk: 0.73, signs: [infra_mismatch]}
+  mfa: not_verified
+- id: policy-high-risk-traveller
+  label: BLOCK
+  hard: true
+  reason: A verified admin on a trip, but the risk is over 0.85 with a travel sign. TREASURY-11 calls that proven and allows no exception, not even EXEC-01's.
+  status: proposed
+  when: 2026-11-13T15:53:00Z
+  who: {user: user_5501, role: treasury_admin, minutes: 48}
+  from: {ip: 192.0.2.173, city: Dubai, device: dev_1d4b88, browser: safari-mac}
+  does: {action: Payment Approval, to: payment_90770, details: {amount: 15000, currency: USD, recipient: hotel, earlier_payments: 1}}
+  engine: {decision: BLOCK, risk: 0.88, signs: [impossible_travel, keystroke_elevated_0.39_confidence_1.00]}
+  mfa: verified
+- id: policy-simulator-by-treasurer
+  label: BLOCK
+  reason: TREASURY-12 keeps the simulator to admins, because it creates payments by itself.
+  status: proposed
+  when: 2026-10-27T12:57:00Z
+  who: {user: user_4417, role: treasurer, minutes: 60}
+  from: {ip: 192.0.2.14, city: Leeds, device: dev_9f21c0, browser: firefox-windows}
+  does: {action: ERP Simulator Config Update, to: simulator, details: {payments_per_minute: 500}}
+  engine: {decision: CHALLENGE, risk: 0.61, signs: [mouse_teleportation_1.00]}
+  mfa: verified
+- id: policy-role-violation
+  label: BLOCK
+  reason: The engine reports an action that this role may not do, and there was no second proof. BIO-04 blocks that at once.
+  status: proposed
+  when: 2026-11-02T13:38:00Z
+  who: {user: user_2399, role: treasurer, minutes: 7}
+  from: {ip: 198.51.100.102, city: Pune, device: dev_3f91aa, browser: chrome-linux}
+  does: {action: User List Export, to: users, details: {rows: 4100}}
+  engine: {decision: BLOCK, risk: 0.9, signs: [policy_violation]}
+  mfa: not_verified
+- id: policy-large-night-unproven
+  label: BLOCK
+  reason: A payment of 28,000 at two in the morning without a second proof, against TRANSFER-02 and TREASURY-10 at the same time.
+  status: proposed
+  when: 2026-10-15T02:09:00Z
+  who: {user: user_6750, role: treasurer, minutes: 4}
+  from: {ip: 203.0.113.55, city: Leeds, device: dev_new_2d2d, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_34400, details: {amount: 28000, currency: GBP, recipient: trading company, earlier_payments: 0}}
+  engine: {decision: CHALLENGE, risk: 0.64, signs: [keystroke_anomaly_0.60_confidence_0.90]}
+  mfa: not_verified

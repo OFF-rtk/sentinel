@@ -116,6 +116,10 @@ jobs:
       - name: Test
         working-directory: auditor/api
         run: .venv/bin/pytest --show-capture=no
+      - name: Get version 2.1, to run its review
+        run: git fetch --depth=1 --no-tags origin tag v2.1
+      - name: Test the tool that measures the review
+        run: auditor/api/.venv/bin/pytest --show-capture=no eval/auditor/tests
 
   dashboard:
     name: Dashboard

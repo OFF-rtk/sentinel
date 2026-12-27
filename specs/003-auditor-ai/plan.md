@@ -1,0 +1,41 @@
+# Implementation Plan: M1b The auditor's AI
+
+**Status**: approved by the developer, 2026-12-27
+**Their words** (chat): "if the M1B findings are real then it is approved". They saw the summary of the three parts, not this file.
+**Builds on**: issue 24 | **Spec**: `spec.md`
+
+## The findings, checked in the code before counting it as approved
+Lines as on `f0b568c`, before issue 24 moved them.
+
+| Finding | Shown |
+|---|---|
+| The whole record, with the network address and text from the browser, goes into the prompts unmarked (`auditor/api/agents/judge.py:57`, `auditor/api/agents/judge.py:109`, `auditor/api/agents/triage.py:37`) | Yes, by reading |
+| Nothing checks that a policy the AI names exists (no such check in `auditor/api/agents/`) | Yes, by reading |
+| The small model's own confidence decides whether the larger one is asked (`auditor/api/agents/judge.py:59`) | Yes, by reading |
+| Nothing measures how good the reviews are (no test or tool for it in `auditor/api/`) | Yes, by reading |
+| What the AI answers acted without a check (P-011, PRIV-11, 19, 31) | Yes, by tests; to be fixed in M1, issue 24 |
+| **Whether such text really sways the model** | **Not tested**: it needs a key. Part 3 measures it |
+
+## Design
+- **Measuring tool** in `eval/auditor/`: cases as files, a runner that takes a version (a git tag or commit, or this folder), a report. Real
+  answers are saved once with model and date, so a report can be made again without a key. Without a key it runs on fixed answers and writes "NOT A
+  MEASUREMENT" on every page.
+- **The new review**: LangChain goes. One small module talks to the provider, asks for the fixed form, checks it and tries once more. Triage,
+  policy search and verdict become one call for a plain case, a second one with the larger model for a hard case.
+- **Text from outside** is cut to a length, escaped, and put in one marked block. Fields the model doesn't need are left out before that.
+- **Hard case** = signs that contradict each other, a block with few signs, or an answer thrown away once.
+- **Policy search stays** on our own small model. A dozen policies would fit into the prompt, but the search is part of what the project shows.
+
+## Issues
+| # | Issue | Serves | Needs |
+|---|---|---|---|
+| 1 | **Cases and a measuring tool for the auditor** | FR-001 to 003, US1 | issue 24 |
+| 2 | **A review that text from outside can't steer** | FR-004 to 007, US2, US3 | 1 |
+| 3 | **Measure the old and the new review** | SC-001 to 003 | 2, a Groq key, and the developer's check of the labels |
+
+Issue 3 waits for the developer. Nothing else depends on it.
+
+## Decisions (small ones the developer can still change)
+- **Build before the baseline**: *rejected* waiting for the key, because the old version doesn't go away.
+- **No agent framework**: *rejected* keeping LangChain (it hides the prompt and the checks), or a bigger one.
+- **Escalate on facts**: *rejected* the model's own confidence, which an attacker's text can raise.
