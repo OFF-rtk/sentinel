@@ -43,16 +43,16 @@ Traceback (most recent call last):
 AssertionError: 0 not greater than 0
 
 ----------------------------------------------------------------------
-Ran 16 tests in 27.024s
+Ran 16 tests in 39.520s
 
 FAILED (failures=3)
     15 calls without a device: {"ALLOW": 15}
-    trust, then the unknown device's answer, known devices: [0.9, "ALLOW", 0.5, ["demo_laptop", "unknown_device"]]
+    trust, then the unknown device's answer, known devices: [0.89, "ALLOW", 0.5, ["demo_laptop", "unknown_device"]]
     HTTP, [audit records, waiting for review]: [422, [0, 0]]
     50 keys pressed, none released: decision, windows learned: ["CHALLENGE", 0]
     answers, windows learned from one batch of 20: [["CHALLENGE", "CHALLENGE", "CHALLENGE"], 40]
-    banned, 60 calls: refused, records, seconds: [0, 60, 0.3]
-    not banned, 60 calls: refused, records, seconds: [40, 20, 0.3]
+    banned, 60 calls: refused, records, seconds: [0, 60, 0.4]
+    not banned, 60 calls: refused, records, seconds: [50, 10, 0.3]
     HTTP, strikes, banned, records: [422, 0.0, false, 0]
-    normal time: score before, after, new batch's own: [1.0, 1.0, 0.34]
-    one hour ahead: score before, after, new batch's own: [1.0, 1.0, 0.34]
+    normal date: stored score, last window alone: [1.0, 0.33]
+    three people: stored score with a normal date, an hour ahead, last window alone: [[1.0, 1.0, 0.33], [1.0, 1.0, 0.41], [1.0, 1.0, 0.41]]

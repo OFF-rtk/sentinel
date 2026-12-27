@@ -66,6 +66,8 @@ error. **One person's recording: an example, not a rate.**
 - A model that works challenges its own user soon after 50 windows. With large batches `v2.1` did that already (P-039).
 - With only PRIV-1 fixed, that happens in visit 2 (64 events per batch) or not yet (6 events). With both fixes it happens in visit 1.
 - The bot is challenged from its third to fifth question on, and blocked later. On `v2.1` with small batches it never was.
+- **Another bot session shows the opposite**: in `engine/tests/test_same_decisions.py`, "takeover-bot" (60 keys per question, on the same person's
+  account) is never challenged now, 9 of 9 ALLOW; on `v2.1` it was 5 of 9. Its typing is learned faster too (P-054, issue 23).
 
 ## A key whose key up got lost
 `engine/tests/replay/lost_key_up.py`: 40 cuts of the same recording, each 1,200 events to learn and the rest to

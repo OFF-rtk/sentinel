@@ -8,6 +8,8 @@ and coffee break filtering.
 
 import json
 
+import pytest
+
 from core.processors.keyboard import KeyboardProcessor, WINDOW_SIZE, WINDOW_STRIDE
 from core.schemas.inputs import KeyEventType
 
@@ -342,6 +344,23 @@ class TestNoKeyIsKept:
             marks.append(keyboard_processor.state()["downs"][0][0])
             keyboard_processor.process_event(make_event("a", KeyEventType.UP, i * 100.0 + 50))
         assert marks[0] != marks[1]
+
+    @pytest.mark.parametrize("cut", [False, True], ids=["one batch", "a batch per event"])
+    @pytest.mark.parametrize("order", ["A+ B+ A- B-", "A+ B+ B- A-", "A+ A- B+ B-", "B+ A+ A- B-", "B+ A+ B- A-", "B+ B- A+ A-"])
+    def test_two_letters_held_at_once_keep_their_own_times(self, keyboard_processor, order, cut):
+        """Both are letters: with only a category stored, the first two orders could not be told apart."""
+        processor, down, expected = keyboard_processor, {}, []
+        for at, (key, what) in zip([1000.0, 1010.0, 1130.0, 1370.0], order.split(), strict=True):  # no two differences are the same
+            if what == "+":
+                down[key] = at
+            else:
+                expected.append((down[key], at))
+            processor.process_event(make_event(key, KeyEventType.DOWN if what == "+" else KeyEventType.UP, at))
+            if cut:
+                processor = KeyboardProcessor(json.loads(json.dumps(processor.state())))
+        state = processor.state()
+        assert [(down_at, up_at) for down_at, up_at, _ in state["presses"]] == expected
+        assert state["downs"] == []
 
     def test_corrections_still_count_in_the_next_batch(self, keyboard_processor):
         for i in range(WINDOW_SIZE - 1):

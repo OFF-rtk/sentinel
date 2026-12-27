@@ -21,7 +21,7 @@ Entry format:
 
 ## P-039: The typing model is too strict with its own user
 - **Status**: Open. It needs numbers from many people before a limit is changed (M3, then M4). Issue 22 makes its effect smaller:
-  strikes and blocks then stop a session, not the account.
+  strikes and blocks then stop a session, not the account. Issue 23 changes when the model learns. The bots' side is P-054.
 - **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037.
 - **What we saw**: one recorded person types the same text three times. As soon as their model has 50 windows, they get a CHALLENGE and
   then BLOCKs. On `v2.1` with large batches the first CHALLENGE comes in visit 2. With small batches it never comes, because PRIV-1
@@ -33,6 +33,18 @@ Entry format:
 - **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
 - **Fix**: none yet.
 - **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
+
+## P-054: Bots get further since typing goes on between batches
+- **Status**: Open, for issue 23: learn only in sessions that have proven themselves, and save a device only after the app's own proof.
+- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037; written down after the review of PR 30.
+- **What we saw** in the fixed sessions, one letter per question (Allow, Challenge, Block), `v2.1` → now:
+  - a bot on the account of the recorded person: `AAAAACCCC` → `AAAAAAAAA`. It is never challenged now;
+  - 8 bots, each on a new account: `CACACACB` → `CAAAAAAA`. Their device is now saved as known.
+- **Cause**: small batches give more windows. So the bot's own typing is learned faster as the owner's, and its risk falls. On a new account
+  every question finds new typing, so the cold start asks only once, and no strikes add up. The holes behind it are older: PRIV-24, PRIV-35
+  and learning from a stranger.
+- **Fix**: none yet. `engine/tests/test_same_decisions.py` keeps both results, so the change in issue 23 will show there.
+- **Lesson**: a fix for genuine users helps attackers too, as long as the engine learns from everyone.
 
 ## P-017: One request took 24 seconds with the database stopped
 - **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
@@ -51,7 +63,8 @@ Entry format:
 
 > **PRIV-1 to PRIV-35** were found on 2026-12-27 while M0 was built and reviewed, and by two code reviews before M1. They were held
 > back until D-053. "Real" means that an attack test showed it on `026b149`; how, and the control beside it, is in
-> [`attacks/security/RESULT.md`](../../attacks/security/RESULT.md). The number after "Fix" is the GitHub issue. Numbers that
+> [`attacks/security/RESULT.md`](../../attacks/security/RESULT.md). The number after "Fix" is the GitHub issue. Line
+> numbers in the open entries are as on `026b149`; the fixes of M1 move them. Numbers that
 > are missing are not open holes in the engine, the auditor or the dashboard. **PRIV-13 is closed**: a real typing recording of the
 > developer stands in `engine/tests/assets/`; it is their own and may stay (developer, 2026-12-27).
 
@@ -101,7 +114,7 @@ Entry format:
   was found, by reading only.
 
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
-- **Status**: Open, for M1, except PRIV-9 and PRIV-10. The engine code is the same in `v2.1`.
+- **Status**: Open, for M1, except PRIV-1 (fixed), PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
 - **PRIV-1**: fixed, see below.
 - **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted

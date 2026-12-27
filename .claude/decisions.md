@@ -63,7 +63,11 @@ developer), **Open** (not decided).
 | D-059 | Not sure means CHALLENGE; no record means no answer | Accepted |
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
+<<<<<<< HEAD
 | D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
+=======
+| D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
+>>>>>>> b8b0ba44da526791e5ebac02827850c47d13d7ba
 
 ---
 
@@ -599,7 +603,8 @@ developer), **Open** (not decided).
   keystrokes. *Rejected*: counting it from the later one. That is truer when a key up got lost, but it changed 6 of 40 answers for typing in one
   batch, against 1. What counts as a complete key press is issue 20.
 - **Cost**: users reach 50 windows sooner, and with them the strict typing model of P-039. Decisions change; the list is in
-  `engine/tests/test_same_decisions.py`.
+  `engine/tests/test_same_decisions.py`. Bots get further too, until issue 23: one on a person's account is never challenged in the fixed
+  sessions, and 8 on new accounts are no longer blocked (P-054).
 
 ## D-063: What the engine refuses, and what it keeps of a key
 - **Proposed**: agent, 2026-12-27 (issue 20), within the approved plan of M1. **Status**: Proposed; accepted when the PR is merged.
