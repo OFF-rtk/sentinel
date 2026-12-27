@@ -26,8 +26,8 @@ from persistence.database import Database
 from persistence.model_store import ModelType
 from tests.test_app_keys import KEY, batch, start
 from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
-from tests.test_blocks import App, blocks, enter_clicks, known, line, records
-from tests.test_proof import known_devices, learned, prove, trained
+from tests.test_blocks import REFUSE, App, blocks, enter_clicks, known, line, records
+from tests.test_proof import known_devices, learned, prove, robot, trained
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -333,6 +333,78 @@ def test_a_user_has_a_limited_number_of_sessions_and_nobody_is_locked_out(client
     assert state.repo.get_session(neighbour)
 
 
+def test_the_session_in_use_is_not_the_one_that_ends(client):
+    """Before the review the session that began first ended, also when it was the only one in use."""
+    user = new_id("user")
+    mine = App(client, user).send("mouse", moves())
+    for n in range(25):
+        other = App(client, user, f"device-{n}")
+        state.repo.client.delete(f"SESSION:{other.id}")  # it ended long ago
+    assert mine.ask().status_code == 200
+    for n in range(25):  # all of these go on
+        App(client, user, f"other-{n}")
+        time.sleep(0.002)  # Redis counts in milliseconds
+        mine.send("mouse", moves())
+    assert mine.ask().status_code == 200
+    assert state.repo.client.scard(f"USER_SESSIONS:{user}") <= 20
+
+
+# --- An answer that nobody got leaves nothing behind (review of PR 41) -------------------------
+
+@pytest.mark.parametrize("wanted", ["ALLOW", "CHALLENGE", "BLOCK"])
+def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted):
+    """Reading works, saving the record doesn't, as with a full disk. Asking again added a strike each time, until the owner was blocked."""
+    user = trained(client) if wanted == "CHALLENGE" else new_id("user")
+    if wanted == "ALLOW":
+        known(user)
+    session = App(client, user, "new-laptop" if wanted == "CHALLENGE" else "laptop")
+    if wanted == "BLOCK":
+        session.send("mouse", line())
+    elif wanted == "ALLOW":
+        session.like_a_person()
+    else:
+        session.send("keyboard", robot(145)).send("mouse", moves())
+    keys = [f"{kind}:{session.id}" for kind in ("SESSION", "KEYBOARD_STATE", "MOUSE_STATE")]
+    device_keys = lambda: {k for k in state.repo.client.scan_iter("*") if k.split(":")[0] in ("STRIKES", "STRICT", "LAST_PLACE")}
+    before, devices = state.repo.client.mget(keys), device_keys()
+    body = session.question(eval_id=new_id("eval"))
+    owner.execute(REFUSE)
+    try:
+        owner.execute("CREATE TRIGGER refuse BEFORE INSERT ON engine.audit_logs FOR EACH ROW EXECUTE FUNCTION engine.refuse()")
+        assert [session.ask(body).status_code for _ in range(6)] == [503] * 6
+    finally:
+        owner.execute("DROP FUNCTION engine.refuse() CASCADE")
+    assert state.repo.client.mget(keys) == before
+    assert device_keys() == devices
+    assert not blocks(owner, user)
+    assert session.decision(body) == wanted
+    assert session.strikes() == {"ALLOW": 0, "CHALLENGE": 1, "BLOCK": 1}[wanted]
+
+
+# --- A damaged model (review of PR 41) ----------------------------------------------------------
+
+@pytest.mark.parametrize("damage", ["checksum = 'wrong'", "model_blob = model_blob || 'x'"])
+@pytest.mark.parametrize("model", ModelType)
+def test_a_damaged_model_asks_for_proof_and_is_replaced_only_after_it(client, owner, damage, model):
+    user = trained(client, visits=1)
+    session = App(client, user).like_a_person(seed=5)
+    stored = "SELECT model_blob, checksum FROM engine.user_behavior_models WHERE user_id = %s AND model_type = %s"
+    owner.execute(f"UPDATE engine.user_behavior_models SET {damage} WHERE user_id = %s AND model_type = %s", (user, model.value))
+    broken = owner.execute(stored, (user, model.value)).fetchone()
+    if model == ModelType.HST:  # it judges when the keys come
+        assert client.post("/stream/keyboard", json=batch(session.id, user, typing(60), 9)).status_code == 503
+    for _ in range(2):
+        reply = session.ask(session.question(eval_id=new_id("eval")))
+        assert reply.json()["decision"] == "CHALLENGE"
+    record = owner.execute("SELECT payload FROM engine.audit_logs WHERE payload #>> '{actor,user_id}' = %s ORDER BY id DESC", (user,)).fetchone()[0]
+    assert "damaged_model" in str(record)
+    assert owner.execute(stored, (user, model.value)).fetchone() == broken  # never replaced silently
+    assert prove(session).status_code == 204
+    session.send("keyboard", typing(60, seed=6), skip=10)
+    assert session.decision(session.question(eval_id=new_id("eval"))) == "ALLOW"
+    assert owner.execute(stored, (user, model.value)).fetchone() != broken
+
+
 # --- Two at once (FR-018) --------------------------------------------------------------------
 
 def slow(monkeypatch, thing, name, seconds=0.3):
@@ -437,6 +509,25 @@ def test_no_question_gets_past_a_block_of_the_same_moment(client, owner, monkeyp
     assert one.json()["decision"] == "BLOCK"
     assert two.json().get("decision") == "BLOCK" or two.status_code == 429
     assert len(blocks(owner, user)) == 1
+
+
+def test_a_batch_does_not_wait_for_learning(client, monkeypatch):
+    """Learning took longer than a batch waits, so on a busy computer the batch got a 503 and its typing was lost."""
+    user = new_id("user")
+    known(user)
+    session = App(client, user).like_a_person()
+    begun = slow(monkeypatch, state.orchestrator.model_store, "learn_with_retry", 1.5)
+    asked, sent = both(session.ask, lambda: client.post("/stream/mouse", json=batch(session.id, user, moves(), 9)), begun)
+    assert (asked.json()["decision"], sent.status_code) == ("ALLOW", 204)
+
+
+def test_a_session_that_was_ended_meanwhile_does_not_come_back(client, monkeypatch):
+    session = App(client, new_id("user")).send("mouse", moves())
+    begun = slow(monkeypatch, state.repo, "get_mouse_state")
+    sent, _ = both(lambda: client.post("/stream/mouse", json=batch(session.id, session.user, moves(), 9)),
+                   lambda: state.repo.client.delete(f"SESSION:{session.id}"), begun)
+    assert sent.status_code == 404
+    assert not state.repo.client.exists(f"SESSION:{session.id}")
 
 
 def test_two_sessions_teach_at_once_and_nothing_is_lost(client, monkeypatch):
