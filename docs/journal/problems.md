@@ -104,6 +104,13 @@ Entry format:
 
 ## Fixed
 
+## P-031: A test passed only where the bot is signed in to GitHub
+- **Status**: Fixed (verified by the check "Method tests" on PR 13, on a machine without any account).
+- **Found**: 2026-12-27, by the first run of the new checks: 637 passed, 1 failed. On the laptop all 638 passed.
+- **Cause**: the test of the guard's hook asked the real `gh` for the bot's login.
+- **Fix**: the test puts a stand-in for `gh` in front; what it expects is unchanged.
+- **Lesson**: "works without an account" (SC-003) is only tested on a machine that has none.
+
 ## P-030: The testing doc claimed coverage that nobody had measured
 - **Status**: Fixed (measured in issue 5; the limit is now checked on every PR).
 - **Found**: 2026-12-27, agent, comparing `engine/docs/testing.md` with a real run.
