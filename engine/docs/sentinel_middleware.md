@@ -410,7 +410,7 @@ class SentinelMiddleware {
         // Start flush timer
         this.flushLoop();
     }
-    
+
     async flushLoop() {
         for (;;) { // one after the other, so that your backend gets the batches in order
             await new Promise((done) => setTimeout(done, this.flushInterval));

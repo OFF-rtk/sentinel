@@ -58,8 +58,8 @@ tests/
 ## The app key and sessions
 
 The engine refuses requests without the app key and sessions nobody started. `conftest.py` makes a new key for each run, and
-`app_client()` gives a client that sends it and starts a session under the name the test chose. Only `test_app_keys.py` goes through
-`POST /sessions`, as an app does.
+`app_client()` gives a client that sends it and starts a session under the name the test chose. Only `test_app_keys.py`
+and `test_client_guide.py` go through `POST /sessions`, as an app does.
 
 ## Test Categories
 
