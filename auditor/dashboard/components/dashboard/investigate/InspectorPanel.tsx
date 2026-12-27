@@ -2,11 +2,15 @@
 
 import { X, Copy, Terminal } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import type { Node } from "@xyflow/react";
 
-export default function InspectorPanel({ selectedNode, onClose }: { selectedNode: any, onClose: () => void }) {
+// What app/investigate/[id]/page.tsx puts in a node
+type StepData = { role: string; status: string; timestamp?: string; fullOutput: unknown };
+
+export default function InspectorPanel({ selectedNode, onClose }: { selectedNode: Node | null, onClose: () => void }) {
   if (!selectedNode) return null;
 
-  const data = selectedNode.data;
+  const data = selectedNode.data as StepData;
   
   return (
     <AnimatePresence>

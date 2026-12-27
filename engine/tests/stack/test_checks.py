@@ -1,5 +1,6 @@
 """The checks on GitHub: they run on every pull request, need no account, and nothing hides a failure (FR-008, SC-003)."""
 
+import json
 import re
 
 import pytest
@@ -9,8 +10,7 @@ from conftest import REPO
 
 WORKFLOWS = REPO / ".github" / "workflows"
 # The developer makes these required on main, by name. A renamed check would block every PR: it never reports.
-REQUIRED = {"Engine tests", "Method tests", "Lint", "Types"}
-OFF_UNTIL_ISSUE_4 = {"Auditor", "Dashboard"}
+REQUIRED = {"Engine tests", "Method tests", "Lint", "Types", "Auditor", "Dashboard"}
 
 
 @pytest.fixture(scope="module")
@@ -39,12 +39,12 @@ def test_every_pull_request_is_checked(checks):
 
 
 def test_names_are_stable(jobs):
-    assert set(jobs) == REQUIRED | OFF_UNTIL_ISSUE_4
+    assert set(jobs) == REQUIRED
 
 
-def test_only_the_checks_waiting_for_issue_4_can_be_skipped(jobs):
+def test_no_check_can_be_skipped(jobs):
     """GitHub counts a skipped check as passed."""
-    assert {name for name, job in jobs.items() if "if" in job or "needs" in job} <= OFF_UNTIL_ISSUE_4
+    assert not {name for name, job in jobs.items() if "if" in job or "needs" in job}
     skippable = [(name, step) for name, job in jobs.items() for step in job["steps"] if "if" in step]
     assert not skippable  # the check would be green without that step
 
@@ -53,6 +53,10 @@ def test_no_secrets_and_read_only(text, checks, jobs):
     assert not re.search(r"\bsecrets\b", text)
     assert checks["permissions"] == {"contents": "read"}
     assert not any("permissions" in job for job in jobs.values())
+
+
+def test_no_key_of_an_ai_provider(text):
+    assert not re.search(r"API_KEY|TOKEN|GROQ", text)
 
 
 def test_nothing_hides_a_failure(text):
@@ -72,6 +76,37 @@ def test_all_engine_tests_run_on_the_containers_of_the_stack(jobs):
     assert "docker compose up --wait postgres redis" in run
     pytest_line = next(line for line in run.splitlines() if "pytest" in line)
     assert not re.search(r"tests/| -k | -m |--ignore|--deselect", pytest_line)
+
+
+def test_all_of_the_auditor_is_checked(jobs):
+    run = commands(jobs["Auditor"])
+    assert "docker compose up --wait postgres redis" in run
+    assert re.search(r"^\.venv/bin/pytest --show-capture=no$", run, re.M)
+    assert re.search(r"^\.venv/bin/mypy$", run, re.M)
+    assert "auditor" not in (REPO / "ruff.toml").read_text()  # its lint is in the check "Lint"
+
+
+def test_all_of_the_dashboard_is_checked(jobs):
+    run = commands(jobs["Dashboard"])
+    assert "docker compose up --wait postgres" in run
+    for command in ("eslint --max-warnings 0", "tsc --noEmit", "vitest run --silent"):  # silent: these logs are public
+        assert re.search(rf"^npx {command}$", run, re.M), command
+
+
+def test_checks_use_the_versions_of_the_images(jobs):
+    """Otherwise a check can pass on something else than what runs."""
+    image = (REPO / "auditor/api/Dockerfile").read_text()
+    run = commands(jobs["Auditor"])
+    assert re.search(r"uv venv --python (\S+)", run)[1] == re.search(r"^FROM python:(\d+\.\d+)\.", image, re.M)[1]
+    torch = r"(torch==\S+ --index-url \S+)"
+    assert re.search(torch, run)[1] == re.search(torch, image)[1]
+
+    image = (REPO / "auditor/dashboard/Dockerfile").read_text()
+    job = jobs["Dashboard"]
+    node = next(s["with"]["node-version"] for s in job["steps"] if "setup-node" in s.get("uses", ""))
+    assert node == re.search(r"^FROM node:(\d+)\.", image, re.M)[1]
+    package = json.loads((REPO / "auditor/dashboard/package.json").read_text())
+    assert package["packageManager"] in commands(job)
 
 
 def test_logs_are_public_so_failures_show_no_captured_output(jobs):

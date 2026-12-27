@@ -287,7 +287,7 @@ def generate_audit_log(scenario: Scenario, timestamp: datetime) -> dict[str, Any
     }
 
 
-def generate_logs(count: int = 1000) -> list[dict[str, Any]]:
+def generate_logs(count: int = 1000) -> tuple[list[dict[str, Any]], dict[Scenario, int]]:
     """Generate the specified number of audit logs"""
     logs = []
     scenario_counts = {s: 0 for s in Scenario}
@@ -320,21 +320,21 @@ def validate_logs(logs: list[dict], scenario_counts: dict) -> None:
     print(f"\n✓ Total entries: {len(logs)}")
     
     # Check scenario distribution
-    print(f"\n📊 Scenario Distribution:")
+    print("\n📊 Scenario Distribution:")
     for scenario, count in scenario_counts.items():
         percentage = (count / len(logs)) * 100
         print(f"   {scenario.name}: {count} ({percentage:.1f}%)")
     
     # Check high risk entries
-    high_risk = [l for l in logs if l["sentinel_analysis"]["risk_score"] >= 0.8]
+    high_risk = [log for log in logs if log["sentinel_analysis"]["risk_score"] >= 0.8]
     print(f"\n🚨 High Risk entries (score >= 0.8): {len(high_risk)}")
     
     # Check anomaly vectors populated for high risk
-    high_risk_with_anomalies = [l for l in high_risk if l["sentinel_analysis"]["anomaly_vectors"]]
+    high_risk_with_anomalies = [log for log in high_risk if log["sentinel_analysis"]["anomaly_vectors"]]
     print(f"   With anomaly_vectors populated: {len(high_risk_with_anomalies)}")
     
     # Check unique IDs
-    event_ids = [l["event_id"] for l in logs]
+    event_ids = [log["event_id"] for log in logs]
     unique_ids = len(set(event_ids))
     print(f"\n🔑 Unique event_ids: {unique_ids}/{len(logs)}")
     
@@ -344,7 +344,7 @@ def validate_logs(logs: list[dict], scenario_counts: dict) -> None:
     print("=" * 60)
     
     for scenario in Scenario:
-        sample = next((l for l in logs if l["_scenario"] == scenario.value), None)
+        sample = next((log for log in logs if log["_scenario"] == scenario.value), None)
         if sample:
             print(f"\n📋 Sample {scenario.name}:")
             print(f"   Risk Score: {sample['sentinel_analysis']['risk_score']}")
@@ -387,9 +387,9 @@ def main():
         percentage = (count / len(logs)) * 100
         print(f"   {scenario.name}: {count} ({percentage:.1f}%)")
     
-    high_risk = [l for l in logs if l["sentinel_analysis"]["risk_score"] >= 0.8]
+    high_risk = [log for log in logs if log["sentinel_analysis"]["risk_score"] >= 0.8]
     print(f"\n🚨 High Risk entries: {len(high_risk)}")
-    print(f"🔑 All IDs unique: {len(set(l['event_id'] for l in logs)) == len(logs)}")
+    print(f"🔑 All IDs unique: {len(set(log['event_id'] for log in logs)) == len(logs)}")
 
 
 if __name__ == "__main__":

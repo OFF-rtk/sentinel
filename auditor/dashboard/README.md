@@ -180,7 +180,11 @@ docker compose exec postgres psql -U postgres sentinel \
 cd auditor/dashboard
 npx pnpm@10.34.10 install
 npx pnpm@10.34.10 test
+npx eslint --max-warnings 0
+npx tsc --noEmit   # the type check
 ```
+
+Every pull request runs all three ([the checks](../../engine/docs/testing.md#required-checks)).
 
 ## Settings
 

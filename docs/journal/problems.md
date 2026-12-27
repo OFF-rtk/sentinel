@@ -113,6 +113,22 @@ Entry format:
 
 ## Fixed
 
+## P-034: The new Dashboard check let warnings through
+- **Status**: Fixed (verified by `engine/tests/stack/test_checks.py`, and by planting an unused import: now it fails).
+- **Found**: 2026-12-27, by the reviewer session of PR 16, planting an unused import and a missing dependency.
+- **Cause**: ESLint ends without an error when it finds only warnings, and those two rules are warnings here.
+- **Fix**: `--max-warnings 0`. The code had no warnings, so nothing else changed.
+- **Lesson**: break each rule that a check is meant to hold, not only one test.
+
+## P-033: The dashboard's tests passed only where the stack had run before
+- **Status**: Fixed (verified by the check "Dashboard", which starts with a new Postgres on every run).
+- **Found**: 2026-12-27, by the developer session of issue 15, running them on a new Postgres: 16 of 18 did not run.
+- **What we saw**: the database refused the login `sentinel_dashboard`.
+- **Cause**: only the stack's `migrate` step gave that login its password. The tests build their own tables, but relied on
+  the password being there from an earlier start.
+- **Fix**: the tests set it themselves, as the auditor's tests already did.
+- **Lesson**: the same as P-031: a test that needs something set up must set it up, or say so.
+
 ## P-032: The dashboard crashed in Firefox right after the login
 - **Status**: Fixed (verified by `auditor/dashboard/tests/globe.test.tsx` and by the QA steps in Firefox 162 and Chromium, PR 14).
 - **Found**: 2026-12-27, by the developer, testing PR 14 in Firefox.

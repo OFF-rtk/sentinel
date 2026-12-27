@@ -1,7 +1,7 @@
 // A database of its own on the local stack (compose.yaml), built by the migrations and dropped at the end.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import { Client, escapeLiteral } from "pg";
 
 const REPO = path.resolve(import.meta.dirname, "../../..");
 
@@ -42,6 +42,9 @@ export default async function setup() {
 
   const folder = path.join(REPO, "db/migrations");
   await run(test.href, ...readdirSync(folder).sort().map((file) => readFileSync(path.join(folder, file), "utf8")));
+
+  // db/migrate.py sets it in the stack, but on a new Postgres nothing has run yet
+  await run(test.href, `ALTER ROLE sentinel_dashboard PASSWORD ${escapeLiteral(DASHBOARD_DB_PASSWORD)}`);
 
   process.env.TEST_OWNER_URL = test.href;
   test.username = "sentinel_dashboard";

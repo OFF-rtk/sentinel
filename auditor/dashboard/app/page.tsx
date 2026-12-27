@@ -35,7 +35,7 @@ export type LogPayload = {
       amount?: number;
       currency?: string;
       recipient_country?: string;
-      [key: string]: any;
+      [key: string]: unknown;
     }
   };
 

@@ -1,34 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
-import Globe from "react-globe.gl";
+import { useEffect, useRef, useMemo } from "react";
+import Globe, { type GlobeMethods } from "react-globe.gl";
 import { LogEntry } from "@/app/page";
 
 const SENTINEL_HQ = { lat: 19.0760, lng: 72.8777, name: "HQ", color: "#00ff41", size: 1.2 };
 
 export default function HoloGlobe({ logs }: { logs: LogEntry[] }) {
-  const globeEl = useRef<any>(null);
-  const [mounted, setMounted] = useState(false);
+  const globeEl = useRef<GlobeMethods | undefined>(undefined);
 
   useEffect(() => {
-    setMounted(true);
+    // Small delay to ensure globe is fully initialized
+    const timer = setTimeout(() => {
+      if (globeEl.current) {
+        // Center the globe on SENTINEL_HQ (India)
+        globeEl.current.pointOfView({ lat: SENTINEL_HQ.lat, lng: SENTINEL_HQ.lng, altitude: 2.5 }, 1000);
+        globeEl.current.controls().autoRotate = true;
+        globeEl.current.controls().autoRotateSpeed = 0.5;
+      }
+    }, 100);
+    return () => clearTimeout(timer);
   }, []);
-
-  // Separate effect to initialize globe controls after it's mounted
-  useEffect(() => {
-    if (mounted && globeEl.current) {
-      // Small delay to ensure globe is fully initialized
-      const timer = setTimeout(() => {
-        if (globeEl.current) {
-          // Center the globe on SENTINEL_HQ (India)
-          globeEl.current.pointOfView({ lat: SENTINEL_HQ.lat, lng: SENTINEL_HQ.lng, altitude: 2.5 }, 1000);
-          globeEl.current.controls().autoRotate = true;
-          globeEl.current.controls().autoRotateSpeed = 0.5;
-        }
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [mounted]);
 
 
   const { points, arcs } = useMemo(() => {
@@ -66,8 +58,6 @@ export default function HoloGlobe({ logs }: { logs: LogEntry[] }) {
 
     return { points: allPoints, arcs: mappedArcs };
   }, [logs]);
-
-  if (!mounted) return <div className="text-green-501 animate-pulse p-10">INITALIZING_GEOSPATIAL_NET...</div>;
 
   return (
     <div className="h-full w-full flex items-center justify-center bg-transparent">

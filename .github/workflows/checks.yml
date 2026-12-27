@@ -86,33 +86,39 @@ jobs:
         working-directory: engine
         run: .venv/bin/mypy # rules and folders: engine/mypy.ini
 
-  # Off until issue 4 is merged: it is rewriting both. To switch one on, delete its "if" line. GitHub shows a job that
-  # is off as "skipped" and counts it as passed, so make these two required only after that.
+  # The versions of Python, PyTorch and Node.js below are those of the images (auditor/*/Dockerfile).
   auditor:
     name: Auditor
-    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: Keep the downloads between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: auditor-${{ hashFiles('auditor/api/requirements*.txt') }}
       - name: Install
         working-directory: auditor/api
         run: |
           pipx install "$UV"
-          uv venv --python 3.11
-          uv pip install -r requirements.txt pytest==9.0.2
+          uv venv --python 3.13
+          uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -r requirements.dev.txt
+      - name: Check types
+        working-directory: auditor/api
+        run: .venv/bin/mypy # rules and folders: auditor/api/mypy.ini
       - name: Start Postgres and Redis
         run: |
           bash scripts/create-env.sh
           docker compose up --wait postgres redis
       - name: Test
         working-directory: auditor/api
-        run: .venv/bin/pytest --show-capture=no tests
+        run: .venv/bin/pytest --show-capture=no
 
   dashboard:
     name: Dashboard
-    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -120,6 +126,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
+      - name: Keep the downloads between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/pnpm/store
+          key: dashboard-${{ hashFiles('auditor/dashboard/pnpm-lock.yaml') }}
       - name: Install
         working-directory: auditor/dashboard
         run: npx --yes pnpm@10.34.10 install --frozen-lockfile
@@ -130,6 +141,6 @@ jobs:
       - name: Lint, types and tests
         working-directory: auditor/dashboard
         run: |
-          npx eslint
+          npx eslint --max-warnings 0
           npx tsc --noEmit
-          npx vitest run
+          npx vitest run --silent

@@ -2,10 +2,7 @@
 required-version = "==0.17.8"
 target-version = "py311"
 
-extend-exclude = [
-  "auditor", # issue 4 is rewriting it: delete this line after the merge, and fix what shows up
-  "legacy",  # frozen
-]
+extend-exclude = ["legacy"] # frozen
 
 [lint]
 # Mistakes, not style: unused or undefined names, broken comparisons, bare excepts, syntax errors.
