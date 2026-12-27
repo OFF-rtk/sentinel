@@ -94,7 +94,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `main.py` | `tests/test_api.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
-| `db/`, `compose.yaml`, `scripts/` (top of the repo) | `tests/stack/` |
+| `db/`, `compose.yaml`, `scripts/`, `.github/workflows/` (top of the repo) | `tests/stack/` |
 | Everything together, against tag `v2.1` | `tests/test_same_decisions.py` |
 
 ### Naming Conventions
@@ -196,12 +196,19 @@ assert result1.risk == result2.risk
 
 ### Required Checks
 
-| Check | Command | Threshold |
-|-------|---------|-----------|
-| All tests pass | `pytest tests/` | 100% |
-| Coverage (models) | `pytest --cov=core/models` | ≥ 90% |
-| Coverage (processors) | `pytest --cov=core/processors` | ≥ 90% |
-| Coverage (schemas) | `pytest --cov=core/schemas` | 100% |
+`.github/workflows/checks.yml` runs on every pull request and on `main`. It needs no account and no key.
+
+| Check | What it runs | Fails when |
+|-------|--------------|------------|
+| Engine tests | all of `tests/`, on Postgres and Redis from `compose.yaml` | a test fails, or less than 80% of `core/models`, `core/processors` and `core/schemas` together is covered |
+| Method tests | the tests of `.claude/skills/sentinel-sdlc` | a test fails |
+| Lint | `uvx ruff@0.17.8 check` (rules: `ruff.toml`) | it finds an unused or undefined name, a bare `except` or a similar mistake |
+| Types | `mypy` (rules: `engine/mypy.ini`), not on the tests | types don't fit, or an exception to the rules is no longer needed |
+
+- **Names**: the four are required on `main` by name, so a renamed check blocks every PR. `tests/stack/test_checks.py`
+  guards the names.
+- **Logs are public**: a failing test shows its assertion, not what the engine printed. Run it locally for the rest.
+- **Not checked yet**: `auditor/`. Its two jobs, Auditor and Dashboard, are off until issue 4 is merged (D-050).
 
 ### Pre-Commit Workflow
 
@@ -213,15 +220,22 @@ pytest tests/ -v -x --tb=short
 pytest tests/ --cov=core --cov-report=term-missing
 ```
 
-### Coverage Goals
+### Coverage
 
-| Module | Target | Current |
-|--------|--------|---------|
-| `core/processors/` | 90%+ | ✅ |
-| `core/models/` | 90%+ | ✅ |
-| `core/schemas/` | 100% | ✅ |
-| `core/orchestrator.py` | 80%+ | ✅ |
-| `main.py` (API) | 80%+ | ✅ |
+Measured on 2026-12-27 (issue 5), all tests except `test_same_decisions.py`, which runs the engine in separate processes:
+
+| Module | Covered | Goal |
+|--------|---------|------|
+| `core/models/keyboard.py` | 66% | 90% |
+| `core/models/mouse.py` | 83% | 90% |
+| `core/models/navigator.py` | 100% | 90% |
+| `core/processors/keyboard.py` | 95% | 90% |
+| `core/processors/mouse.py` | 90% | 90% |
+| `core/schemas/` | 100% | 100% |
+| `core/orchestrator.py` | 75% | 80% |
+| `main.py` (API) | 68% | 80% |
+
+`core/processors/context.py` is left out of the count (`.coveragerc`).
 
 ---
 
@@ -322,5 +336,5 @@ class TestFeatureClassBotDetection:
 | Where's the test for X? | `tests/<module>/test_<X>.py` |
 | What must be tested? | Public APIs, decisions, physics, boundaries |
 | What shouldn't be tested? | Library internals, private methods, logging |
-| How is quality enforced? | 90%+ coverage, all tests pass in CI |
+| How is quality enforced? | All tests, 80% coverage, lint and types on every PR |
 | What invariants must hold? | Score bounds, decision thresholds, idempotency |

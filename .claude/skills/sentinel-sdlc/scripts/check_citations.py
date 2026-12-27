@@ -77,7 +77,7 @@ def bullets(lines):
 
 
 def is_none(items, lines):
-    text = " ".join(l.strip() for l in lines).strip().lower().strip("-*. ")
+    text = " ".join(line.strip() for line in lines).strip().lower().strip("-*. ")
     return text in ("none", "none.", "n/a") or (len(items) == 1 and items[0].lower().strip("-*. ") in ("none", "none."))
 
 

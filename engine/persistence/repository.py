@@ -14,7 +14,7 @@ Key Schemas:
 import json
 import time
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from redis.exceptions import RedisError
 from .connection import get_redis_client
@@ -84,7 +84,7 @@ class SentinelStateRepository:
             if devices:
                 device_list = [
                     d.decode("utf-8") if isinstance(d, bytes) else d
-                    for d in devices
+                    for d in devices  # type: ignore[union-attr]
                 ]
                 return {"known_devices": device_list, "source": "redis"}
         except RedisError as e:
@@ -324,10 +324,10 @@ class SentinelStateRepository:
             count = self.client.scard(devices_key)
             
             # Remove excess devices
-            while count > self.MAX_KNOWN_DEVICES:
+            while count > self.MAX_KNOWN_DEVICES:  # type: ignore[operator]
                 # SPOP removes and returns a random member
                 self.client.spop(devices_key)
-                count -= 1
+                count -= 1  # type: ignore[operator]
                 
         except RedisError as e:
             logger.warning(f"Failed to cap devices for user {user_id}: {e}")
@@ -361,7 +361,7 @@ class SentinelStateRepository:
             devices = self.client.smembers(devices_key)
             return [
                 d.decode("utf-8") if isinstance(d, bytes) else d
-                for d in devices
+                for d in devices  # type: ignore[union-attr]
             ]
         except RedisError as e:
             logger.error(f"Failed to get devices for user {user_id}: {e}")
@@ -383,7 +383,7 @@ class SentinelStateRepository:
         try:
             result = self.client.sadd(devices_key, device_id)
             self._cap_known_devices(user_id)
-            return result > 0
+            return result > 0  # type: ignore[operator]
         except RedisError as e:
             logger.error(f"Failed to add device for user {user_id}: {e}")
             return False
@@ -418,7 +418,7 @@ class SentinelStateRepository:
         try:
             result = self.client.hget(profile_key, "home_country")
             if result:
-                return result.decode("utf-8") if isinstance(result, bytes) else result
+                return result.decode("utf-8") if isinstance(result, bytes) else result  # type: ignore[return-value]
             return None
         except RedisError as e:
             logger.error(f"Failed to get home country for user {user_id}: {e}")

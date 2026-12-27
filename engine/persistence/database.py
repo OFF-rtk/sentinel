@@ -15,6 +15,8 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg.types.json import JsonbDumper
 
+Connection = psycopg.Connection[Dict[str, Any]]  # every row is a dict
+
 
 class Database:
     """
@@ -32,7 +34,7 @@ class Database:
     def __init__(self, address: str) -> None:
         conninfo_to_dict(address)  # a badly written address stops the engine at the start
         self._address = address
-        self._idle: LifoQueue = LifoQueue(self.KEEP_OPEN)
+        self._idle: LifoQueue[Connection] = LifoQueue(self.KEEP_OPEN)
 
     def execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Run one statement, saved as soon as it is done. Returns its rows; raises psycopg.Error."""
@@ -43,7 +45,7 @@ class Database:
         finally:
             self._give_back(conn)
 
-    def _take(self) -> psycopg.Connection:
+    def _take(self) -> Connection:
         """An open connection: one kept from before if it still works, otherwise a new one."""
         while True:
             try:
@@ -56,7 +58,7 @@ class Database:
             except psycopg.Error:
                 conn.close()
 
-    def _give_back(self, conn: psycopg.Connection) -> None:
+    def _give_back(self, conn: Connection) -> None:
         if not conn.closed:
             try:
                 self._idle.put_nowait(conn)
@@ -65,7 +67,7 @@ class Database:
                 pass
         conn.close()
 
-    def _connect(self) -> psycopg.Connection:
+    def _connect(self) -> Connection:
         conn = psycopg.connect(
             self._address,
             autocommit=True,

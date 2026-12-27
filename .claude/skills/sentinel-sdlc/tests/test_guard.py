@@ -701,7 +701,12 @@ def test_the_real_hook_blocks(command):
     *WEB_READS[:4], "gh auth status", AS_BOT + "commit -m x", AS_BOT + "merge --no-edit FETCH_HEAD", "git pull --ff-only",
     BOT + "gh pr close 5",
 ])
-def test_the_real_hook_lets_through(command, repos):
+def test_the_real_hook_lets_through(command, repos, tmp_path, monkeypatch):
+    gh = tmp_path / "bin/gh"  # answers as if the bot is signed in, so that the test needs no account
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\necho a-login\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
     assert run_hook(call("Bash", command, repos.sentinel)) == (0, "")
 
 
