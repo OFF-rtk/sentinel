@@ -22,7 +22,8 @@ QA → Production verification, after the merge. Closing the issue moves it to D
 - **Never close the issue.** Closing it is the developer saying "it works where it runs".
 - **Never call something verified that only ran on your side.** Your own check is a help, not the verification.
 - **A fix is a new issue and a new PR.** Undoing a merge is the developer's choice.
-- **A failure that shows an unfixed hole** (D-026) is reported in the chat, never on the issue.
+- **A failure that shows a hole** may be named on the issue (D-053). A password that may still work and personal data are
+  reported in the chat only.
 
 ## Steps
 1. **Did the merge land?** The PR is merged and the issue still open:

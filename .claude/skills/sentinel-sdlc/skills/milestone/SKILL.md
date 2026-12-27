@@ -26,8 +26,8 @@ None. A milestone has no card; its issues get theirs in `plan`.
 - **The developer's approval of the milestone**, in the chat, before its spec is written.
 - **A blocking question that no evidence settles.** Ask in the chat: all questions at once, each with a recommended answer.
 - **Something that contradicts an Accepted decision**: show both sides. Only the developer reverses a decision.
-- **Text about an unfixed hole** (D-026): the spec will be public. Write "Details held back until fixed (D-026)" and keep
-  the details in the local workspace.
+- **The spec will be public.** An open hole may be named (D-053); a secret, a password that may still work and personal data
+  may not. Those stay in the local workspace.
 
 ## Steps
 1. **Read the inputs.** Start from the next milestone in the remaster plan. If what was learned since says otherwise,

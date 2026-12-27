@@ -1,7 +1,6 @@
 # Decisions log: Sentinel v2
 
 Every decision that shapes the system, with what was rejected and why. Newest last.
-Some comparisons with v1 are held back in this copy (D-026 of the current log).
 IDs are permanent: a decision is never renumbered or deleted. One that is replaced is marked
 **Superseded by D-0xx**, and the new entry says what changed.
 
@@ -45,7 +44,7 @@ Status values: **Accepted** (decided), **Proposed** (recommended, waiting for th
 - **Decided**: developer, 2026-12-16. **Status**: Accepted.
 - **Decision**: build v2 from scratch in a new repo with a full agentic SDLC. v1 (five repos) is frozen and only changed to measure it.
 - **Rejected**: patching v1 in place; reworking only the AI cores.
-- **Why**: v1's flaws are architectural. A rebuild with v1 kept as a measured baseline gives the strongest story: "v1 scored X, v2 scores Y on the same data".
+- **Why**: v1's flaws are architectural (AI can lift bans, shared master key, no auth on the ML service, nothing measured). A rebuild with v1 kept as a measured baseline gives the strongest story: "v1 scored X, v2 scores Y on the same data".
 
 ## D-002: A multi-tenant platform
 - **Decided**: developer, 2026-12-16. **Status**: Accepted.

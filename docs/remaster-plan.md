@@ -4,7 +4,7 @@
 first, then the payouts app and the DraftKings attack, and the baseline is measured on those.
 Each milestone still goes through spec → clarify → plan → issues before any code (`.claude/sdlc.md`), so details
 can change there. Numbers in brackets are problem entries (`docs/journal/problems.md`), audit IDs
-(`docs/journal/audit-2026-12-16.md`, not published yet: D-026) or decisions (`.claude/decisions.md`).
+(the document is not in this repo; its findings are in `docs/journal/problems.md`) or decisions (`.claude/decisions.md`).
 
 **Rules for every milestone**
 - Today's engine is tagged `v2.1` before anything in `engine/` changes, so it can be measured later on the same
@@ -35,7 +35,7 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 3. ✅ Done 2026-12-27 (PR 8): **tagged the import as `v2.1`**, before any change to `engine/` or `auditor/` (D-024).
 4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
    `docs/journal/` (problems, posts), the case study, the plan, and the recovered v2 spec and design (now
-   `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out for now (D-026).
+   `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out.
 5. ✅ One compose file for the whole system (fixes the clashing container names, X-1). Postgres, Redis and the engine:
    issue 3; the auditor and the dashboard: issue 4.
 
@@ -87,20 +87,37 @@ expected to fail there. The results are the "before" half of the M1 post.
 
 ## M1: Security fixes (engine and auditor)
 
+> The plan that is followed is [`specs/002-security-fixes/plan.md`](../specs/002-security-fixes/plan.md) (D-054 to D-060). It
+> replaces items 21 to 28 where they differ (no signed batches, for example), and moves the auditor's AI (31, 32, 34 and 36) to M1b.
+> The attack study behind it: [`attacks/security/`](../attacks/security/README.md).
+
 Fixes that change what the engine sees (21, 23, 24, 28) are marked in their PRs, so M3 can show what they did to
 detection by comparing `v2.1` with the fixed version.
 
 **Engine**
-21–28. Details held back until fixed (D-026).
+21. Service-to-service authentication; the engine sits on a private network; CORS locked down (P-010, ML-6).
+22. The app's backend creates every Sentinel session; the client can't pick its session id, IP or device id (V-7).
+23. Signed, numbered telemetry batches with a per-session key and server nonce, client and server time cross-checked (P-012).
+24. Session state updated atomically, stream and evaluate no longer overwrite each other (ML-1); idempotency returns
+    the right response (ML-8).
+25. Models: no `pickle` from the database (ML-7); loaded once per request and cached by version (ML-4); a learning
+    lock that works across processes, or a storage design that doesn't rewrite a ~1 MB blob every few seconds
+    (ML-10, H-001); debug printing off.
+26. Handlers stop blocking the server on slow calls (ML-5).
+27. A written fail-open or fail-closed rule per action risk tier, replacing today's accidental fail-open (ML-9).
+28. Privacy: timing and key categories only, never the characters (P-004); 30-day expiry; delete-my-profile endpoint.
 29. Every decision's audit entry records the model, policy and engine versions used.
-30. Details held back until fixed (D-026).
+30. A database schema and role per service; no service holds the master key (X-2). ✅ On the local stack since issue 3 (D-029).
 
 **Auditor**
 31. **First, the auditor's own baseline, on `v2.1`**: a hand-labelled set of 150–300 cases including hard ones;
-    accuracy, cost, latency, the same verdict across 5 runs. Details held back until fixed (D-026).
+    accuracy, cost, latency, the same verdict across 5 runs, and a prompt-injection suite (expected to fail, P-011).
     The auditor reads logs, not live sessions, so it can be measured before the payouts app exists.
 32. Drop LangChain for a thin layer with validated structured output.
-33–36. Details held back until fixed (D-026).
+33. A deterministic policy engine decides; the LLM explains and recommends; **only a human lifts a ban** (P-011, A-1).
+34. Attacker-controlled fields passed as escaped, delimited data; the injection suite's pass rate before → after.
+35. A durable queue instead of dropping logs over the rate limit (A-2); fixes A-3, A-4, A-5.
+36. Escalation from the small to the large model based on measurable signals, not the model's own confidence.
 
 ---
 
@@ -118,11 +135,13 @@ detection by comparing `v2.1` with the fixed version.
 **The payouts app (D-003), tenant #1**
 41. A fictional marketplace: buyers pay in, sellers withdraw. Payment provider in test mode or mocked; bots only ever
     attack our own app with the provider mocked (D-014).
-42. Details held back until fixed (D-026).
+42. A double-entry ledger is the source of truth for balances; every money movement in one transaction with row
+    locks and idempotency keys (P-008, V-4).
 43. The DraftKings flow, each step checked by Sentinel: log in, add or change payout method, small verification
     deposit, withdraw, change account email.
 44. Payout protections: a cooling-off period for new payout destinations, a review threshold for large withdrawals.
-45. Details held back until fixed (D-026).
+45. Server-side guards: one database client per request (P-007, V-1), account status enforced (P-009, V-3),
+    step-up enforced on the server (V-2), sliding step-up timeout (V-6), clean logs (V-8), backend tests (V-11).
 46. **Session recording built in**: with consent, every session's timing-only telemetry and the decisions taken are
     saved in a replayable format, for M3.
 47. Retire `legacy/vault-treasury/`; archive the old repos with a link to the new one (*you* archive them).
@@ -145,8 +164,8 @@ detection by comparing `v2.1` with the fixed version.
     caught per phase and level at a fixed false-alarm rate; cash-outs stopped before the withdrawal completes;
     simulated balance protected; time and steps until an attacker is stopped; time for a new user to be trusted;
     error rate on the CMU benchmark.
-52. **Ablation**: each signal switched off in turn. Settles whether the typing score works (P-003), and more.
-    Details held back until fixed (D-026).
+52. **Ablation**: each signal switched off in turn. Settles whether the typing score works (P-003), whether the
+    navigator signals ever fire (ML-2, P-013), and how often teleportation hits humans (ML-3).
 53. **Speed**: a k6 load test of `/evaluate` through the payouts app.
 54. Results saved in `eval/results/` with the commit and engine version; the case study's Results table gets its
     first numbers; README gets its first real numbers. **Baseline post.**
@@ -158,7 +177,8 @@ detection by comparing `v2.1` with the fixed version.
 55. Calibrated scoring: each signal turned into evidence on one scale and fused by a small model fitted on the
     recordings, replacing the hand-set weights.
 56. Thresholds per action, chosen to hit the friction budget: ≤ 5% of genuine users challenged, ≤ 0.5% blocked.
-57. Details held back until fixed (D-026).
+57. Teleportation becomes evidence, not a hard block; keyboard-activated clicks ignored (ML-3). Navigator signals
+    fixed or removed (ML-2). Hard blocks only from integrity failures.
 58. Bot detection and identity split: one population "is this human?" model that works from the first session, and
     per-user identity only after enrolment.
 59. Step-up challenges with random sentences and target positions, compared key pair by key pair with the user's profile.

@@ -121,7 +121,7 @@ developer), **Open** (not decided).
   the audit log format), so the demo, the bots and the dashboard keep working while the insides change:
   - sentinel-core's decision logic and learning (`core/orchestrator.py`, fusion, online learning): rework.
   - sentinel-core's shell (API, schemas, feature processors, physics model, storage): improve.
-  - the auditor's agent pipeline: rework. Details held back until fixed (D-026).
+  - the auditor's agent pipeline: rework (it is small, and its flaw is architectural: the LLM can lift bans).
   - the auditor's dashboard, webhook and tracing: improve.
   Each rework lands only after its baseline is measured.
 - **Changed later**: D-031 adds a second, published contract for connecting apps from M2, and the `/stream/*` and
@@ -156,24 +156,28 @@ developer), **Open** (not decided).
 ## D-012: Production grade
 - **Decided**: developer, 2026-12-27 ("make this production level… I want it to be able to do what it sets out to
   do"). **Status**: Accepted.
-- **Decision**: a claim is made only when Sentinel does it, measured.
-  Concretely, "production grade" means:
+- **Decision**: a claim is made only when Sentinel does it, measured; and the app around Sentinel must not have holes
+  bigger than the ones Sentinel closes. Concretely, "production grade" means:
   1. **Claims match evidence**: every README and case-study claim is backed by a result from the harness (D-011).
-  2. Details held back until fixed (D-026).
-  3. Details held back until fixed (D-026).
-  4. Details held back until fixed (D-026).
+  2. **The host app is secure on its own**: each request runs as its own user, money moves atomically with balance
+     checks, account status and step-up are enforced on the server, dual control on large payouts.
+  3. **Sentinel is secure itself**: service-to-service authentication, no anonymous access to ban or train,
+     atomic session state, models versioned and rollback-able, learning only from verified samples.
+  4. **The AI has least privilege**: the auditor can confirm, escalate or recommend; only a human lifts a ban;
+     structured, validated output; tested against prompt injection.
   5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
      One exception, for Sentinel's own challenge sentence: D-042.
   6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
      traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
-- **Why**: Sentinel should do what it sets out to do.
+- **Why**: the 2026-12-16 audit found that the integration around Sentinel had bigger holes than anything Sentinel
+  stops (P-006 to P-012).
 
 ## D-013: The audit's findings are the bug list
 - **Decided**: developer, 2026-12-27. **Status**: Accepted.
 - **Decision**: the 2026-12-16 audit (31 defects plus 8 doc/code mismatches) is
   imported into `docs/journal/problems.md`. Each finding is re-checked against the code before it becomes an issue.
-- **Resolved 2026-12-27**: the full audit was recovered. It is not in this public repo yet (D-026).
-  Every finding is tracked; the public part of the table is at the end of `docs/journal/problems.md`.
+- **Resolved 2026-12-27**: the full audit was recovered. The document itself is not in this repo;
+  its findings are tracked in the table at the end of `docs/journal/problems.md`.
 
 ## D-014: Earlier planning decisions carried forward
 - **Decided**: developer, 2026-12-16 and 2026-12-17, in the session that planned a Sentinel v2. **Status**: Accepted,
@@ -200,7 +204,7 @@ developer), **Open** (not decided).
 - **Also carried forward from the v2 log**, to re-confirm when the system spec is rewritten in M0:
   - Sentinel is a multi-tenant platform; the demo app is tenant #1 (v2 D-002).
   - Threat scope: five attacker levels in, three threats out (v2 D-004).
-  - Engine decides, AI recommends, only humans lift bans (v2 D-005).
+  - Engine decides, AI recommends, only humans lift bans (v2 D-005; same as D-012 point 4).
   - Three paths separated by latency: decision, telemetry, review (v2 D-006).
   - The app's backend creates every Sentinel session (v2 D-007).
   - Review is a deterministic policy engine plus an LLM explainer (v2 D-008).
@@ -229,8 +233,8 @@ developer), **Open** (not decided).
   (which actions are sensitive, how strict each one is) and its own data, kept apart from every other app's. It
   integrates through a browser SDK and a server SDK. The payouts dashboard (D-003) is the first tenant; a second tiny
   page proves a different app can connect too.
-- **Rejected**: a detector built only for one demo app (that is what vault-treasury was: tangled into the app).
-  Details held back until fixed (D-026).
+- **Rejected**: a detector built only for one demo app (that is what vault-treasury was: tangled into the app, with
+  shared keys and shared data).
 - **Why**: a clean integration contract, tenant isolation and per-app settings are what make it a real product, and
   they are exactly the questions interviewers and founders ask.
 
@@ -338,6 +342,7 @@ developer), **Open** (not decided).
   results are recorded next to the test results. Agents write the tests and the fixes, not the scripts.
 - **If a test passes on `v2.1`**: the finding may be wrong, and that is recorded too.
 - **Not pushed until fixed**: the repo is public, so the failing tests stay local until their fix is ready.
+  *Changed by D-053 and D-061*: the tests and their results are public, in `attacks/security/`.
 - **Limit**: these are tests, not attack tools. Exploits are not written here.
 
 ## D-026: What stays local for now

@@ -27,7 +27,8 @@ the report.
 - **Two developer sessions or one reviewer already running** (D-023), or less than 3 GB in the `available` column of
   `free -g`: start no new one.
 - **Never answer, approve, merge or close** for the developer.
-- **A privacy finding or an unfixed hole** a session reports: tell the developer in the chat, and nowhere else (D-026).
+- **A privacy finding** a session reports: tell the developer in the chat, and nowhere else. An open hole may be named on
+  GitHub (D-053): tell the developer, and plan its fix.
 
 ## Steps
 1. **Read.** Without a board, use the lists below it.

@@ -10,4 +10,4 @@ see [what changed](../../../specs/000-system/changes-from-v2.md).
 - [Decisions](decisions.md) (numbered separately: "v2 D-0xx" elsewhere means this file) and
   [knowledge base](knowledge-base.md)
 
-Some comparisons with v1 are held back (D-026). Local paths, account details and the unused templates were left out.
+Local paths, account details and the unused templates were left out.

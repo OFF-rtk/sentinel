@@ -53,7 +53,7 @@ Source: `sdlc.md` step 7, D-024, D-027.
 - `v2.1` stays exactly as imported, so it can always be measured.
 
 ### VI. Privacy, and a public repository
-Source: D-012, D-026, D-042, `CLAUDE.md` hard rules.
+Source: D-012, D-026, D-042, D-053, `CLAUDE.md` hard rules.
 
 - Telemetry holds timing and key categories, never the characters typed. It expires, and a profile can be deleted.
   One exception (D-042): characters that match Sentinel's own challenge sentence may be sent. They are checked, never stored.
@@ -61,8 +61,9 @@ Source: D-012, D-026, D-042, `CLAUDE.md` hard rules.
 - Secrets come from the environment. They are never committed, printed, logged or shown to a model.
 - **This repository is public, and a push cannot be taken back.** Write every file, commit, issue and PR for strangers to
   read: no secrets, emails, home folders, work accounts or notes about the developer.
-- **Text about an unfixed hole stays off GitHub** until it is fixed: not in code comments, commits, issues, PRs, reviews or
-  records. It goes to the coordinator in the session's report. So does every privacy finding.
+- **An open hole may be named**, with its numbers, in specs, issues, PRs and records (D-053). When it is fixed, the text says so.
+  Never with it: a secret, a password that may still work, or personal data. A privacy finding goes to the coordinator only, in
+  the session's report.
 
 ### VII. Test first (not negotiable)
 Source: `sdlc.md` step 7.
@@ -134,4 +135,4 @@ A rule that matters should move from the last row to a script when one can check
 Adapted from the constitution of the developer's OpsAgent project, whose structure follows GitHub Spec Kit (MIT,
 `SPEC-KIT-LICENSE`).
 
-**Version**: 1.1.0 | **Date**: 2026-12-27
+**Version**: 1.2.0 | **Date**: 2026-12-27

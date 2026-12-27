@@ -84,7 +84,8 @@ specs/[NNN-name]/
 ## Issues
 
 <!-- The first issue puts this plan, the spec, the decisions and the diagram on `main`; the others depend on it.
-     Whole features, 4 to 8 per milestone (D-020). These texts become public: nothing about an unfixed hole (D-026). -->
+     Whole features, 4 to 8 per milestone (D-020). These texts become public: an open hole may be named, secrets and
+     personal data may not (D-053). -->
 
 | # | Issue | Serves | Depends on | Size |
 |---|---|---|---|---|

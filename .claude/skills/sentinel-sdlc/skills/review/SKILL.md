@@ -24,7 +24,8 @@ None. The coordinator moves the card, by your verdict.
 - **A privacy finding** (a secret, an email, a home folder, a work account, a note about the developer) goes to the
   coordinator at once, and never on GitHub: not in the review, and no hint of it either, because the pushed commit stays
   visible and a comment would point to it.
-- **An unfixed security hole** (D-026), in the PR or in code it touches: the same, to the coordinator only.
+- **An open security hole** may be named in the review (D-053), without a password that may still work and without personal data.
+  One the PR adds is a point to fix; one that was there before also goes to the coordinator, who plans the fix.
 - **Never change the PR**: no commits, no push, no description edits. The issue's session fixes.
 - **Never approve or request changes.** The bot wrote the PR, so GitHub allows it only comments; approving is the
   developer's (D-010).
@@ -68,10 +69,10 @@ None. The coordinator moves the card, by your verdict.
    <commands and results; what I did not check, and why>
    ```
    "Needs fixes" means at least one point under Must fix. No points is a good review too: do not invent any.
-7. **Post it**, after reading it once more for the two privacy stops:
+7. **Post it**, after reading it once more for the privacy stops:
    ```bash
    GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr review <PR> --repo OFF-rtk/sentinel --comment --body-file <file>
    ```
-8. **Report to the coordinator**: the link, the verdict, the points that must be fixed, and, only here, any privacy
-   finding or unfixed hole: what, where (commit and line), and what you recommend. A review held back a verdict because of
+8. **Report to the coordinator**: the link, the verdict, the points that must be fixed, any open hole you found, and, only here,
+   any privacy finding: what, where (commit and line), and what you recommend. A review held back a verdict because of
    one? Say so here, not on GitHub. Then stop. After a fix, check each earlier point and the new commits, and post again.

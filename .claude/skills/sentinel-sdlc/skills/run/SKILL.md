@@ -24,8 +24,8 @@ In progress → Testing (draft PR open). It stays there during the review; the c
 Constitution, Article IX, has the list. Use `ask` for a question, a new requirement or an approved test that looks wrong.
 - **Never contact a hosted service** (Supabase, Upstash, Groq, Render, Vercel) or read a real `.env`. A test that needs
   one is "not run", with the reason.
-- **An unfixed hole you find** (D-026) goes in your report to the coordinator only: not in code comments, commits, the PR
-  or the records. A push cannot be taken back.
+- **A secret, a password that may still work, or personal data you find** goes in your report to the coordinator only: a push
+  cannot be taken back. An open hole may be named (D-053): give it an entry in `docs/journal/problems.md` and say so in the PR.
 - **Three rounds of step 5 still find gaps**: say what keeps failing.
 
 ## Steps
@@ -56,8 +56,9 @@ git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.norepl
 7. **Records**, in the same PR: `.claude/decisions.md`, `docs/journal/problems.md`, the case study, a post draft when the
    story is worth telling, and every doc in `docs/architecture-docs.md` the change made wrong. What you learned about how
    the developer works goes in your report; it is not public (D-026).
-8. **Privacy scan, before every push.** Read the diff once more: no secrets, emails, home folders, work account names or
-   unfixed holes. Then push, and open a draft PR from `.github/pull_request_template.md`, filled in outside the repository:
+8. **Privacy scan, before every push.** Read the diff once more: no secrets, emails, home folders, work account
+   names or notes about the developer. Then push, and open a draft PR from `.github/pull_request_template.md`, filled in
+   outside the repository:
    ```bash
    git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<N>-<slug>
    GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr create --repo OFF-rtk/sentinel --draft --base main --head <N>-<slug> --title "<title>" --body-file <file>
