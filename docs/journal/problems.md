@@ -19,14 +19,37 @@ Entry format:
 
 ## Open
 
+## P-059: The text of an error could reach the analyst as the reason
+- **Status**: Fixed (verified by `test_a_form_that_groq_refuses_is_an_answer_thrown_away` and `test_the_text_of_an_error_stays_out_of_the_case`). Never seen from Groq itself: no key.
+- **Found**: 2026-12-28, by the reviewer session of PR 35, with a small local server that answers 400.
+- **What we saw**: when Groq refuses what the model wrote, the review failed 3 times with the same model, and the error's text, which can quote the model, became the
+  reason the analyst reads. The measuring tool didn't save such a review, so it would have looked missing instead of wrong.
+- **Cause**: every error was taken for a failure of the service.
+- **Fix**: agent, issue 27: a refused form counts as an answer thrown away, so the larger model is asked, then a person. The measuring tool saves it as `refused`. For any other
+  error, the case shows only its kind, such as `BadRequestError (400)`.
+- **Limit**: Groq doesn't document all fields of this error. It is recognised by its message or by `failed_generation`; one in another form is still tried 3 times, then a person.
+- **Lesson**: an error's text is outside text too.
+
+## P-058: The rule "BLOCK, no exceptions" was never shown for a lone impossible journey
+- **Status**: Fixed (verified by `test_every_policy_that_decides_another_record_is_found`, run by hand with the real embedding model on 2026-12-28 on `b9b4a2d`).
+- **Found**: 2026-12-28, by the reviewer session of PR 35, with 2,112 records that aren't the cases.
+- **What we saw**: TREASURY-11 blocks a risk over 0.85 with `impossible_travel`. The search for that sign found BIO-04 and EXEC-01 first, and the limit of 2 cut TREASURY-11 off.
+  In our own 145,800 combinations, 258,870 of 269,190 deciding policies were found; all 10,320 misses were this one.
+- **Cause**: no search term said that the risk is high. The two cases with this rule and `impossible_travel` also have a typing sign, whose term finds it, so "24 of 24" hid the gap (P-057).
+- **Fix**: agent, issue 27: a risk over 0.7 with one of the three signs that policies name gets a search term of its own. The limit stays 2. Now 269,190 of 269,190, with 7.6 of 12
+  policies shown on average.
+- **Limit**: the combinations use the names of actions that the policies use, and check only policies that forbid. Whether a policy that permits is found isn't checked. GitHub skips the test.
+- **Lesson**: measure a search on other records than those it was built on.
+
 ## P-057: The policy search missed the rule about sanctioned countries
-- **Status**: Fixed (verified by `eval/auditor/tests/test_policy_search.py`, run by hand with the real embedding model on 2026-12-28).
+- **Status**: Fixed for sanctioned countries; a second gap was found in the review, P-058 (verified by `eval/auditor/tests/test_policy_search.py`, run by hand with the real embedding model on 2026-12-28).
 - **Found**: 2026-12-28, agent, while replacing the model's search terms by facts in issue 27.
 - **What we saw**: the search takes the nearest policy per term. For "access from country SY" that is EXEC-01 about travelling, and AML-03, which blocks Syria, comes second.
-  With terms made from facts, 16 of the 24 policies that decide one of the cases in `eval/auditor/` were found.
+  In the cases of `eval/auditor/`, a policy decides 24 times (nine different policies). With terms made from facts, the search found it 16 times.
 - **Cause**: one policy per term, unchanged since `v2.1`. How often it missed one with a model's search terms was never measured.
-- **Fix**: agent, issue 27: two per term. Now 24 of 24, with 6.4 of 12 policies shown on average instead of 3.3.
-- **Limit**: these are our own made-up cases and policies. The test needs the embedding model, so GitHub skips it.
+- **Fix**: agent, issue 27: two per term. Then it was found all 24 times, with 6.4 of 12 policies shown on average instead of 3.3.
+- **Limit**: the 24 of 24 proves little, because the limit of 2 was chosen on the same cases. The list of details and the prompt's rules were shaped on them too
+  (D-070). The test needs the embedding model, so GitHub skips it.
 - **Lesson**: a search in front of a model needs a test of its own. A wrong answer would have looked like the model's fault.
 
 ## P-056: An answer that contradicts itself was read as ALLOW

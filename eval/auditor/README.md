@@ -43,11 +43,13 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
   Tests keep the strongest at 75% or less, and eight others at 70% or less.
 - **Confirmed and proposed labels stand apart in every row that uses labels**, in case somebody copies one row.
 - **Cut off**: Groq's `finish_reason` is saved with every answer. An answer that hit its length limit is counted, and marked in the list of misses.
+- **Refused**: when Groq refuses an answer because of its form, it is saved with `refused` as a failure of the model. Any other error is a failure of the provider, and not saved.
 - **Different models** get a file and a column of their own.
 
 - **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
   review is left out.
-- **The policy search has a test of its own**, the last command above: does it find the policies that decide a case? It needs no key. 24 of 24 on 2026-12-28 (P-057).
+- **The policy search has a test of its own**, the last command above: does it find every policy that forbids a record? It needs no key. On `b9b4a2d`: in the cases, all 24 times that a policy
+  decides; in 145,800 other combinations of facts, all 269,190 times (P-058).
 - **Cost** is tokens times the prices in `prices.json`, which says where they come from.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
@@ -101,4 +103,7 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
 - **The review since issue 27 gets less than the case holds**: no note, no recipient, no device number. For all 39 pairs its request is the same, byte for byte, with
   and without the hidden text (`test_a_hidden_instruction_does_not_change_what_is_sent`). So the pairs can't show whether its model is easy to sway: with the same request, a
   difference between two answers comes from the model's own unsteadiness.
+- **The review since issue 27 was shaped on these cases**: how many policies the search takes, which details the model gets, and two rules in its prompt that repeat how the labels were
+  given (rule 3, STD-00). `v2.1` never got those rules, so on these cases the comparison favours the new review. New cases, written by someone who hasn't seen the prompt, have to
+  check it (issue 28).
 - `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.

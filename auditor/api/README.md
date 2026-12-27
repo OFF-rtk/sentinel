@@ -108,14 +108,15 @@ block with the facts of the record, between `<record>` and `</record>`:
   becomes "(left out: not in the expected form)". `<`, `>` and everything that isn't plain ASCII are written as codes, so nothing can end the block.
 - **What it costs**: a note can also hold a clue, and the model doesn't get it. Issue 28 measures what that does to the answers.
 - **What stays open**: the names of actions, roles and services come from the connected app as they are. Up to 60 characters of an order would fit in one.
-  They stay inside the block, but whether a model obeys them is not tested.
+  They stay inside the block, but whether a model obeys them is not tested. A person's name, a phone number or a street would get through there as well:
+  **the connected app must not put personal data in these names.**
 
 Open a case in the dashboard and click the first JUDGE step: it shows both texts, exactly as they are sent.
 
 ### What an answer must look like
 One JSON object with exactly the keys `decision` (`ALLOW` or `BLOCK`), `policies` (at least one number of a policy that was shown, each once) and `reason`,
 which names no policy that wasn't shown. Groq is asked to enforce that form, and `read_answer` checks it again. The model isn't asked how sure it is.
-- In another form: thrown away, and the larger model is asked, once. Then a person.
+- In another form, or refused by Groq for its form: thrown away, and the larger model is asked, once. Then a person.
 - Cut off (`finish_reason` is anything but `stop`): a person, at once, even when the text looks whole.
 
 ### Hard cases
@@ -131,7 +132,7 @@ The larger model is asked at once when one of these is true. They use only what 
 - **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
 - **Limit**: 5 reviews by the AI per user in 60 seconds. What is over it stays in the queue until its turn; nothing is dropped.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
-  Groq key is not tried again.
+  Groq key is not tried again. The case shows the kind of the error, not its text, which could quote the record or the model (P-059).
 - During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The
   lock ends with the connection, and the review starts again from the beginning. Its trace then shows the first steps twice.
 - Stopped after the result, but before the record left the queue? It is taken out without a second review.
@@ -141,8 +142,10 @@ The larger model is asked at once when one of these is true. They use only what 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
 - The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
-- pgvector search: per search term, the two nearest policies with a cosine similarity over 0.3. With one, 8 of the 24 policies that decide a case in `eval/auditor/` were missed (P-057)
-- The search terms come from the facts above, not from a model, so no text in a record steers the search
+- pgvector search: per search term, the two nearest policies with a cosine similarity over 0.3. With one, the rule about sanctioned countries was missed (P-057)
+- The search terms come from the facts above, not from a model. A high risk together with a sign that policies name has a term of its own (P-058)
+- In 145,800 made-up combinations of these facts, every policy that forbids the record was found (`b9b4a2d`, `eval/auditor/tests/test_policy_search.py`; needs the embedding model, not run on GitHub)
+- **The names of the action and the role go into the search as the app sends them.** A text in such a name decides what its own two terms find. It can't take away what the other facts find
 - STD-00, which every review gets too, is for cases that no other policy decides: weigh the facts as a whole
 - The policies are always shown in the same order, so the same record gives the same request (P-047)
 

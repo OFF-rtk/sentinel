@@ -57,7 +57,7 @@ def four_policies(fake_embeddings):
 
 
 def test_the_two_nearest_policies_are_found_for_each_term(four_policies):
-    """With only the nearest one, 8 of the 24 policies that decide a case in eval/auditor/ were missed (P-057)."""
+    """With only the nearest one, the rule about sanctioned countries was missed (P-057)."""
     from agents.intel import brain_intel
 
     assert brain_intel(["simulator"]) == ["P-3", "P-4"]
