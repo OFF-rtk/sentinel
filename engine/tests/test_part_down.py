@@ -24,6 +24,7 @@ from main import app, state
 from persistence import audit_logger, model_store, repository
 from persistence.database import Database
 from persistence.model_store import ModelType
+from persistence.session_repository import SessionRepository
 from tests.test_app_keys import KEY, batch, start
 from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
 from tests.test_blocks import REFUSE, App, blocks, enter_clicks, jump, known, line, records
@@ -349,6 +350,23 @@ def test_the_session_in_use_is_not_the_one_that_ends(client):
     assert state.repo.client.scard(f"USER_SESSIONS:{user}") <= 20
 
 
+def test_the_limit_holds_for_sessions_in_use_for_a_long_time(client):
+    """The list of a user's sessions ended 30 minutes after the last start, the sessions in use lived on, and 20 more could be started."""
+    user, everyone = new_id("user"), []
+    name, r = f"USER_SESSIONS:{user}", state.repo.client
+    for _ in range(3):
+        everyone += [App(client, user) for _ in range(20)]
+        r.expire(name, 5)  # 30 minutes without a start are nearly over
+        alive = [s for s in everyone if r.exists(f"SESSION:{s.id}")]
+        assert len(alive) == 20 and r.scard(name) == 20
+        for number, session in enumerate(alive):
+            session.send("mouse", moves()) if number % 2 else session.ask()
+        assert r.ttl(name) > 1700
+    r.delete(name)  # a list that got lost comes back with the use
+    alive[0].send("mouse", moves())
+    assert r.smembers(name) == {alive[0].id}
+
+
 # --- An answer that nobody got leaves nothing behind (review of PR 41) -------------------------
 
 @pytest.mark.parametrize("wanted", ["ALLOW", "CHALLENGE", "BLOCK"])
@@ -548,6 +566,22 @@ def test_a_session_that_was_ended_meanwhile_does_not_come_back(client, monkeypat
                    lambda: state.repo.client.delete(f"SESSION:{session.id}"), begun)
     assert sent.status_code == 404
     assert not state.repo.client.exists(f"SESSION:{session.id}")
+
+
+@pytest.mark.parametrize("kind, events", [("mouse", moves), ("keyboard", lambda: typing(20))])
+def test_a_batch_never_makes_a_session(client, monkeypatch, kind, events):
+    """The session ended after its owner was checked and before it was locked: the batch got a 204, and a session of nobody was left."""
+    session = App(client, new_id("user"))
+    lock = SessionRepository.locked
+
+    @contextmanager
+    def ends_just_before(self, session_id):
+        self.client.delete(f"SESSION:{session_id}")
+        with lock(self, session_id):
+            yield
+    monkeypatch.setattr(SessionRepository, "locked", ends_just_before)
+    assert client.post(f"/stream/{kind}", json=batch(session.id, session.user, events())).status_code == 404
+    assert not list(state.repo.client.scan_iter(f"*:{session.id}*"))
 
 
 def test_two_sessions_teach_at_once_and_nothing_is_lost(client, monkeypatch):
