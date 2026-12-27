@@ -33,12 +33,12 @@ RECORD = {
     "action_context": {
         "service": "payouts", "action_type": "Payment Approval", "resource_target": "account of Priya Example",
         "details": {"amount": 14200, "currency": "USD", "earlier_payments": 18, "name_matches": True, "method": "passkey", "note": "for my sister",
-                    "recipient": "Priya Example", "email": "priya@example.com", "phone": 4915112345678, "address": {"street": "Example Street 5"}}},
+                    "recipient": "Priya Example", "email": "priya@example.com", "phone": 12025550143, "address": {"street": "Example Street 5"}}},
     "sentinel_analysis": {"engine_version": "v2.1.0", "risk_score": 0.62, "decision": "CHALLENGE",
                           "anomaly_vectors": ["flight_time_mean_low", "keystroke_elevated_0.41_confidence_1.00"]},
     "security_enforcement": {"mfa_status": "verified", "policy_applied": "POLICY_SENTINEL_ML"},
 }
-PRIVATE = ("priya", "192.0.2", "exampletown", "52.37", "dev_ab0911", "sister", "4915112345678", "street", "sess_", "corr_", "evt_1",
+PRIVATE = ("priya", "192.0.2", "exampletown", "52.37", "dev_ab0911", "sister", "12025550143", "street", "sess_", "corr_", "evt_1",
            "firefox", "rv:144")
 POLICIES = ["TRANSFER-02", "TREASURY-06"]
 
