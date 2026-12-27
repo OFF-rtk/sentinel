@@ -1,0 +1,56 @@
+test_1_priv25_one_big_batch_does_not_hold_up_others (__main__.Size.test_1_priv25_one_big_batch_does_not_hold_up_others) ... FAIL
+test_2_priv30_big_records_do_not_slow_the_dashboard (__main__.Size.test_2_priv30_big_records_do_not_slow_the_dashboard) ... FAIL
+test_3_priv22_long_texts_do_not_stop_bans (__main__.Size.test_3_priv22_long_texts_do_not_stop_bans) ... FAIL
+
+======================================================================
+FAIL: test_1_priv25_one_big_batch_does_not_hold_up_others (__main__.Size.test_1_priv25_one_big_batch_does_not_hold_up_others)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv22_25_30_size.py", line 43, in test_1_priv25_one_big_batch_does_not_hold_up_others
+    self.assertLess(steps[-1][1], 1)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+AssertionError: 6.5 not less than 1
+
+======================================================================
+FAIL: test_2_priv30_big_records_do_not_slow_the_dashboard (__main__.Size.test_2_priv30_big_records_do_not_slow_the_dashboard)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv22_25_30_size.py", line 68, in test_2_priv30_big_records_do_not_slow_the_dashboard
+    self.assertEqual((steps[-1]["HTTP"], steps[-1]["seconds"] < 2), (200, True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (200, False) != (200, True)
+
+First differing element 1:
+False
+True
+
+- (200, False)
++ (200, True)
+
+======================================================================
+FAIL: test_3_priv22_long_texts_do_not_stop_bans (__main__.Size.test_3_priv22_long_texts_do_not_stop_bans)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv22_25_30_size.py", line 98, in test_3_priv22_long_texts_do_not_stop_bans
+    self.assertEqual(after, ("BLOCK", True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('CHALLENGE', False) != ('BLOCK', True)
+
+First differing element 0:
+'CHALLENGE'
+'BLOCK'
+
+- ('CHALLENGE', False)
++ ('BLOCK', True)
+
+----------------------------------------------------------------------
+Ran 3 tests in 286.505s
+
+FAILED (failures=3)
+    keystrokes in one batch, longest /health meanwhile, the batch itself (seconds): [[150, 0.01, 0.03], [1000, 0.04, 0.09], [4000, 0.51, 0.57], [8000, 1.9, 1.98], [16000, 6.5, 6.6]]
+    25 records: {"MB per record": 0, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.03, "dashboard MB of 384": 55, "engine": "running"}
+    25 records: {"MB per record": 1, "HTTP": 200, "MB sent per refresh": 25.0, "seconds": 0.93, "dashboard MB of 384": 106, "engine": "running"}
+    25 records: {"MB per record": 4, "HTTP": 200, "MB sent per refresh": 100.0, "seconds": 5.17, "dashboard MB of 384": 285, "engine": "running"}
+    control, before: decision, ban stored: ["BLOCK", true]
+    batches sent (3 MB, then smaller), HTTP answers, Redis MB of 96, refuses writes: [400, [204], 96.06, true]
+    the same attack now: decision, ban stored: ["CHALLENGE", false]

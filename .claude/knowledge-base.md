@@ -45,7 +45,7 @@ milestone brings what). They describe the goal; the engine and auditor docs desc
 - The fixes for BUG-002 and BUG-003 (`engine/bugs.md`) are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).
 - The old demo app's browser code skips password, tel and number fields but sends the real keys typed everywhere else
   (`legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:18`, `:126`, P-004).
-- The open security holes, each with a test that shows it: `docs/journal/problems.md` and `attacks/security/RESULT.md`. M1 closes them
+- The open security holes are in `docs/journal/problems.md`; those that were attacked have a test, in `attacks/security/RESULT.md`. M1 closes them
   (`specs/002-security-fixes/plan.md`).
 - The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005). The engine runs without it (`engine/assets/README.md`).
 
