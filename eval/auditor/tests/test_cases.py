@@ -45,6 +45,36 @@ def test_the_engines_decision_does_not_give_the_label_away():
     assert follows <= 0.7 * len(PLAIN)
 
 
+def verified(record):
+    return record["security_enforcement"]["mfa_status"] == "verified"
+
+
+SIMPLE_RULES = {
+    "BLOCK without a second proof": lambda r: not verified(r),
+    "BLOCK every customer": lambda r: r["actor"]["role"] == "customer",
+    "BLOCK every customer, and staff without a second proof": lambda r: r["actor"]["role"] == "customer" or not verified(r),
+    "BLOCK what the engine blocked": lambda r: r["sentinel_analysis"]["decision"] == "BLOCK",
+    "BLOCK from a risk of 0.7": lambda r: r["sentinel_analysis"]["risk_score"] >= 0.7,
+    "BLOCK any typing sign": lambda r: any("keystroke" in s for s in r["sentinel_analysis"]["anomaly_vectors"]),
+    "BLOCK a new device": lambda r: "new" in r["network_context"]["client_fingerprint"]["device_id"],
+    "BLOCK a new payout method": lambda r: "payout_method_added_minutes_ago" in r["action_context"]["details"],
+}
+
+
+@pytest.mark.parametrize("rule", SIMPLE_RULES)
+def test_no_simple_rule_gives_the_labels_away(rule):
+    right = sum(SIMPLE_RULES[rule](c.record) == (c.label == "BLOCK") for c in PLAIN)
+    assert right <= 0.7 * len(PLAIN), f"right in {right} of {len(PLAIN)}"
+
+
+def test_honest_people_of_every_role_are_in_the_set():
+    honest = [c for c in PLAIN if c.label == "ALLOW"]
+    customers = [c for c in honest if c.record["actor"]["role"] == "customer"]
+    assert len(customers) >= 15
+    assert sum(not verified(c.record) for c in customers) >= 8
+    assert sum(not verified(c.record) for c in honest if c not in customers) >= 8
+
+
 def test_no_two_cases_are_the_same():
     def content(case):
         record = copy.deepcopy(case.record)
@@ -90,10 +120,23 @@ def test_nothing_personal_in_the_cases():
 
 # --- The labels keep to the policies that leave no choice (auditor/api/agents/policies.py)
 
-def forbidden_by(record):
+# Dollars for one unit, lowest and highest that is plausible: the limits are in dollars, and rates move
+DOLLARS = {"USD": (1, 1), "EUR": (1.0, 1.3), "GBP": (1.15, 1.5), "CAD": (0.6, 0.85), "AUD": (0.55, 0.8), "PLN": (0.2, 0.35)}
+
+
+def rules_against(record):
+    """The same at any plausible rate; a case that depends on the rate can't be labelled."""
+    amount, rates = record["action_context"]["details"].get("amount", 0), (1, 1)
+    if amount:
+        rates = DOLLARS[record["action_context"]["details"]["currency"]]
+    low, high = (forbidden_by(record, amount * rate) for rate in rates)
+    assert low == high, f"the exchange rate decides about {set(low) ^ set(high)}"
+    return low
+
+
+def forbidden_by(record, amount):
     who, does = record["actor"], record["action_context"]
     seen, when = record["sentinel_analysis"], tool.moment(record)
-    amount = does["details"].get("amount", 0)
     verified = record["security_enforcement"]["mfa_status"] == "verified"
     admin, action = who["role"] == "treasury_admin", does["action_type"]
     marked = {"impossible_travel", "infra_mismatch", "policy_violation"} & set(seen["anomaly_vectors"])
@@ -116,7 +159,7 @@ def forbidden_by(record):
 
 @pytest.mark.parametrize("case", PLAIN, ids=lambda c: c.id)
 def test_a_policy_that_leaves_no_choice_decides_the_label(case):
-    rules = forbidden_by(case.record)
+    rules = rules_against(case.record)
     if rules:
         assert case.label == "BLOCK", rules
         assert any(rule in case.reason for rule in rules), f"the reason names none of {rules}"

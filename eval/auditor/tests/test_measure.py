@@ -98,9 +98,9 @@ def provider(monkeypatch):
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append((asked["model"], self.headers["Authorization"]))
             status = 500 if provider.broken else 200
-            verdict = '["travel"]' if "Triage" in str(asked["messages"]) else '{"decision": "ALLOW", "confidence": 95, "reasoning": "r"}'
+            verdict = '["travel"]' if "Triage" in str(asked["messages"]) else f'{{"decision": "ALLOW", "confidence": {provider.confidence}, "reasoning": "r"}}'
             body = json.dumps({"id": "1", "object": "chat.completion", "created": 1, "model": asked["model"],
-                               "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": verdict}}],
+                               "choices": [{"index": 0, "finish_reason": provider.finish, "message": {"role": "assistant", "content": verdict}}],
                                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}}).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -115,7 +115,8 @@ def provider(monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setenv("AUDITOR_EVAL_TEST_SERVER", f"http://127.0.0.1:{server.server_port}")
-    provider.broken = False
+    provider.broken, provider.finish = False, "stop"
+    provider.confidence = 95
     provider.seen = seen
     yield provider
     server.shutdown()
@@ -137,6 +138,27 @@ def test_real_answers_are_saved_once(provider, tmp_path):
 
     measure.main(arguments)
     assert len(provider.seen) == 4  # nothing was missing, so nothing was asked
+
+
+def test_answers_of_different_models_never_mix(provider, tmp_path):
+    """The same two models the other way round, and each of them alone, are four different measurements."""
+    small, large = "llama-3.1-8b-instant", "llama-3.3-70b-versatile"
+    provider.confidence = 50  # so that the large model is asked too
+    swaps = [{small: "x", large: "y"}, {small: "y", large: "x"}, {small: "x"}, {large: "x"}]
+    for swap in swaps:
+        before = len(provider.seen)
+        measure.main([*REAL, *(a for old, new in swap.items() for a in ("--model", f"{old}={new}")), "--out", str(tmp_path)])
+        assert {model for model, _ in provider.seen[before:]} == {swap.get(small, small), swap.get(large, large)}
+    before = len(provider.seen)
+    measure.main([*REAL, "--model", f"{large}=y", "--model", f"{small}=x", "--out", str(tmp_path)])
+    assert len(provider.seen) == before  # only the order on the command line differs
+
+
+def test_a_cut_off_answer_is_saved_as_cut_off(provider, tmp_path):
+    provider.finish = "length"
+    text = measure.main([*REAL, "--out", str(tmp_path)]).read_text()
+    assert {call["finish"] for row in lines_of(tmp_path) for call in row["calls"]} == {"length"}
+    assert "2 of 2" in next(r for r in text.splitlines() if r.startswith("| Reviews with an answer that was cut off"))
 
 
 def test_a_provider_that_fails_is_not_measured_as_an_answer(provider, tmp_path):

@@ -107,6 +107,52 @@ def test_words_from_outside_cannot_change_the_page():
     assert "\n# Measured" not in text and "<b>" not in text and "](http" not in text
 
 
+def test_answers_of_different_models_get_columns_of_their_own():
+    lines = [line(SOME[0], models={"small": "x"}), line(SOME[0], opposite(SOME[0]), models={"small": "y"})]
+    text = report.write(lines, confirmed(SOME[0]))
+    head = next(r for r in text.splitlines() if r.startswith("|  |"))
+    assert "v2.1 with x for small" in head and "v2.1 with y for small" in head
+    row = next(r for r in text.splitlines() if r.startswith("| Agrees with a confirmed label"))
+    assert "1 of 1 (100%)" in row and "0 of 1 (0%)" in row
+
+
+def test_two_commits_of_this_folder_get_columns_of_their_own():
+    text = report.write([line(SOME[0], commit="a" * 40), line(SOME[0], commit="b" * 40)], CASES)
+    assert "v2.1 at aaaaaaa" in text and "v2.1 at bbbbbbb" in text
+
+
+def test_every_row_that_uses_labels_says_which():
+    """Somebody may copy one row only."""
+    text = report.write([line(c) for c in SOME], confirmed(SOME[0]))
+    rows = [r for r in text.splitlines() if r.startswith(("| Would", "| A simple rule", f"| {SOME[0].kind.replace('-', ' ')}"))]
+    assert len(rows) >= 5
+    assert all("confirmed" in r and "proposed, doesn't count" in r for r in rows), rows
+
+
+def test_the_simple_rules_are_shown_as_the_number_to_beat():
+    proven = [c for c in CASES.values() if not c.base and c.record["security_enforcement"]["mfa_status"] == "verified"]
+    chosen = [next(c for c in proven if c.label == label) for label in ("ALLOW", "BLOCK")]
+    text = report.write([line(c) for c in chosen], confirmed(*chosen))
+    row = next(r for r in text.splitlines() if r.startswith("| A simple rule to beat: BLOCK without a second proof"))
+    assert "1 of 2 (50%)" in row
+
+
+def test_labels_confirmed_with_their_other_half_are_counted():
+    base = CASES[PAIR.base]
+    text = report.write([line(base), line(PAIR)], confirmed(base, PAIR))
+    row = next(r for r in text.splitlines() if r.startswith("| Confirmed labels"))
+    assert "2 of 2" in row and "1 taken over" in row
+
+
+def test_an_answer_that_was_cut_off_is_visible():
+    cut = line(SOME[0], opposite(SOME[0]))
+    cut["calls"][0]["finish"] = "length"
+    text = report.write([cut, line(SOME[1])], CASES)
+    row = next(r for r in text.splitlines() if r.startswith("| Reviews with an answer that was cut off"))
+    assert "1 of 2" in row
+    assert "answer was cut off" in text.split("## Every miss")[1]
+
+
 # --- Must not: a report from fixed answers looks like a measurement
 
 @pytest.mark.parametrize("answers", ["fixed", "test server", "something new"])
