@@ -135,7 +135,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - PRIV-30 (auditor) puts its big records straight into the database, because the engine refuses them since issue 20.
   - PRIV-3 counts a refusal (503) as not trusted.
   - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21), and of the two auditor tests on `073e0c2` (issues 21 and 24
-    together, just before this fix). The first full run was on `125f734`; tests touched after it were run again on the final code, see RESULT.md.
+    together, just before this fix). The first full run was on `125f734`; the tests touched after it were run again on `ea6c8c0`.
 - **Changed with the fix of issue 23**, because a device is known only after the app's own proof:
   - The owners in the tests pass that proof once (`own_session()`); strangers, bots and made-up new accounts never do. Without it the owner would be asked for
     more proof, and a test could pass because nobody gets in at all.

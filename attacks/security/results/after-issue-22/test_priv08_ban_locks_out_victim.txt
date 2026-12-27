@@ -4,7 +4,7 @@ test_owner_keeps_access_after_the_clicks_of_the_video (__main__.LockOut.test_own
 Clicks without mouse movement, as in the video. Since issue 22 they alone are no block any more, only a CHALLENGE. ... ok
 
 ----------------------------------------------------------------------
-Ran 3 tests in 2.002s
+Ran 3 tests in 2.352s
 
 OK
     owner before: ["ALLOW", "NORMAL"]

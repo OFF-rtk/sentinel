@@ -667,6 +667,8 @@ developer), **Open** (not decided).
   stranger with a few sessions could use it up and lock the owner out).
 - **Refused requests (413, 422, 401, 403, 404) don't count** for a limit: they have no session that can be trusted, nothing is stored for them, and
   counting them would let someone use up another's limit.
+- **A blocked session that ended is still blocked**: its questions get BLOCK, its batches 403, never a 404, because an app starts a new session after a
+  404. The guide's client starts none after a BLOCK. *Rejected*: only telling apps so in the guide (one that forgets gets around the block).
 - **Old bans** in Redis are never read any more. One that exists when the new version starts has no effect and expires by itself.
 - **No record, no answer**: 503 when Postgres is away. The cost: the app needs its own rule for that case.
 
