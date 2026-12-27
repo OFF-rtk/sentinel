@@ -8,7 +8,7 @@ posts/
   001-no-numbers/
     post.md                   LinkedIn text, X text, evidence, status, links once posted
     media/                    images, charts, diagrams, clips to attach
-  002-.../                    not in the public repo yet (D-026)
+  002-.../                    not in the public repo yet
 ```
 
 Rules (D-006):
@@ -23,7 +23,7 @@ Rules (D-006):
 | # | Post | Status |
 |---|---|---|
 | 001 | [My security project had no numbers](001-no-numbers/post.md) | Draft |
-| 002 | Details held back until fixed (D-026) | Draft |
+| 002 | Not in the public repo yet | Draft |
 | 003 | [My docs were ahead of my code](003-docs-vs-code/post.md) (M0) | Draft |
 
 ## Ideas
