@@ -243,10 +243,26 @@ async def start_session(payload: SessionPayload):
     return SessionResponse(session_id=session_id)
 
 
+class SessionIsBlocked(HTTPException):
+    """The session has ended, its block has not."""
+    
+    def __init__(self, block: Block) -> None:
+        super().__init__(status.HTTP_403_FORBIDDEN, "This session is blocked")
+        self.block = block
+
+
 def check_owner(session_id: str, user_id: str) -> SessionState:
-    """The session, if the app started it for this user. Raises RedisError when it can't be read."""
+    """
+    The session, if the app started it for this user. Raises RedisError or RecordError when that can't be read.
+    
+    A session ends 30 minutes after its last use, a block after an hour. In between there is no 404: it tells an app to start
+    a new session, and that one isn't blocked.
+    """
     session = state.repo.get_started_session(session_id)
     if session is None:
+        block = state.audit_logger.find_block(session_id, user_id, None)
+        if block and block.stops:
+            raise SessionIsBlocked(block)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such session, or it has ended. Start one with POST /sessions")
     if session.user_id != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another user")
@@ -257,7 +273,7 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
     """Before anything of a batch is stored: whose session it is, then the limit per second."""
     try:
         check_owner(payload.session_id, payload.user_id)
-    except RedisError as e:
+    except (RedisError, RecordError) as e:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY
     
@@ -363,16 +379,19 @@ async def evaluate(payload: EvaluatePayload):
 def answer(payload: EvaluatePayload) -> EvaluateResponse:
     """Whose session it is, then the limits, then a block, then the question itself."""
     user_id = payload.request_context.user_id
+    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
+    block: Optional[Block] = None
     try:
         session = check_owner(payload.session_id, user_id)
+        if session.device_id != device_id:  # also when the question leaves out a device that the session has
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
+    except SessionIsBlocked as e:
+        block = e.block
     except RedisError as e:
         logger.error(f"Session could not be read: {e}")
         result = EvaluateResponse(decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None, block_reason=None)
         state.audit_logger.save(payload, result)
         return result
-    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
-    if session.device_id != device_id:  # also when the question leaves out a device that the session has
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
     
     # Counted before the block is answered, so a blocked session is limited too
     if not state.repo.check_eval_rate_limit(payload.session_id, user_id):
@@ -381,7 +400,7 @@ def answer(payload: EvaluatePayload) -> EvaluateResponse:
             detail="Rate limit exceeded (max 10 evaluations/sec in a session, 30 for a user)"
         )
     
-    block = state.audit_logger.find_block(payload)
+    block = block or state.audit_logger.find_block(payload.session_id, user_id, device_id)
     if block and block.stops:
         return answer_blocked(payload, block)
     return state.orchestrator.evaluate(payload, strict=block is not None)

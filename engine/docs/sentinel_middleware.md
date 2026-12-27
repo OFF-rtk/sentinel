@@ -479,8 +479,8 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 
 - **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
   for 24 hours.
-- **Never start a new session for the same login.** The session can end before the block does (30 minutes after its last use), and a new one isn't
-  blocked. The client in [9.2](#92-python-backend-middleware) remembers the BLOCK, starts no new session and answers BLOCK from then on.
+- **Never start a new session for the same login.** A new one isn't blocked. The engine helps: until the block is over, a blocked
+  session that has ended gets BLOCK or a 403, never a 404. The client in [9.2](#92-python-backend-middleware) remembers the BLOCK, starts no new session and answers BLOCK from then on.
 - **A client that asks on** gets BLOCK with mode `BANNED` once per 10 seconds, and a 429 with `Retry-After` in between.
 
 ---

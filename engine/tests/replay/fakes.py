@@ -127,7 +127,7 @@ class FakeDatabase:
         return []
 
     def _select_block(self, p):
-        found = [{"id": b["id"], "stops": b["session_id"] == p["session_id"] and b["ends_at"] > p["now"],
+        found = [{"id": b["id"], "stops": (b["session_id"], b["user_id"]) == (p["session_id"], p["user_id"]) and b["ends_at"] > p["now"],
                   "seconds_left": math.ceil((b["ends_at"] - p["now"]).total_seconds())} for b in self._blocks
                  if (b["session_id"] == p["session_id"] or (p["device_id"] and (b["user_id"], b["device_id"]) == (p["user_id"], p["device_id"])))
                  and b["created_at"] > p["strict_since"]]
