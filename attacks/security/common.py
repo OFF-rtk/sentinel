@@ -7,7 +7,21 @@ PROJECT = os.environ.get("SECTEST_PROJECT", "sentinel-sectest")
 PORTS = int(os.environ.get("SECTEST_PORTS", "10000"))  # added to the normal stack's ports, as in setup.sh
 if not re.fullmatch(r"sentinel-sectest(-[a-z0-9]+)?", PROJECT) or PORTS < 1000:
     raise SystemExit("Only a test copy may be attacked: SECTEST_PROJECT must start with sentinel-sectest, SECTEST_PORTS must be 1000 or more")
-ENGINE = f"http://127.0.0.1:{8100 + PORTS}"
+STACK = os.environ.get("SECTEST_STACK")
+if STACK and f"name: {PROJECT}" not in pathlib.Path(STACK, "compose.yaml").read_text().splitlines():
+    raise SystemExit(f"SECTEST_STACK is not the folder of {PROJECT}, stopping")
+
+
+def address(service, inside, normal):
+    """The service's address, but only if that port belongs to the copy: else a test talks to another program and may pass wrongly."""
+    ours = f"127.0.0.1:{normal + PORTS}"
+    got = subprocess.run(["docker", "port", f"{PROJECT}-{service}-1", str(inside)], capture_output=True, text=True, timeout=60).stdout.split()
+    if ours not in got:
+        raise SystemExit(f"{ours} doesn't belong to {PROJECT}-{service}-1. Is the copy running, and is SECTEST_PORTS the one from setup.sh?")
+    return f"http://{ours}"
+
+
+ENGINE = address("engine", 8000, 8100)
 
 
 def _exec(service, *cmd):

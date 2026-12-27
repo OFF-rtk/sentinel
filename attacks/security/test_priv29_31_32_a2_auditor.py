@@ -8,7 +8,7 @@ SCRIPT = pathlib.Path(__file__).with_name("auditor_queue_inside.py").read_text()
 
 def review_queue(watch, answers, seconds=0):
     case = json.dumps({"watch": watch, "answers": answers, "seconds": seconds})
-    out = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
+    out = subprocess.run(["docker", "compose", "-p", PROJECT, "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
                          cwd=STACK, input=SCRIPT, capture_output=True, text=True, timeout=400)
     if "RESULT" not in out.stdout:
         raise RuntimeError(out.stderr[-800:])

@@ -14,7 +14,7 @@ We attacked our own engine, auditor and dashboard to check a list of suspected s
 - "Same code in `v2.1`" in the results means that the code was read and compared, not run.
 
 ## Rules when you run this
-- Only attack your own copy on your own computer. The addresses in the tests are fixed to `127.0.0.1` on purpose.
+- Only attack your own copy on your own computer. The addresses in the tests are fixed to `127.0.0.1` on purpose, and the tests stop if the name, the folder or a port isn't the copy's.
 - The copy has its own Docker project (`sentinel-sectest` by default, never `sentinel`), ports, volumes and images, so a normal Sentinel stack can keep running next to it.
 - **One thing at a time on one copy.** Tests share the engine's log and its database. PRIV-6 once passed wrongly here, because the recorder was typing into the same log.
 - Some tests stop the copy's database, fill its Redis, or stop its dashboard. Never point them at a stack you need.
@@ -23,7 +23,11 @@ We attacked our own engine, auditor and dashboard to check a list of suspected s
 You need Linux with Docker and Docker Compose, git, Bash, Python 3 with `requests`, and Firefox for one test. About 5 GB of memory was available when we ran it; less wasn't tried. Our versions: Fedora 45, Docker 29.10, Compose 5.8, Python 3.15, requests 2.34, Firefox 162; for the videos ffmpeg 9.0 and KWin 6.8. Run everything from this folder.
 
 ```bash
-# 1. Build and start the isolated copy: <repo> is a local clone of Sentinel, <copy> a folder that doesn't exist yet
+# 0. The repo, with its whole history: a ZIP file or `--depth 1` doesn't have the attacked commit
+git clone https://github.com/OFF-rtk/sentinel.git <repo>
+cd <repo>/attacks/security
+
+# 1. Build and start the isolated copy: <repo> is that clone, <copy> a folder that doesn't exist yet
 bash setup.sh <repo> <copy>
 export SECTEST_STACK=<copy>      # use the full path
 
@@ -43,7 +47,7 @@ bash cleanup.sh "$SECTEST_STACK"
 | Auditor | `127.0.0.1:18101`, but it stays off: the tests start it for each case |
 
 - `setup.sh` clones the repo, removes the link to GitHub, checks out the attacked commit, changes the project name, ports and image names, writes new random passwords to the copy's own `.env`, builds and starts. It stops if a port or image of the normal stack is left in the settings.
-- **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above. Keep it at 24000 or less: Linux uses ports from 32768 on for its own temporary connections.
+- **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above. Keep it at 24000 or less: Linux uses ports from 32768 on for its own temporary connections. Let the numbers of two copies differ by 6000 or more: with some smaller differences, 5000 for example, one copy's engine wants the port of the other's dashboard.
 - **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. Some fixes, such as service keys, will need changes in `common.py` first, because its requests carry no key.
 - **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose up -d --wait --no-deps dashboard`.
 - No language model key is needed.
@@ -106,5 +110,6 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - The script doesn't save a video whose outcome doesn't match its captions. For a video after a fix, change the last captions and that check first.
 
 ## Left out, or changed for this repo
-- **Left out**: the outputs of PRIV-22's first four tries, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
-- **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests themselves are the ones that ran.
+- **Left out**: the outputs of PRIV-22's first, third and fourth try, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
+- **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests stop when a folder or port isn't the copy's.
+- **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
