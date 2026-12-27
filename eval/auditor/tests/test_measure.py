@@ -1,0 +1,159 @@
+"""One command measures any version, with fixed answers unless --real is given (FR-002). No model is ever asked here."""
+
+import json
+import re
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+
+import cases as tool
+import measure
+from conftest import REPO
+
+ALL = tool.load()
+
+
+def lines_of(folder):
+    return [json.loads(row) for path in folder.glob("*.jsonl") for row in path.read_text().splitlines()]
+
+
+@pytest.fixture(scope="module")
+def both(tmp_path_factory):
+    """The old review and today's, on all cases, with a key in the environment that must not be used."""
+    folder = tmp_path_factory.mktemp("both")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("GROQ_API_KEY", "a-key-that-must-not-be-used")
+        path = measure.main(["--versions", "v2.1", ".", "--out", str(folder)])
+    return lines_of(folder), path
+
+
+def test_both_versions_review_the_same_cases(both):
+    lines, _ = both
+    for version in ("v2.1", "this folder"):
+        mine = [row for row in lines if row["version"] == version]
+        assert sorted(row["case"] for row in mine) == sorted(ALL)
+        assert all(row["record"] == tool.fingerprint(ALL[row["case"]].record) for row in mine)
+        assert not [row for row in mine if row["outcome"] == "FAILED"]
+        assert len({row["outcome"] for row in mine}) >= 2
+
+
+def test_the_commit_of_each_version_is_noted(both):
+    tag = subprocess.run(["git", "rev-parse", "v2.1^{commit}"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    commits = {row["version"]: row["commit"] for row in both[0]}
+    assert commits["v2.1"] == tag
+    assert re.match(r"[0-9a-f]{40}", commits["this folder"])
+
+
+def test_the_old_code_itself_ran(both):
+    """v2.1 takes an answer it can't read for a BLOCK; today such a case waits for a person (issue 24)."""
+    unreadable = {row["case"] for row in both[0] if row["calls"] and "no JSON" in row["calls"][-1]["text"]}
+    assert unreadable
+    outcomes = {(row["version"], row["outcome"]) for row in both[0] if row["case"] in unreadable}
+    assert outcomes == {("v2.1", "BLOCK"), ("this folder", "PERSON")}
+
+
+def test_the_report_of_fixed_answers_says_so_everywhere(both):
+    _, path = both
+    assert path.name.startswith("NOT-A-MEASUREMENT")
+    text = path.read_text()
+    first = text.splitlines()[0]
+    assert "NOT A MEASUREMENT" in first and "not confirmed" in first
+    for part in ("v2.1", "this folder", "llama-3.1-8b-instant", "Agrees with", "Cost of a review", "Time of a review", "## NOT A MEASUREMENT: Every miss"):
+        assert part in text, part
+
+
+def test_no_model_was_asked_although_there_was_a_key(both):
+    assert {row["answers"] for row in both[0]} == {"fixed"}
+    assert "must-not-be-used" not in json.dumps(both[0])
+
+
+def test_five_runs(tmp_path):
+    chosen = list(ALL)[:3]
+    measure.main(["--versions", ".", "--runs", "5", "--only", *chosen, "--out", str(tmp_path)])
+    assert sorted((row["case"], row["run"]) for row in lines_of(tmp_path)) == sorted((c, n) for c in chosen for n in range(1, 6))
+
+
+@pytest.mark.parametrize("arguments, words", [
+    (["--versions", ".", "--real"], "GROQ_API_KEY"),
+    (["--versions", "no-such-version"], "no-such-version"),
+    (["--versions", ".", "--only", "no-such-case"], "no-such-case"),
+])
+def test_what_cannot_be_measured_stops_with_a_reason(tmp_path, monkeypatch, arguments, words):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match=words):
+        measure.main([*arguments, "--out", str(tmp_path)])
+    assert not list(tmp_path.iterdir())
+
+
+# --- The path to a real provider, tried against a server on this computer
+
+@pytest.fixture
+def provider(monkeypatch):
+    seen = []
+
+    class Answer(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((asked["model"], self.headers["Authorization"]))
+            status = 500 if provider.broken else 200
+            verdict = '["travel"]' if "Triage" in str(asked["messages"]) else '{"decision": "ALLOW", "confidence": 95, "reasoning": "r"}'
+            body = json.dumps({"id": "1", "object": "chat.completion", "created": 1, "model": asked["model"],
+                               "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": verdict}}],
+                               "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}}).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("AUDITOR_EVAL_TEST_SERVER", f"http://127.0.0.1:{server.server_port}")
+    provider.broken = False
+    provider.seen = seen
+    yield provider
+    server.shutdown()
+
+
+CHOSEN = [c.id for c in ALL.values() if c.record["sentinel_analysis"]["decision"] == "BLOCK"][:2]
+REAL = ["--versions", "v2.1", "--real", "--only", *CHOSEN]
+
+
+def test_real_answers_are_saved_once(provider, tmp_path):
+    arguments = [*REAL, "--model", "llama-3.1-8b-instant=openai/gpt-oss-20b", "--out", str(tmp_path)]
+    path = measure.main(arguments)
+    assert [model for model, _ in provider.seen] == ["openai/gpt-oss-20b"] * 4
+    rows = lines_of(tmp_path)
+    assert [(row["outcome"], row["calls"][0]["input"], row["calls"][0]["output"]) for row in rows] == [("ALLOW", 100, 10)] * 2
+    assert "in place of llama-3.1-8b-instant" in path.read_text()
+    assert path.read_text().startswith("# NOT A MEASUREMENT")  # this server is not Groq
+    assert "test-key" not in path.read_text() + json.dumps(rows)
+
+    measure.main(arguments)
+    assert len(provider.seen) == 4  # nothing was missing, so nothing was asked
+
+
+def test_a_provider_that_fails_is_not_measured_as_an_answer(provider, tmp_path):
+    provider.broken = True
+    with pytest.raises(SystemExit, match="2 reviews are missing"):
+        measure.main([*REAL, "--out", str(tmp_path)])
+    assert lines_of(tmp_path) == []
+
+    provider.broken = False
+    measure.main([*REAL, "--out", str(tmp_path)])
+    assert len(lines_of(tmp_path)) == 2
+
+
+def test_a_report_can_be_made_again_without_a_key(provider, tmp_path, monkeypatch):
+    path = measure.main([*REAL, "--out", str(tmp_path)])
+    text = path.read_text()
+    path.unlink()
+    monkeypatch.delenv("GROQ_API_KEY")
+    again = measure.main(["--report", *map(str, tmp_path.glob("*.jsonl")), "--out", str(tmp_path)])
+    assert again.read_text() == text
