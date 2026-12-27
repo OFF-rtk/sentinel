@@ -182,7 +182,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium once others can reach the dashboard.
 - **Suggested fix**: count per account and per real address.
 - **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv15-16-33-34.txt`: **harder, not closed**. After 3 wrong logins by a stranger, the analyst gets in from a browser that logged in to that account before (200). From a new browser still 429, so the test above still fails.
 
 ## Signals that never fire
 
@@ -241,7 +241,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: count reviews after triage, and put the engine's blocks first.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. The attack is reviewed first; the 5 harmless ones are cleared without the AI. The test now reads the review's stored result, because a review no longer changes a ban.
 
 ### PRIV-29: junk requests hold up real reviews
 - **What we did**: 6 questions with made-up users and sessions, then an attack, at an assumed 2 seconds per model call.
@@ -252,7 +252,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: skip unknown sessions, and put the engine's blocks first.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds. Limit: made-up records that the engine blocks can still delay other blocks, until issue 21.
 
 ## The AI reviewer
 
@@ -265,7 +265,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: the AI only recommends, fixed rules act, only a person lifts a ban.
 - **Files**: `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py`, `results/p011-output.txt`, `p011-priv11-priv19.md`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/p011-priv11-priv19.txt`: passes, test unchanged. The ban stays as the engine set it, and no answer sets one. Not tested: a real language model.
 
 ### PRIV-31: an unclear AI answer lifts a ban
 - **What we did**: an engine BLOCK with a ban; the AI answered "CHALLENGE", "block" or nothing.
@@ -276,7 +276,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: accept only exact verdicts and send the rest to a person.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. The ban was kept all three times.
 
 ### PRIV-32: pardoned, then banned again by your own retries
 - **What we did**: an attack and 2 tries while banned; fixed answers: ALLOW for the attack, BLOCK for the tries.
@@ -287,7 +287,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: mark tries made while banned and don't review them.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes, but the test asks something else now, because the AI can't pardon any more: three reviews (ALLOW, BLOCK, BLOCK) left the engine's 5-minute ban as it was. The tries are still reviewed until the engine marks them (issue 22).
 
 ## Overloading it
 
@@ -333,7 +333,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for the analysts.
 - **Suggested fix**: limit the details, and send summaries to the feed.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv30-dashboard.txt`, `priv30-auditor.txt`: passes. With 25 records of 6 MB the feed answers in 0.92 seconds and the dashboard uses 60 of 384 MB. New test for the auditor: 10 records of 6 MB are never sent to the AI (5 waited for a person within the test, the other 5 for their turn), and an attack after them was reviewed in 0.6 seconds. The engine still stores such records (issue 20).
 
 ### PRIV-26: a banned user has no speed limit
 - **What we did**: 60 quick calls as a banned user.
@@ -368,7 +368,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low today.
 - **Suggested fix**: check the role without that header, and don't skip addresses by their ending.
 - **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv15-16-33-34.txt`: passes, test unchanged. Every address without a login is sent to the login.
 
 ### PRIV-33: a strange amount makes a case impossible to open
 - **What we did**: two blocked withdrawals, one with amount 400 and one with `{"a": 1}`, opened in Firefox.
@@ -379,7 +379,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: check the type on input, show amounts as text, add an error page.
 - **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv15-16-33-34.txt`: passes, test unchanged. Both cases open in Firefox.
 
 ### PRIV-34: "don't remember me" gives a longer login
 - **What we did**: logged in with `rememberMe: false` and read the session's end time.
@@ -390,7 +390,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low.
 - **Suggested fix**: refuse or ignore the field in our sign-in route.
 - **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
-- **After the fix**: 
+- **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv15-16-33-34.txt`: passes, test unchanged. 12 hours.
 
 ## Second run, on a copy built from nothing
 After the study we removed the copy, built it again with `setup.sh` and ran every test with `run.sh` (26 minutes). All 19 test files gave the same number of passed and failed tests as before. Outputs: `results/rerun-from-nothing/`. The Docker images were built from cached layers, so a first build takes longer than our 18 seconds. The videos were not recorded again.
@@ -427,6 +427,6 @@ No hole on the list turned out to be completely wrong. These are weaker than the
 - **PRIV-9** (what is sent to the hosted model): not run.
 - **PRIV-10 and PRIV-14**: measured or read by others, not run here.
 - **PRIV-13**: closed before the study.
-- **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).
+- **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30; tested with issue 24's fix only); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).
 - **Rates for real people**: detection and false alarms were not measured.
 - **`v2.1` itself**: its code was read, not run.

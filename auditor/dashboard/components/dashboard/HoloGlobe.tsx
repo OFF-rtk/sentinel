@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useMemo } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
-import { LogEntry } from "@/app/page";
+import type { LogEntry } from "@/lib/records";
+import { number, text } from "@/lib/text";
 
 const SENTINEL_HQ = { lat: 19.0760, lng: 72.8777, name: "HQ", color: "#00ff41", size: 1.2 };
 
@@ -27,18 +28,18 @@ export default function HoloGlobe({ logs }: { logs: LogEntry[] }) {
     // Use lat/lng directly from audit log geo_location (populated by GeoLite2)
     const validLogs = logs.filter(l => {
       const geo = l.payload.network_context?.geo_location;
-      return geo && geo.lat != null && geo.lng != null;
+      return typeof geo?.lat === "number" && typeof geo.lng === "number";
     });
 
     const mappedPoints = validLogs.map(log => {
       const geo = log.payload.network_context!.geo_location!;
-      const isRisk = (log.payload.sentinel_analysis?.risk_score || 0) > 0.5;
-      const country = geo.country || "??";
-      const city = geo.city || "";
+      const isRisk = number(log.payload.sentinel_analysis?.risk_score) > 0.5;
+      const country = text(geo.country, "??");
+      const city = text(geo.city);
 
       return {
-        lat: geo.lat,
-        lng: geo.lng,
+        lat: number(geo.lat),
+        lng: number(geo.lng),
         name: city ? `${city}, ${country}` : country,
         color: isRisk ? "#ef4444" : "#22c55e",
         size: 0.5,

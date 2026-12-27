@@ -7,7 +7,8 @@ import { usePolling } from "@/lib/usePolling";
 import AgentCard from "@/components/dashboard/investigate/AgentCard";
 import InspectorPanel from "@/components/dashboard/investigate/InspectorPanel";
 import MetadataPanel from "@/components/dashboard/investigate/MetadataPanel";
-import type { LogEntry } from "@/app/page";
+import type { LogEntry, Review } from "@/lib/records";
+import { text } from "@/lib/text";
 import Link from "next/link";
 import { ArrowLeft, Play, Activity } from "lucide-react";
 
@@ -15,7 +16,7 @@ type Trace = {
     id: string;
     agent_role: string;
     status: string;
-    output: { msg?: string; risk?: string; verdict?: string; action?: string };
+    output: { msg?: unknown; risk?: unknown; verdict?: unknown; action?: unknown };
     created_at: string;
 };
 
@@ -28,28 +29,46 @@ const COLUMN_CONFIG: Record<string, number> = {
     'intel': 2,
     'judge': 3,
     'ciso': 3,      // CISO stacks with Judge
-    'enforcer': 4
+    'enforcer': 4   // Only in reviews from before the AI's answer lost its effect (issue 24)
 };
 
 const COL_WIDTH = 350;
 const ROW_HEIGHT = 180;
+
+/** What the review ended in. It never sounds like something was done: the AI only recommends (D-060). */
+function ReviewResult({ review }: { review: Review }) {
+    const waits = review.outcome === "WAITS_FOR_PERSON";
+    return (
+        <div role="status" className={`flex-none px-4 py-2 border-b border-zinc-800 text-xs break-words ${waits ? "bg-amber-950/60 text-amber-200" : "bg-zinc-900 text-zinc-300"}`}>
+            <strong>
+                {waits ? "Waits for a person."
+                    : review.outcome === "RECOMMENDED" ? `The AI recommends ${review.recommendation}. This changed nothing.`
+                        : "No review by the AI was needed."}
+            </strong>{" "}
+            {text(review.reason)}
+        </div>
+    );
+}
 
 export default function InvestigationPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
 
     // State
     const [log, setLog] = useState<LogEntry | null>(null);
+    const [review, setReview] = useState<Review | null>(null);
+    const [missing, setMissing] = useState(false);
     const [traceHistory, setTraceHistory] = useState<Trace[]>([]);
     const [visibleCount, setVisibleCount] = useState<number>(0);
     const [isReplaying, setIsReplaying] = useState(false);
     const [selectedNode, setSelectedNode] = useState<Node | null>(null);
 
     // Fetch Logic: new steps show up at once, unless a replay is running
-    usePolling<{ log: LogEntry; traces: Trace[] }>(`/api/logs/${encodeURIComponent(id)}`, ({ log, traces }) => {
+    usePolling<{ log: LogEntry; traces: Trace[]; review: Review | null }>(`/api/logs/${encodeURIComponent(id)}`, ({ log, traces, review }) => {
         setLog((shown) => shown ?? log);
         setTraceHistory((shown) => shown.length === traces.length ? shown : traces);
+        setReview((shown) => shown ?? review); // the first result stays
         if (!isReplaying) setVisibleCount(traces.length);
-    });
+    }, () => setMissing(true));
 
     // Replay Logic
     const runReplay = useCallback(() => {
@@ -90,8 +109,8 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
                 data: {
                     role: 'trigger',
                     title: 'INCOMING SIGNAL',
-                    content: `${log.payload.action_context?.action_type || 'Event'} via ${log.payload.network_context?.ip_address}`,
-                    fullOutput: log.payload,
+                    content: `${text(log.payload.action_context?.action_type, 'Event')} via ${text(log.payload.network_context?.ip_address, 'unknown')}`,
+                    fullOutput: log.cut?.start ?? log.payload,
                     status: 'SUCCESS', // Always green
                     timestamp: log.created_at
                 }
@@ -111,15 +130,16 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
             const yPos = rowIndex * ROW_HEIGHT;
             columnDepths[colIndex] += 1;
 
-            let content = trace.output.msg || "Processing...";
+            let content = text(trace.output.msg, "Processing...");
             let badge = null, badgeColor = "";
 
             if (trace.agent_role === "TRIAGE" && trace.status === "COMPLETED") {
                 content = trace.output.risk === "HIGH" ? `Risk HIGH. Vectors detected.` : `Risk LOW.`;
             }
             if ((trace.agent_role === "JUDGE" || trace.agent_role === "CISO") && trace.output.verdict) {
-                badge = trace.output.verdict;
-                badgeColor = badge === "BLOCK" ? "border-red-500 text-red-500" : "border-green-500 text-green-500";
+                badge = text(trace.output.verdict);
+                badgeColor = badge === "BLOCK" ? "border-red-500 text-red-500"
+                    : badge === "ALLOW" ? "border-green-500 text-green-500" : "border-amber-500 text-amber-500";
             }
             if (trace.agent_role === "ENFORCER" && trace.output.action === "SESSION_TERMINATED") {
                 badge = "KILLED";
@@ -159,6 +179,12 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
     }, [traceHistory, visibleCount, log]);
 
 
+    if (!log && missing) return (
+        <div className="h-screen bg-[#09090b] flex flex-col items-center justify-center gap-4 text-zinc-400 font-mono text-sm">
+            <p>No record has the ID {id}.</p>
+            <Link href="/" className="text-green-500 underline">Back to the feed</Link>
+        </div>
+    );
     if (!log) return <div className="h-screen bg-[#09090b] flex items-center justify-center text-zinc-500 font-mono">LOADING_CASE_FILE...</div>;
 
     return (
@@ -179,6 +205,14 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
                     </button>
                 </div>
             </header>
+
+            {review && <ReviewResult review={review} />}
+            {log.cut && (
+                <p className="flex-none px-4 py-2 border-b border-zinc-800 text-xs text-zinc-400">
+                    This record is too large to show whole ({log.cut.characters.toLocaleString()} characters). Long values are cut, and
+                    INCOMING SIGNAL has its beginning.
+                </p>
+            )}
 
             <div className="flex-1 flex overflow-hidden relative">
                 {/* Left Sidebar */}

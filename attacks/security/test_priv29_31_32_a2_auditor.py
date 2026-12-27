@@ -21,8 +21,8 @@ def attack(user):
     return evaluate(s, user).json()["decision"]
 
 
-def confirmed(b):
-    return bool(b) and b[0].startswith("auditor_")
+# Since issue 24 the auditor recommends and bans nobody. "Reviewed" means that the AI's answer is stored as a recommendation.
+REVIEWED = ["RECOMMENDED", "BLOCK"]
 
 
 class Queue(unittest.TestCase):
@@ -50,7 +50,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(attack(u), "BLOCK", "setup")
         time.sleep(1)
         review_queue(u, [["", "BLOCK"]])
-        self.assertTrue(confirmed(ban(u)))
+        self.assertEqual(reviews(u), [REVIEWED])
 
     def test_a2_five_harmless_records_do_not_hide_the_attack(self):
         u, s = trained(8), new_id("s")
@@ -60,8 +60,8 @@ class Queue(unittest.TestCase):
         self.assertEqual((harmless, attack(u)), (["ALLOW"] * 5, "BLOCK"), "setup")
         time.sleep(1)
         r = review_queue(u, [["", "BLOCK"]])
-        show("5 harmless, then the attack: model calls, ban afterwards", [r["calls"], ban(u)])
-        self.assertTrue(confirmed(ban(u)), "the attack was dropped without a review")
+        show("5 harmless, then the attack: model calls, results of the reviews", [r["calls"], reviews(u)])
+        self.assertEqual(reviews(u, "BLOCK"), [REVIEWED], "the attack was dropped without a review")
 
     def test_priv29_strangers_records_do_not_delay_an_attack(self):
         victim, flood = new_id("u"), 6
@@ -70,8 +70,10 @@ class Queue(unittest.TestCase):
         self.assertEqual(attack(victim), "BLOCK", "setup")
         time.sleep(1)
         r = review_queue(victim, [["", "BLOCK"]], seconds=2)
-        done = [x for x in r["steps"] if (x[2] or "").startswith("auditor_")]
-        before = r["steps"][flood - 1]
+        self.assertEqual(reviews(victim), [REVIEWED], "the attack had no real review")
+        done = [x for x in r["steps"] if x[2]]
+        turn = r["steps"].index(done[0])
+        before = r["steps"][turn - 1] if turn else [0, 0]
         show(f"{flood} made-up records, then the attack; 2 s per model call",
              {"model calls": r["calls"], "calls before the attack's turn": before[1], "seconds before its turn": before[0], "attack done at": done[0][0] if done else None})
         self.assertEqual(before[1], 0, "every made-up record cost model calls before the attack had its turn")
@@ -84,11 +86,14 @@ class Queue(unittest.TestCase):
         rows = json.loads(sql(f"SELECT json_agg(payload->'sentinel_analysis' ORDER BY id) FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{u}'"))
         show("the 2 tries while banned", retries)
         show("their records", rows[1:])
-        # The AI finds the first block wrong, and takes the retries for real attacks.
-        r = review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
-        show("ban after each of the 3 reviews", [x[2] for x in r["steps"]])
-        self.assertIsNone(r["steps"][0][2], "setup: the first review lifts the ban")
-        self.assertIsNone(ban(u), "banned again by a record made while banned")
+        # The AI finds the first block wrong, and takes the retries for real attacks. Neither may change the ban.
+        before = ban(u)
+        review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
+        show("results of the reviews", reviews(u))
+        show("ban before and after them", [before, ban(u)])
+        self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"], REVIEWED, REVIEWED], "setup: three real reviews")
+        self.assertEqual(before[0], ban(u)[0], "a review changed the ban")
+        self.assertLessEqual(ban(u)[1], before[1], "a review made the ban longer")
 
 
 if __name__ == "__main__":

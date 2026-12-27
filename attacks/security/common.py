@@ -93,6 +93,14 @@ def evaluate(session, user, device="demo_laptop", agent="Mozilla/5.0 (X11; Linux
     return requests.post(f"{ENGINE}/evaluate", json=body, timeout=60)
 
 
+def reviews(user, engine=None):
+    """The results of the reviews of this user's records, first one first: [outcome, recommendation] (issue 24).
+    With engine="BLOCK": only of the records that the engine blocked."""
+    only = f"AND engine_decision='{engine}'" if engine else ""
+    rows = sql(f"SELECT outcome, coalesce(recommendation, '-') FROM auditor.reviews WHERE user_id='{user}' {only} ORDER BY id")
+    return [row.split("|") for row in rows.splitlines()]
+
+
 def show(label, value):
     print(f"    {label}: {json.dumps(value) if not isinstance(value, str) else value}")
 

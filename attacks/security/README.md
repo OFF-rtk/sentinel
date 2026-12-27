@@ -85,10 +85,11 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_priv20_to_priv28.py` | PRIV-20, 21, 23, 24, 26, 27, 28 | |
 | `test_priv22_25_30_size.py` | Size limits, in small steps | empties the copy's Redis; stops its dashboard |
 | `test_priv29_31_32_a2_auditor.py`, `auditor_queue_inside.py` | The review queue, with a stand-in for the AI | `SECTEST_STACK`; empties the copy's review queue |
+| `test_priv30_auditor_big_records.py` | Records of 6 MB in the auditor's queue (added with issue 24) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
-| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing) | |
+| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24 | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
 | `results/` | What each test printed; `rerun-from-nothing/` is the second run. Only folder names were made relative | |
@@ -113,3 +114,4 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Left out**: the outputs of PRIV-22's first, third and fourth try, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
 - **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests stop when a folder or port isn't the copy's.
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
+- **Changed with the fix of issue 24**: `test_priv29_31_32_a2_auditor.py` and `auditor_queue_inside.py` read the review's stored result, because a review no longer changes a ban. The old versions are in commit `37462e3`, and are the ones to use on `026b149`.

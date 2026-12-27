@@ -22,13 +22,17 @@ def get_embeddings() -> HuggingFaceEmbeddings:
     return HuggingFaceEmbeddings(model_name=os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"))
 
 
+class NoLanguageModel(RuntimeError):
+    """Trying again changes nothing."""
+
+
 def language_model(**settings):
     """A hosted model. Without a key nothing is sent: the review fails, and its trace says why."""
     if GROQ_API_KEY:
         return ChatGroq(api_key=SecretStr(GROQ_API_KEY), **settings)
 
     def no_key(_):
-        raise RuntimeError("GROQ_API_KEY is not set, so no language model can review this")
+        raise NoLanguageModel("GROQ_API_KEY is not set, so no language model can review this")
     return RunnableLambda(no_key)
 
 
