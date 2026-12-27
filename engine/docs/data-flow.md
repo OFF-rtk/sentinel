@@ -23,7 +23,7 @@ Raw events (x, y, timestamp) are converted into statistical vectors.
 The feature vector is passed to multiple models:
 *   **Physics Check**: `PhysicsMouseModel.score_one()` checks for hard velocity, linearity, and timing limits using tiered detection (Tier 1 hard fails, Tier 2 additive risk, Tier 3 threshold decision).
 *   **Mouse Teleportation**: The Orchestrator counts MOVE events between CLICKs. Fewer than 3 MOVEs before a click indicates cursor teleportation (physically impossible with a real mouse). The ratio of teleported clicks to total clicks becomes a risk signal.
-*   **HST Anomaly**: River Half-Space Trees model (`KeyboardAnomalyModel`) scores the keyboard feature vector against the learned "normal" typing cluster. Persistent per-user in Supabase.
+*   **HST Anomaly**: River Half-Space Trees model (`KeyboardAnomalyModel`) scores the keyboard feature vector against the learned "normal" typing cluster. Persistent per-user in Postgres.
 *   **Identity Verification**: If the user has ≥150 feature windows in their identity model, their personal HST scores the latest 3–5 windows and averages the result.
 
 ## 4. Orchestration
@@ -66,6 +66,6 @@ When `POST /evaluate` is called:
 9.  Apply HST cold start override (force CHALLENGE if <50 windows and no fresh typing data).
 10. Update trust score, strikes, and mode.
 11. Trigger selective learning (HST and identity) if conditions are met.
-12. Write structured audit log to Supabase `audit_logs` table.
+12. Write structured audit log to the Postgres table `engine.audit_logs`.
 13. On BLOCK: set provisional 5-minute ban in Redis.
 14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE", "anomaly_vectors": [...] }`

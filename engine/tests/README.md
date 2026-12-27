@@ -37,8 +37,13 @@ tests/
 ├── models/           # Model tests
 ├── processors/       # Processor tests
 ├── schemas/          # Schema validation tests
+├── persistence/      # Storage on real Postgres (integration)
+├── stack/            # Migrations, compose.yaml, settings script (integration)
+├── replay/           # Fixed sessions and fakes for test_same_decisions.py
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
+├── test_location_file.py    # With and without the location file
+├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)
 ```
 
@@ -47,15 +52,14 @@ tests/
 | Marker | Description | Requires |
 |--------|-------------|----------|
 | `unit` | Fast, isolated tests | Nothing |
-| `integration` | Full system tests | Redis + Supabase |
+| `integration` | Full system tests | Redis + Postgres |
 
 ## Integration Test Prerequisites
 
 ```bash
-# Start Redis
-cd infrastructure/redis && docker-compose up -d
-
-# Verify .env has REDIS_* and SUPABASE_* variables
+# At the top of the repo. The first line is needed once.
+bash scripts/create-env.sh
+docker compose up --build --wait
 ```
 
 ---

@@ -190,7 +190,7 @@ async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
     - Supports idempotency via eval_id
     - Returns ALLOW, CHALLENGE, or BLOCK
     - Implements weighted MAX fusion
-    - Fires audit log to Supabase after every call
+    - Writes an audit log record to Postgres after every call
     """
     # ===== Blacklist Short-Circuit =====
     user_id = payload.request_context.user_id

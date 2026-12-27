@@ -7,7 +7,7 @@ Detection Layers:
     Physics → HST → Identity → Trust → Decision
 
 Bug Fixes in v3.1:
-- HST model now persistent (per-user in Supabase)
+- HST model now persistent (per-user in Postgres)
 - Separate last_verified_ts for trust decay
 - Identity learning with retry loop
 - Trust reset on BLOCK decision

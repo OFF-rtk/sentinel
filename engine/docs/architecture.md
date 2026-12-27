@@ -36,22 +36,23 @@ graph LR
     Client ==>|"POST /evaluate"| API
 
     %% Dotted lines for persistence/state
-    API -.- Upstash[(Upstash Redis)]:::storage
+    API -.- Redis[(Redis)]:::storage
+    API -.- Postgres[(Postgres)]:::storage
     API -.- AuditLogger[(Audit Logger)]:::logic
-    AuditLogger -.- Supabase[(Supabase)]:::storage
+    AuditLogger -.- Postgres
 ```
 
 ## Core Components
 - **Client (Next.js):** Captures high-frequency telemetry (mouse, keyboard) via non-blocking beacons
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
-- **State Store (Upstash Redis):** Ephemeral session context (<5ms latency), shared blacklist/strike state
-- **Audit Logger:** Writes structured evaluation results to Supabase `audit_logs` with GeoIP enrichment
+- **State Store (Redis):** Ephemeral session context (<5ms latency), shared blacklist/strike state
+- **Audit Logger:** Writes structured evaluation results to Postgres (`engine.audit_logs`) with GeoIP enrichment
 - **Auditor (RAG Agent):** Reviews flagged sessions against security policy, escalates provisional bans
 
 ### Orchestrator Detail
 The Orchestrator is the central controller. It:
 *   Receives incoming event batches.
-*   Hydrates the user's state from Upstash Redis.
+*   Hydrates the user's state from Redis.
 *   Routes data to the appropriate ML models.
 *   Updates the trust score based on model outputs.
 *   Decides on an action (ALLOW, CHALLENGE, BLOCK).
@@ -60,12 +61,12 @@ The Orchestrator is the central controller. It:
 Statistical and ML models that analyze behavior.
 *   **Physics Models** (`PhysicsMouseModel`): Deterministic detection of impossible human movements using tiered biomechanical thresholds. Zero ML, zero learning.
 *   **Teleportation Detection**: Orchestrator counts MOVE events between CLICKs. <3 MOVEs before a click = cursor teleported (physically impossible with a real hand). Ratio becomes a standalone risk signal.
-*   **Anomaly Models** (`KeyboardAnomalyModel`): River Half-Space Trees for online anomaly detection on keystroke dynamics. Persistent per-user in Supabase. Used for both generic "human" detection (HST) and per-user identity verification.
+*   **Anomaly Models** (`KeyboardAnomalyModel`): River Half-Space Trees for online anomaly detection on keystroke dynamics. Persistent per-user in Postgres. Used for both generic "human" detection (HST) and per-user identity verification.
 *   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rule engine for context-based risk (unknown user agent, device mismatch). Includes TOFU (Trust On First Use) — first session's context is pinned and deviations are flagged.
 
 ### Persistence Layer (Memory)
-*   **Redis (Upstash, Hot Storage)**: Stores session state, trust score, temporal windows, blacklist keys, and strike counters. Shared with the Auditor service — a single Upstash instance serves both Sentinel ML and the Auditor. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
-*   **Supabase (Cold Storage)**: Persists long-term user profiles and audit logs for post-incident analysis.
+*   **Redis (Hot Storage)**: Stores session state, trust score, temporal windows, blacklist keys, and strike counters. Shared with the Auditor service — a single instance serves both Sentinel ML and the Auditor. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
+*   **Postgres (Cold Storage)**: Persists learned models, known devices and audit logs. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy
 

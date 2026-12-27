@@ -19,6 +19,21 @@ Entry format:
 
 ## Open
 
+## P-017: One request took 24 seconds with the database stopped
+- **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
+  also learns takes about 22 seconds, because it makes 11 calls instead of 3. Behaviour must not change in this
+  milestone, so the calls stay as they are.
+- **Found**: 2026-12-27, agent, stopping Postgres while the engine ran.
+- **What we saw**: `/evaluate` answered correctly but after 24 seconds, although a connection may take at most 3.
+- **Cause**: a stopped container has no address. Docker took 8 seconds per call to say so, and Postgres's time limit
+  doesn't cover looking up a name. One evaluation makes several calls. The tests didn't show it: they use an address
+  that refuses at once.
+- **Fix**: `dns_opt` in `compose.yaml` limits a lookup to about 2 seconds.
+- **Correction**: the first version of this entry gave only the 6 seconds. The review of PR 10 measured about 20 for a
+  request that learns.
+- **Lesson**: test an outage by stopping the real thing, not only with an address that refuses. And measure the request
+  that does the most work, not the first one at hand.
+
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). Their text, and the audit itself, are not in
 > this public repo until they are fixed (D-026). The numbers are kept so that references stay valid.
 
@@ -48,15 +63,6 @@ Entry format:
 
 ## P-006: Details held back until fixed (D-026)
 - **Status**: Open.
-
-## P-005: A licensed GeoIP database is committed to the repo
-- **Status**: Partly fixed: removed from every commit of the new repo (D-022, 2026-12-27). Still open: the engine has
-  to download it at build time, or the location lookup fails.
-- **Found**: 2026-12-27, agent, during the repo review.
-- **What we saw**: `sentinel-core/assets/GeoLite2-City.mmdb` (63 MB) is in git.
-- **Cause**: committed so the app could look up locations without a download step.
-- **Risk**: makes every clone 63 MB heavier, and MaxMind's GeoLite2 licence limits redistributing the file.
-- **Fix**: planned: download it at build time with the developer's own MaxMind key.
 
 ## P-004: Details held back until fixed (D-026)
 - **Status**: Open.
@@ -98,6 +104,31 @@ Entry format:
 
 ## Fixed
 
+## P-019: The comparison with v2.1 did not look at what Postgres stored
+- **Status**: Fixed (verified by `engine/tests/test_same_decisions.py`, which now fails when saving is broken).
+- **Found**: 2026-12-27, review of PR 10, by breaking the save in a copy: still "0 different".
+- **Cause**: the test kept each audit record when the engine built it, before it was saved.
+- **Fix**: it also reads the records back from Postgres and compares those. It empties the tables first, because other
+  tests in the same run use them. New decisions in small steps around each limit close another gap: moving the 0.50
+  limit to 0.45 was not noticed before.
+- **Lesson**: to trust a test, break each thing it claims to check.
+
+## P-018: A compiled Python file with a private path was almost published
+- **Status**: Fixed (checked: no compiled file in the branch).
+- **Found**: 2026-12-27, agent, reading the list of files in a commit before any push.
+- **What we saw**: `db/__pycache__/` was in a local commit. Compiled files contain the full path of their source.
+- **Cause**: only `engine/.gitignore` ignored them, and `db/` is new.
+- **Fix**: the top `.gitignore` ignores `__pycache__/` everywhere; the commit was redone before the first push.
+- **Lesson**: a text scan of the diff doesn't look inside binary files. Read the list of files too.
+
+## P-016: The engine's container could not be built after the import
+- **Status**: Fixed (verified by building it from a fresh clone, issue 3).
+- **Found**: 2026-12-27, agent, reading `engine/Dockerfile` for issue 3.
+- **What we saw**: the build copies `assets/`, but that folder disappeared with the location file (P-005).
+- **Cause**: git keeps no empty folders, and nothing built the container after the import.
+- **Fix**: the build no longer copies it. `assets/` holds a README, and compose shows the folder to the engine.
+- **Lesson**: removing a file from history needs a build afterwards, not only a search for what opens it.
+
 ## P-015: The tooling's own tests missed three bugs
 - **Status**: Fixed (verified by tests in `.claude/skills/sentinel-sdlc/tests/`).
 - **Found**: 2026-12-27, issue 2: (1) and (2) by the agent that built it, (3) by the reviewer session.
@@ -113,6 +144,16 @@ Entry format:
   through the filter in a test.
 - **Lesson**: a fake is a guess about the real service, so ask the real one once and copy its answer. And test the whole
   path, not only the part that holds the logic.
+
+## P-005: A licensed GeoIP database is committed to the repo
+- **Status**: Fixed (verified by `engine/tests/test_location_file.py`, issue 3). Removed from every commit of the new
+  repo (D-022, 2026-12-27); the engine runs without it.
+- **Found**: 2026-12-27, agent, during the repo review.
+- **What we saw**: `sentinel-core/assets/GeoLite2-City.mmdb` (63 MB) is in git.
+- **Cause**: committed so the app could look up locations without a download step.
+- **Risk**: makes every clone 63 MB heavier, and MaxMind's GeoLite2 licence limits redistributing the file.
+- **Fix**: the file is optional and added by hand with the developer's own MaxMind key (`engine/assets/README.md`,
+  D-030). Without it the engine starts and says so once.
 
 ---
 
@@ -149,5 +190,5 @@ Some rows are held back for now.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
-| X-1 | Low | Two composes use the same container name and port | not yet | M0 (one repo, one compose) |
+| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's goes in issue 4 |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-003 (D-3) | M0 docs pass |

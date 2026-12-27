@@ -4,12 +4,12 @@ Sentinel is currently in **v2.1.0**. This document outlines what's been complete
 
 ## Completed ✅
 
-- [x] **Redis-backed Rate Limiting**: Sliding window rate limiter using Upstash Redis (shared instance).
+- [x] **Redis-backed Rate Limiting**: Sliding window rate limiter using Redis (shared instance).
 - [x] **Strike Escalation System**: Strikes 1–2 → 1h ban, Strike 3+ → 24h ban, 7-day strike window.
 - [x] **Provisional → Confirmed Ban Pipeline**: ML sets 5-min provisional bans; Auditor confirms or pardons.
 - [x] **Admin Dashboard**: SOC dashboard with 3D threat globe, live event feed, and agent investigation replay.
-- [x] **Audit Logging**: Every `/evaluate` call produces a structured audit log entry in Supabase.
-- [x] **GeoIP Resolution**: IP → city/country via GeoLite2-City for audit logs and dashboard.
+- [x] **Audit Logging**: Every `/evaluate` call produces a structured audit log entry in Postgres.
+- [x] **GeoIP Resolution**: IP → city/country via GeoLite2-City for audit logs and dashboard. Optional: the file is not in the repo.
 - [x] **Bot Attack Demo**: Playwright-based bot script for reproducing detection in live environments.
 
 ## Known Limitations 🚧

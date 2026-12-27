@@ -1,6 +1,6 @@
 # Knowledge base: Sentinel
 
-Last updated: 2026-12-27. The remaster has started; nothing has been changed in the code yet.
+Last updated: 2026-12-27. The remaster has started; the engine's storage moved to local Postgres (issue 3); its detection is unchanged from `v2.1`.
 The bar is production grade (D-012): Sentinel must do what it claims, and the app around it must be secure. The
 2026-12-16 audit is the bug list (D-013, `docs/journal/problems.md`).
 If code and this file disagree, the code wins: fix this file in the same PR.
@@ -25,7 +25,7 @@ One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into i
 
 | Folder | Came from | What | State |
 |---|---|---|---|
-| `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Supabase | ~8,000 lines, ~3,000 of them tests |
+| `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Postgres | ~8,000 lines, ~3,000 of them tests |
 | `auditor/` | sentinel-auditor | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; tests are minimal |
 | `attacks/` | sentinel-bot | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
 | `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
@@ -37,10 +37,10 @@ with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 
 ## Known facts about the code (checked 2026-12-27)
 - About 20 hand-set thresholds in `engine/core/orchestrator.py` (lines 51–92), none backed by data.
-- Integration tests need the developer's live Upstash and Supabase (`engine/.github/workflows/test.yml`, which GitHub does not run from there).
+- Integration tests need only the local stack (`compose.yaml`). `engine/.github/workflows/test.yml` is the old hosted setup; GitHub does not run it, and issue 5 replaces it.
 - `engine/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`engine/core/orchestrator.py:822`, `:874`). Neither is proven to work by a test or number (P-003).
 - Details held back until fixed (D-026).
-- The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005).
+- The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005). The engine runs without it (`engine/assets/README.md`).
 
 ## Rules every change must keep
 - No claim without a measured number and the commit it was measured on.

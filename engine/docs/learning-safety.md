@@ -40,7 +40,7 @@ If the Trust Score drops below 0.65, learning is immediately disabled for that u
 
 ### 3. Concurrent Safety
 Model updates use **optimistic locking with retry** (`learn_with_retry`). The pattern:
-1. Load model from Supabase with its current `feature_window_count` and version.
+1. Load model from Postgres with its current `feature_window_count` and version.
 2. Apply `learn_one()` for each feature window.
 3. Save back with an incremented count, using a conditional update that fails if another worker changed the model concurrently.
 4. On conflict, retry from step 1 (re-loads the updated model and re-applies learning).
