@@ -4,9 +4,9 @@ test_control_ai_allow_on_engine_allow_changes_nothing (__main__.Auditor.test_con
 test_unreadable_ai_answer_does_not_ban (__main__.Auditor.test_unreadable_ai_answer_does_not_ban) ... ok
 
 ----------------------------------------------------------------------
-Ran 4 tests in 27.197s
+Ran 4 tests in 29.478s
 
 OK
-    engine BLOCK, AI ALLOW: ban afterwards: ["provisional_sentinel_block", 292]
+    engine BLOCK, AI ALLOW: ban afterwards: ["provisional_sentinel_block", 293]
     engine ALLOW, AI BLOCK: ban afterwards: null
     engine CHALLENGE, second model's answer unreadable: ban afterwards: null

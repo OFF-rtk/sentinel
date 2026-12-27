@@ -12,7 +12,7 @@ const feed = (total: string, place: string, from: string) => `
   ORDER BY l.place, l.created_at DESC, l.id DESC`;
 const NEWEST = feed("NULL::int", "1", "engine.audit_logs a");
 // Blocks first, so that many lighter cases can't push one out of the list
-const WAITING = feed("(SELECT count(*)::int FROM auditor.reviews WHERE outcome = 'WAITS_FOR_PERSON')",
+const WAITING = feed("(SELECT count(*)::int FROM auditor.reviews w JOIN engine.audit_logs USING (event_id) WHERE w.outcome = 'WAITS_FOR_PERSON')",
   "CASE w.engine_decision WHEN 'BLOCK' THEN 1 WHEN 'CHALLENGE' THEN 2 ELSE 3 END",
   "engine.audit_logs a JOIN auditor.reviews w ON w.event_id = a.event_id AND w.outcome = 'WAITS_FOR_PERSON'");
 
