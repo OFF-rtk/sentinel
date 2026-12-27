@@ -1,0 +1,18 @@
+test_control_new_id_is_judged (__main__.RepeatedQuestion.test_control_new_id_is_judged) ... ok
+test_same_id_for_another_action_is_judged_or_refused (__main__.RepeatedQuestion.test_same_id_for_another_action_is_judged_or_refused) ... FAIL
+
+======================================================================
+FAIL: test_same_id_for_another_action_is_judged_or_refused (__main__.RepeatedQuestion.test_same_id_for_another_action_is_judged_or_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv12_repeated_question.py", line 22, in test_same_id_for_another_action_is_judged_or_refused
+    self.assertNotEqual(second, "ALLOW", "a withdrawal got the stored answer for viewing the balance")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' == 'ALLOW' : a withdrawal got the stored answer for viewing the balance
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.403s
+
+FAILED (failures=1)
+    view_balance, then withdraw: ["ALLOW", "BLOCK", "new ID"]
+    view_balance, then withdraw: ["ALLOW", "ALLOW", "same ID"]
