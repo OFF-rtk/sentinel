@@ -34,7 +34,9 @@ A session belongs to that user and that device. Every batch and question in it i
 *   `404 Not Found`: nobody started this session, or it has ended. Start a new one, and count its batches from 1.
 *   `403 Forbidden`: the session belongs to another user, or the question names another device. Leaving the device out of a question
     also counts as another one, when the session has one.
-*   `503 Service Unavailable`: the session storage (Redis) can't be reached. For batches and `POST /sessions` only.
+*   `503 Service Unavailable`: the storage can't be reached, or another request of this session takes too long. Nothing was kept. For batches and `POST /sessions` only.
+
+A user has at most 20 sessions. A new one ends the oldest, which then gets a 404 like any session that ended.
 
 ## Report the app's own proof
 `POST /sessions/{session_id}/proof`, right after the user passed your app's own second proof, such as a one-time code:
@@ -48,7 +50,7 @@ A session belongs to that user and that device. Every batch and question in it i
 
 *   `404` and `403`: as above.
 *   `409 Conflict`: the session is blocked. A proof doesn't end a block.
-*   `503 Service Unavailable`: it could not be saved, so nothing was proven. Send it again.
+*   `503 Service Unavailable`: it could not be saved. Send it again: until you get a 204, don't count on it.
 
 **Never report the password as a proof**, or that someone is logged in: whoever stole the password would then be the owner to the engine. The engine can't
 check this.
@@ -96,6 +98,7 @@ a decision here.
 *   `413` and `422`: the request is refused, see [Limits](#3-limits).
 *   `429 Too Many Requests`: more than 20 batches in a second for this session, keyboard and mouse together.
 *   `500 Internal Server Error`: the batch could not be processed.
+*   `503 Service Unavailable`: the batch was not kept. A 204 means that it was.
 
 > **Note**: `batch_id` starts at 1 or more and must rise, counted separately for keyboard and mouse. A gap of up to 10 is
 > accepted; a larger one clears the state collected so far.
@@ -191,10 +194,10 @@ For `/evaluate`, besides the answers under [Who may call](#who-may-call) and [St
 *   `429 Too Many Requests`: more than 10 evaluations in a second for this session, or 30 for all sessions of the user. Also a try in a
     blocked session less than 10 seconds after the last answer; that one has a `Retry-After` header. Requests that were refused with a
     401, 403, 404, 413 or 422 don't count.
-*   `503 Service Unavailable`: the answer could not be recorded, so there is none.
+*   `503 Service Unavailable`: Postgres can't be reached, so the answer could not be recorded, and there is none.
 *   `500 Internal Server Error`: the evaluation failed. After a 503 or a 500 the app decides what to do.
 
-When Redis is away, the engine answers `CHALLENGE` with risk 0.5 after a few seconds
-([architecture.md](architecture.md#when-redis-is-away)).
+When Redis is away, or anything else the engine needs can't be read, it answers `CHALLENGE` with risk 0.5
+([architecture.md](architecture.md#when-redis-or-postgres-is-away)).
 
 The OpenAPI description is at `/openapi.json`, with the key: `curl -H "Authorization: Bearer $SENTINEL_APP_KEY" http://127.0.0.1:8100/openapi.json`.

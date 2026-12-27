@@ -24,7 +24,16 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
 | `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
 
-Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
+| `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
+| `USER_SESSIONS:{user_id}` | Engine | 24 h | The user's newest 20 sessions, and when each began. A new one ends the oldest |
+
+### One request at a time for each session
+A batch, a question and a proof take the session's lock first and read everything after that, so none works with an old state.
+Another request of the same session waits up to 1 second, then it counts as "Redis can't be reached". The lock of a request that died ends
+after 10 seconds. What a request changed is written in one transaction (`MULTI/EXEC`), and only while it still has the lock: all of it or nothing.
+
+Each user keeps the newest 20 sessions, so one account can't fill Redis. A new session is never refused, because then a stranger who starts many
+could lock the owner out. Many accounts together can still fill it (below).
 
 `PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
@@ -33,7 +42,8 @@ starts has no effect and expires by itself.
 
 ### Persistence
 The local container writes every change to its volume (`--appendonly yes`), so sessions survive a restart. It
-may use 96 MB. When that is full it refuses new writes; it never drops anything to make room.
+may use 96 MB. When that is full it refuses new writes; it never drops anything to make room. The engine then answers as if Redis were
+away: 503 for batches and new sessions, CHALLENGE for questions.
 
 ## 2. Cold State: Postgres
 
@@ -71,18 +81,23 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 - **Read**: on every keyboard batch and every evaluation. They are not cached in Redis or in memory.
 - **Written**: after an evaluation that is allowed to learn ([learning-safety.md](learning-safety.md)). An update only
   succeeds if the version is still the one that was read; otherwise it is tried again, up to 3 times.
+- **Can't be read**: the question gets a CHALLENGE or 503, and the learned model stays as it is.
 
 ### Connections, and when Postgres is down
 `persistence/database.py` keeps up to 4 connections open and tests one before using it again, so a restarted Postgres
 is noticed. Each statement is saved on its own.
 
-**No record, no answer**: when the block can't be read or the record can't be saved, `/evaluate` answers 503. The first failed call
-ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved". A device that can't be read is unknown, so it is asked for proof.
+**An error is never "nothing found".** Every read and write that fails raises, in Postgres and in Redis. What the caller then gets is in
+[architecture.md](architecture.md#when-redis-or-postgres-is-away). The one exception is a damaged model: it is made anew.
 
-An unreachable Postgres fails at once, or after 3 seconds when nothing answers. With the container stopped, looking up its name took
-about 2 seconds for each call, so a keyboard batch took about 2 seconds too (measured 2026-12-27, issue 3).
+| Time limit | Value | Where |
+|---|---|---|
+| Redis: to connect, and for each answer | 1 s | `persistence/connection.py` |
+| Postgres: to connect, and for each statement | 2 s; 2.5 s when it hangs and can't end the statement itself | `persistence/database.py` |
+| Looking up the name of a stopped container | about 2 s (`dns_opt`) | `compose.yaml` |
+| After a failed try, the next requests fail at once for | 1 s, then one of them tries | `persistence/pause.py` |
 
-What each class did before the move, and still does: [the trace](../../specs/001-foundation/trace-engine-storage.md).
+What each class did before the move to Postgres: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 
 ### Changing the tables
 Add a new numbered file to `db/migrations/`; never edit one that was applied (`db/migrate.py` refuses it).

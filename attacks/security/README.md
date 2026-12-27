@@ -78,6 +78,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_p010_priv12_no_authentication.py` | Calls without credentials; teaching a victim's model | |
 | `test_priv01_model_stops_at_50.py`, `test_priv01_small_batches.py` | The typing model at exactly 50 windows | |
 | `test_priv03_priv07_database_down.py` | Unknown device and `/health` while the database is stopped | stops the copy's Postgres |
+| `test_part_down.py` | Redis and Postgres stopped, frozen and full; others while questions wait; many sessions of one account (added with issue 25) | stops and freezes the copy's Postgres and Redis |
 | `test_priv06_typed_text_in_log.py` | Looks for typed text in the engine's log | |
 | `test_priv08_ban_locks_out_victim.py` | Someone else's block and the owner's access | |
 | `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py` | What the auditor does with a fixed AI answer | `SECTEST_STACK` |

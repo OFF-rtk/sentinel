@@ -76,7 +76,7 @@ Statistical and ML models that analyze behavior.
     in the audit log and adds no risk.
 
 ### Persistence Layer (Memory)
-*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes, each device's last place and rate limits. Only the engine uses it. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
+*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes, each device's last place and rate limits. Only the engine uses it. One lock per session and one transaction per change ([storage.md](storage.md#one-request-at-a-time-for-each-session)).
 *   **Postgres (Cold Storage)**: Persists learned models, known devices, audit logs and blocks. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy
@@ -84,8 +84,22 @@ Statistical and ML models that analyze behavior.
 Any engine process can answer for any user, as long as it reaches the shared Redis and Postgres. So more processes can
 be added without sending a user to the same one each time. How many requests that carries is not measured (M5).
 
-## When Redis is away
+## When Redis or Postgres is away
 
-Tried on 2026-12-27 (issue 6) with the Redis container stopped, one try each: `/evaluate` answered CHALLENGE with risk
-0.5 after about 7 seconds. Batches of events were still answered with 204, but not kept; since issue 21 they get a 503, like `POST /sessions`. When Redis was back, the
-engine went on without a restart.
+A part that is stopped, hangs, refuses writes or fails once is never a way in (D-068):
+
+| What fails | `/evaluate` | A batch, a new session, a proof |
+|---|---|---|
+| Any call to Redis | CHALLENGE, risk 0.5, sign `storage_unreachable`, recorded. BLOCK if this session is blocked: blocks are in Postgres | 503, nothing was kept |
+| Reading a device or a model in Postgres, while the record can be saved | The same CHALLENGE | 503 |
+| Reading the block, or saving the record | 503, no answer | 503. A mouse batch needs no Postgres |
+| Keeping the answer for a repeated question, or learning | Nothing: the answer is already decided and recorded | - |
+
+What is written first decides what is true when a part goes away in the middle:
+
+1. **A question**: the session in Redis, then the record with its block in Postgres, then the kept answer and the learning. So no ALLOW exists that isn't recorded.
+2. **A proof**: the typing from before it is dropped, then the device is saved in Postgres, then the session counts as proven. Only then comes the 204.
+
+Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. The time limits are in
+[storage.md](storage.md#connections-and-when-postgres-is-down), the measured times in
+[RESULT.md](../../attacks/security/RESULT.md). The engine needs Redis to start, and goes on by itself when a part is back.

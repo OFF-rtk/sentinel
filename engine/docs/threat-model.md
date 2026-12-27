@@ -61,9 +61,16 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
-*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: an app that
-    starts very many sessions can still fill Redis (strangers can't, they have no key). Refused requests don't count for the rate limit: it belongs to a
+*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). One user keeps at most 20
+    sessions, so one account can't fill Redis. Very many accounts still can. Then nobody is allowed, but nobody gets in either. Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
+
+### 6a. A part that is down
+*   **Attack**: asking while Redis or Postgres is stopped, slow, full, or fails for a moment; or sending two requests at the same moment.
+*   **What the code does**: no ALLOW without everything it rests on, and one request at a time for each session
+    ([how](architecture.md#when-redis-or-postgres-is-away)).
+*   **What stays**: while Redis is away no speed limit counts, so whoever has the app key can add records without one. While a part is down, owners are asked for
+    a proof or get no answer.
 
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.

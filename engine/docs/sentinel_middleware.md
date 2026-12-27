@@ -525,7 +525,7 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
 | `429` | Rate limited, or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
 | `500` | Server Error | There is no answer, see below |
-| `503` | A session can't be stored, or an answer can't be recorded | There is no answer, see below |
+| `503` | A session or batch can't be stored, or an answer can't be recorded | There is no answer, see below |
 | Nothing | Sentinel is down, or too slow | There is no answer, see below |
 
 ### A refusal is not a missing answer
@@ -550,7 +550,7 @@ An action nobody thought of is held. So a new money action is never allowed by a
 
 ### When a session ends while someone is working
 
-A session ends 30 minutes after its last use, for example during a long phone call. The next batch or question then gets a 404. The client in 9.2:
+A session ends 30 minutes after its last use, for example during a long phone call, or when the same user starts 20 newer ones. The next batch or question then gets a 404. The client in 9.2:
 
 1. starts a new session for the same login,
 2. counts its batches from 1 again. The old numbers would look like a gap, which clears the typing collected so far,

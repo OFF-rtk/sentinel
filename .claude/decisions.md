@@ -66,7 +66,9 @@ developer), **Open** (not decided).
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
 | D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
 | D-065 | What blocks, how long, what follows a device, and how records and limits work around a block | Proposed |
+| D-066 | How a device becomes known, what strange typing is, and what a proof answers | Proposed |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
+| D-068 | What the engine answers when a part is away, in what order it saves, and one request at a time per session | Proposed |
 
 ---
 
@@ -712,3 +714,16 @@ developer), **Open** (not decided).
   which is no login. *Rejected*: a limit per
   account (a stranger who knows the email uses it up); a limit per address (nothing in front of the dashboard tells us one we can
   trust). *Limit*: an analyst on a new browser still shares the limit with strangers.
+
+## D-068: What the engine answers when a part is away, in what order it saves, and one request at a time per session
+- **Proposed**: agent, 2026-12-28, issue 25, within the approved plan (D-060). **Status**: Proposed; accepted by merging its PR. Completes D-059.
+- **An error is never "nothing found".** Every failed read or write raises. If the record can be saved: CHALLENGE, or BLOCK for a blocked session. If not: 503.
+  *Rejected*: a safe default for each read (each new read would need the right one, and six of them gave an ALLOW); 503 for everything (D-059: not sure = CHALLENGE).
+- **The order**: session in Redis, record with block in Postgres, then the kept answer and the learning. For a proof: old typing dropped, device, session proven.
+  *Rejected*: the record first (it would say ALLOW where the app got a CHALLENGE); learning before the answer is saved (typing learned from an answer nobody got).
+- **One lock per session, in Redis**, for batches, questions and proofs: waits 1 second, ends by itself after 10. Whoever lost it writes nothing.
+  *Rejected*: trying again after a conflict (everything read before must be read and judged again); a lock in the process (several engines); a Lua script (the tests' Redis stand-in can't run one).
+- **A batch that arrives after a later one still gets a 400.** Nothing that got a 204 is lost. *Rejected*: taking late batches (typing in the wrong order gives wrong times); waiting for the missing one (it may never come).
+- **Time limits**: Redis 1 second; Postgres 2, or 2.5 when it hangs; after a failed try the next requests fail at once for 1 second, then one tries.
+  They are chosen, not measured: far above a normal call, short enough for a person who waits. *Rejected*: only a time limit (a crowd would use up all 40 threads); asynchronous code (every storage class rewritten for the same result).
+- **A user has at most 20 sessions; a new one ends the oldest.** *Rejected*: refusing the 21st (a stranger could lock the owner out, as in PRIV-8); a limit per app now (there is one app key until M2a).
