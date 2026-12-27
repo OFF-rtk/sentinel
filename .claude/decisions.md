@@ -479,7 +479,9 @@ developer), **Open** (not decided).
     compares them. *Rejected*: building the images and testing inside them, which adds minutes and the embedding model to
     every PR, while the tests replace that model.
   - Downloads are kept between runs with GitHub's own `actions/cache`, until the list of packages changes. *Rejected*: a
-    third-party action for it, one more party to trust.
+    third-party action for it, one more party to trust. *Measured* (one run each, PR 16): getting and installing the packages
+    took 7 seconds without and 9 with it for the auditor, 6 and 5 for the dashboard. So it saves about 480 MB of downloads
+    per run from the package servers, not time.
   - What the tests and the type check need is in `auditor/api/requirements.dev.txt`, so that a laptop and GitHub install
     the same. *Rejected*: adding it to `requirements.txt`, which goes into the image.
 - **Nothing new is ignored**: no extra lint rule is off and no line is excepted. As with the engine, the tests are linted but not

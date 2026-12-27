@@ -20,9 +20,9 @@
 
 ## Phase 3: Checks
 
-- [ ] T008 One commit on the PR breaks a test in each part on purpose: both checks turn red. The next commit takes it back
+- [X] T008 One commit on the PR breaks a test in each part on purpose: both checks turn red. The next commit takes it back
   (US2, first scenario)
-- [ ] T009 All tests, lint and types on this laptop and on GitHub
+- [X] T009 All tests, lint and types on this laptop and on GitHub
 - [X] T010 The changed pages used by hand in Firefox and Chromium
 
 ## Coverage
