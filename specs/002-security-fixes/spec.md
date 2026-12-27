@@ -158,3 +158,4 @@ A stranger with a stolen password can't talk, wait or type their way into being 
 - The auditor's prompts, policies, models and its measured quality, and attempts to talk the AI into an answer (M1b).
 - The published interface, app settings, analysts lifting blocks, the typing challenge (M2a); the payouts app (M2b).
 - Better detection (M4), and hosting (the first public version, then M5).
+- The new look of the public pages: its own step before the first public version (D-054).

@@ -547,6 +547,10 @@ developer), **Open** (not decided).
 - **Changes**: hosting basics move forward from M5; the load test and full monitoring stay there. The auditor's baseline (D-024, point 5) is
   taken at the start of M1b, before its AI changes. The attack tests for M1 were written and run by an agent session at the
   developer's request (changes D-025); the holes of the old demo app became requirements for the payouts app and were not tested.
+- **Added** by the developer, 2026-12-27: a step that redesigns the public pages, such as the auditor's dashboard, with the design skills
+  installed on the developer's computer. *Placement proposed by the agent, not confirmed yet*: after M2b and before the first public
+  version, for the dashboard (login, live feed, case page) and the payouts app together. M1, M2a and M2b still change what these pages
+  show. It changes the look and the words, not what the pages may do, and gets its own plan.
 - **Rejected**: posting first with three holes fixed.
 
 ## D-055 to D-060: How M1 fixes the holes
