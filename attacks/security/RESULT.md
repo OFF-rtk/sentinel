@@ -360,7 +360,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for privacy. The old browser code skips password, phone and number fields.
 - **Suggested fix**: remove the per-key debug output, and send key categories instead of characters.
 - **Files**: `test_priv06_typed_text_in_log.py`, `results/priv06-output.txt`, `priv06.md`
-- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, and none of 10 rare letters is there in any form (added after the review, so run again on @@; it fails on `eecc414`). `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, and none of 10 rare letters is there in any form (added after the review, so run again on `bfceafc`; it fails on `eecc414`). `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
 
 ### PRIV-15: the page check can be skipped
 - **What we did**: without a login, opened `/investigate/x.png` with our own header `x-pathname: /login`.
