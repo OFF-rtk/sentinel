@@ -19,6 +19,16 @@ Entry format:
 
 ## Open
 
+## P-072: At the owner's own device, a stranger can still teach a young model
+- **Status**: Open. M3 measures how much typing a model needs; M4 can change the rule.
+- **Found**: 2026-12-28, by the agent of issue 23, in the printed lines of an attack test that passes (`attacks/security/results/after-issue-23/test_real_recording.txt`).
+- **What we saw**: the owner's model had 80 windows. A made-up stranger on the same, proven device got ALLOW, and 10 more sessions of their typing were learned: 80 → 327
+  windows. Before issue 23 it was 80 → 320, but the stranger's first question got a CHALLENGE.
+- **Cause**: a model judges only from 100 windows on, because a score needs others to be compared with. Until then the proven device is the only evidence.
+- **How bad**: it needs the owner's own device and login, early on. From any other device nothing is learned. With 362 to 399 windows, 20 rounds of a stranger's typing taught nothing.
+- **Fix**: none yet. Possible: learn only in a session that has a proof of its own until the model has 100 windows. That asks new users for a code in several sessions.
+- **Lesson**: read what a passing test prints. This one only checks the owner.
+
 ## P-017: One request took 24 seconds with the database stopped
 - **Status**: Solved for `/evaluate` in issue 22: without a database there is no answer, so the first failed call ends it with a 503. Before that
   it took about 6 seconds, and 22 when it also learned.

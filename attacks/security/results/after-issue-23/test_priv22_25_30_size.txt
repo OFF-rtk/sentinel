@@ -1,0 +1,16 @@
+test_1_priv25_one_big_batch_does_not_hold_up_others (__main__.Size.test_1_priv25_one_big_batch_does_not_hold_up_others) ... ok
+test_2_priv30_big_records_do_not_slow_the_dashboard (__main__.Size.test_2_priv30_big_records_do_not_slow_the_dashboard) ... ok
+test_3_priv22_long_texts_do_not_stop_bans (__main__.Size.test_3_priv22_long_texts_do_not_stop_bans) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 248.323s
+
+OK
+    keystrokes in one batch, longest /health meanwhile, the batch itself (seconds): [[150, 0.0, 0.03], [1000, 0.05, 0.07], [4000, 0.01, 0.03], [8000, 0.01, 0.05], [16000, 0.01, 0.06], [32000, 0.08, 0.1]]
+    25 records: {"MB per record": 0, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.02, "dashboard MB of 384": 55, "engine": "running"}
+    25 records: {"MB per record": 1, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.02, "dashboard MB of 384": 56, "engine": "running"}
+    25 records: {"MB per record": 4, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.01, "dashboard MB of 384": 56, "engine": "running"}
+    25 records: {"MB per record": 6, "HTTP": 200, "MB sent per refresh": 0.0, "seconds": 0.02, "dashboard MB of 384": 56, "engine": "running"}
+    control, before: decision, ban stored: ["BLOCK", true]
+    batches sent (3 MB, then smaller), HTTP answers, Redis MB of 96, refuses writes: [400, [413], 9.25, false]
+    the same attack now: decision, ban stored: ["BLOCK", true]

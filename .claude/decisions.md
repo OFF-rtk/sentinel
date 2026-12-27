@@ -690,6 +690,7 @@ developer), **Open** (not decided).
   recording can't justify one.
 - **Learning only after an ALLOW without a bad sign**, on a known device or in a proven session. Both models learn the same windows once; an open strange run
   waits; what was typed before a proof is dropped. *Rejected*: learning from challenged typing "to know the user sooner" (PRIV-24).
+  *Known limit*: at the owner's proven device, a model under 100 windows learns from anyone (P-072).
 - **The last place is kept per device for 25 hours, in Redis.** *Rejected*: per user (two devices in two places are no travel); Postgres (it is only a hint).
 - **The network-type sign is removed**: nothing ever gave it data.
 

@@ -1,0 +1,21 @@
+test_control_other_session_with_normal_mouse_does_not_ban (__main__.LockOut.test_control_other_session_with_normal_mouse_does_not_ban) ... ok
+test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked) ... ok
+test_owner_keeps_access_after_the_clicks_of_the_video (__main__.LockOut.test_owner_keeps_access_after_the_clicks_of_the_video)
+Clicks without mouse movement, as in the video. Since issue 22 they alone are no block any more, only a CHALLENGE. ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 3.190s
+
+OK
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: null
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["BLOCK", "NORMAL"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: ["robot_mouse", 3600]
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: null
