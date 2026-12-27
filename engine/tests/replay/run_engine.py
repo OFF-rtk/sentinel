@@ -1,0 +1,152 @@
+"""Send the fixed sessions through one engine and write down everything it decided.
+
+Runs in its own process, because two versions of the same modules can't be loaded together:
+
+    python run_engine.py --engine <folder> --storage fake|down|postgres --out result.json
+
+The current folder is where the engine looks for `assets/GeoLite2-City.mmdb`.
+"""
+
+import argparse
+import json
+import logging
+import os
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+START = 1_770_400_000.0  # the fixed clock starts here
+
+
+class Clock:
+    now = START
+
+
+def install_fakes(storage, tables):
+    """Replace the clock, Redis and (for fakes) the database, before the engine is imported."""
+    import fakeredis
+    import redis
+
+    memory = fakeredis.FakeServer()
+    redis.Redis = lambda connection_pool: fakeredis.FakeRedis(server=memory, decode_responses=True)
+    os.environ["REDIS_URL"] = "redis://fake"
+    time.time = lambda: Clock.now
+
+    if storage != "postgres":
+        os.environ.update(
+            SUPABASE_URL="http://fake", SUPABASE_KEY="fake",
+            DATABASE_URL="postgresql://fake@127.0.0.1:1/fake",
+        )
+        from fakes import fake_supabase
+        sys.modules["supabase"] = fake_supabase(tables, down=storage == "down")
+
+
+def use_fake_database(storage, tables):
+    """This version only: v2.1 has no persistence.database, its fake is the library itself."""
+    try:
+        from persistence import database
+    except ImportError:
+        return
+    sys.modules.pop("supabase", None)
+    if storage != "postgres":
+        from fakes import FakeDatabase
+        fake = FakeDatabase(tables, down=storage == "down")
+        database.Database.execute = lambda self, sql, params: fake.execute(sql, params)
+
+
+def read_postgres(tables):
+    from persistence.database import get_database
+
+    db = get_database()
+    for table in ("user_context", "user_behavior_models"):
+        tables[table] = db.execute(f"SELECT * FROM engine.{table}", {})
+
+
+def train_account(orchestrator):
+    """Give one account both of its models, saved and loaded through the engine's own storage."""
+    from core.models import KeyboardAnomalyModel
+    from core.processors import KeyboardProcessor
+    from core.schemas.inputs import KeyboardEvent
+    from persistence.model_store import ModelType
+    from sessions import TRAINED_USER, keyboard_recording
+
+    processor = KeyboardProcessor()
+    windows = [w for e in keyboard_recording() if (w := processor.process_event(KeyboardEvent(**e)))]
+
+    for model_type in ModelType:
+        for part in (windows[:60], windows[60:120], windows[120:]):
+            def learn(model, part=part):
+                for window in part:
+                    model.learn_one(window)
+
+            orchestrator.model_store.learn_with_retry(
+                TRAINED_USER, model_type, learn, KeyboardAnomalyModel, len(part)
+            )
+
+
+def comparable_log(entry):
+    """An audit record without what differs on every run: random IDs and the real time."""
+    entry = json.loads(json.dumps(entry))
+    del entry["event_id"], entry["timestamp"], entry["actor"]["session_age_seconds"]
+    if "eval" not in entry["correlation_id"]:
+        del entry["correlation_id"]
+    return entry
+
+
+def main():
+    args = argparse.ArgumentParser()
+    args.add_argument("--engine", required=True)
+    args.add_argument("--storage", choices=["fake", "down", "postgres"], required=True)
+    args.add_argument("--out", required=True)
+    args = args.parse_args()
+
+    sys.path[:0] = [args.engine, str(HERE)]
+    tables = {}
+    install_fakes(args.storage, tables)
+    use_fake_database(args.storage, tables)
+
+    import main as engine
+    from fastapi.testclient import TestClient
+    from persistence.audit_logger import AuditLogger
+    from sessions import all_sessions
+
+    logging.disable(logging.CRITICAL)
+
+    logs = []
+    build = AuditLogger._build_entry
+
+    def build_and_keep(self, payload, result):
+        entry = build(self, payload, result)
+        logs.append(comparable_log(entry))
+        return entry
+
+    AuditLogger._build_entry = build_and_keep
+
+    answers = []
+    with TestClient(engine.app, raise_server_exceptions=False) as client:
+        train_account(engine.state.orchestrator)
+        for name, steps in all_sessions().items():
+            for step in steps:
+                Clock.now = START + step["at"]
+                reply = client.post(step["path"], json=step["body"])
+                body = reply.json() if reply.content else None
+                answers.append([name, step["path"], reply.status_code, body])
+
+    if args.storage == "postgres":
+        read_postgres(tables)
+    models = sorted(
+        [r["user_id"], r["model_type"], r["feature_window_count"], r["model_version"], r["checksum"]]
+        for r in tables.get("user_behavior_models", [])
+    )
+    contexts = sorted(
+        [r["user_id"], r["known_devices"], r["last_ip"], r["last_geo_data"]]
+        for r in tables.get("user_context", [])
+    )
+    Path(args.out).write_text(json.dumps(
+        {"answers": answers, "logs": logs, "models": models, "contexts": contexts}
+    ))
+
+
+if __name__ == "__main__":
+    main()

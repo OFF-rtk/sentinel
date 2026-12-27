@@ -3,8 +3,7 @@ API Endpoint Tests
 
 Tests for FastAPI endpoints using TestClient with real persistence backends.
 Requires:
-- Redis running (docker-compose up in infrastructure/redis)
-- Supabase connection
+- Real Redis and Postgres from the local stack (docker compose up at the top of the repo)
 
 All test users and sessions use unique timestamps for isolation.
 """
@@ -12,13 +11,11 @@ All test users and sessions use unique timestamps for isolation.
 import os
 import time
 import pytest
-from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
-# Load environment variables
-load_dotenv()
-
 from main import app
+
+pytestmark = pytest.mark.usefixtures("local_stack")
 
 
 def unique_id(prefix: str) -> str:
