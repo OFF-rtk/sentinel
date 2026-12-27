@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { getUserRole } from "@/lib/supabaseServer";
+import { getAnalyst } from "@/lib/access";
 import { headers } from "next/headers";
 import AccessDenied from "@/components/auth/AccessDenied";
 
@@ -33,8 +33,8 @@ export default async function RootLayout({
   // Skip role check for login page
   let isAdmin = true;
   if (!isLoginPage) {
-    const role = await getUserRole();
-    isAdmin = role === "admin";
+    const analyst = await getAnalyst(headersList);
+    isAdmin = analyst?.role === "admin";
   }
 
   return (

@@ -20,6 +20,7 @@ ALLOWED = {
         "dashboard.users": "SELECT INSERT UPDATE DELETE",
         "dashboard.sessions": "SELECT INSERT UPDATE DELETE",
         "dashboard.accounts": "SELECT INSERT UPDATE DELETE",
+        "dashboard.verifications": "SELECT INSERT UPDATE DELETE",
         "engine.audit_logs": "SELECT",
         "auditor.agent_traces": "SELECT",
     },

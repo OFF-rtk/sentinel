@@ -36,6 +36,8 @@ developer), **Open** (not decided).
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
 | D-029 | How the local stack and its database are set up | Accepted |
 | D-030 | The location file is optional and added by hand | Accepted |
+| D-045 | New audit records wait for the auditor in a queue in Postgres | Proposed |
+| D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Proposed |
 
 ---
 
@@ -361,3 +363,28 @@ developer), **Open** (not decided).
   ignores. The engine starts without it and says so once.
 - **Rejected**: downloading during the build. Every build, also in CI, would need the key, and the key could end up in
   the image.
+
+## D-045: New audit records wait in a queue in Postgres
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Status**: Proposed, until the developer merges the PR.
+- **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor takes them out one by one.
+  This replaces the hosted database's webhook, whose only caller was that database, so the webhook is removed.
+- **Rejected**: the engine calling the auditor (the engine would have to know it and wait for it); a database extension
+  that sends web requests (ties us to hosts that have it); letting the auditor read the engine's audit log (D-029 keeps
+  the logins apart, and it would need to remember where it was).
+- **Assumption**: every new record goes in, as the webhook's description said.
+- **Why**: works on any Postgres, the engine is unchanged, and a record waits when the auditor is down.
+- **Without a Groq key** the auditor starts, sends nothing, and the trace of a flagged record says why it has no verdict.
+
+## D-046: The dashboard's login and live feed
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-019. **Status**: Proposed, until the developer merges the PR.
+- **Decision**:
+  - **Better Auth** for the login: sessions and users in our Postgres, with passkeys and OIDC as add-ons for later.
+    *Rejected*: Auth.js (its stable version has no own password login with sessions in a database, and its next version is
+    still a beta); writing it ourselves (D-019 asks for a well-known library).
+  - **No sign-up, no default password.** `scripts/set-password.mjs` makes a random one and shows it once.
+    *Rejected*: a password in `.env.example` or the example data, which would be public.
+  - **Sessions last 12 hours and are not extended.** *Assumption*: a working day. The live feed asks every 2 seconds, so an
+    extending session would never end while a page is open.
+  - **The live feed asks every 2 seconds.** *Rejected*: pushing over an open connection (Postgres notifications, a listener
+    per server, reconnecting), more parts for a delay an analyst won't notice.
+- **Why**: the browser only talks to the dashboard's own server, and nothing depends on a hosted service.

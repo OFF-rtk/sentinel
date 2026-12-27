@@ -18,15 +18,15 @@
 
 ## Phase 2: Implementation
 
-- [ ] T007 Review queue and login tables in `db/migrations/`, example data in `db/seed.sql` (T005)
-- [ ] T008 Auditor: Postgres, policies stored at the start, reviews from the queue in `auditor/api/` (T001, T002)
-- [ ] T009 Dashboard: server routes, login, polling, password script in `auditor/dashboard/` (T003, T004)
-- [ ] T010 Images, `compose.yaml`, `.env.example`, `scripts/create-env.sh` (T006)
-- [ ] T011 Docs and records (issue: "the auditor docs describe the new setup")
+- [X] T007 Review queue and login tables in `db/migrations/`, example data in `db/seed.sql` (T005)
+- [X] T008 Auditor: Postgres, policies stored at the start, reviews from the queue in `auditor/api/` (T001, T002)
+- [X] T009 Dashboard: server routes, login, polling, password script in `auditor/dashboard/` (T003, T004)
+- [X] T010 Images, `compose.yaml`, `.env.example`, `scripts/create-env.sh` (T006)
+- [X] T011 Docs and records (issue: "the auditor docs describe the new setup")
 
 ## Phase 3: Checks
 
-- [ ] T012 The whole stack from an empty database, used by hand in a browser: login, live feed, investigation; memory
+- [X] T012 The whole stack from an empty database, used by hand in a browser: login, live feed, investigation; memory
 - [ ] T013 All tests of `auditor/api`, `auditor/dashboard`, `engine/tests/stack` and the method
 
 ## Coverage

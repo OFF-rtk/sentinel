@@ -21,6 +21,7 @@ export function setPassword(email: string) {
 export async function login(email: string, password: string) {
   const { auth } = await import("@/lib/auth");
   const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
+  if (!response.ok) throw new Error(`Login refused: ${response.status}`);
   return cookieOf(response);
 }
 

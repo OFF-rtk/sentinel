@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { motion } from "framer-motion"
 import { Shield, Fingerprint, Eye, EyeOff, AlertCircle, Loader2 } from "lucide-react"
-import { supabase } from "@/lib/supabaseClient"
+import { authClient } from "@/lib/authClient"
 import { useRouter } from "next/navigation"
 
 export default function LoginPage() {
@@ -22,13 +22,13 @@ export default function LoginPage() {
         setScanComplete(false)
 
         try {
-            const { error } = await supabase.auth.signInWithPassword({
+            const { error } = await authClient.signIn.email({
                 email,
                 password,
             })
 
             if (error) {
-                setError(error.message)
+                setError(error.message ?? "Login failed")
                 setIsLoading(false)
                 return
             }

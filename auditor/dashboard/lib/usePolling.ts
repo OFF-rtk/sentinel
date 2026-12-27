@@ -1,0 +1,34 @@
+"use client";
+
+import { useEffect, useEffectEvent } from "react";
+import { useRouter } from "next/navigation";
+
+const PAUSE = 2000; // milliseconds between an answer and the next question
+
+/** Asks our own server for `url` again and again while the page is open. Logged out: goes to the login page. */
+export function usePolling<T>(url: string, onData: (data: T) => void) {
+  const router = useRouter();
+  const deliver = useEffectEvent(onData);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+
+    const ask = async () => {
+      try {
+        const response = await fetch(url, { signal: stop.signal });
+        if (response.status === 401) return router.replace("/login");
+        if (response.ok) deliver(await response.json());
+      } catch {
+        // The server is away for a moment, or the page was closed.
+      }
+      if (!stop.signal.aborted) timer = setTimeout(ask, PAUSE);
+    };
+    ask();
+
+    return () => {
+      stop.abort();
+      clearTimeout(timer);
+    };
+  }, [url, router]);
+}

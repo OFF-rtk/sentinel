@@ -104,6 +104,20 @@ Entry format:
 
 ## Fixed
 
+## P-026: The password script worked in the tests but not in the container
+- **Status**: Fixed (verified by running it in the container, issue 4).
+- **Found**: 2026-12-27, by the developer session of issue 4, starting the stack by hand.
+- **What we saw**: `Cannot find package 'better-auth'`, while all 16 dashboard tests passed.
+- **Cause**: Next.js's small build packs libraries into its own files, so a script beside it can't load them.
+- **Fix**: the build packs the script into one file too (`build:script` in `auditor/dashboard/package.json`).
+- **Lesson**: tests that run on the laptop don't prove the image. Run every documented command where it will run.
+
+## P-025: The dashboard's image could not be built after the import
+- **Status**: Fixed (verified by building and starting it, issue 4).
+- **Found**: 2026-12-27, by the developer session of issue 4, reading the code.
+- **Cause**: the Dockerfile copies Next.js's "standalone" build, but that setting was switched off in `next.config.ts`.
+- **Fix**: the setting is on. The versions of Node.js, Python, pnpm and PyTorch are now fixed too.
+
 ## P-019: The comparison with v2.1 did not look at what Postgres stored
 - **Status**: Fixed (verified by `engine/tests/test_same_decisions.py`, which now fails when saving is broken).
 - **Found**: 2026-12-27, review of PR 10, by breaking the save in a copy: still "0 different".
@@ -190,5 +204,5 @@ Some rows are held back for now.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
-| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's goes in issue 4 |
+| X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's is gone too (issue 4) |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-003 (D-3) | M0 docs pass |

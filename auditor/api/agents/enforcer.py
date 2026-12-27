@@ -1,7 +1,7 @@
 """
 Sentinel Auditor — Enforcer Module
 
-Single-Redis pattern (Upstash via REDIS_URL):
+Single-Redis pattern (REDIS_URL, the same Redis as the engine):
   Global keys (shared with sentinel-ml, no prefix):
     blacklist:{user_id}       → ban reason string (TTL-based)
     global_strikes:{user_id}  → strike counter (7-day TTL)
@@ -27,7 +27,7 @@ load_dotenv()
 LOCAL_PREFIX = "auditor:"
 
 # ---------------------------------------------------------------------------
-# Redis Connection (single Upstash instance)
+# Redis Connection (shared with the engine)
 # ---------------------------------------------------------------------------
 
 REDIS_URL = os.getenv("REDIS_URL")

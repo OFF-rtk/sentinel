@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback, use } from "react";
+import { useState, useMemo, useCallback, use } from "react";
 import { ReactFlow, Background, Controls, Edge, Node, BackgroundVariant } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { supabase } from "@/lib/supabaseClient";
+import { usePolling } from "@/lib/usePolling";
 import AgentCard from "@/components/dashboard/investigate/AgentCard";
 import InspectorPanel from "@/components/dashboard/investigate/InspectorPanel";
 import MetadataPanel from "@/components/dashboard/investigate/MetadataPanel";
+import type { LogEntry } from "@/app/page";
 import Link from "next/link";
 import { ArrowLeft, Play, Activity } from "lucide-react";
+
+type Trace = {
+    id: string;
+    agent_role: string;
+    status: string;
+    output: { msg?: string; risk?: string; verdict?: string; action?: string };
+    created_at: string;
+};
 
 const nodeTypes = { agent: AgentCard };
 
@@ -29,38 +38,18 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
     const { id } = use(params);
 
     // State
-    const [log, setLog] = useState<any>(null);
-    const [traceHistory, setTraceHistory] = useState<any[]>([]);
+    const [log, setLog] = useState<LogEntry | null>(null);
+    const [traceHistory, setTraceHistory] = useState<Trace[]>([]);
     const [visibleCount, setVisibleCount] = useState<number>(0);
     const [isReplaying, setIsReplaying] = useState(false);
     const [selectedNode, setSelectedNode] = useState<Node | null>(null);
 
-    // Fetch Logic
-    useEffect(() => {
-        const init = async () => {
-            const { data: logData } = await supabase.from("audit_logs").select("*").eq("event_id", id).single();
-            if (logData) setLog(logData);
-
-            const { data: traces } = await supabase.from("agent_traces").select("*").eq("event_id", id).order("id", { ascending: true });
-            if (traces) {
-                setTraceHistory(traces);
-                setVisibleCount(traces.length);
-            }
-        };
-        init();
-
-        const channel = supabase.channel(`trace-${id}`)
-            .on("postgres_changes", { event: "INSERT", schema: "public", table: "agent_traces", filter: `event_id=eq.${id}` }, (payload) => {
-                setTraceHistory(prev => {
-                    const newHistory = [...prev, payload.new];
-                    if (!isReplaying) setVisibleCount(newHistory.length);
-                    return newHistory;
-                });
-            })
-            .subscribe();
-
-        return () => { supabase.removeChannel(channel); };
-    }, [id, isReplaying]);
+    // Fetch Logic: new steps show up at once, unless a replay is running
+    usePolling<{ log: LogEntry; traces: Trace[] }>(`/api/logs/${encodeURIComponent(id)}`, ({ log, traces }) => {
+        setLog((shown) => shown ?? log);
+        setTraceHistory((shown) => shown.length === traces.length ? shown : traces);
+        if (!isReplaying) setVisibleCount(traces.length);
+    });
 
     // Replay Logic
     const runReplay = useCallback(() => {

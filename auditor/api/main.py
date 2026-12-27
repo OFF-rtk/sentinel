@@ -1,88 +1,41 @@
-import os
-import json
-import hmac
-import hashlib
+import threading
+from contextlib import asynccontextmanager
+
 import uvicorn
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Request, Header
-from fastapi.middleware.cors import CORSMiddleware # <--- Added Import
 from dotenv import load_dotenv
-from typing import Optional
+from fastapi import FastAPI
 
 from agents import (
     brain_triage, brain_intel, brain_judge,
     check_rate_limit, is_user_blacklisted, get_ban_reason,
     confirm_block, unblock_user, send_pardon_email,
 )
+from agents.database import execute
+from agents.policies import store_policies
 from agents.utils import log_trace
 
 load_dotenv()
 
-app = FastAPI()
+PAUSE_WHEN_EMPTY = 1  # seconds
+PAUSE_AFTER_ERROR = 5
 
-# --- CORS CONFIGURATION START ---
-# Read the allowed origin from environment variables
-dashboard_url = os.getenv("DASHBOARD_URL", "")
-
-# Create a list of origins. 
-# This handles single URLs or comma-separated lists (e.g. "https://myapp.vercel.app,http://localhost:3000")
-origins = [url.strip() for url in dashboard_url.split(",")] if dashboard_url else ["*"]
-
-print(f" SECURITY: CORS allowed origins: {origins}")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-# --- CORS CONFIGURATION END ---
-
-# Supabase Webhook Secret for verifying requests
-SUPABASE_WEBHOOK_SECRET = os.getenv("SUPABASE_WEBHOOK_SECRET")
+# A trigger puts every new audit record in the queue (db/migrations/0005_review_queue.sql).
+# SKIP LOCKED: a second auditor takes the next record instead of the same one.
+TAKE_NEXT = """
+    DELETE FROM auditor.review_queue WHERE id = (
+        SELECT id FROM auditor.review_queue ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+    ) RETURNING payload
+"""
 
 
-def verify_webhook_request(payload: bytes, secret_header: str, signature_header: str, secret: str) -> bool:
-    """
-    Verify the webhook request came from Supabase.
-    Supports two methods:
-    1. Simple secret comparison (Supabase Database Webhooks)
-    2. HMAC-SHA256 signature verification
-    """
-    if not secret:
-        # Secret not configured - reject all requests
-        return False
-
-    # Method 1: Simple secret comparison (Supabase Database Webhooks)
-    if secret_header and hmac.compare_digest(secret_header, secret):
-        return True
-
-    # Method 2: HMAC-SHA256 signature verification
-    if signature_header:
-        expected_signature = hmac.new(
-            secret.encode('utf-8'),
-            payload,
-            hashlib.sha256
-        ).hexdigest()
-
-        # Handle 'sha256=<hex>' format
-        sig = signature_header[7:] if signature_header.startswith('sha256=') else signature_header
-
-        if hmac.compare_digest(expected_signature, sig):
-            return True
-
-    return False
-
-
-
-async def process_audit_log(log_entry: dict):
+def process_audit_log(log_entry: dict):
     """
     The Orchestrator function. It runs the 3-Brain Loop in the background.
     """
 
     event_id = log_entry.get("event_id", "unknown_event")
     user_id = log_entry.get("actor", {}).get("user_id", "unknown")
-    print(f"\n [Webhook Recieved] Analyzing {event_id} / {user_id}...")
+    print(f"\n [New Record] Analyzing {event_id} / {user_id}...")
 
     if not check_rate_limit(user_id, limit=5, window=60):
         log_trace(event_id, "ENFORCER", "BLOCKED", {"reason": "Rate Limit Exceeded"})
@@ -196,70 +149,44 @@ async def process_audit_log(log_entry: dict):
             print(f" ALLOWING User {user_id}. No enforcement needed.")
 
 
+def take_next_record() -> dict | None:
+    """The oldest audit record that waits for a review, out of the queue. None when there is none."""
+    rows = execute(TAKE_NEXT, {})
+    return rows[0]["payload"] if rows else None
+
+
+def review_new_records(stop: threading.Event) -> None:
+    """Review records one after the other until told to stop."""
+    while not stop.is_set():
+        try:
+            record = take_next_record()
+            if record is None:
+                stop.wait(PAUSE_WHEN_EMPTY)
+            else:
+                process_audit_log(record)
+        except Exception as e:
+            print(f" REVIEWS: {type(e).__name__}: {e}")
+            stop.wait(PAUSE_AFTER_ERROR)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    store_policies()
+    stop = threading.Event()
+    worker = threading.Thread(target=review_new_records, args=(stop,), daemon=True)
+    worker.start()
+    yield
+    stop.set()
+    worker.join(timeout=8)  # let a running review finish; Docker waits 10 seconds
+
+
+app = FastAPI(lifespan=lifespan)
+
+
 @app.get("/")
 def health_check():
     return {"status": "active", "service": "Sentinel Auditor"}
 
-@app.post("/webhook/audit")
-async def recieve_audit_log(
-    request: Request, 
-    background_tasks: BackgroundTasks,
-    x_supabase_signature: Optional[str] = Header(None, alias="x-supabase-signature"),
-    x_webhook_secret: Optional[str] = Header(None, alias="x-webhook-secret")
-):
-    """
-    Supabase calls this whenever a new row is inserted into 'audit_logs'.
-    Verifies the request came from Supabase using either:
-    - x-webhook-secret header (simple secret match)
-    - x-supabase-signature header (HMAC-SHA256)
-    """
-
-    # Get raw body for signature verification
-    body_bytes = await request.body()
-
-    # Verify the request is from Supabase (REQUIRED)
-    if not SUPABASE_WEBHOOK_SECRET:
-        print(" SECURITY: Webhook request rejected - SUPABASE_WEBHOOK_SECRET not configured")
-        raise HTTPException(status_code=500, detail="Webhook secret not configured")
-
-    # Check if at least one auth header is present
-    if not x_supabase_signature and not x_webhook_secret:
-        print(" SECURITY: Webhook request rejected - missing authentication header")
-        raise HTTPException(status_code=401, detail="Missing webhook authentication")
-    
-    if not verify_webhook_request(
-        payload=body_bytes, 
-        secret_header=x_webhook_secret or "", 
-        signature_header=x_supabase_signature or "", 
-        secret=SUPABASE_WEBHOOK_SECRET
-    ):
-        print(f" SECURITY: Webhook request rejected - invalid credentials")
-        print(f"   x-webhook-secret: {'present' if x_webhook_secret else 'missing'}")
-        print(f"   x-supabase-signature: {'present' if x_supabase_signature else 'missing'}")
-        raise HTTPException(status_code=401, detail="Invalid webhook credentials")
-    
-    print(" SECURITY: Webhook verified ✓")
-
-
-    try:
-        body = json.loads(body_bytes)
-
-        record = body.get('record', {})
-        log_content = record.get('payload')
-
-        if not log_content:
-            if 'actor' in body:
-                log_content = body
-            else:
-                return {"status": "ignored", "reason": "No log payload found"}
-
-        background_tasks.add_task(process_audit_log, log_content)
-
-        return {"status": "processing", "message": "Sentinel is reviewing the log."}
-
-    except Exception as e:
-        print(f" Error processing webhook: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

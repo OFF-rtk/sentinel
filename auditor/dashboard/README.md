@@ -5,7 +5,6 @@
 [![Next.js](https://img.shields.io/badge/Next.js-16.1-000000?logo=next.js)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)](https://typescriptlang.org)
-[![Supabase](https://img.shields.io/badge/Supabase-Realtime-3FCF8E?logo=supabase)](https://supabase.com)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://docker.com)
 
 ## Overview
@@ -29,11 +28,11 @@ flowchart LR
     %% --- LANE 1: SECURITY & SESSION ---
     subgraph Sec ["1. SECURITY & SESSION"]
         direction TB
-        MW[Middleware]:::logic
-        JWT[JWT Verify]:::logic
-        SESS[Session]:::logic
+        MW[proxy.ts]:::logic
+        SESS[Better Auth session]:::logic
+        ROLE[Role: admin]:::logic
         
-        MW --> JWT --> SESS
+        MW --> SESS --> ROLE
     end
 
     %% --- LANE 2: ROUTING ---
@@ -53,16 +52,16 @@ flowchart LR
     end
 
     %% --- LANE 4: EXTERNAL DATA (Bottom) ---
-    subgraph Data ["EXTERNAL SERVICES"]
+    subgraph Data ["DASHBOARD SERVER"]
         direction LR
-        SB[(Supabase)]:::db
-        RT((Realtime)):::stream
+        SB[(Postgres)]:::db
+        RT((/api/logs)):::stream
         SB ==> RT
     end
 
     %% --- MAIN FLOW CONNECTIONS ---
-    SESS ==> HOME
-    SESS ==> INV
+    ROLE ==> HOME
+    ROLE ==> INV
 
     HOME -.-> GLOBE
     HOME -.-> FEED
@@ -71,8 +70,8 @@ flowchart LR
     INV -.-> META
 
     %% --- DATA INJECTION CONNECTIONS ---
-    RT -.->|Live Updates| FEED
-    RT -.->|Live Updates| FLOW
+    RT -.->|Asked every 2 s| FEED
+    RT -.->|Asked every 2 s| FLOW
 
     %% --- STYLING THE LANES ---
     style Sec fill:#0f172a,stroke:#1e293b,stroke-width:0px
@@ -107,20 +106,26 @@ flowchart LR
 
 | | |
 |---|---|
-| **Tech** | Supabase Realtime |
-| **Function** | Real-time feed of incoming audit logs. |
+| **Tech** | Polling: the page asks `/api/logs` every 2 seconds |
+| **Function** | The newest 25 audit records. |
 | **UX** | New logs appear in the stack; clicking a log routes to the specific Investigation ID. |
 
 ## Core Features
 
-### Authentication
-- **Middleware Protection**: Routes protected by Next.js Middleware using `jose` for stateless JWT verification.
-- **Session Management**: HTTP-only cookie reassembly handles session tokens exceeding standard cookie limits.
-- **Login UI**: CSS animations for fingerprint scanning effect.
+### Login
+- **Our own** (D-019, D-046), with the library [Better Auth](https://better-auth.com). Analysts, sessions and password
+  hashes (scrypt) are in the `dashboard` schema. Nobody can sign up.
+- **Sessions** last 12 hours, also when the page stays open, and end at sign-out or when the password is replaced. The
+  cookie can't be read by scripts in the page.
+- **Pages** need a session (`proxy.ts`) and the role `admin` (`app/layout.tsx`). **Data routes** check both themselves.
+- **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
+  tells us a visitor's address reliably.
+- The only login addresses open to the outside are `sign-in/email` and `sign-out`.
 
-### Event Handling
-- **Live Subscription**: Connects to Postgres INSERT events via Supabase Realtime (WebSockets).
-- **Deduplication**: React state uses `Map()` for O(1) lookups to prevent UI jitter with high-velocity streams.
+### Live feed
+- The browser never talks to the database. It asks the dashboard's server, which reads with its own login
+  (`sentinel_dashboard`: audit records and traces are read-only).
+- `GET /api/logs`: the newest 25 records. `GET /api/logs/<event id>`: one record and the steps of its review.
 - **Risk Scoring**: Color interpolation maps risk scores (0-100) to visual indicators (Teal → Orange → Crimson).
 
 ### Replay System
@@ -136,58 +141,62 @@ dashboard/
 │   ├── page.tsx              # Main dashboard (globe + feed)
 │   ├── login/page.tsx        # Login UI
 │   ├── investigate/[id]/     # Investigation replay page
-│   └── layout.tsx            # Root layout with fonts
-├── components/
-│   ├── dashboard/
-│   │   ├── HoloGlobe.tsx     # 3D threat visualization
-│   │   ├── LogFeed.tsx       # Real-time event list
-│   │   └── investigate/
-│   │       ├── AgentCard.tsx      # XYFlow custom node
-│   │       ├── InspectorPanel.tsx # Node detail drawer
-│   │       └── MetadataPanel.tsx  # Event context sidebar
-│   └── auth/
-│       └── AccessDenied.tsx  # Unauthorized state
+│   ├── api/auth/             # Sign in, sign out
+│   ├── api/logs/             # The data: feed, and one investigation
+│   └── layout.tsx            # Root layout with fonts, and the role check
+├── components/               # Globe, feed, investigation graph, "Access denied"
 ├── lib/
-│   └── supabaseClient.ts     # Supabase browser client
-├── middleware.ts             # JWT + session verification
-├── Dockerfile               # Multi-stage Node 22 build
-└── package.json
+│   ├── auth.ts               # Login settings
+│   ├── access.ts             # Who is logged in, and may they see data?
+│   ├── database.ts           # Postgres (server only)
+│   ├── authClient.ts         # Login calls from the browser
+│   └── usePolling.ts         # Asks for new data every 2 seconds
+├── scripts/set-password.mjs  # Makes a new password for an analyst
+├── tests/                    # Login and data routes, on the local stack
+├── proxy.ts                  # Sends visitors without a session to the login page
+└── Dockerfile
 ```
 
-## Quick Start
+## Run it
 
+It starts with the rest of the stack: [the README at the top](../../README.md). The commands below run there too.
+
+**Make a password** (shown once; it also ends that analyst's open sessions):
 ```bash
-# Clone repository
-git clone https://github.com/your-repo/sentinel-auditor.git
-cd sentinel-auditor/auditor
-
-# Configure environment
-cp dashboard/.env.local.example dashboard/.env.local
-# Edit dashboard/.env.local with your keys:
-#   NEXT_PUBLIC_SUPABASE_URL
-#   NEXT_PUBLIC_SUPABASE_ANON_KEY
-#   SUPABASE_JWT_SECRET
-
-# Launch full stack
-docker-compose up --build
+docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
 ```
 
-Dashboard runs at `http://localhost:3001`.
+**Add an analyst**, then make their password. The email in small letters; the role is `admin`, or `viewer` for someone who
+may log in but not see anything yet:
+```bash
+docker compose exec postgres psql -U postgres sentinel \
+  -c "INSERT INTO dashboard.users (email, role) VALUES ('new@example.com', 'admin')"
+```
 
-## Environment Variables
+**Tests** need Node.js 22, and the stack's Postgres. They use a database of their own:
+```bash
+cd auditor/dashboard
+npx pnpm@10.34.10 install
+npx pnpm@10.34.10 test
+```
+
+## Settings
+
+`compose.yaml` sets them; [.env.example](.env.example) explains them for running it another way.
 
 | Variable | Description |
 |----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous key for client |
-| `SUPABASE_JWT_SECRET` | JWT secret for token verification |
+| `DATABASE_URL` | Postgres, with the login `sentinel_dashboard` |
+| `BETTER_AUTH_SECRET` | Signs the login cookies |
+| `BETTER_AUTH_URL` | The address analysts open |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | Other addresses that may log in |
 
 ## Container Architecture
 
 The dashboard uses a **Multi-Stage Docker Build**:
 
 1. **Builder Stage**: Uses `node:22-alpine` to install dependencies and compile the Next.js app.
-2. **Standalone Output**: Leverages `output: 'standalone'` in `next.config.js` to isolate necessary production `node_modules`.
+2. **Standalone Output**: Leverages `output: 'standalone'` in `next.config.ts` to isolate necessary production `node_modules`.
 3. **Runner Stage**: A minimal Alpine image that runs the server, reducing image size.
 
 ## Technology Stack
@@ -195,7 +204,7 @@ The dashboard uses a **Multi-Stage Docker Build**:
 - **Framework**: Next.js 16 (App Router)
 - **Runtime**: React 19, TypeScript 5
 - **Styling**: Tailwind CSS 4, Framer Motion
-- **Auth**: Supabase SSR, jose (Stateless JWT)
+- **Auth**: Better Auth, sessions in Postgres
 - **Visualization**: react-globe.gl, XYFlow (React Flow)
-- **State**: React Hooks + Supabase Realtime
+- **State**: React Hooks + polling
 - **Container**: Docker Multi-stage, pnpm

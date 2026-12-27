@@ -2,15 +2,16 @@
 
 import { motion } from "framer-motion"
 import { ShieldX, LogOut } from "lucide-react"
-import { supabase } from "@/lib/supabaseClient"
+import { authClient } from "@/lib/authClient"
 import { useRouter } from "next/navigation"
 
 export default function AccessDenied() {
     const router = useRouter()
 
     const handleLogout = async () => {
-        await supabase.auth.signOut()
+        await authClient.signOut()
         router.push("/login")
+        router.refresh()
     }
 
     return (
