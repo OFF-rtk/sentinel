@@ -42,7 +42,7 @@ tests/
 ├── schemas/          # Schema validation tests
 ├── persistence/      # Storage on real Postgres (integration)
 ├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub (integration)
-├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py is run by hand
+├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py and lost_key_up.py are run by hand
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_location_file.py    # With and without the location file

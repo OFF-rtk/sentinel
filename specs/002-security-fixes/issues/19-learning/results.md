@@ -68,7 +68,7 @@ error. **One person's recording: an example, not a rate.**
 - The bot is challenged from its third to fifth question on, and blocked later. On `v2.1` with small batches it never was.
 
 ## A key whose key up got lost
-Between batches it now waits longer, so the rule for it matters. 40 cuts of the same recording, each 1,200 events to learn and the rest to
+`engine/tests/replay/lost_key_up.py`: 40 cuts of the same recording, each 1,200 events to learn and the rest to
 judge, all in large batches, windows of `v2.1` against windows of `73a83fc`: 30 of 40 get the same score, and 1 of 40 changes between ALLOW and
 CHALLENGE. By the typing score alone the person is allowed in 17 of 40 cuts with the windows of `v2.1` and in 18 now. So one saved
 "owner allowed" says little about how often that happens (P-039).
