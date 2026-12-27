@@ -16,6 +16,7 @@ We attacked our own engine, auditor and dashboard to check a list of suspected s
 ## Rules when you run this
 - Only attack your own copy on your own computer. The addresses in the tests are fixed to `127.0.0.1` on purpose.
 - The copy has its own Docker project (`sentinel-sectest` by default, never `sentinel`), ports, volumes and images, so a normal Sentinel stack can keep running next to it.
+- **One thing at a time on one copy.** Tests share the engine's log and its database. PRIV-6 once passed wrongly here, because the recorder was typing into the same log.
 - Some tests stop the copy's database, fill its Redis, or stop its dashboard. Never point them at a stack you need.
 
 ## Setup, from nothing
@@ -42,7 +43,7 @@ bash cleanup.sh "$SECTEST_STACK"
 | Auditor | `127.0.0.1:18101`, but it stays off: the tests start it for each case |
 
 - `setup.sh` clones the repo, removes the link to GitHub, checks out the attacked commit, changes the project name, ports and image names, writes new random passwords to the copy's own `.env`, builds and starts. It stops if a port or image of the normal stack is left in the settings.
-- **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above.
+- **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above. Keep it at 24000 or less: Linux uses ports from 32768 on for its own temporary connections.
 - **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. Some fixes, such as service keys, will need changes in `common.py` first, because its requests carry no key.
 - **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose up -d --wait --no-deps dashboard`.
 - No language model key is needed.
