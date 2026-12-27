@@ -274,7 +274,8 @@ Agent assumptions, to overturn if wrong:
   replacing it starts the cooling-off period and sends the owner a message (US3.5, FR-035).
 - What is made from a volunteer's recording is as private as the recording (US8.5).
 - Apps share nothing with each other, not even anonymous bot patterns: D-016 keeps each app's data apart.
-- A ban is 5 minutes long, and 1 or 24 hours after a review confirms it. M3's numbers may change this.
+- A ban stops one session for an hour (D-065; it was 5 minutes for the whole account). Whether a review can make it 1 or 24 hours longer is open (D-086). M3's numbers may
+  change this.
 - Cooling-off is 24 hours. The amount that needs staff review is set in M2b.
 - Review and decision targets (SC-006, SC-008) come from the earlier planning and may change once measured.
 - Recorded people are few and know the developer. Every result says so.

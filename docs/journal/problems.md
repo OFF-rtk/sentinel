@@ -19,6 +19,15 @@ Entry format:
 
 ## Open
 
+## P-092: The draft plan of M2a would have lifted blocks that come back at once
+- **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code, not run: nothing can lift a block yet.
+- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
+  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:692`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
+- **Cause**: the plan was written before the code it builds on, from M1's plan.
+- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
+- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+
 ## P-084: A mouse stroke that runs over two batches loses its start
 - **Status**: Open, for M3, because it changes what the mouse rules see.
 - **Found**: 2026-12-28, by the agent of issue 25, reading `engine/core/orchestrator.py:329`. Not shown by a test.

@@ -1,6 +1,6 @@
 # System design: Sentinel
 
-**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it | **Date**: 2026-12-27
+**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it, and corrected to what M1 built (issue 43) | **Date**: 2026-12-27
 **What and why**: the [system spec](../../specs/000-system/spec.md). **The developer's answers**:
 [questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here.
 
@@ -169,7 +169,7 @@ challenge before money moves means "hold".
 ## 3. Contracts between the parts
 
 The contract for connecting apps is new in M2a and versioned (Q1, D-031). The v2.1 formats
-(`engine/core/schemas/inputs.py:151`, `:162`, `:182`) stay, for replaying recordings. Names are fixed in the M2a plan.
+(`engine/core/schemas/inputs.py:221`, `:232`, `:252`) stay, for replaying recordings. Names are fixed in the M2a plan.
 
 | Contract | Who calls | Carries | Must never carry |
 |---|---|---|---|
@@ -206,7 +206,7 @@ server SDK for their language, they use the documented web requests.
 
 | Where | Holds | Who can reach it | Kept (Q6) |
 |---|---|---|---|
-| Redis | Live sessions and features, active bans, request counters, records waiting for Postgres | Engine | 30 minutes; bans until they end |
+| Redis | Live sessions and features, request counters, records waiting for Postgres | Engine | 30 minutes. Bans are in Postgres, saved with their record (D-057) |
 | Redis, copies | App keys (only a hash) and settings | Engine | Refreshed every minute; used up to an hour if Postgres is down (both assumptions) |
 | Postgres `engine` | Apps, keys (only a hash), settings, profiles, models, bans, audit records | Engine. Dashboard reads audit records | 90 days for records and unused profiles |
 | Postgres `engine`, behaviour (M4) | Timing features per session, to find copies of earlier sessions and build profiles. No characters | Engine only | 30 days |
@@ -243,7 +243,7 @@ lose about the last second.
 
 | | Start | Make longer | Lift early |
 |---|---|---|---|
-| Engine | Yes, 5 minutes | - | - |
+| Engine | Yes, one session for an hour (D-065) | - | - |
 | Auditor's fixed rules | - | Yes, 1 or 24 hours | No: the engine refuses |
 | AI | - | - | - |
 | Analyst | Yes | Yes | **Yes, only they can** |
@@ -257,9 +257,9 @@ in the name of an analyst who is logged in.
 | What breaks | What the user notices | What Sentinel does |
 |---|---|---|
 | Engine slow or down | The action's rule: own proof, hold, or nothing (Q4) | The server SDK stops waiting after half a second (assumption) and applies the rule |
-| Redis down | The same | The engine says "can't decide" at once, instead of guessing |
+| Redis down | One more proof. At a new login: the action's rule | The engine answers "challenge", never "allow" (D-059); a session that is already blocked stays blocked. New sessions and behaviour are refused until Redis is back (D-068) |
 | Postgres down | Nothing for up to an hour | Decisions go on from Redis, with the copied keys and settings. An app not seen in that hour gets "can't decide". An owner whose profile isn't loaded counts as "not known yet", and the decision says evidence was missing. Records wait in Redis; when it is full: "can't decide" |
-| Auditor down | Nothing | Cases wait in the mailbox. Bans are not lengthened, so they end after 5 minutes unless an analyst acts |
+| Auditor down | Nothing | Cases wait in the mailbox. Bans are not lengthened, so they end after an hour (D-065) unless an analyst acts |
 | One app or session sends too much | That app: its no-answer rule. Others: nothing | Refuses what is above the limit |
 | AI provider down or no key | Nothing | The rules still decide; the explanation follows later or stays empty |
 | Browser script blocked | More challenges | Decides on the remaining evidence; never "clean" (US2) |

@@ -1,36 +1,88 @@
 # Trace Brief: M2a The platform
 
-**Spec**: `spec.md` | **Traced at commit**: `1fb6a5a` | **Date**: 2026-12-27
-**Citation check**: passed on 2026-12-27 (44 citations)
+**Spec**: `spec.md` | **Traced at commit**: `22d3574` (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
+**Citation check**: passed on 2026-12-28 (86 citations), and each cited line of today's code was read again
 
-> Issues 21, 22, 23 and 25 of M1 are not built yet and will change most of the engine code cited here. Each M2a issue traces again before it starts.
-> What M1 *will* do is quoted from its plan and is not a fact about code.
+> The first trace (2026-12-27, `1fb6a5a`) was made before M1's issues 21, 22, 23 and 25 existed. This one replaces it. All of it was read, not run. Issue 42 and a small issue for the
+> auditor still change some of this code, so each M2a issue traces again before it starts.
 
 ## Scope traced
-- How apps are told apart, what is stored under which name, how behaviour travels, what a record holds, how models are loaded, what is deleted, what
-  the dashboard may do (FR-001 to FR-019).
-- Not traced: how a score is worked out (unchanged), the auditor's prompts (M1b).
+- How apps are told apart, what is stored under which name, how behaviour travels, what a record holds, how models are loaded, what is deleted, what a block leaves behind,
+  what is reviewed, what the dashboard may do (FR-001 to FR-019).
+- Not traced: how a score is worked out, the auditor's prompts (M1b).
 
 ## Entry points
-- Engine: `/stream/keyboard`, `/stream/mouse`, `/evaluate`, open to any caller today (`engine/main.py:114`, `engine/main.py:147`, `engine/main.py:184`)
-- Auditor: one thread takes records from its queue (`auditor/api/main.py:125-133`). A trigger fills the queue (`db/migrations/0007_reviews.sql:45-47`)
-- Dashboard: two read-only data routes (`auditor/dashboard/app/api/logs/route.ts:16`, `auditor/dashboard/app/api/logs/[id]/route.ts:15`)
+- Engine: `/sessions`, `/sessions/{id}/proof`, `/stream/keyboard`, `/stream/mouse`, `/evaluate` (`engine/main.py:243`, `engine/main.py:255`, `engine/main.py:342`, `engine/main.py:373`, `engine/main.py:408`).
+  Every address but `/health` needs the app key (`engine/main.py:187-209`)
+- Auditor: one thread takes records from its queue (`auditor/api/main.py:137-139`). A trigger fills the queue (`db/migrations/0007_reviews.sql:45-47`)
+- Dashboard: two read-only data routes (`auditor/dashboard/app/api/logs/route.ts:21`, `auditor/dashboard/app/api/logs/[id]/route.ts:15`)
 
 ## Behaviour today
-- Redis names hold a session, user or question ID and no app (`engine/persistence/session_repository.py:139-152`, `engine/persistence/repository.py:162-172`)
-- The ban's name holds only the user ID (`engine/main.py:198`, `engine/core/orchestrator.py:948`)
-- Devices are stored per user ID alone, and models per user ID and type (`db/migrations/0002_engine.sql:5-6`, `db/migrations/0002_engine.sql:25`)
-- The auditor's limit of 5 reviews a minute counts per user ID (`auditor/api/agents/reviews.py:20-23`)
-- One database login serves the whole engine, and it runs each statement on its own with a connection that is used again
-  (`engine/persistence/database.py:38-45`)
-- The service is a free text sent with the question, and it only ends up in the record (`engine/core/schemas/inputs.py:101`, `engine/persistence/audit_logger.py:180`)
-- A session's state holds no user, device or app (`engine/persistence/session_repository.py:34-62`)
-- Limits are 0.50/0.85 normally, 0.40/0.75 after a challenge and 0.60/0.92 for a trusted session (`engine/core/orchestrator.py:59-65`)
-- A key event carries the key itself (`engine/core/schemas/inputs.py:38`). The engine uses it to pair a press with its release and to count deletions
-  (`engine/core/processors/keyboard.py:126-133`, `engine/core/processors/keyboard.py:139`)
-- A capital letter whose shift key is released first comes as "A" down and "a" up, so by this code it is never paired: names must match exactly
-  (`engine/core/processors/keyboard.py:139`). Read, not run
-- The first sample of typing needs 50 key presses (`engine/core/processors/keyboard.py:153-160`)
+**Apps, names and limits**
+- There is one app key, from the environment. The engine keeps its hash in memory and reads it once, at the start (`engine/main.py:76-81`)
+- Redis names hold a session, user or question ID, or a hash of user and device, and no app (`engine/persistence/session_repository.py:169-182`, `engine/persistence/session_repository.py:353-354`,
+  `engine/persistence/session_repository.py:332`, `engine/persistence/repository.py:74-75`)
+- Blocks hold session, user and device, and no app (`db/migrations/0008_blocks.sql:3-15`). Devices are stored per user ID, models per user ID and type
+  (`db/migrations/0009_proven_devices.sql:4`, `db/migrations/0002_engine.sql:25`)
+- Limits per second are per session (20 batches, 10 questions) and per user (60 and 30) (`engine/persistence/session_repository.py:152-155`). The two old formats are counted as two
+  batches: one for keys, one for the mouse
+- `POST /sessions` has no limit. A user has at most 20 sessions, and one more ends the one unused for the longest time (`engine/persistence/session_repository.py:343-344`). An empty session is
+  about 600 characters (counted from its fields)
+- The auditor reviews 5 blocks and 5 other records per user ID and minute (`auditor/api/agents/reviews.py:11`, `auditor/api/agents/reviews.py:20-23`)
+- All statements of the engine go through one function, each on its own and saved at once, over connections that are used again (`engine/persistence/database.py:50-67`,
+  `engine/persistence/database.py:97`). So a setting per transaction has one place to go
+
+**Sessions and proof**
+- A session needs a user from the start (`engine/core/schemas/inputs.py:212`), and one without a user counts as never started (`engine/persistence/session_repository.py:409-412`)
+- Whether a device is strict is read once, when the session starts, for that user and device (`engine/persistence/session_repository.py:330-331`)
+- A session doesn't know when it started (`engine/persistence/session_repository.py:51-78`). The record's age of the session comes from the app's question (`engine/persistence/audit_logger.py:198-204`)
+- The app's proof drops what was typed before, makes the device known and answers every CHALLENGE of the session for 5 minutes (`engine/main.py:264-274`, `engine/core/orchestrator.py:94`,
+  `engine/core/orchestrator.py:563`). It doesn't say which action it was for
+- Batches, questions and proofs of one session run one after the other. Each waits up to 1 second for the one before it (`engine/persistence/session_repository.py:189-205`,
+  `engine/persistence/session_repository.py:149`)
+- An answer is kept for 60 seconds for the same question (`engine/persistence/session_repository.py:484`)
+
+**Decisions and blocks**
+- A risk only decides between ALLOW and CHALLENGE: 0.50 normally, 0.40 after a challenge, 0.60 for a trusted session on a known device (`engine/core/orchestrator.py:62-69`,
+  `engine/core/orchestrator.py:480`). No risk alone blocks. Three rules do, and two signs together (`engine/core/orchestrator.py:487-493`, `engine/core/orchestrator.py:535-562`)
+- A block stops one session for an hour. For 24 hours the same user's sessions on that device are asked for proof (`engine/persistence/audit_logger.py:28-29`, `engine/persistence/audit_logger.py:41-48`)
+- **What led to a block stays in the session.** The mouse score only ever goes up (`engine/core/orchestrator.py:325`), a proof takes back only a jump (`engine/persistence/session_repository.py:119-122`),
+  and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes (`engine/core/orchestrator.py:691-692`). So by this code, a session whose
+  block is only ignored is blocked again at its next question. Read, not run
+- The guide's client asks nothing more after a BLOCK until the user logs in again (`engine/docs/sentinel_middleware.md:775-776`)
+- Skipped batches (more than 10 numbers) are half a strike, and what was collected is dropped (`engine/core/orchestrator.py:178-184`, `engine/core/orchestrator.py:251-252`). A batch that comes
+  after a later one is refused (`engine/core/orchestrator.py:171-175`)
+
+**When a part is away**
+- The session is saved in Redis, then the record with its block in Postgres. If the record fails, the session is put back and there is no answer (`engine/core/orchestrator.py:883-888`)
+- Every question reads blocks and known devices from Postgres (`engine/main.py:477`, `engine/core/orchestrator.py:457`)
+- A Postgres statement may take 2 seconds (`engine/persistence/database.py:22`), so an answer can come after an app has stopped waiting
+
+**Typing and models**
+- A key event carries the key itself (`engine/core/schemas/inputs.py:97`). The engine uses it to pair a press with its release and to count deletions, by the names `Backspace` and `Delete`
+  (`engine/core/processors/keyboard.py:158`, `engine/core/processors/keyboard.py:171`, `engine/core/processors/keyboard.py:114`)
+- A capital letter whose shift key is released first comes as "A" down and "a" up, so by this code it is never paired. When fewer than 40 of 50 presses are complete, the typing is
+  unreadable and the user is asked for proof (`engine/core/processors/keyboard.py:192-195`, `engine/core/orchestrator.py:545-546`). Read, not run
+- The first sample of typing needs 50 key presses (`engine/core/processors/keyboard.py:182-183`)
+- A model from the database is unpacked with `pickle` after a comparison with a checksum that is stored beside it (`engine/persistence/model_store.py:152-154`). Who can write the
+  model can write the checksum
+- A model that can't be read asks for proof, and is deleted after one (`engine/persistence/model_store.py:168-175`)
+- A question reads the identity model to judge (`engine/core/orchestrator.py:597`), and both models once more to learn, before the answer is sent
+  (`engine/core/orchestrator.py:892`, `engine/persistence/model_store.py:248`)
+- Models learned before issue 23 are set aside in a table that no service may read (`db/migrations/0010_models_from_proven_sessions.sql:4-6`)
+
+**Records, reviews and rights**
+- The service, the action and the role are texts of the app (`engine/core/schemas/inputs.py:160-161`, `engine/core/schemas/inputs.py:260`)
+- A quiet record is cleared without a review only for the role `customer`, with a session age of at most 8 hours and an action in a plain form that no policy names
+  (`auditor/api/agents/triage.py:26-32`, `auditor/api/agents/record.py:30`)
+- Of an app's own details, a model sees only the listed ones (`auditor/api/agents/record.py:60-76`)
+- User IDs stand in the engine's log lines (`engine/persistence/model_store.py:174`, `engine/persistence/model_store.py:198`), and in the queue and the reviews of the auditor
+- The engine's login can add records but not read, change or delete them (`db/migrations/0002_engine.sql:39`). It can't change a block but for the time of its last answer (`db/migrations/0008_blocks.sql:19`)
+- The auditor's login can add a review but not change it, and the dashboard can only read reviews (`db/migrations/0007_reviews.sql:22-23`)
+- Only the role "admin" gets data in the dashboard (`auditor/dashboard/lib/access.ts:10-15`)
+- A database function that runs with its owner's rights is already used, for the review queue (`db/migrations/0007_reviews.sql:37-43`)
+
+**The old demo app** (unchanged since the first trace)
 - The old demo page sends the typed key in clear, skips password, phone and number fields, and sends about every 300 ms
   (`legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:18`, `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:22`,
   `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:125-129`)
@@ -40,26 +92,16 @@
 - The old typing challenge was checked in the page only: 90% of the length and 85% of the characters were enough
   (`legacy/vault-treasury/frontend/src/components/sentinel/ChallengeModal.tsx:23-30`)
 - When Sentinel failed, the old backend always asked for a challenge, whatever the action (`legacy/vault-treasury/backend/src/sentinel/sentinel.service.ts:215-218`)
-- A model from the database is unpacked with `pickle` after a comparison with a checksum that is stored beside it
-  (`engine/persistence/model_store.py:154-164`). Who can write the model can write the checksum
-- A model is saved only if its version is still the one that was read, so two engine processes can lose a sample but not mix two saves
-  (`engine/persistence/model_store.py:65`, `engine/persistence/model_store.py:233-237`)
-- A question can load the same typing model up to four times: for the start-up rule, before learning, on a challenge, and while learning
-  (`engine/core/orchestrator.py:552`, `engine/core/orchestrator.py:845`, `engine/core/orchestrator.py:876`, `engine/persistence/model_store.py:294`)
-- The saved devices in Redis get no end time (`engine/persistence/repository.py:111`, `engine/persistence/repository.py:157`)
-- The engine's login can add records but not read, change or delete them (`db/migrations/0002_engine.sql:39`)
-- The auditor's login can add a review but not change it, and the dashboard can only read reviews (`db/migrations/0007_reviews.sql:22-23`)
-- Only the role "admin" gets data in the dashboard (`auditor/dashboard/lib/access.ts:10-15`)
-- A database function that runs with its owner's rights is already used, for the review queue (`db/migrations/0007_reviews.sql:37-43`)
 
 ## Completeness claims
+Searched again on `22d3574`:
 - Nothing in the engine, the tables, the auditor or the dashboard knows about apps: `grep -rnE "\b(app_id|tenant)\b"` over `engine/core`,
   `engine/persistence`, `engine/main.py`, `db`, `auditor/api/agents`, `auditor/api/main.py`, `auditor/dashboard/lib` and `auditor/dashboard/app` returned nothing
-- No data is deleted because it is old: `grep -rniE "DELETE FROM|TRUNCATE"` over the same folders returned 3 statements, for a finished queue entry, a damaged
-  model, and the policies that are stored again at each start
-- `pickle` reads data in one place: `grep -rn "pickle.loads" engine/core engine/persistence` returned `model_store.py` line 164
+- No data is deleted because it is old: `grep -rniE "DELETE FROM|TRUNCATE"` over the same folders returned 5 statements, for a finished queue entry, a damaged
+  model, the policies that are stored again, the models set aside in `0010`, and the example data
+- `pickle` reads data in one place: `grep -rn "pickle.loads" engine/core engine/persistence` returned `model_store.py` line 154
 
-## From outside the code (read 2026-12-27, as search summaries of the pages)
+## From outside the code (read 2026-12-27, as search summaries of the pages; not read again)
 - Postgres: with row security on and no policy that fits, no row is visible or can be changed. Superusers and the table's owner get around it
   ([row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html), [CREATE POLICY](https://www.postgresql.org/docs/18/sql-createpolicy.html)).
   The engine's login is neither
@@ -69,11 +111,12 @@
   ([its docs](https://docs.fingerprint.com/docs/adblockers)). A vendor's statement, not a measurement
 
 ## Not verifiable locally
-- What M1's issues 21, 22, 23 and 25 will look like. Their merged code shows it.
+- What issue 42 and the auditor's small issue will still change.
+- That a session is blocked again after a lift (read, not run: nothing can lift a block yet).
 - How long an answer takes with the record saved first, and what passing behaviour through the app's server costs. M3 measures both.
 - Whether the old demo app is online anywhere (D-053). The developer knows.
 
 ## Open questions
-- Does behaviour go through the app's server or straight to Sentinel? (non-blocking for issues 1 to 5; the developer: D-080)
-- Must decisions go on while Postgres is down? (non-blocking; the developer: D-081)
-- May the admin screen and each app's own analysts wait? (non-blocking; the developer: D-083)
+- Does behaviour go through the app's server or straight to Sentinel? (the developer: D-080. Blocks the last part of issue 6, and issue 7)
+- Must decisions go on while Postgres is down? (the developer: D-081. Blocks no issue)
+- May the admin screen and each app's own analysts wait? (the developer: D-083. Blocks no issue; whether issue 7 is built is theirs too)

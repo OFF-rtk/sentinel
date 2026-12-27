@@ -1,7 +1,7 @@
 # Feature Specification: M2a The platform
 
-**Milestone**: M2a | **Feature Branch**: `worktree-m2a-plan` | **Base commit**: `1fb6a5a` (local: `main` with issues 18 to 20 and 24, and the M1b plan)
-**Created**: 2026-12-27 | **Status**: Draft, not approved. The goal and "done when" below are the agent's proposal: the developer has not seen them.
+**Milestone**: M2a | **Feature Branch**: `43-m2a-plan` | **Base commit**: `22d3574` (all of M1 but issue 42, and the built parts of M1b)
+**Created**: 2026-12-27, corrected on 2026-12-28 to M1 as it was built | **Status**: Draft. The goal and "done when" below are the agent's proposal: the developer has not seen them.
 **Input**: [system spec](../000-system/spec.md) (what is due "by M2a"), D-016, D-031 to D-043, D-054, and the developer's wish to keep M2a small
 
 **Goal**: Sentinel can serve more than one app. Each app has its own keys, rules and data, connects through one written contract, and a person can judge a
@@ -17,14 +17,17 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 ## Clarifications
 ### Session 2026-12-27
 - Q: Is M1's work done again? → A: No. App keys, starting a session, the app's own proof, blocks per session and one record per answer come from M1
-  (agent-resolved: D-055 to D-059, `specs/002-security-fixes/plan.md`).
+  (agent-resolved: D-055 to D-059; as built: D-063 to D-068, `research.md`).
 - Q: Must packages be published and a second demo app built now? → A: They may wait until after the first public version (answered by developer, passed
   on by the coordinator, 2026-12-27). What that leaves unproven is under Assumptions.
 - Q: May the old request formats change? → A: No. The contract for apps comes beside them (agent-resolved: D-008, D-031).
 - Q: Can someone be judged before they have logged in? → A: Yes. The session starts without a user and belongs to the first one whose login works
-  (agent-resolved: system design, section 2). M1 ties a session to one user from the start; this adds the time before that.
+  (agent-resolved: system design, section 2). M1 ties a session to one user from the start, and drops what was typed before a proof; this adds the time
+  before the login.
 - Q: Does the AI's review get more power now that a person can act? → A: No. It recommends; a person's verdict is the outcome (agent assumption: D-060 ends
-  with M2a, but nothing measured yet says that the AI may do more).
+  with M2a, but nothing measured yet says that the AI may do more). It gets listed facts only (D-070), so an app's own details have to be added to that list.
+- Q: Which records does nobody review? → A: Quiet ones of an ordinary customer, as M1b built it (agent-resolved: D-072). So an app has to say who is a customer, and
+  name its actions in plain words. Else every record is reviewed.
 - Q: What happens to the records of a deleted user? → A: The decision, its reasons and any verdict stay for their 90 days, without anything that points to the
   person (agent-resolved for the case: system spec, edge cases; agent assumption that it holds for every record).
 - Q: Who may do what in the dashboard? → A: Only the platform admin gets in, as today. An app's own analysts come later (agent assumption; system
@@ -39,7 +42,7 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 2. **Given** a question from an app, **then** the answer holds the decision, reasons a program can read, a reference, and whether evidence was missing.
 3. **Given** the same question sent twice, **then** the answer is the same and counts once.
 4. **Given** a user name that exists in two apps, **then** they are two people: nothing learned, blocked or saved for one touches the other.
-5. **Given** one app that sends more than it may, **then** it is refused, and the other app's answers don't get slower.
+5. **Given** one app that sends more, or starts more sessions, than it may, **then** it is refused, and the other app's answers don't get slower.
 6. **Given** a key that is replaced, **then** the new one works before the old one is revoked, and a revoked key stops within a minute.
 7. **Must not**: an app learns from any answer, error or waiting time that another app has a certain user or session.
 
@@ -74,7 +77,8 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 **Independent Test**: a wrong block is lifted, and its owner goes on.
 1. **Given** a case, **when** the admin gives a verdict with a reason, **then** it is saved beside the AI's recommendation and changes neither the record nor the
    recommendation.
-2. **Given** a block, **when** the admin lifts it with a reason, **then** the session's next question is judged normally.
+2. **Given** a block, **when** the admin lifts it with a reason, **then** the session's next question is judged normally: what led to that block no
+   longer counts, else the next answer would be the same block.
 3. **Given** any case, **then** who looked at it and when is recorded.
 4. **Must not**: anything but a logged-in person lifts a block; the same block is lifted twice; a lifted block still counts against the device.
 
@@ -89,8 +93,10 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 ### Edge Cases
 - Nobody has logged in yet, and three accounts are tried in one session: each question names its account. The session belongs to nobody until a login works.
 - The app says that it doesn't know the account: it is judged the same way, and nothing is saved about that name.
-- Behaviour arrives late, twice or with gaps: twice counts once; a gap shows in the answer as missing evidence, not as a sign of a bot.
-- The page's script is blocked: decided on what is left, never "clean".
+- Behaviour arrives late, twice or with gaps: twice counts once. What arrives after something newer is refused, as M1 does (D-068). A gap shows in the answer as missing
+  evidence. A large one (more than 10 batches) also counts half a strike, as in M1 (D-065), so leaving things out costs something; alone it never blocks.
+- The page's script is blocked: never "clean". M1 asks for the app's own proof, once per session (D-066).
+- Sentinel answers after the app has stopped waiting: the app has followed its rule by then. Asking the same question again gives the answer that was recorded.
 - An app's settings change between a challenge and the next question: the new ones count, and the record says which were used.
 - A user is deleted while they are logged in: the session ends for Sentinel, and the app has to start a new one.
 - Two admins judge the same case: the first verdict stays, and the second one is told so.
@@ -99,7 +105,7 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - **FR-001** The admin can add an app, give it a key, add a second key and revoke one. A key is shown once and never stored in readable form.
 - **FR-002** Which app is asking follows from its key alone.
 - **FR-003** Everything Sentinel keeps belongs to one app. Two separate checks prevent that one app's data is read or changed for another.
-- **FR-004** Each app and each session may only send so much; one app at its limit doesn't slow another.
+- **FR-004** Each app and each session may only send so much, and each app may only start so many sessions; one app at its limit doesn't slow another.
 - **FR-005** Per action, an app sets: how strict (three levels), what happens without an answer, and which proofs count. The middle level is today's behaviour.
 - **FR-006** An answer covers one action with its details, once, for a short time. Reasons go to the app's server only.
 - **FR-007** A session can start before login. It belongs to the first user whose login works, and to no other after that.
@@ -121,7 +127,7 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - **SC-002** A key is changed under steady use with 0 failed requests; a revoked one is refused after at most 60 seconds.
 - **SC-003** With Sentinel stopped, all three rules are followed within 1 second.
 - **SC-004** 0 typed characters in anything sent, logged or stored after a session that uses every kind of field. The one exception is D-042.
-- **SC-005** 24 hours after a deletion, a search for the user finds nothing but records without a person; 0 rows are older than their time.
+- **SC-005** 24 hours after a deletion, a search for the user finds nothing but records without a person, also in the logs and in the models that M1 set aside; 0 rows are older than their time.
 - **SC-006** Someone with only the quickstart protects a first action. The time and every place where they got stuck are reported, and who it was.
 - **SC-007** The old formats: 100% of the comparison sessions get the same answer before and after M2a.
 - **SC-008** 100% of looks, verdicts and lifted blocks have a person, a time and, for the last two, a reason.
