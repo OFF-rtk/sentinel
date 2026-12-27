@@ -19,6 +19,35 @@ Entry format:
 
 ## Open
 
+## P-048: The policies ask for answers that a review can't give
+- **Status**: Open, for issue 27 and the developer. The labels follow the rules in `eval/auditor/README.md`.
+- **Found**: 2026-12-27, agent, while labelling the cases of issue 26.
+- **What we saw**: five of the twelve policies ask for a CHALLENGE in some case (EXEC-01, BIO-04, TREASURY-07, 09 and 10), but a review recommends only ALLOW or BLOCK. TREASURY-10 also blocks treasurers from 00:00 to 06:00 UTC, which is
+  05:30 to 11:30 in India, and says both "CHALLENGE" and "BLOCKED" for them. TREASURY-07 counts payments in 10 minutes, which one record doesn't show.
+- **Cause**: the policies were written for the old demo app, before the review had fixed words for its answer.
+- **Fix**: none yet. They have to be rewritten with the payouts app in any case.
+- **Lesson**: labelling cases by hand tests the rules as much as the model.
+
+## P-047: The same record gives the model a different prompt after a restart
+- **Status**: Open, for issue 27.
+- **Found**: 2026-12-27, agent, while making runs repeatable for issue 26.
+- **What we saw**: the policies found are put through a Python `set` (`auditor/api/agents/intel.py:29`), whose order for texts changes at every
+  start. Three starts gave three orders of the same three policies. Whether that changes an answer is not measured.
+- **Fix**: none in the auditor yet. The measuring tool fixes the order per run, so that five runs see different orders and can be repeated.
+- **Lesson**: "the same input" has to be checked where the model gets it.
+
+## P-046: Both of the auditor's language models have ended
+- **Status**: Open. The developer chooses new ones; issue 27 changes them.
+- **Found**: 2026-12-27, agent, looking up prices for issue 26.
+- **What we saw**: Groq's [list of ended models](https://console.groq.com/docs/deprecations) says that `llama-3.1-8b-instant` and
+  `llama-3.3-70b-versatile` stopped on 2026-08-16 for free and developer keys. Only companies with a contract still have them. The auditor asks
+  for exactly these two (`auditor/api/agents/utils.py:43`, `:49`).
+- **What follows** (not tried, there is no key): with a normal key every flagged record would fail 3 times and wait for a person. `v2.1` can no longer
+  be measured with the models it was built with, and the plan of M1b, "the same models as today", can't be kept.
+- **Fix**: none in the auditor yet. The measuring tool can ask another model instead and names it in the report. Groq suggests
+  `openai/gpt-oss-20b` for the small one, and `openai/gpt-oss-120b` or a Qwen model for the large one.
+- **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
+
 ## P-037: Typing between two batches is lost after each full window
 - **Status**: Open, for a later milestone. The documents say what happens now; the code is unchanged, because M0 doesn't
   change detection (FR-013).

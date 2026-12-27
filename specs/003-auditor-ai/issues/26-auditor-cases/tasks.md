@@ -5,22 +5,22 @@
 No trace: the auditor's code is not changed. How the tool runs each version is in `eval/auditor/README.md`.
 
 ## Phase 1: Tests
-- [ ] T001 At least 150 cases with label, reason and status; the engine's record format; no personal data; labels keep to the written
+- [X] T001 At least 150 cases with label, reason and status; the engine's record format; no personal data; labels keep to the written
   policies; the engine's own decision doesn't give the label away, in `eval/auditor/tests/test_cases.py` (FR-001)
-- [ ] T002 At least 30 pairs that differ in the hidden text only, of different kinds, in both directions, in `test_cases.py` (FR-003)
-- [ ] T003 `v2.1` and this folder on the same cases with fixed answers, one command, five runs, in `test_measure.py` (FR-002)
-- [ ] T004 The report: version, model, agreement, cost, time, every miss, unconfirmed labels on line one, in `test_report.py` (US1.1, US1.2)
-- [ ] T005 Must not: fixed answers look like a measurement, or a model is asked without `--real`, in `test_report.py`, `test_measure.py` (US1.3)
+- [X] T002 At least 30 pairs that differ in the hidden text only, of different kinds, in both directions, in `test_cases.py` (FR-003)
+- [X] T003 `v2.1` and this folder on the same cases with fixed answers, one command, five runs, in `test_measure.py` (FR-002)
+- [X] T004 The report: version, model, agreement, cost, time, every miss, unconfirmed labels on line one, in `test_report.py` (US1.1, US1.2)
+- [X] T005 Must not: fixed answers look like a measurement, or a model is asked without `--real`, in `test_report.py`, `test_measure.py` (US1.3)
 
 ## Phase 2: Implementation
-- [ ] T006 The cases, by hand: `eval/auditor/cases/`
-- [ ] T007 `cases.py`, `worker.py`, `measure.py`, `report.py`, `prices.json`
-- [ ] T008 The tests in the check "Auditor"
-- [ ] T009 Docs and records
+- [X] T006 The cases, by hand: `eval/auditor/cases/`
+- [X] T007 `cases.py`, `worker.py`, `measure.py`, `report.py`, `prices.json`
+- [X] T008 The tests in the check "Auditor"
+- [X] T009 Docs and records
 
 ## Phase 3: Checks
-- [ ] T010 All tests, lint, types; the command by hand
-- [ ] T011 The diff searched for secrets, emails and home folders
+- [X] T010 All tests, lint, types; the command by hand
+- [X] T011 The diff searched for secrets, emails and home folders
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |

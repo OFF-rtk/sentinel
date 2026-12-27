@@ -53,6 +53,12 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | `attacks/security/README.md` | The attack study: setup of the test copy, every script and its command, the limits | A test, a port, a container name or an address it uses changes |
 | `attacks/security/RESULT.md` | Every hole: what was done, expected and found, and its fix | A hole is found, or a fix is merged: add the result after the fix, its commit and its PR |
 
+## Measurement (`eval/`)
+
+| Doc | Describes | Update when |
+|---|---|---|
+| `eval/auditor/README.md` | The cases, the measuring tool, how each version is run, the limits | A case format, a command, a way to run a version or a limit changes; the auditor stores its result differently |
+
 ## Legacy (`legacy/vault-treasury/`)
 
 Frozen. Not updated, except to mark it replaced. Its docs describe the old demo app only, and are not kept true: its
