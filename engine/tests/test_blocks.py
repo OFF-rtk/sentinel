@@ -257,16 +257,16 @@ def test_strange_typing_on_a_known_device_never_blocks(client, owner):
     assert not blocks(owner, user)
 
 
-def test_strange_typing_on_an_unknown_device_still_ends_in_a_block(client, owner):
+def test_strange_typing_on_an_unknown_device_asks_for_proof_and_never_blocks(client, owner):
+    """The owner on a new device, with another keyboard (D-066). Whoever can't prove it never gets an ALLOW either."""
     user = new_id("user")
     known(user, "another_device")
     session, got = App(client, user), []
     for _ in range(5):
         bad_typing(session)
         got.append(session.decision())
-        if got[-1] == "BLOCK":
-            break
-    assert got[0] == "CHALLENGE" and got[-1] == "BLOCK"
+    assert got == ["CHALLENGE"] * 5
+    assert session.strikes() == 0 and not blocks(owner, user)
 
 
 def test_an_unknown_device_and_ordinary_typing_are_no_block(client):
@@ -380,6 +380,7 @@ def test_sessions_that_name_the_owners_device_never_get_the_owner_blocked(client
     monkeypatch.setattr(state.repo, "STREAM_RATE_LIMIT", 1000)  # the test sends faster than an app
     monkeypatch.setattr(state.repo, "USER_STREAM_RATE_LIMIT", 1000)
     user = new_id("owner")
+    known(user)
     assert App(client, user).like_a_person().decision() == "ALLOW"
     for other in others:
         other(client, user)
@@ -396,6 +397,7 @@ def test_sessions_that_name_the_owners_device_never_get_the_owner_blocked(client
 def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
     """A stranger's sessions can use up the owner's limit. The owner's app counts on, and must get no strikes for the hole."""
     user = new_id("owner")
+    known(user)
     home = App(client, user).like_a_person()
     assert home.decision() == "ALLOW"
     for _ in range(4):
@@ -413,12 +415,13 @@ def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
 
 
 def test_a_long_list_of_devices_does_not_make_the_owners_device_unknown(client, owner):
-    """Redis keeps 20 devices and drops any of them. On an unknown device, strange typing blocks."""
+    """The newest 20 are kept. Only a proof adds one, so sessions on other devices can't push out the owner's own."""
     user = new_id("owner")
-    for device in ("laptop", *(f"device_{n}" for n in range(25))):
-        known(user, device)
-    state.repo.client.srem(f"PROFILE:{user}:devices", "laptop")
+    known(user)
+    for n in range(25):
+        assert App(client, user, f"device_{n}").send("mouse", moves()).decision() == "CHALLENGE"
     home = App(client, user).send("mouse", moves())
+    assert home.decision() == "ALLOW"
     for _ in range(5):
         bad_typing(home)
         assert home.decision() == "CHALLENGE"
@@ -615,7 +618,7 @@ def test_refused_requests_do_not_use_up_the_limit(client):
 
 def test_every_reason_is_in_the_docs():
     code = (REPO / "engine" / "core" / "orchestrator.py").read_text()
-    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|typing|mouse_jump|clicks_without_movement|impossible_travel)"', code))
-    assert len(reasons) == 7
+    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|mouse_jump|clicks_without_movement|impossible_travel)"', code))
+    assert len(reasons) == 6
     docs = (REPO / "engine" / "docs" / "decision-engine.md").read_text()
     assert not [r for r in reasons if f"`{r}`" not in docs]

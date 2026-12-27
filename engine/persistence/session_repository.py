@@ -101,6 +101,11 @@ class MouseState:
     teleportation_clicks: int = 0
     only_jumped: bool = False  # The score comes from jumps of the cursor alone, not from the shape of a stroke
     
+    def forget_jump(self) -> None:
+        """A proof answered it. What the strokes themselves showed stays: a proof never answers a robot's line."""
+        if self.only_jumped:
+            self.last_score, self.only_jumped = max((s["score"] for s in self.completed_strokes), default=0.0), False
+    
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
     
@@ -221,7 +226,8 @@ class SessionRepository:
         """
         The user of this session passed a second proof. False when that could not be stored.
         
-        The strikes end, those of earlier sessions on this device too. What was typed before may be someone else's, so it is dropped and never learned.
+        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. What was typed before may be
+        someone else's, so it is dropped and never learned.
         """
         def proven(s: SessionState) -> SessionState:
             s.proven_at = time.time() * 1000.0
@@ -235,7 +241,21 @@ class SessionRepository:
         except RedisError as e:
             logger.error(f"Failed to prove a session: {e}")
             return False
+        self.forget_jump(session_id)
         return self.update_session_atomic(session_id, proven) is not None
+    
+    def forget_jump(self, session_id: str) -> None:
+        """A jump that a proof answered must not ask for the next code too."""
+        mouse_state = self.get_mouse_state(session_id)
+        if mouse_state.only_jumped:
+            mouse_state.forget_jump()
+            self._save_mouse_state(session_id, mouse_state)
+    
+    def _save_mouse_state(self, session_id: str, mouse_state: MouseState) -> None:
+        try:
+            self.client.setex(self._mouse_key(session_id), self.SESSION_TTL, json.dumps(mouse_state.to_dict()))
+        except RedisError as e:
+            logger.error(f"Failed to save mouse state {session_id}: {e}")
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""

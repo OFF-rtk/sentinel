@@ -465,7 +465,7 @@ def test_a_session_saved_by_the_version_before_goes_on(client):
 # --- After the review of PR 40 ------------------------------------------------------------------------
 
 def test_a_copied_device_name_does_not_move_the_owner(client, later, place):
-    """Else "impossible travel" and one other sign would block the owner at home. Only a session with a proof of its own sets the place."""
+    """He may cost the owner a code. But "impossible travel" from a place he set never completes a BLOCK together with another sign."""
     user = new_id("user")
     assert proven(client, user).send("mouse", moves()).decision() == "ALLOW"
     place[0] = MILTON
@@ -474,8 +474,17 @@ def test_a_copied_device_name_does_not_move_the_owner(client, later, place):
     place[0] = LONDON
     later(MINUTE)
     home = App(client, user).send("mouse", enter_clicks())
-    assert home.decision() == "CHALLENGE"  # for the clicks alone
-    assert "impossible_travel" not in json.dumps(home.ask().json())
+    assert home.decision() == "CHALLENGE"
+    assert prove(home).status_code == 204
+    assert home.decision() == "ALLOW"
+
+
+def test_travel_from_a_proven_place_and_another_sign_are_a_block(client, later, place):
+    user = new_id("user")
+    assert proven(client, user).send("mouse", moves()).decision() == "ALLOW"
+    place[0] = MILTON
+    later(MINUTE)
+    assert App(client, user).send("mouse", enter_clicks()).decision() == "BLOCK"
 
 
 @pytest.mark.parametrize("device", ["new_phone", None, ""], ids=["new device", "no device", "empty device"])

@@ -34,6 +34,7 @@ SAVE_DEVICE = """
 class Place(NamedTuple):
     coords: Tuple[float, float]
     seen_at: float  # seconds, by the engine's clock
+    proven: bool  # Saved by a session with a proof of its own
 
 
 class SentinelStateRepository:
@@ -81,14 +82,14 @@ class SentinelStateRepository:
             data = self.client.get(self._place_key(user_id, device_id))
             if not data:
                 return None
-            lat, lon, seen_at = json.loads(data)  # type: ignore[arg-type]
-            return Place((lat, lon), seen_at)
+            lat, lon, seen_at, proven = json.loads(data)  # type: ignore[arg-type]
+            return Place((lat, lon), seen_at, proven)
         except (RedisError, ValueError) as e:
             logger.error(f"The last place could not be read: {e}")
             return None
     
-    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> None:
+    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float], proven: bool = False) -> None:
         try:
-            self.client.setex(self._place_key(user_id, device_id), self.PLACE_TTL, json.dumps([*coords, time.time()]))
+            self.client.setex(self._place_key(user_id, device_id), self.PLACE_TTL, json.dumps([*coords, time.time(), proven]))
         except RedisError as e:
             logger.error(f"The last place could not be saved: {e}")
