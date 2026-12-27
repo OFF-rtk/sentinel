@@ -216,6 +216,14 @@ def test_a_privacy_finding_goes_to_the_coordinator_and_never_to_github():
     assert steps.lower().index("privacy") < steps.index("gh pr review"), "looked for before anything is posted"
 
 
+@pytest.mark.parametrize("name", ["fix", "review"])
+def test_fix_and_review_mean_the_same_by_a_privacy_finding(name):
+    stops = " ".join(section(name, "Hard stops").split())
+    rule = next(stop for stop in stops.split("- **") if stop.startswith("A privacy finding"))
+    for private in ("secret", "password that may still work", "email", "home folder", "work account", "note about the developer"):
+        assert private in rule, private
+
+
 def test_the_reviewer_only_comments():
     text = text_of("review")
     assert "gh pr review <PR> --repo OFF-rtk/sentinel --comment" in text
