@@ -11,3 +11,7 @@ requests-toolbelt==1.0.0
 tenacity==9.1.2
 uuid_utils==0.12.0
 zstandard==0.25.0
+# How the engine reads a browser's name, for the test of the held-out cases. The same versions as in engine/requirements.txt.
+ua-parser==1.0.1
+ua-parser-builtins==202602
+user-agents==2.2.0

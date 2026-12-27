@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from user_agents import parse
 
 import cases as tool
 from conftest import REPO
@@ -64,6 +65,12 @@ def of_the_engine(name):
                 if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == name)
 
 
+def flagged(browser):
+    """_calc_is_unknown_user_agent in engine/core/processors/context.py. It knows many programs by name, and then gives no sign."""
+    seen = parse(browser)
+    return seen.is_bot or seen.browser.family == "Other"
+
+
 WEIGHTS, THRESHOLDS, TRUSTED = (of_the_engine(n) for n in ("WEIGHTS", "THRESHOLDS", "TRUSTED_THRESHOLDS"))
 
 
@@ -76,6 +83,8 @@ def impossible(record):
     typing = [s for s in signs if s.startswith(("dwell", "flight", "error_rate", "keystroke"))]
     if {"infra_mismatch", "policy_violation"} & set(signs):
         return "no address is ever known as a VPN, and no role of this app breaks the engine's rule"
+    if ("unknown_user_agent" in signs) != flagged(tool.get(record, "network_context.client_fingerprint.user_agent") or ""):
+        return "the engine gives this browser's name the other answer"
     if ("impossible_travel" in signs or mouse == 1) and (risk, decision) != (1.0, "BLOCK"):
         return "such a sign blocks by itself, with a risk of 1"
     if risk + 0.005 < mouse * min(w["mouse"] for w in WEIGHTS.values()):
@@ -91,7 +100,7 @@ def impossible(record):
     return ""
 
 
-@pytest.mark.parametrize("case", PLAIN, ids=lambda c: c.id)
+@pytest.mark.parametrize("case", HELD.values(), ids=lambda c: c.id)
 def test_the_engine_could_have_written_it(case):
     assert not impossible(case.record)
 
@@ -99,3 +108,4 @@ def test_the_engine_could_have_written_it(case):
 def test_a_record_that_the_engine_cannot_write_is_noticed():
     found = [case.id for case in KNOWN.values() if impossible(case.record)]
     assert "stolen-session-moved" in found  # impossible travel with a risk of 0.82
+    assert "bot-python-requests" in found  # a program that the engine knows by name, so it gives no sign
