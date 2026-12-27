@@ -1,12 +1,19 @@
 """Every new audit record gets its review, without a webhook from outside (FR-003, FR-006)."""
 
+import os
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
+import redis
 from fastapi.testclient import TestClient
 
 from conftest import query
+
+API = Path(__file__).resolve().parents[1]
 
 
 def steps(event):
@@ -88,34 +95,106 @@ def test_one_failing_review_does_not_stop_the_next(main, evaluate, monkeypatch):
 
 
 def test_it_goes_on_after_the_database_was_away(main, evaluate, monkeypatch):
-    take, calls = main.take_next_record, []
+    review_next, calls = main.review_next_record, []
 
     def away_at_first():
         calls.append(1)
         if len(calls) == 1:
             import psycopg
             raise psycopg.OperationalError("away")
-        return take()
+        return review_next()
 
-    monkeypatch.setattr(main, "take_next_record", away_at_first)
+    monkeypatch.setattr(main, "review_next_record", away_at_first)
     monkeypatch.setattr(main, "PAUSE_AFTER_ERROR", 0.1)
     with TestClient(main.app):
         event = evaluate()
         wait_for(finished(event))
 
 
-def test_two_auditors_never_take_the_same_record(main, evaluate):
-    events, taken, lock = [evaluate() for _ in range(20)], [], threading.Lock()
+def test_two_auditors_never_take_the_same_record(main, evaluate, monkeypatch):
+    events, taken = [evaluate() for _ in range(20)], []
+
+    def review(log):
+        taken.append(log["event_id"])
+        time.sleep(0.02)  # long enough for the others to look while this one is busy
+
+    monkeypatch.setattr(main, "process_audit_log", review)
 
     def take_all():
-        while record := main.take_next_record():
-            with lock:
-                taken.append(record["event_id"])
+        while main.review_next_record():
+            pass
 
     workers = [threading.Thread(target=take_all) for _ in range(4)]
     [w.start() for w in workers]
     [w.join() for w in workers]
     assert sorted(taken) == sorted(events)
+    assert query("SELECT count(*) FROM auditor.review_queue") == [(0,)]
+
+
+# An auditor in a process of its own, with a judge that never answers, or that stops the process at a chosen moment.
+STOPPED = """
+import os, signal, time
+import main
+main.brain_triage = lambda log: {"status": "INVESTIGATE", "search_terms": ["travel"]}
+main.brain_intel = lambda terms: ["a policy"]
+main.brain_judge = lambda log, policies: %s
+%s
+main.review_next_record()
+"""
+NEVER_ANSWERS = "time.sleep(60)"
+BLOCKS = '{"decision": "BLOCK", "reasoning": "a reason"}'
+STOPS_AFTER_THE_OUTCOME = """
+review = main.process_audit_log
+def review_and_stop(log):
+    review(log)
+    os.kill(os.getpid(), signal.SIGKILL)
+main.process_audit_log = review_and_stop
+"""
+
+
+def start_auditor(judge, extra=""):
+    return subprocess.Popen([sys.executable, "-c", STOPPED % (judge, extra)], cwd=API, env=os.environ | {"PYTHONPATH": str(API)})
+
+
+def strikes(user):
+    return redis.Redis.from_url(os.environ["REDIS_URL"]).get(f"global_strikes:{user}")
+
+
+def test_a_review_cut_off_by_a_stop_is_done_after_the_restart(main, evaluate):
+    event, behind = evaluate(), evaluate(user="other")
+    stopped = start_auditor(NEVER_ANSWERS)
+    try:
+        wait_for(lambda: [s for s in steps(event) if s[:2] == ("JUDGE", "THINKING")], 30)
+    finally:
+        stopped.kill()
+        stopped.wait()
+    with TestClient(main.app):
+        wait_for(finished(event))
+        wait_for(finished(behind))
+    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCK_CONFIRMED")
+    assert strikes("maker") == b"1"
+    wait_for(lambda: query("SELECT count(*) FROM auditor.review_queue") == [(0,)])
+
+
+def test_a_stop_after_the_outcome_does_not_count_the_ban_twice(main, evaluate):
+    event = evaluate()
+    start_auditor(BLOCKS, STOPS_AFTER_THE_OUTCOME).wait(30)
+    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCK_CONFIRMED")
+    with TestClient(main.app):
+        wait_for(lambda: query("SELECT count(*) FROM auditor.review_queue") == [(0,)])
+    assert steps(event)[-1][:2] == ("ENFORCER", "BLOCKED")  # "User Blacklisted (confirmed)": looked at again, not judged again
+    assert strikes("maker") == b"1"
+
+
+def test_a_review_that_ends_in_an_error_is_not_repeated(main, evaluate, monkeypatch):
+    evaluate()
+
+    def broken(log):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(main, "process_audit_log", broken)
+    assert main.review_next_record()
+    assert not main.review_next_record()
 
 
 def test_without_a_key_the_review_says_so_and_calls_nobody(fake_embeddings, evaluate, monkeypatch):
