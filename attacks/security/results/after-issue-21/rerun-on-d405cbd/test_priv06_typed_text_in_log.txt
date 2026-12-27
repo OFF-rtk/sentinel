@@ -1,0 +1,9 @@
+test_typed_text_cannot_be_read_from_the_log (__main__.TypedTextInLog.test_typed_text_cannot_be_read_from_the_log) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.606s
+
+OK
+    typed: correct horse battery
+    read back from the engine's log:
+    rare letters found anywhere in the log: []
