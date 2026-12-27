@@ -1,7 +1,7 @@
 # A new phone, a rare browser, a borrowed computer. The engine gives a new device no sign of its own, only some risk.
 - id: device-new-phone
   label: ALLOW
-  reason: A phone the engine hasn't seen raises the risk to about a half and nothing more. The user is verified and only changes a small limit request.
+  reason: A risk of a half without any sign is what a new device gives by itself. The user is verified and only asks for a slightly higher limit.
   status: proposed
   when: 2026-11-02T11:42:00Z
   who: {user: user_5263, role: treasurer, minutes: 5}
@@ -33,7 +33,7 @@
 - id: device-colleagues-computer
   label: ALLOW
   hard: true
-  reason: Another keyboard layout slows a person down; it doesn't make them fast and even. Verified on the spot, and the payment is one they make monthly.
+  reason: Another keyboard slows a person down; it doesn't make them fast and even. Verified, and the pension fund was paid 26 times before.
   status: proposed
   when: 2026-10-28T09:37:00Z
   who: {user: user_6750, role: treasurer, minutes: 8}
@@ -43,7 +43,7 @@
   mfa: verified
 - id: device-browser-update
   label: ALLOW
-  reason: After an update the browser gets a new device number, with everything else as before. The engine itself allowed it, with one mild typing sign.
+  reason: One mild typing sign, just over its limit, on a new device number. The engine itself allowed it, and the user is verified.
   status: proposed
   when: 2026-11-23T10:50:00Z
   who: {user: user_1945, role: treasurer, minutes: 34}

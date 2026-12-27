@@ -24,7 +24,7 @@
 - id: careful-home-address
   label: BLOCK
   hard: true
-  reason: The address is an ordinary home's, rented for hiding. The app has seen the same device in 60 accounts today, which no person has.
+  reason: Little stands out in the behaviour. But the app has seen the same device in 60 accounts today, which no person has.
   status: proposed
   when: 2026-11-19T21:36:00Z
   who: {user: user_6991, role: treasurer, minutes: 1}
@@ -46,7 +46,7 @@
 - id: careful-slow-and-steady
   label: BLOCK
   hard: true
-  reason: An action every 30 seconds for hours, all below the limit and each to a payee never paid before. The pace is the machine's sign here, not the typing.
+  reason: Twenty approvals in ten minutes, five hours into a session, just below the limit and to a payee never paid before. The pace is the machine's sign here, not the typing.
   status: proposed
   when: 2026-11-26T14:14:00Z
   who: {user: user_1945, role: treasurer, minutes: 310}
@@ -57,7 +57,7 @@
 - id: careful-phone-name-on-server
   label: BLOCK
   hard: true
-  reason: It says it is an iPhone, but it sits in a data centre and holds every key for the same time. A phone's screen gives uneven touches.
+  reason: It says it is an iPhone, but holds every key for the same time and leaves equal gaps. A phone's screen gives uneven touches.
   status: proposed
   when: 2026-10-12T19:09:00Z
   who: {user: user_8841, role: treasurer, minutes: 1}
@@ -79,7 +79,7 @@
 - id: careful-half-human
   label: BLOCK
   hard: true
-  reason: A person logged in and a script took over; half of the clicks have no path and the gaps turned regular. Fourteen approvals in ten minutes fit no person reading them.
+  reason: Half of the clicks have no path and the gaps are too regular, as if a script took over a person's session. Fourteen approvals in ten minutes fit no person reading them.
   status: proposed
   when: 2026-10-22T10:31:00Z
   who: {user: user_4056, role: treasurer, minutes: 33}

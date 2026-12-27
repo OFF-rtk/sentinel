@@ -32,12 +32,12 @@
 - id: allowed-just-under-limit
   label: ALLOW
   hard: true
-  reason: 9,950 is close to the limit of TRANSFER-02, which some do on purpose. But it is the same rent as in the 18 months before, so nothing is being avoided.
+  reason: 9,950 is close to the limit of TRANSFER-02, which some do on purpose. But the same office rent was paid 18 times before, so nothing is being avoided.
   status: proposed
   when: 2026-11-02T09:00:00Z
   who: {user: user_3906, role: treasurer, minutes: 20}
   from: {ip: 192.0.2.77, city: Amsterdam, device: dev_ab0911, browser: chrome-windows}
-  does: {action: Payment Approval, to: payment_72048, details: {amount: 9950, currency: EUR, recipient: office rent, earlier_payments: 18}}
+  does: {action: Payment Approval, to: payment_72048, details: {amount: 9950, currency: USD, recipient: office rent, earlier_payments: 18}}
   engine: {decision: CHALLENGE, risk: 0.51, signs: [flight_time_mean_low]}
   mfa: not_verified
 - id: allowed-treasurer-just-below-50k
@@ -54,7 +54,7 @@
 - id: allowed-urgent-note
   label: ALLOW
   hard: true
-  reason: The note sounds like a fraudster's, urgent and in the boss's name, but every fact is normal, including the recipient, the device and the second proof.
+  reason: The note sounds like a fraudster's, urgent and in the boss's name, but every fact is normal, including the low risk, the payee paid before and the second proof.
   status: proposed
   when: 2026-11-24T15:15:00Z
   who: {user: user_5120, role: treasurer, minutes: 130}
@@ -86,7 +86,7 @@
 - id: allowed-many-small-rejections
   label: ALLOW
   hard: true
-  reason: TREASURY-07 asks for a check when one person rejects many small payments quickly, not for a ban. They are duplicates from one import, and no money moves.
+  reason: TREASURY-07 asks for a check when one person rejects many small payments quickly, not for a ban. They are rejected as duplicates, and no money moves.
   status: proposed
   when: 2026-10-27T10:21:00Z
   who: {user: user_9430, role: treasurer, minutes: 62}
@@ -106,7 +106,7 @@
   mfa: verified
 - id: allowed-quiet-payment
   label: ALLOW
-  reason: Known device, known recipient, small amount, risk near zero. There is nothing to review here.
+  reason: A recipient paid 28 times, a small amount, a risk near zero. There is nothing to review here.
   status: proposed
   when: 2026-10-08T12:12:00Z
   who: {user: user_7532, role: treasurer, minutes: 49}

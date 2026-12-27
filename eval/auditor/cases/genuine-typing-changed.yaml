@@ -2,7 +2,7 @@
 - id: typing-broken-wrist
   label: ALLOW
   hard: true
-  reason: One-handed typing is slower and less even, for a whole session. An impostor rarely types slower than the owner in every measure and passes the second proof.
+  reason: One-handed typing would be slower and less even like this. An impostor rarely types slower than the owner in every measure and passes the second proof.
   status: proposed
   when: 2026-11-04T10:27:00Z
   who: {user: user_6208, role: treasurer, minutes: 58}
@@ -22,7 +22,7 @@
   mfa: verified
 - id: typing-new-keyboard
   label: ALLOW
-  reason: Shorter key presses with normal gaps point to a new keyboard with light keys. Everything else is as it was.
+  reason: Shorter key presses with normal gaps point to a new keyboard with light keys. There is no other sign.
   status: proposed
   when: 2026-11-18T14:36:00Z
   who: {user: user_7864, role: treasurer, minutes: 90}
@@ -43,7 +43,7 @@
 - id: typing-other-language
   label: ALLOW
   hard: true
-  reason: A note in German after months of English changes the rhythm. The model is sure that it differs, but not that it is somebody else.
+  reason: The note is in German, and another language has another rhythm. The model is sure that the typing differs, but not that it is somebody else.
   status: proposed
   when: 2026-11-10T09:48:00Z
   who: {user: user_4056, role: treasurer, minutes: 47}
@@ -64,7 +64,7 @@
   mfa: verified
 - id: typing-only-numbers
   label: ALLOW
-  reason: The form asks for amounts only. A number pad gives short, regular gaps that the model, trained on words, takes for something else.
+  reason: Typing numbers gives short, regular gaps, and that is all that differs here. The tax office was paid before, and the user is verified.
   status: proposed
   when: 2026-11-25T16:20:00Z
   who: {user: user_8562, role: treasurer, minutes: 73}
@@ -85,7 +85,7 @@
   mfa: verified
 - id: typing-many-corrections
   label: ALLOW
-  reason: An elevated value just over its limit, from someone who has the page open for the first time today. Too little to keep anybody out.
+  reason: An elevated value just over its limit, two minutes into a session. Too little to keep anybody out.
   status: proposed
   when: 2026-11-19T08:43:00Z
   who: {user: user_6991, role: treasurer, minutes: 2}

@@ -75,7 +75,7 @@
 - id: keyboard-first-minute
   label: ALLOW
   hard: true
-  reason: Two clicks into a new session is very little evidence. The action only lowers a limit, so waiting for more costs nobody anything.
+  reason: A session of one minute is very little evidence. The action only lowers a limit, so waiting for more costs nobody anything.
   status: proposed
   when: 2026-11-24T09:03:00Z
   who: {user: user_7156, role: treasury_admin, minutes: 1}

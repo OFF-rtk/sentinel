@@ -5,6 +5,8 @@
 **Builds on**: issue 24 | **Spec**: `spec.md`
 
 ## The findings, checked in the code before counting it as approved
+Lines as on `f0b568c`, before issue 24 moved them.
+
 | Finding | Shown |
 |---|---|
 | The whole record, with the network address and text from the browser, goes into the prompts unmarked (`auditor/api/agents/judge.py:57`, `auditor/api/agents/judge.py:109`, `auditor/api/agents/triage.py:37`) | Yes, by reading |

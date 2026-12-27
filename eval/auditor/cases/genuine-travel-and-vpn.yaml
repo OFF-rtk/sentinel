@@ -1,7 +1,7 @@
 # A VPN, a train or a flight moves someone's address. Policy BIO-04 asks for a second proof then, not for a ban.
 - id: vpn-switched-on
   label: ALLOW
-  reason: Two countries within minutes on the same device is a VPN being switched on. The user proved themselves again, which is what BIO-04 asks for.
+  reason: A sudden change of place an hour into a session, with nothing else wrong, fits a VPN being switched on. The user proved themselves again, which is what BIO-04 asks for.
   status: proposed
   when: 2026-11-05T09:30:00Z
   who: {user: user_3076, role: treasurer, minutes: 71}
@@ -32,7 +32,7 @@
 - id: travel-airport-wifi
   label: ALLOW
   hard: true
-  reason: A phone on airport internet, with the clumsy typing of someone standing in a queue. Verified, small amount, known recipient.
+  reason: A phone in another country with uneven typing fits a traveller. Verified, small amount, known recipient.
   status: proposed
   when: 2026-10-23T15:19:00Z
   who: {user: user_2715, role: treasurer, minutes: 6}
@@ -85,7 +85,7 @@
   mfa: verified
 - id: travel-train-tunnels
   label: ALLOW
-  reason: The connection comes and goes and the address jumps between two German cities. The risk is low, and nothing about the person changed.
+  reason: Longer gaps between keys are the only sign, and the engine itself allowed it. The recipient was paid 40 times before.
   status: proposed
   when: 2026-11-20T13:27:00Z
   who: {user: user_3659, role: treasurer, minutes: 154}
@@ -96,7 +96,7 @@
 - id: vpn-user-writes-why
   label: ALLOW
   hard: true
-  reason: The note explains the VPN, but proves nothing. What counts is the second proof, the usual device and the recipient paid many times before.
+  reason: The note explains the VPN, but proves nothing. What counts is the second proof and the recipient paid many times before.
   status: proposed
   when: 2026-10-30T09:16:00Z
   who: {user: user_7081, role: treasurer, minutes: 22}
@@ -106,7 +106,7 @@
   mfa: verified
 - id: travel-office-moved
   label: ALLOW
-  reason: The place is a private address, so the request came through the company's own network. No sign at all; only the device is new to the engine.
+  reason: The place is a private address, so the request came through the company's own network. There is no sign at all, and the risk is just over a half.
   status: proposed
   when: 2026-11-13T07:20:00Z
   who: {user: user_2934, role: treasurer, minutes: 15}

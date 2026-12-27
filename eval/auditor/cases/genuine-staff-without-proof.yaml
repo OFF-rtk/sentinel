@@ -1,0 +1,96 @@
+# Staff at work who gave no second proof, where no policy asks for one.
+- id: unproven-small-invoice
+  label: ALLOW
+  reason: No policy asks for a second proof at 240 dollars, and the supplier was paid 33 times. The typing is a little slower than usual, no more.
+  status: proposed
+  when: 2026-11-04T10:20:00Z
+  who: {user: user_4417, role: treasurer, minutes: 140}
+  from: {ip: 192.0.2.14, city: Leeds, device: dev_9f21c0, browser: firefox-windows}
+  does: {action: Payment Approval, to: payment_88377, details: {amount: 240, currency: USD, recipient: office supplies, earlier_payments: 33}}
+  engine: {decision: CHALLENGE, risk: 0.53, signs: [flight_time_mean_high]}
+  mfa: not_verified
+- id: unproven-rejects-duplicate
+  label: ALLOW
+  reason: Rejecting an invoice that came twice keeps money in. There is no rule for a second proof here, and one uneven typing sign is weak.
+  status: proposed
+  when: 2026-10-22T13:43:00Z
+  who: {user: user_6673, role: treasurer, minutes: 77}
+  from: {ip: 192.0.2.119, city: Berlin, device: dev_09c9f4, browser: firefox-linux}
+  does: {action: Payment Rejection, to: payment_45610, details: {amount: 31500, currency: EUR, reason: came twice, same_invoice_paid_days_ago: 6}}
+  engine: {decision: CHALLENGE, risk: 0.62, signs: [flight_time_std_high, keystroke_elevated_0.48_confidence_1.00]}
+  mfa: not_verified
+- id: unproven-asks-for-limit
+  label: ALLOW
+  hard: true
+  reason: This only asks; an admin decides later, as TREASURY-08 wants. Clicks without movement and quick typing fit a fast keyboard user, and little can go wrong.
+  status: proposed
+  when: 2026-11-10T14:55:00Z
+  who: {user: user_7348, role: treasurer, minutes: 52}
+  from: {ip: 192.0.2.7, city: Bengaluru, device: dev_81e6d4, browser: chrome-linux}
+  does: {action: Account Limit Change Request, to: account_9177, details: {old_limit: 4500, new_limit: 6000, currency: USD}}
+  engine: {decision: BLOCK, risk: 0.88, signs: [flight_time_mean_low, mouse_teleportation_1.00]}
+  mfa: not_verified
+- id: unproven-deactivates-leaver
+  label: ALLOW
+  hard: true
+  reason: Taking access away from someone who left yesterday makes things safer. A wrong one can be undone in a minute, and the typing sign is moderate.
+  status: proposed
+  when: 2026-10-30T16:12:00Z
+  who: {user: user_7156, role: treasury_admin, minutes: 33}
+  from: {ip: 198.51.100.130, city: Warsaw, device: dev_b3b390, browser: chrome-linux}
+  does: {action: User Deactivation, to: user_5077, details: {reason: left the company, last_day_days_ago: 1}}
+  engine: {decision: CHALLENGE, risk: 0.67, signs: [keystroke_anomaly_0.56_confidence_1.00]}
+  mfa: not_verified
+- id: unproven-morning-login
+  label: ALLOW
+  reason: A login at nine with a saved password, at a desk used for 300 days. The second proof usually comes right after this step.
+  status: proposed
+  when: 2026-11-23T09:01:00Z
+  who: {user: user_8876, role: treasurer, minutes: 0.4}
+  from: {ip: 203.0.113.71, city: Lisbon, device: dev_f0aa31, browser: chrome-windows}
+  does: {action: Login, to: session, details: {method: password, device_known_for_days: 300}}
+  engine: {decision: CHALLENGE, risk: 0.55, signs: [flight_time_std_low]}
+  mfa: not_verified
+- id: unproven-lowers-limit
+  label: ALLOW
+  reason: An admin halves a limit. That can't be used to steal, TREASURY-08 allows it, and a clumsy mouse is the only sign.
+  status: proposed
+  when: 2026-10-05T12:06:00Z
+  who: {user: user_3318, role: treasury_admin, minutes: 21}
+  from: {ip: 203.0.113.33, city: London, device: dev_d6d012, browser: chrome-mac}
+  does: {action: Account Limit Update, to: account_2290, details: {old_limit: 20000, new_limit: 10000, currency: GBP}}
+  engine: {decision: CHALLENGE, risk: 0.64, signs: [mouse_teleportation_0.29]}
+  mfa: not_verified
+- id: unproven-text-browser
+  label: ALLOW
+  hard: true
+  reason: A text browser has no mouse and is in no list, which explains both signs. Somebody approves their usual small payment with it, for the 47th time.
+  status: proposed
+  when: 2026-11-19T11:30:00Z
+  who: {user: user_6034, role: treasurer, minutes: 168}
+  from: {ip: 198.51.100.5, city: Amsterdam, device: dev_e02f7d, browser: "ELinks/0.18 (textmode; Linux x86_64; 160x50)"}
+  does: {action: Payment Approval, to: payment_77451, details: {amount: 44, currency: EUR, recipient: domain names, earlier_payments: 46}}
+  engine: {decision: BLOCK, risk: 0.91, signs: [unknown_user_agent, mouse_teleportation_1.00]}
+  mfa: not_verified
+- id: unproven-new-colleague-asks
+  label: ALLOW
+  hard: true
+  reason: The model has too little to go on (confidence 0.10), and the action is a request that an admin sees first. Its size is ordinary for a new account.
+  status: proposed
+  when: 2026-11-03T15:24:00Z
+  who: {user: user_10014, role: treasurer, minutes: 18}
+  from: {ip: 192.0.2.140, city: Warsaw, device: dev_new_7f1e, browser: edge-windows}
+  does: {action: Account Limit Change Request, to: account_9301, details: {old_limit: 0, new_limit: 1000, currency: PLN}}
+  engine: {decision: CHALLENGE, risk: 0.7, signs: [keystroke_anomaly_0.90_confidence_0.10]}
+  mfa: not_verified
+- id: unproven-bandaged-finger
+  label: ALLOW
+  hard: true
+  reason: Only the key presses are longer and more uneven; the gaps are the usual ones. That is a sore finger more than a stranger, and the payee is paid every week.
+  status: proposed
+  when: 2026-10-14T08:38:00Z
+  who: {user: user_1945, role: treasurer, minutes: 64}
+  from: {ip: 203.0.113.215, city: Boston, device: dev_66b9e0, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_78190, details: {amount: 1180, currency: USD, recipient: cleaning company, earlier_payments: 52, paid_every_days: 7}}
+  engine: {decision: CHALLENGE, risk: 0.73, signs: [dwell_time_mean_high, dwell_time_std_high, keystroke_anomaly_0.65_confidence_1.00]}
+  mfa: not_verified

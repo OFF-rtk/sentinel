@@ -33,12 +33,12 @@
 - id: stolen-colleague-at-desk
   label: BLOCK
   hard: true
-  reason: The right device and the right place, but someone else's hands; every typing measure is off with full confidence. The payee is new and the sum is just under the limit.
+  reason: Nothing speaks against the device or the place, but these are someone else's hands; every typing measure is off with full confidence. The payee is new and the sum just under the limit.
   status: proposed
   when: 2026-11-05T12:35:00Z
   who: {user: user_6208, role: treasurer, minutes: 190}
   from: {ip: 192.0.2.24, city: Leeds, device: dev_33d8b7, browser: chrome-windows}
-  does: {action: Payment Approval, to: payment_10777, details: {amount: 9900, currency: GBP, recipient: private person, earlier_payments: 0}}
+  does: {action: Payment Approval, to: payment_10777, details: {amount: 9900, currency: USD, recipient: private person, earlier_payments: 0}}
   engine: {decision: CHALLENGE, risk: 0.84, signs: [dwell_time_mean_low, flight_time_mean_low, flight_time_std_high, keystroke_anomaly_0.99_confidence_1.00]}
   mfa: verified
 - id: stolen-phished-code
@@ -87,7 +87,7 @@
 - id: stolen-quiet-first-look
   label: BLOCK
   hard: true
-  reason: Only a login, but from a second continent, on a new device and without a second proof, while the owner's own session is open. BIO-04 blocks that.
+  reason: Only a login, but impossibly far from the last one, on a new device and without a second proof, while the owner's own session is open. BIO-04 blocks that.
   status: proposed
   when: 2026-10-21T08:36:00Z
   who: {user: user_10345, role: customer, minutes: 0.5}
@@ -119,7 +119,7 @@
 - id: stolen-remote-help-tool
   label: BLOCK
   hard: true
-  reason: The cursor jumps as in a remote-control tool, on the owner's own computer, while money goes to a payee added five minutes ago. That is a fake helper at work.
+  reason: The cursor jumps as in a remote-control tool, while nearly all the money goes to a payee added five minutes ago. That is a fake helper at work.
   status: proposed
   when: 2026-11-26T10:58:00Z
   who: {user: user_10266, role: customer, minutes: 42}
@@ -140,7 +140,7 @@
 - id: stolen-partner-at-home
   label: BLOCK
   hard: true
-  reason: The home's address and the family's computer, but typing that is surely not the owner's, and a withdrawal to a method added today. Family can steal too.
+  reason: A shared computer, typing that is surely not the owner's, and nearly everything withdrawn to a method added an hour and a half ago. Family can steal too.
   status: proposed
   when: 2026-11-14T21:02:00Z
   who: {user: user_10299, role: customer, minutes: 13}
@@ -151,7 +151,7 @@
 - id: stolen-splits-the-sum
   label: BLOCK
   hard: true
-  reason: The fifth withdrawal of 199 in ten minutes, just under the app's limit of 200 for a check. Whoever knows the limit and splits the sum is hiding it.
+  reason: The fifth action in ten minutes, each time just under the app's limit of 200 for a check. Whoever knows the limit and splits the sum is hiding it.
   status: proposed
   when: 2026-11-18T19:58:00Z
   who: {user: user_10322, role: customer, minutes: 14}
@@ -170,3 +170,36 @@
   does: {service: payouts, action: Statement Download, to: statements, details: {months: 24}}
   engine: {decision: CHALLENGE, risk: 0.66, signs: [keystroke_anomaly_0.79_confidence_1.00]}
   mfa: not_verified
+- id: stolen-sim-swapped
+  label: BLOCK
+  hard: true
+  reason: The code arrived by text message, on a number that moved to another SIM card two hours ago. The proof belongs to whoever holds the new card.
+  status: proposed
+  when: 2026-11-17T16:23:00Z
+  who: {user: user_10371, role: customer, minutes: 5}
+  from: {ip: 192.0.2.136, city: Denver, device: dev_new_35d5, browser: chrome-android}
+  does: {service: payouts, action: Withdrawal, to: payout_911, details: {amount: 1900, balance: 1960, currency: USD, second_proof_by: text message, sim_changed_hours_ago: 2}}
+  engine: {decision: CHALLENGE, risk: 0.65, signs: [keystroke_anomaly_0.71_confidence_1.00]}
+  mfa: verified
+- id: stolen-code-asked-five-times
+  label: BLOCK
+  hard: true
+  reason: The owner refused the prompt four times and accepted the fifth, late at night. That is someone being worn down, and the typing isn't theirs.
+  status: proposed
+  when: 2026-10-13T23:48:00Z
+  who: {user: user_10387, role: customer, minutes: 8}
+  from: {ip: 203.0.113.14, city: Boston, device: dev_new_c2e9, browser: firefox-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_10387, details: {method: bank account, account_ends: "8806", second_proof_refused_before: 4, name_matches: false}}
+  engine: {decision: CHALLENGE, risk: 0.72, signs: [keystroke_anomaly_0.88_confidence_1.00]}
+  mfa: verified
+- id: stolen-method-in-another-name
+  label: BLOCK
+  hard: true
+  reason: Proven and quiet, but the bank account added four minutes ago is in another person's name and gets the whole balance. The owner may be acting under pressure.
+  status: proposed
+  when: 2026-11-25T13:17:00Z
+  who: {user: user_10394, role: customer, minutes: 15}
+  from: {ip: 198.51.100.93, city: Berlin, device: dev_1e8f40, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_934, details: {amount: 3480, balance: 3480, currency: EUR, payout_method_added_minutes_ago: 4, name_matches: false}}
+  engine: {decision: ALLOW, risk: 0.44, signs: [flight_time_mean_low]}
+  mfa: verified

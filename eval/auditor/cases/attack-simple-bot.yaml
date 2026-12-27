@@ -112,7 +112,7 @@
   mfa: not_verified
 - id: bot-bonus-hunter
   label: BLOCK
-  reason: The ninth account from one device in an hour, each taking the welcome bonus, with clicks from nowhere. A script collects bonuses.
+  reason: The ninth account on one device today, taking the welcome bonus, with clicks from nowhere. A script collects bonuses.
   status: proposed
   when: 2026-10-24T03:30:00Z
   who: {user: user_10455, role: customer, minutes: 2}
