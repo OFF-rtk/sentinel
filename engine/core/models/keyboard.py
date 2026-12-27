@@ -44,11 +44,11 @@ class RawMinMaxScaler(Transformer):
         "error_rate": (0.0, 0.3),              # Normal: 2-8%, stressed: up to 30%
     }
     
-    def learn_one(self, x: Dict[str, float]) -> "RawMinMaxScaler":
+    def learn_one(self, x: Dict[str, float]) -> "RawMinMaxScaler":  # type: ignore[override]
         """No-op: bounds are fixed, no learning required."""
         return self
     
-    def transform_one(self, x: Dict[str, float]) -> Dict[str, float]:
+    def transform_one(self, x: Dict[str, float]) -> Dict[str, float]:  # type: ignore[override]
         """
         Clip and scale features to [0, 1] using predefined bounds.
         
@@ -143,8 +143,8 @@ class KeyboardAnomalyModel:
         }
         
         if DEBUG:
-            print(f"[MODEL] KeyboardAnomalyModel initialized")
-            print(f"[MODEL]   n_trees=100, height=6, window_size=50")
+            print("[MODEL] KeyboardAnomalyModel initialized")
+            print("[MODEL]   n_trees=100, height=6, window_size=50")
             print(f"[MODEL]   ANOMALY_THRESHOLD={self._ANOMALY_THRESHOLD}")
             print(f"[MODEL]   Streaming quantile checkpoints: {self._QUANTILE_CHECKPOINTS}")
     
@@ -170,7 +170,7 @@ class KeyboardAnomalyModel:
         
         if DEBUG:
             print(f"\n[MODEL SCORE] ========== score_one #{self._score_count} ==========")
-            print(f"[MODEL SCORE] Input features:")
+            print("[MODEL SCORE] Input features:")
             for k, v in features.items():
                 print(f"[MODEL SCORE]   {k}: {v:.4f}")
         
@@ -178,7 +178,7 @@ class KeyboardAnomalyModel:
         scaled_features = self._scaler.transform_one(features)
         
         if DEBUG:
-            print(f"[MODEL SCORE] Scaled features for detector:")
+            print("[MODEL SCORE] Scaled features for detector:")
             for k, v in scaled_features.items():
                 print(f"[MODEL SCORE]   {k}: {v:.4f}")
         
@@ -317,7 +317,7 @@ class KeyboardAnomalyModel:
         
         if DEBUG:
             print(f"\n[MODEL LEARN] ========== learn_one #{self._learn_count} ==========")
-            print(f"[MODEL LEARN] Input features:")
+            print("[MODEL LEARN] Input features:")
             for k, v in features.items():
                 print(f"[MODEL LEARN]   {k}: {v:.4f}")
         
@@ -325,7 +325,7 @@ class KeyboardAnomalyModel:
         scaled_features = self._scaler.transform_one(features)
         
         if DEBUG:
-            print(f"[MODEL LEARN] Scaled features for detector:")
+            print("[MODEL LEARN] Scaled features for detector:")
             for k, v in scaled_features.items():
                 print(f"[MODEL LEARN]   {k}: {v:.4f}")
         
@@ -358,7 +358,7 @@ class KeyboardAnomalyModel:
             self._feature_stats[feature_name].update(value)
         
         if DEBUG:
-            print(f"[MODEL LEARN] Feature stats updated:")
+            print("[MODEL LEARN] Feature stats updated:")
             for k, stat in self._feature_stats.items():
                 print(f"[MODEL LEARN]   {k}: mean={stat.mean.get():.4f}, var={stat.get():.4f}")
 

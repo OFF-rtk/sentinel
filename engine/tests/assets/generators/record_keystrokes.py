@@ -126,7 +126,7 @@ class KeystrokeRecorder:
         finally:
             try:
                 device.ungrab()
-            except:
+            except Exception:
                 pass
             self._finalize()
     

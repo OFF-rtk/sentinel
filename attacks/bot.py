@@ -10,7 +10,6 @@ usage: python bot.py
 import asyncio
 import os
 import time
-import sys
 
 from playwright.async_api import async_playwright, Page, TimeoutError as PlaywrightTimeout
 
@@ -206,7 +205,7 @@ HANDLERS = {
 async def run():
     print()
     print(f"  {_DIM}{'─' * 52}{_RST}")
-    print(f"  sentinel bot attack")
+    print("  sentinel bot attack")
     print(f"  {_DIM}target  {_RST}{BASE_URL}")
     print(f"  {_DIM}user    {_RST}{EMAIL}")
     print(f"  {_DIM}key_ms  {_RST}{KEY_DELAY_MS}  jitter=0")

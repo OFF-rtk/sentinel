@@ -8,7 +8,6 @@ Requires:
 All test users and sessions use unique timestamps for isolation.
 """
 
-import os
 import time
 import pytest
 from fastapi.testclient import TestClient
@@ -78,7 +77,7 @@ class TestKeyboardStreamEndpoint:
         
         response = client.post("/stream/keyboard", json=payload)
         assert response.status_code == 204
-        print(f"\n✅ Keyboard stream accepted")
+        print("\n✅ Keyboard stream accepted")
     
     def test_invalid_batch_id_returns_422(self, client):
         """Invalid batch_id (< 1) should return 422."""
@@ -94,7 +93,7 @@ class TestKeyboardStreamEndpoint:
         
         response = client.post("/stream/keyboard", json=payload)
         assert response.status_code == 422
-        print(f"\n✅ Invalid batch_id correctly rejected")
+        print("\n✅ Invalid batch_id correctly rejected")
     
     def test_missing_required_field_returns_422(self, client):
         """Missing required field should return 422."""
@@ -107,7 +106,7 @@ class TestKeyboardStreamEndpoint:
         
         response = client.post("/stream/keyboard", json=payload)
         assert response.status_code == 422
-        print(f"\n✅ Missing field correctly rejected")
+        print("\n✅ Missing field correctly rejected")
     
     def test_invalid_event_type_returns_422(self, client):
         """Invalid event_type should return 422."""
@@ -123,7 +122,7 @@ class TestKeyboardStreamEndpoint:
         
         response = client.post("/stream/keyboard", json=payload)
         assert response.status_code == 422
-        print(f"\n✅ Invalid event_type correctly rejected")
+        print("\n✅ Invalid event_type correctly rejected")
 
 
 # =============================================================================
@@ -150,7 +149,7 @@ class TestMouseStreamEndpoint:
         
         response = client.post("/stream/mouse", json=payload)
         assert response.status_code == 204
-        print(f"\n✅ Mouse stream accepted")
+        print("\n✅ Mouse stream accepted")
     
     def test_invalid_event_type_returns_422(self, client):
         """Invalid mouse event_type should return 422."""
@@ -166,7 +165,7 @@ class TestMouseStreamEndpoint:
         
         response = client.post("/stream/mouse", json=payload)
         assert response.status_code == 422
-        print(f"\n✅ Invalid mouse event_type correctly rejected")
+        print("\n✅ Invalid mouse event_type correctly rejected")
 
 
 # =============================================================================
@@ -243,7 +242,7 @@ class TestEvaluateEndpoint:
         
         response = client.post("/evaluate", json=payload)
         assert response.status_code == 200
-        print(f"\n✅ Evaluate with fingerprint accepted")
+        print("\n✅ Evaluate with fingerprint accepted")
     
     def test_evaluate_with_eval_id(self, client):
         """Evaluate with eval_id for idempotency should work."""
@@ -305,7 +304,7 @@ class TestEvaluateEndpoint:
         
         response = client.post("/evaluate", json=payload)
         assert response.status_code == 422
-        print(f"\n✅ Missing request_context correctly rejected")
+        print("\n✅ Missing request_context correctly rejected")
 
 
 # =============================================================================

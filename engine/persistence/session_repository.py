@@ -161,7 +161,7 @@ class SessionRepository:
             data = self.client.get(self._session_key(session_id))
             if data is None:
                 return None
-            return SessionState.from_dict(json.loads(data))
+            return SessionState.from_dict(json.loads(data))  # type: ignore[arg-type]
         except (RedisError, json.JSONDecodeError) as e:
             logger.error(f"Failed to get session {session_id}: {e}")
             return None
@@ -205,7 +205,7 @@ class SessionRepository:
             data = self.client.get(self._keyboard_key(session_id))
             if data is None:
                 return KeyboardState()
-            return KeyboardState.from_dict(json.loads(data))
+            return KeyboardState.from_dict(json.loads(data))  # type: ignore[arg-type]
         except (RedisError, json.JSONDecodeError) as e:
             logger.error(f"Failed to get keyboard state {session_id}: {e}")
             return KeyboardState()
@@ -238,7 +238,7 @@ class SessionRepository:
             data = self.client.get(self._mouse_key(session_id))
             if data is None:
                 return MouseState()
-            return MouseState.from_dict(json.loads(data))
+            return MouseState.from_dict(json.loads(data))  # type: ignore[arg-type]
         except (RedisError, json.JSONDecodeError) as e:
             logger.error(f"Failed to get mouse state {session_id}: {e}")
             return MouseState()
@@ -281,7 +281,7 @@ class SessionRepository:
                         last_strike_decay_ts=time.time() * 1000.0
                     )
                 else:
-                    session = SessionState.from_dict(json.loads(raw))
+                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
                 
                 # Apply updates
                 session = session_updates(session)
@@ -332,7 +332,7 @@ class SessionRepository:
                         last_strike_decay_ts=time.time() * 1000.0
                     )
                 else:
-                    session = SessionState.from_dict(json.loads(raw))
+                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
                 
                 session = session_updates(session)
                 
@@ -378,7 +378,7 @@ class SessionRepository:
                         last_strike_decay_ts=time.time() * 1000.0
                     )
                 else:
-                    session = SessionState.from_dict(json.loads(raw))
+                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
                 
                 session = update_fn(session)
                 
@@ -417,7 +417,7 @@ class SessionRepository:
             count = self.client.incr(key)
             if count == 1:
                 self.client.expire(key, 2)  # Auto-cleanup
-            return count <= limit
+            return count <= limit  # type: ignore[operator]
         except RedisError as e:
             logger.warning(f"Rate limit check failed: {e}")
             return True  # Fail open
@@ -431,7 +431,7 @@ class SessionRepository:
         if not eval_id:
             return False
         try:
-            return self.client.exists(self._eval_dedup_key(eval_id)) > 0
+            return self.client.exists(self._eval_dedup_key(eval_id)) > 0  # type: ignore[operator]
         except RedisError as e:
             logger.warning(f"Idempotency check failed: {e}")
             return False

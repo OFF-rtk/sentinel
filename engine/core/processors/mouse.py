@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 import numpy as np
-from numpy.typing import NDArray
 
 from core.schemas.inputs import MouseEvent, MouseEventType
 
@@ -126,7 +125,7 @@ class MouseProcessor:
             
             if len(self._segment_buffer) > 0:
                 if DEBUG:
-                    print(f"[MOUSE PROCESSOR] CLICK detected")
+                    print("[MOUSE PROCESSOR] CLICK detected")
                 features = self._flush_stroke("CLICK")
             
             self._last_event = event

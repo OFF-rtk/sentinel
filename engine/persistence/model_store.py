@@ -185,7 +185,7 @@ class ModelStore:
     def _delete_corrupted(self, which: dict[str, str]) -> None:
         """Delete a corrupted row, so the next save creates a clean one."""
         try:
-            self.db.execute(DELETE_MODEL, which)
+            self.db.execute(DELETE_MODEL, which)  # type: ignore[union-attr]  # only called after a read
             logger.info(f"Deleted corrupted {which['model_type']} row for {which['user_id']}")
         except Exception as del_err:
             logger.error(f"Failed to delete corrupted row: {del_err}")

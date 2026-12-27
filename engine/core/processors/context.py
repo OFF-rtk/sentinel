@@ -139,7 +139,7 @@ class NavigatorContextProcessor:
         # We need to check if client_fingerprint is available in network_context
         if hasattr(request.network_context, 'client_fingerprint'):
             fingerprint = request.network_context.client_fingerprint
-            if hasattr(fingerprint, 'device_id'):
+            if fingerprint is not None and hasattr(fingerprint, 'device_id'):
                 return fingerprint.device_id
         
         # Fallback: generate from user agent if no device_id

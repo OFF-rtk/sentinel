@@ -8,12 +8,8 @@ and feature attribution.
 
 import pytest
 
-from core.models.keyboard import KeyboardAnomalyModel
-from core.processors.keyboard import KeyboardProcessor
-from core.schemas.inputs import KeyboardEvent, KeyEventType
 
 # Import helper from conftest
-from tests.conftest import make_keyboard_event as make_event
 
 
 # =============================================================================
