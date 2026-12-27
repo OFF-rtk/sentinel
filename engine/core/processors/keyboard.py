@@ -7,9 +7,8 @@ Implements a sliding window with configurable stride for continuous streaming.
 """
 
 import math
-from collections import defaultdict
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from core.schemas.inputs import KeyboardEvent, KeyEventType
 
@@ -27,6 +26,12 @@ WINDOW_SIZE = 50
 # Stride for sliding window (every N keystrokes, emit a new feature vector)
 WINDOW_STRIDE = 5
 
+# Events the error rate looks at: about WINDOW_SIZE keystrokes, each a DOWN and an UP
+ERROR_RATE_EVENTS = WINDOW_SIZE * 2
+
+# Complete key presses to keep. More than a window, because keys can go up in another order than they went down
+KEPT_PRESSES = WINDOW_SIZE + 10
+
 # Debug flag
 DEBUG = True
 
@@ -38,7 +43,6 @@ DEBUG = True
 @dataclass
 class KeyPress:
     """Paired key press with down and up timestamps."""
-    key: str
     press_time: float  # DOWN timestamp
     release_time: float  # UP timestamp
     
@@ -46,6 +50,14 @@ class KeyPress:
     def dwell_time(self) -> float:
         """Time key was held down (ms)."""
         return self.release_time - self.press_time
+
+
+@dataclass
+class KeyDown:
+    """A key that went down and is not up yet."""
+    key: str
+    press_time: float
+    keystroke: int  # its number in the session
 
 
 # =============================================================================
@@ -68,18 +80,31 @@ class KeyboardProcessor:
     - flight_time_mean: Average time between key releases and next key press (ms)
     - flight_time_std: Standard deviation of flight times
     - error_rate: Ratio of backspace/delete presses to total keypresses
+    
+    Between two batches, `state()` holds what the next window needs. A processor made from it goes on as if both batches
+    were one, so the windows don't depend on how the typing was cut into batches (P-037).
     """
     
     # Keys that indicate typing errors
     ERROR_KEYS = {"Backspace", "Delete", "backspace", "delete"}
     
-    def __init__(self) -> None:
-        """Initialize the processor with empty state."""
-        self._pending_downs: Dict[str, List[float]] = defaultdict(list)
-        self._key_presses: List[KeyPress] = []
-        self._all_events: List[KeyboardEvent] = []
-        self._keystroke_count: int = 0
-        self._last_window_start: int = 0
+    def __init__(self, state: Optional[Dict[str, Any]] = None) -> None:
+        """Start empty, or go on from the `state()` of an earlier processor."""
+        state = state or {}
+        self._keystroke_count: int = state.get("keystroke_count", 0)
+        self._downs: List[KeyDown] = [KeyDown(*d) for d in state.get("downs", [])]
+        self._key_presses: List[KeyPress] = [KeyPress(*p) for p in state.get("presses", [])]
+        # Per event: is it an error key going down (True), another key going down (False), or a key going up (None)?
+        self._recent_events: List[Optional[bool]] = list(state.get("recent_events", []))
+    
+    def state(self) -> Dict[str, Any]:
+        """What the next batch needs, ready for JSON. Its size is limited, and only keys still held down are named."""
+        return {
+            "keystroke_count": self._keystroke_count,
+            "downs": [[d.key, d.press_time, d.keystroke] for d in self._downs],
+            "presses": [[p.press_time, p.release_time] for p in self._key_presses],
+            "recent_events": self._recent_events,
+        }
     
     def process_event(self, event: KeyboardEvent) -> Optional[Dict[str, float]]:
         """
@@ -95,28 +120,34 @@ class KeyboardProcessor:
         Returns:
             Feature dictionary if window is ready, None otherwise
         """
-        self._all_events.append(event)
-        
         # Pair DOWN/UP events
         if event.event_type == KeyEventType.DOWN:
-            self._pending_downs[event.key].append(event.timestamp)
             self._keystroke_count += 1
+            down = KeyDown(event.key, event.timestamp, self._keystroke_count)
+            went_down_last = bool(self._recent_events) and self._recent_events[-1] is not None
+            if went_down_last and self._downs and self._downs[-1].key == event.key:
+                # The same key twice, with nothing between: it is held and repeats itself, so its first DOWN counts
+                down.press_time = self._downs[-1].press_time
+            # A DOWN that still waits for this key lost its UP. So did one that waits for a whole window
+            self._downs = [d for d in self._downs
+                           if d.key != event.key and self._keystroke_count - d.keystroke < WINDOW_SIZE] + [down]
+            self._recent_events.append(event.key in self.ERROR_KEYS)
             
             if DEBUG:
                 print(f"[PROCESSOR] Keystroke #{self._keystroke_count}: {event.key} DOWN")
             
         elif event.event_type == KeyEventType.UP:
-            if self._pending_downs[event.key]:
-                press_time = self._pending_downs[event.key].pop(0)
-                kp = KeyPress(
-                    key=event.key,
-                    press_time=press_time,
-                    release_time=event.timestamp
-                )
-                self._key_presses.append(kp)
+            held = next((d for d in self._downs if d.key == event.key), None)
+            if held is not None:
+                self._downs.remove(held)
+                kp = KeyPress(press_time=held.press_time, release_time=event.timestamp)
+                self._key_presses = (self._key_presses + [kp])[-KEPT_PRESSES:]
                 
                 if DEBUG:
                     print(f"[PROCESSOR] Paired {event.key}: dwell={kp.dwell_time:.1f}ms")
+            self._recent_events.append(None)
+        
+        self._recent_events = self._recent_events[-ERROR_RATE_EVENTS:]
         
         # Check if we should emit a feature vector
         # Need at least WINDOW_SIZE keystrokes
@@ -156,8 +187,7 @@ class KeyboardProcessor:
         flight_times = self._extract_flight_times(window_presses)
         
         # Calculate error rate from recent events
-        recent_events = self._all_events[-(WINDOW_SIZE * 2):]  # Approximate
-        error_rate = self._calculate_error_rate(recent_events)
+        error_rate = self._calculate_error_rate()
         
         features = {
             "dwell_time_mean": self._mean(dwell_times),
@@ -203,15 +233,10 @@ class KeyboardProcessor:
         
         return flight_times
     
-    def _calculate_error_rate(self, events: List[KeyboardEvent]) -> float:
+    def _calculate_error_rate(self) -> float:
         """Calculate ratio of error correction keys to total keypresses."""
-        down_events = [e for e in events if e.event_type == KeyEventType.DOWN]
-        
-        if not down_events:
-            return 0.0
-        
-        error_count = sum(1 for e in down_events if e.key in self.ERROR_KEYS)
-        return error_count / len(down_events)
+        downs = [is_error for is_error in self._recent_events if is_error is not None]
+        return sum(downs) / len(downs) if downs else 0.0
     
     def _mean(self, values: List[float]) -> float:
         """Calculate mean of values."""
@@ -240,8 +265,4 @@ class KeyboardProcessor:
     
     def reset(self) -> None:
         """Reset processor state for a new session."""
-        self._pending_downs.clear()
-        self._key_presses.clear()
-        self._all_events.clear()
-        self._keystroke_count = 0
-        self._last_window_start = 0
+        self.__init__()  # type: ignore[misc]
