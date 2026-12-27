@@ -107,21 +107,20 @@ def blocks(owner, user):
 
 
 def known(user, device="laptop"):
-    state.orchestrator.context_processor.repo.save_trusted_context(user, device, "192.168.1.100", {})
+    state.orchestrator.context_processor.repo.save_known_device(user, device)
 
 
 def bad_typing(session):
-    """As if the session's typing had the worst score of all, for long enough to count fully."""
-    stored = state.repo.get_session(session.id)
-    stored.keyboard_window_count, stored.keyboard_first_window_ts = 20, now_ms() - 60_000
-    state.repo._save_session(session.id, stored)
-    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=1.0, last_batch_at=now_ms()))
+    """As if the session's typing had looked strange for long enough to count."""
+    state.repo._save_keyboard_state(session.id, KeyboardState(
+        last_score=1.0, strange_run=20, score_at=now_ms(), processor={"keystroke_count": 145}))
 
 
 # --- A block stops one session (FR-005, US1/1, US1/4) ---------------------------------
 
 def test_the_owner_goes_on_while_another_session_is_blocked(client, owner):
     user = new_id("owner")
+    known(user)
     home = App(client, user).like_a_person()
     assert home.decision() == "ALLOW"
 
@@ -161,6 +160,7 @@ def test_a_block_ends_by_itself(client, owner):
 
 def test_an_old_account_ban_has_no_effect(client):
     user = new_id("user")
+    known(user)
     state.repo.client.set(f"blacklist:{user}", "provisional_sentinel_block", ex=300)
     assert App(client, user).like_a_person().decision() == "ALLOW"
 
@@ -274,10 +274,7 @@ def test_an_unknown_device_and_ordinary_typing_are_no_block(client):
     user = new_id("user")
     known(user, "another_device")
     session = App(client, user)
-    stored = state.repo.get_session(session.id)
-    stored.keyboard_window_count, stored.keyboard_first_window_ts = 20, now_ms() - 60_000
-    state.repo._save_session(session.id, stored)
-    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=0.6, last_batch_at=now_ms()))
+    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=0.6, score_at=now_ms(), processor={"keystroke_count": 145}))
     assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
 
 
@@ -300,9 +297,11 @@ def test_what_no_person_does_still_blocks_at_once(client, owner):
 
 def test_a_new_session_on_the_same_device_keeps_the_record(client, owner):
     clean = new_id("user")
+    known(clean)
     assert App(client, clean).like_a_person().decision() == "ALLOW"  # the same steps without a record
 
     user = new_id("user")
+    known(user)
     assert App(client, user).send("mouse", line()).decision() == "BLOCK"
     again = App(client, user)
     for seed in range(4):
@@ -327,6 +326,8 @@ def test_a_session_that_ran_already_is_strict_too(client):
 
 def test_the_record_follows_neither_the_user_nor_the_name_of_a_device(client):
     user, other = new_id("user"), new_id("other")
+    known(user, "phone")
+    known(other)
     assert App(client, user).send("mouse", line()).decision() == "BLOCK"
     assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
     assert App(client, other).like_a_person().decision() == "ALLOW"
@@ -337,11 +338,15 @@ def test_sessions_without_a_device_have_no_record_in_common(client, device):
     """Their owner may be anyone, so a stranger's block must not count for the owner (US1/4)."""
     user = new_id("user")
     assert App(client, user, device).send("mouse", line()).decision() == "BLOCK"
-    assert App(client, user, device).like_a_person().ask().json()["mode"] == "NORMAL"
+    session = App(client, user, device).like_a_person()
+    assert state.audit_logger.find_session_block(session.id, user, device) is None
+    assert session.decision() == "CHALLENGE"  # as in every session without a proof
+    assert session.strikes() == 0
 
 
 def test_strikes_follow_the_device_into_a_new_session(client):
     user = new_id("user")
+    known(user, "phone")
     first = App(client, user).send("mouse", moves())
     for _ in range(6):
         first.send("mouse", moves(), skip=14)
@@ -389,10 +394,11 @@ def test_every_answer_has_one_record_when_it_arrives(client, owner):
     for body in (first, session.question(), session.question()):
         got.append(session.decision(body))
         assert [r[1] for r in records(owner, user)] == got
+        known(user)
     session.ask(first)  # the same question again: the same answer, and no second record
     assert [r[1] for r in records(owner, user)] == got
     got.append(session.send("mouse", line()).decision())
-    assert got == ["ALLOW", "CHALLENGE", "CHALLENGE", "BLOCK"]
+    assert got == ["CHALLENGE", "ALLOW", "ALLOW", "BLOCK"]
     assert [r[1] for r in records(owner, user)] == got
     assert all(r[2] for r in records(owner, user))
 
@@ -486,6 +492,7 @@ def test_a_blocked_session_stays_blocked_and_cannot_fill_the_records(client, own
 
 def test_an_allow_from_before_the_block_is_not_given_again(client, owner):
     user = new_id("user")
+    known(user)
     session = App(client, user).like_a_person()
     allowed, blocked = session.question(), session.question()
     assert session.decision(allowed) == "ALLOW"

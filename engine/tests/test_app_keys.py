@@ -254,7 +254,7 @@ def test_the_same_question_gets_the_same_answer(client):
     first = ask(session, user)
     answer = client.post("/evaluate", json=first, headers=KEY).json()
     assert answer["decision"] == "CHALLENGE"
-    assert client.post("/stream/keyboard", json=batch(session, user, typing(145)), headers=KEY).status_code == 204
+    assert client.post(f"/sessions/{session}/proof", json={"user_id": user}, headers=KEY).status_code == 204
     assert client.post("/evaluate", json=ask(session, user), headers=KEY).json()["decision"] == "ALLOW"
     assert client.post("/evaluate", json=first, headers=KEY).json() == answer
 

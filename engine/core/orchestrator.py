@@ -6,13 +6,8 @@ Stateless orchestrator with identity continuity and trust system.
 Detection Layers:
     Physics → HST → Identity → Trust → Decision
 
-Earlier bug fixes it keeps:
-- HST model now persistent (per-user in Postgres)
-- Separate last_verified_ts for trust decay
-- Identity learning with retry loop
-- Trust reset on BLOCK decision
-- Immature identity guard (CHALLENGE if risk >= 0.98)
-- Geometric mean for keyboard confidence
+Only the app's proof makes a device known (FR-008). Missing or unusable information asks for a proof and earns nothing (FR-007),
+and the models learn only from proven sessions (FR-009).
 """
 
 from __future__ import annotations
@@ -22,7 +17,7 @@ import json
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
 from core.processors import KeyboardProcessor, MouseProcessor, NavigatorContextProcessor
@@ -39,7 +34,7 @@ from persistence.session_repository import (
     KeyboardState,
     MouseState,
 )
-from persistence.model_store import ModelStore, StoredModel, ModelType
+from persistence.model_store import ModelStore, ModelType
 
 if TYPE_CHECKING:  # audit_logger imports core.version, and with it this file
     from persistence.audit_logger import AuditLogger
@@ -56,8 +51,8 @@ RISK_EPSILON = 0.001
 
 # Base weights by mode
 WEIGHTS = {
-    "NORMAL": {"keyboard": 0.70, "mouse": 0.90, "navigator": 1.00, "identity": 0.65},
-    "CHALLENGE": {"keyboard": 0.85, "mouse": 1.00, "navigator": 1.00, "identity": 0.85},
+    "NORMAL": {"keyboard": 0.70, "mouse": 0.90, "navigator": 1.00},
+    "CHALLENGE": {"keyboard": 0.85, "mouse": 1.00, "navigator": 1.00},
 }
 
 # Base thresholds by mode
@@ -69,8 +64,6 @@ THRESHOLDS = {
 # Trusted session
 TRUSTED_THRESHOLDS = {"allow": 0.60, "challenge": 0.92}
 TRUSTED_THRESHOLD = 0.75
-TRUSTED_IDENTITY_MULTIPLIER = 0.6
-TRUSTED_KEYBOARD_MULTIPLIER = 0.8
 TRUSTED_HYSTERESIS_ALLOWS = 3
 TRUSTED_HYSTERESIS_TIME = 10.0
 
@@ -87,20 +80,15 @@ DECAY_TIME_CONSTANT = 45.0
 TRUST_INACTIVITY_HALFLIFE = 300.0
 TRUST_UPDATE_COEFFICIENT = 0.12
 
-# Identity system
-IDENTITY_MODEL_SAMPLES_REQUIRED = 150
-IDENTITY_MIN_WINDOWS = 3
-IDENTITY_MAX_WINDOWS = 5
-IDENTITY_CONTRADICTION_THRESHOLD = 0.95
-IDENTITY_CONTRADICTION_CONFIDENCE = 0.6
-IDENTITY_IMMATURE_GUARD_THRESHOLD = 0.98  # Soft guard when confidence < 0.6
+# Strange typing (D-066). A window's score is its place among the user's own earlier scores, so one high score is normal: a
+# quarter of the user's own windows are in the upper quarter. Strange is a long run of them. 20 windows are 145 keystrokes.
+STRANGE_SCORE = 0.75
+STRANGE_RUN = 20
+YOUNG_MODEL = 50   # up to here it learns in any mode
+JUDGES_FROM = 100  # from here on a score has at least 50 others to be compared with
 
-# Keyboard confidence
-KEYBOARD_TIME_MATURITY = 20.0
-KEYBOARD_COUNT_MATURITY = 15
-
-# Context stability
-CONTEXT_STABILITY_DELAY = 30.0
+# So long a proof answers a CHALLENGE. The device stays known, and what is a trait of the device stays answered in the session
+PROOF_ANSWERS_FOR = 300.0
 
 
 # =============================================================================
@@ -182,7 +170,6 @@ class SentinelOrchestrator:
             )
             keyboard_state = KeyboardState()
             session.keyboard_window_count = 0
-            session.keyboard_first_window_ts = 0.0
         elif gap > 1:
             logger.info(
                 f"Out-of-order keyboard batch accepted: expected {session.last_keyboard_batch_id + 1}, "
@@ -222,9 +209,11 @@ class SentinelOrchestrator:
             else:
                 decayed_score = self._apply_decay(
                     prev_score,
-                    keyboard_state.last_batch_at,
+                    keyboard_state.score_at,
                     typed_at
                 )
+            # Moved on by every window, and by nothing else: so the size of a batch makes no difference (P-071)
+            keyboard_state.score_at = max(keyboard_state.score_at, typed_at)
             
             keyboard_state.last_score = max(decayed_score, score)
             keyboard_state.completed_windows.append({
@@ -234,13 +223,11 @@ class SentinelOrchestrator:
                 "vectors": vectors,
             })
             
-            # Track first window timestamp
-            if session.keyboard_first_window_ts == 0.0:
-                session.keyboard_first_window_ts = now
             session.keyboard_window_count += 1
+            strange = stored_hst is not None and stored_hst.feature_window_count >= JUDGES_FROM and score >= STRANGE_SCORE
+            keyboard_state.strange_run = keyboard_state.strange_run + 1 if strange else 0
         
         keyboard_state.processor = processor.state()
-        keyboard_state.last_batch_at = now
         
         def update_session(s: SessionState) -> SessionState:
             s.last_keyboard_batch_id = payload.batch_id
@@ -249,7 +236,6 @@ class SentinelOrchestrator:
                 self.repo.remember_strikes(s)
             s.last_activity_ts = time.time() * 1000.0  # Stream activity
             s.keyboard_window_count = session.keyboard_window_count
-            s.keyboard_first_window_ts = session.keyboard_first_window_ts
             return s
         
         self.repo.update_keyboard_stream_atomic(
@@ -392,6 +378,8 @@ class SentinelOrchestrator:
             )
             self._save_record(payload, response)
             return response
+        fresh_proof = session.proven_at > 0 and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
+        strict = strict and not fresh_proof
         if strict:
             session.mode, session.challenge_entered_ts, session.trust_score = "CHALLENGE", time.time() * 1000.0, 0.0
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
@@ -402,7 +390,6 @@ class SentinelOrchestrator:
         keyboard_state = self.repo.get_keyboard_state(payload.session_id)
         mouse_state = self.repo.get_mouse_state(payload.session_id)
         
-        keyboard_risk_raw = keyboard_state.last_score
         mouse_risk_physics = mouse_state.last_score
         
         # ===== Mouse teleportation risk =====
@@ -416,10 +403,12 @@ class SentinelOrchestrator:
                 f"[EVAL DEBUG] Mouse teleportation: {mouse_state.teleportation_clicks}/{mouse_state.total_clicks} "
                 f"clicks teleported, ratio={teleport_ratio:.2f}"
             )
+        if session.proven_at:
+            teleportation_risk = 0.0  # a touch screen or the Enter key: every click is like this, and the proof answered it
         
         # Combine physics + teleportation (either detector alone can flag)
         mouse_risk = max(mouse_risk_physics, teleportation_risk)
-        logger.info(f"[EVAL DEBUG] Raw scores: keyboard={keyboard_risk_raw:.4f}, mouse={mouse_risk:.4f} (physics={mouse_risk_physics:.4f}, teleport={teleportation_risk:.4f}), kb_windows={session.keyboard_window_count}")
+        logger.info(f"[EVAL DEBUG] Raw scores: keyboard={keyboard_state.last_score:.4f}, mouse={mouse_risk:.4f} (physics={mouse_risk_physics:.4f}, teleport={teleportation_risk:.4f}), kb_windows={session.keyboard_window_count}")
         
         # ===== Navigator Risk =====
         # 1. Build EvaluationRequest
@@ -452,6 +441,13 @@ class SentinelOrchestrator:
         # 2. Get Metrics
         nav_metrics = self.context_processor.process(eval_request)
         
+        # A device is known after a proof. A proof in this session counts for it, also when it has no device ID.
+        user_id = payload.request_context.user_id
+        device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
+        known_device = bool(device_id) and device_id in self.context_processor.repo.get_known_devices(user_id)
+        vouched = known_device or session.proven_at > 0
+        nav_metrics["is_new_device"] = float(not vouched)
+        
         # 3. Assess Decision
         nav_analysis = self.policy_engine.evaluate(nav_metrics)
         navigator_risk = nav_analysis.risk_score
@@ -459,48 +455,25 @@ class SentinelOrchestrator:
         nav_metrics["anomaly_vectors"] = nav_analysis.anomaly_vectors
         logger.info(f"[EVAL DEBUG] Navigator: risk={navigator_risk:.4f}, decision={nav_analysis.decision}")
         
-        # ===== TOFU: Trust On First Use =====
-        user_id = payload.request_context.user_id
-        trusted_context = self.context_processor.repo.get_trusted_context(user_id)
-        
-        logger.info(f"[EVAL DEBUG] TOFU check: trusted_context={'EXISTS' if trusted_context else 'NONE'}, navigator_risk={navigator_risk:.4f}")
-        if trusted_context is None and navigator_risk == 0.5:
-            logger.info(f"TOFU: First session for {user_id}. Trusting explicitly.")
-            navigator_risk = 0.0
-        device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
-        known_device = bool(device_id and trusted_context and device_id in trusted_context["known_devices"])
-        
-        # Update context change tracking
-        if navigator_risk >= 0.5:
-            session.last_context_change_ts = now
-        
         self._update_learning_suspension(session, navigator_risk)
         self._apply_strike_decay(session)
         
-        # ===== Keyboard confidence (geometric mean) =====
-        keyboard_risk = self._apply_keyboard_confidence(
-            keyboard_risk_raw, session, now
-        )
-        logger.info(f"[EVAL DEBUG] After confidence: keyboard_risk={keyboard_risk:.4f} (raw was {keyboard_risk_raw:.4f}), first_window_ts={session.keyboard_first_window_ts}, window_count={session.keyboard_window_count}")
+        # ===== Typing =====
+        typing_strange = keyboard_state.strange_run >= STRANGE_RUN or self._looks_strange_to_identity(user_id, keyboard_state)
         
         # ===== Trust inactivity decay (uses last_verified_ts) =====
         self._apply_trust_inactivity_decay(session, now)
         
         # ===== Trusted session status =====
-        is_trusted = session.trust_score >= TRUSTED_THRESHOLD
+        if not vouched:
+            session.trust_score = 0.0
+        is_trusted = known_device and session.trust_score >= TRUSTED_THRESHOLD
         logger.info(f"[EVAL DEBUG] Trust: score={session.trust_score:.4f}, is_trusted={is_trusted}, threshold={TRUSTED_THRESHOLD}")
-        
-        # ===== Identity risk =====
-        identity_risk, identity_confidence, cold_start_identity, stored_model = \
-            self._compute_identity_risk(payload, keyboard_state, session)
-        logger.info(f"[EVAL DEBUG] Identity: risk={identity_risk:.4f}, confidence={identity_confidence:.4f}, cold_start={cold_start_identity}, model={'EXISTS' if stored_model else 'NONE'}")
         
         # ===== Hard block priority =====
         # Only what a person doesn't cause by chance. Clicks without movement, a jump of the cursor and impossible travel
         # (a VPN) are weighed below: one of them alone is no block (FR-006, D-058).
         robot_mouse = 0.0 if mouse_state.only_jumped else mouse_risk_physics
-        typing_contradicts = (identity_confidence >= IDENTITY_CONTRADICTION_CONFIDENCE and
-                              identity_risk >= IDENTITY_CONTRADICTION_THRESHOLD)
         block_reason = None
         if session.strikes >= 3:
             block_reason = "strikes"
@@ -508,28 +481,13 @@ class SentinelOrchestrator:
             block_reason = "robot_mouse"
         elif nav_metrics["policy_violation"] == 1.0:
             block_reason = "forbidden_action"
-        elif typing_contradicts and not known_device:
-            block_reason = "typing"
         
         if block_reason:
             session.trust_score = 0
             return self._finalize_evaluate(
                 payload, session, SentinelDecision.BLOCK, 1.0,
-                keyboard_state, navigator_risk, identity_risk,
-                identity_confidence, cold_start_identity, stored_model,
+                keyboard_state, typing_strange,
                 block_reason=block_reason,
-                nav_metrics=nav_metrics
-            )
-        
-        # Typing that contradicts the owner's: on a known device, or with a young model, only a CHALLENGE
-        if typing_contradicts or (session.identity_ready and
-                identity_confidence < IDENTITY_CONTRADICTION_CONFIDENCE and
-                identity_risk >= IDENTITY_IMMATURE_GUARD_THRESHOLD):
-            return self._finalize_evaluate(
-                payload, session, SentinelDecision.CHALLENGE, identity_risk,
-                keyboard_state, navigator_risk, identity_risk,
-                identity_confidence, cold_start_identity, stored_model,
-                adds_strike=not known_device,
                 nav_metrics=nav_metrics
             )
         
@@ -541,35 +499,28 @@ class SentinelOrchestrator:
         
         if is_trusted:
             thresholds = dict(TRUSTED_THRESHOLDS)
-            keyboard_risk *= TRUSTED_KEYBOARD_MULTIPLIER
-            weights["identity"] *= TRUSTED_IDENTITY_MULTIPLIER
             hysteresis_allows = TRUSTED_HYSTERESIS_ALLOWS
             hysteresis_time = TRUSTED_HYSTERESIS_TIME
-        
-        # ===== Identity weight scaling (asymmetric) =====
-        effective_identity_risk = identity_risk * identity_confidence
-        weights["identity"] *= math.sqrt(identity_confidence)
         
         # ===== Weighted SUM fusion (cumulative risk) =====
         # Signals compound: suspicious UA + robotic typing + mouse teleportation
         # all add up. Much harder for a bot to stay below threshold when
         # multiple independent detectors each contribute partial risk.
-        kb_weighted = keyboard_risk * weights["keyboard"]
+        kb_weighted = typing_strange * weights["keyboard"]
         ms_weighted = mouse_risk * weights["mouse"]
         nv_weighted = navigator_risk * weights["navigator"]
-        id_weighted = effective_identity_risk * weights["identity"]
         
-        logger.info(f"[EVAL DEBUG] Weighted risks: kb={kb_weighted:.4f}, mouse={ms_weighted:.4f}, nav={nv_weighted:.4f}, identity={id_weighted:.4f}")
+        logger.info(f"[EVAL DEBUG] Weighted risks: kb={kb_weighted:.4f}, mouse={ms_weighted:.4f}, nav={nv_weighted:.4f}")
         logger.info(f"[EVAL DEBUG] Weights: {weights} | Thresholds: {thresholds} | Mode: {session.mode}")
         
-        final_risk = kb_weighted + ms_weighted + nv_weighted + id_weighted
+        final_risk = kb_weighted + ms_weighted + nv_weighted
         final_risk = max(0.0, min(1.0, final_risk))
         
         # ===== Decision =====
-        # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session, or
-        # one that is enough for a BLOCK and no accident. An unknown device is missing proof and no sign. On a known device
-        # typing is no sign for a BLOCK either: the typing model is too strict with its own user (P-039).
-        typing_weighted = 0.0 if known_device else kb_weighted + id_weighted
+        # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session.
+        # An unknown device is missing proof and no sign. Strange typing alone never blocks at once: the owner may have another
+        # keyboard, and must get the chance to prove it (D-066). On a known device it is no sign for a BLOCK at all (P-039).
+        typing_weighted = 0.0 if known_device else kb_weighted
         normal = WEIGHTS["NORMAL"]
         signs = {
             "clicks_without_movement": teleportation_risk * normal["mouse"],
@@ -579,40 +530,36 @@ class SentinelOrchestrator:
             "robot_mouse": robot_mouse * normal["mouse"],
         }
         agreeing = sorted(name for name, sign_risk in signs.items() if sign_risk >= THRESHOLDS["NORMAL"]["allow"])
-        if len(agreeing) >= 2 or robot_mouse * weights["mouse"] + typing_weighted >= thresholds["challenge"]:
+        
+        # What is missing asks for a proof too (FR-007). A trait of the device, such as a blocked script, is answered by one per session
+        missing = []
+        if not vouched:
+            missing.append("unknown_device")
+        if strict:
+            missing.append("strict_device")
+        if not session.proven_at and keyboard_state.processor.get("unreadable"):
+            missing.append("unreadable_typing")
+        if not session.proven_at and self._nothing_came(keyboard_state, mouse_state):
+            missing.append("no_input")
+        nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
+        if missing:
+            final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
+        clean = not missing and final_risk < thresholds["allow"]
+        
+        if len(agreeing) >= 2 or (robot_mouse > 0 and robot_mouse * weights["mouse"] + typing_weighted >= thresholds["challenge"]):
             decision = SentinelDecision.BLOCK
             block_reason = ", ".join(agreeing) or "robot_mouse, typing"
-        elif final_risk >= thresholds["allow"]:
-            decision = SentinelDecision.CHALLENGE
-        else:
+        elif clean or fresh_proof:
             decision = SentinelDecision.ALLOW
-        
-        logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, allow_threshold={thresholds['allow']}, challenge_threshold={thresholds['challenge']}")
-        
-        # ===== Cold Start Override =====
-        # If HST model is immature (< 50 windows learned), force CHALLENGE
-        # on every action that has no fresh typing data. After the user types
-        # the challenge text, completed_windows will be non-empty on retry,
-        # letting that specific action through as ALLOW.
-        stored_hst = self.model_store.load_model(user_id, ModelType.HST)
-        hst_cold_start = (stored_hst is None or stored_hst.feature_window_count < 50)
-        
-        if hst_cold_start and decision == SentinelDecision.ALLOW:
-            if not keyboard_state.completed_windows:
-                # No fresh typing data for this action → force CHALLENGE
-                decision = SentinelDecision.CHALLENGE
-                logger.info(f"[COLD START] HST immature (windows={stored_hst.feature_window_count if stored_hst else 0}), forcing CHALLENGE — no fresh windows")
-            else:
-                # Has windows from challenge typing → ALLOW so HST can learn
-                logger.info(f"[COLD START] Allowing: {len(keyboard_state.completed_windows)} fresh windows available, mode={session.mode}")
-        
-        if strict and decision == SentinelDecision.ALLOW:
+        else:
             decision = SentinelDecision.CHALLENGE
+        
+        logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, missing={missing}, fresh_proof={fresh_proof}")
         
         return self._finalize_evaluate(
             payload, session, decision, final_risk,
-            keyboard_state, navigator_risk, identity_risk,
-            identity_confidence, cold_start_identity, stored_model,
+            keyboard_state, typing_strange,
+            clean=clean,
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
             adds_strike="typing" in agreeing,
@@ -621,36 +568,24 @@ class SentinelOrchestrator:
         )
     
     # -------------------------------------------------------------------------
-    # Confidence & Identity Helpers
+    # Evidence & Trust Helpers
     # -------------------------------------------------------------------------
     
-    def _apply_keyboard_confidence(
-        self,
-        raw_risk: float,
-        session: SessionState,
-        now: float
-    ) -> float:
-        """Apply keyboard confidence using geometric mean."""
-        # Time-based confidence
-        if session.keyboard_first_window_ts > 0:
-            duration = now - session.keyboard_first_window_ts
-            # KEYBOARD_TIME_MATURITY is typically small (e.g., 20s), we should check if context 
-            # implies seconds or ms. Constants in orchestrator are 20.0 etc.
-            # If everything is MS now, we need to multiply constants by 1000
-            conf_time = min(1.0, duration / (KEYBOARD_TIME_MATURITY * 1000.0))
-        else:
-            conf_time = 0.0
-        
-        # Count-based confidence
-        conf_count = min(1.0, session.keyboard_window_count / KEYBOARD_COUNT_MATURITY)
-        
-        # Geometric mean (both matter, neither fully disables)
-        if conf_time > 0 and conf_count > 0:
-            confidence = math.sqrt(conf_time * conf_count)
-        else:
-            confidence = 0.0
-        
-        return raw_risk * confidence
+    @staticmethod
+    def _nothing_came(keyboard_state: KeyboardState, mouse_state: MouseState) -> bool:
+        """Not one key or mouse event of this session: there is no page, or its script is blocked."""
+        return not (keyboard_state.processor.get("keystroke_count") or mouse_state.pending_events or
+                    mouse_state.completed_strokes or mouse_state.total_clicks)
+    
+    def _looks_strange_to_identity(self, user_id: str, keyboard_state: KeyboardState) -> bool:
+        """The same rule with the identity model, over the windows that wait to be learned. Its effect is not proven (P-003)."""
+        windows = keyboard_state.completed_windows[-STRANGE_RUN:]
+        if len(windows) < STRANGE_RUN:
+            return False
+        stored = self.model_store.load_model(user_id, ModelType.IDENTITY)
+        if stored is None or stored.feature_window_count < JUDGES_FROM:
+            return False
+        return all(stored.model.score_one(window["features"])[0] >= STRANGE_SCORE for window in windows if window["features"])
     
     def _apply_trust_inactivity_decay(
         self,
@@ -663,47 +598,6 @@ class SentinelOrchestrator:
             # TRUST_INACTIVITY_HALFLIFE stored as seconds (300.0). Convert to ms.
             decay = math.exp(-idle_time / (TRUST_INACTIVITY_HALFLIFE * 1000.0))
             session.trust_score *= decay
-    
-    def _compute_identity_risk(
-        self,
-        payload: EvaluatePayload,
-        keyboard_state: KeyboardState,
-        session: SessionState
-    ) -> Tuple[float, float, bool, Optional[StoredModel]]:
-        """Compute identity risk from stored model."""
-        user_id = payload.request_context.user_id
-        
-        windows = keyboard_state.completed_windows[-IDENTITY_MAX_WINDOWS:]
-        if len(windows) < IDENTITY_MIN_WINDOWS:
-            return 0.0, 0.0, True, None
-        
-        stored_model = self.model_store.load_model(user_id, ModelType.IDENTITY)
-        if stored_model is None:
-            return 0.0, 0.0, True, None
-        
-        identity_confidence = min(
-            1.0,
-            stored_model.feature_window_count / IDENTITY_MODEL_SAMPLES_REQUIRED
-        )
-        
-        if identity_confidence == 0:
-            return 0.0, 0.0, True, stored_model
-        
-        scores = []
-        for window in windows:
-            try:
-                score, _ = stored_model.model.score_one(window["features"])
-                scores.append(score)
-            except Exception as e:
-                logger.warning(f"Identity scoring failed: {e}")
-        
-        if not scores:
-            return 0.0, 0.0, True, stored_model
-        
-        identity_risk = sum(scores) / len(scores)
-        identity_risk = min(1.0, max(0.0, identity_risk))
-        
-        return identity_risk, identity_confidence, False, stored_model
     
     # -------------------------------------------------------------------------
     # Core Helpers
@@ -735,10 +629,6 @@ class SentinelOrchestrator:
             return prev_score
         
         return prev_score * math.exp(-delta_seconds / DECAY_TIME_CONSTANT)
-    
-    def _compute_navigator_risk(self, payload: EvaluatePayload) -> float:
-        """Deprecated: Now handled in evaluate() directly via NavigatorPolicyEngine."""
-        return 0.1
     
     def _update_learning_suspension(
         self,
@@ -803,15 +693,17 @@ class SentinelOrchestrator:
         self,
         session: SessionState,
         final_risk: float,
-        identity_risk: float
+        typing_strange: bool,
+        judged: bool
     ) -> None:
-        """Update trust using stabilizer formula."""
-        if identity_risk >= 0.9:
+        """Update trust using stabilizer formula. It only grows when there was new typing that looked ordinary."""
+        if typing_strange:
             session.trust_score = 0
             return
         
         trust_delta = TRUST_UPDATE_COEFFICIENT * (0.5 - final_risk)
-        session.trust_score = max(0.0, min(1.0, session.trust_score + trust_delta))
+        if judged or trust_delta < 0:
+            session.trust_score = max(0.0, min(1.0, session.trust_score + trust_delta))
     
     def _update_mode(
         self,
@@ -836,33 +728,35 @@ class SentinelOrchestrator:
                 session.mode = "NORMAL"
                 session.consecutive_allows = 0
     
-    def _should_learn_identity(
-        self,
-        session: SessionState,
-        navigator_risk: float,
-        cold_start_identity: bool,
-        now: float
-    ) -> bool:
-        """Check if identity learning is allowed."""
-        if session.mode != "NORMAL":
-            return False
-        if now < session.learning_suspended_until:
-            return False
-        if navigator_risk >= 0.5:
-            return False
-        if session.trust_score < 0.65:
-            return False
-        if session.consecutive_allows < 5:
-            return False
-        # cold_start_identity guard removed — BUG-002 fix
-        # The identity model can never be created if we block learning
-        # when no model exists. Other guards are sufficient.
+    def _learn(self, payload: EvaluatePayload, session: SessionState, keyboard_state: KeyboardState) -> None:
+        """
+        Both models learn the same new windows, each once (FR-009, FR-011). Only after an ALLOW without any bad sign on a known
+        device or in a proven session.
         
-        # CONTEXT_STABILITY_DELAY is seconds (30.0) -> ms
-        if now - session.last_context_change_ts < (CONTEXT_STABILITY_DELAY * 1000.0):
-            return False
+        Windows that look strange wait until an ordinary one follows. Else someone at the owner's desk would teach the
+        first part of a strange run, before it is long enough to count.
+        """
+        user_id = payload.request_context.user_id
+        windows = keyboard_state.completed_windows
+        ready = windows[:len(windows) - keyboard_state.strange_run] if keyboard_state.strange_run else windows
+        if not ready:
+            return
+        stored = self.model_store.load_model(user_id, ModelType.HST)
+        young = stored is None or stored.feature_window_count < YOUNG_MODEL
+        if (session.mode != "NORMAL" and not young) or time.time() * 1000.0 < session.learning_suspended_until:
+            return
         
-        return True
+        def learn(model: Any) -> None:
+            for window in ready:
+                model.learn_one(window["features"])
+        
+        for kind in (ModelType.HST, ModelType.IDENTITY):
+            self.model_store.learn_with_retry(user_id, kind, learn, KeyboardAnomalyModel, len(ready))
+        logger.info(f"[LEARNING] {len(ready)} windows (young={young}, mode={session.mode})")
+        
+        keyboard_state.completed_windows = windows[len(ready):]
+        keyboard_state.last_score = 0.0
+        self.repo._save_keyboard_state(payload.session_id, keyboard_state)
     
     def _finalize_evaluate(
         self,
@@ -871,11 +765,8 @@ class SentinelOrchestrator:
         decision: SentinelDecision,
         risk: float,
         keyboard_state: KeyboardState,
-        navigator_risk: float,
-        identity_risk: float,
-        identity_confidence: float,
-        cold_start_identity: bool,
-        stored_model: Optional[StoredModel],
+        typing_strange: bool,
+        clean: bool = False,
         adds_strike: bool = False,
         block_reason: Optional[str] = None,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
@@ -893,92 +784,16 @@ class SentinelOrchestrator:
         self._update_mode(session, decision, hysteresis_allows, hysteresis_time)
         
         # Update trust (stabilizer formula)
-        self._update_trust(session, risk, identity_risk)
+        self._update_trust(session, risk, typing_strange, judged=clean and bool(keyboard_state.completed_windows))
         
-        # ===== HST Learning (persistent, per-user) =====
-        # Cold start: learn in any mode to bootstrap quickly
-        # Post cold start: only learn in NORMAL mode (anti-poisoning)
-        hst_for_learning = self.model_store.load_model(user_id, ModelType.HST)
-        hst_is_cold = (hst_for_learning is None or hst_for_learning.feature_window_count < 50)
-        hst_mode_ok = (session.mode == "NORMAL" or hst_is_cold)
-        
-        if (decision == SentinelDecision.ALLOW and
-                hst_mode_ok and
-                now >= session.learning_suspended_until):
-            if keyboard_state.completed_windows:
-                windows_to_learn = keyboard_state.completed_windows  # Learn ALL windows (BUG-003 fix)
-                
-                def learn_hst(model: Any) -> None:
-                    for window in windows_to_learn:
-                        model.learn_one(window["features"])
-                
-                self.model_store.learn_with_retry(
-                    user_id,
-                    ModelType.HST,
-                    learn_hst,
-                    lambda: KeyboardAnomalyModel(),
-                    len(windows_to_learn)
-                )
-                logger.info(f"[HST] Learned {len(windows_to_learn)} windows (cold_start={hst_is_cold}, mode={session.mode})")
-                
-                # Clear consumed windows so cold start forces fresh CHALLENGE next time
-                keyboard_state.completed_windows = []
-                keyboard_state.last_score = 0.0
-                self.repo._save_keyboard_state(payload.session_id, keyboard_state)
-        
-        # ===== HST Cold Start Bootstrap (learn on CHALLENGE too) =====
-        elif (decision == SentinelDecision.CHALLENGE and
-                keyboard_state.completed_windows):
-            stored_hst_check = self.model_store.load_model(user_id, ModelType.HST)
-            if stored_hst_check is None or stored_hst_check.feature_window_count < 50:
-                windows_to_learn = keyboard_state.completed_windows
-                
-                def learn_hst_bootstrap(model: Any) -> None:
-                    for window in windows_to_learn:
-                        model.learn_one(window["features"])
-                
-                self.model_store.learn_with_retry(
-                    user_id,
-                    ModelType.HST,
-                    learn_hst_bootstrap,
-                    lambda: KeyboardAnomalyModel(),
-                    len(windows_to_learn)
-                )
-                logger.info(f"[COLD START] Bootstrap learning: {len(windows_to_learn)} windows on CHALLENGE")
-        
-        # ===== Identity Learning (with retry) =====
-        if (decision == SentinelDecision.ALLOW and
-                self._should_learn_identity(session, navigator_risk, cold_start_identity, now)):
-            if keyboard_state.completed_windows:
-                windows_to_learn = keyboard_state.completed_windows[-IDENTITY_MAX_WINDOWS:]
-                
-                def learn_identity(model: Any) -> None:
-                    for window in windows_to_learn:
-                        model.learn_one(window["features"])
-                
-                self.model_store.learn_with_retry(
-                    user_id,
-                    ModelType.IDENTITY,
-                    learn_identity,
-                    lambda: KeyboardAnomalyModel(),
-                    len(windows_to_learn)
-                )
-        
-        # ===== Persist Trusted Context (TOFU Write-Behind) =====
-        if (decision == SentinelDecision.ALLOW and
-                session.mode == "NORMAL" and
-                payload.client_fingerprint):
-            geo_data = nav_metrics.get("current_geo_data") if nav_metrics else None
-            self.context_processor.repo.save_trusted_context(
-                user_id=user_id,
-                device_id=payload.client_fingerprint.device_id,
-                ip=payload.request_context.ip_address,
-                geo=geo_data
-            )
-        
-        # Mark identity ready
-        if decision == SentinelDecision.ALLOW and not session.identity_ready:
-            session.identity_ready = True
+        if decision == SentinelDecision.ALLOW:
+            if clean:
+                self._learn(payload, session, keyboard_state)
+            # Where the user is now, to notice impossible travel next time (FR-022)
+            coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
+            device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
+            if coords and device_id:
+                self.context_processor.repo.save_last_place(user_id, device_id, coords)
         
         # Persist audit fields
         session.last_decision = decision.value

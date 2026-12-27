@@ -3,6 +3,7 @@ Sentinel Orchestrator API
 
 FastAPI application exposing, to callers with the app key:
 - POST /sessions → JSON response
+- POST /sessions/{id}/proof → 204 (no body)
 - POST /stream/keyboard → 204 (no body)
 - POST /stream/mouse → 204 (no body)
 - POST /evaluate → JSON response
@@ -18,6 +19,7 @@ import os
 import secrets
 from typing import Optional
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -36,6 +38,8 @@ from core.schemas.inputs import (
     MouseStreamPayload,
     EvaluatePayload,
     SessionPayload,
+    ProofPayload,
+    Id,
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
@@ -241,6 +245,32 @@ async def start_session(payload: SessionPayload):
         logger.error(f"Session start failed: {e}")
         raise STORAGE_AWAY
     return SessionResponse(session_id=session_id)
+
+
+@app.post("/sessions/{session_id}/proof", status_code=status.HTTP_204_NO_CONTENT)
+async def prove_session(session_id: Id, payload: ProofPayload):
+    """
+    The app says that the user passed its own second proof, such as a code sent to them. Only this makes a device known (FR-008).
+    
+    - One proof is enough for the whole session, and for later ones on this device
+    - It doesn't end a block (409)
+    """
+    try:
+        session = check_owner(session_id, payload.user_id)
+        block = state.audit_logger.find_session_block(session_id, payload.user_id, session.device_id)
+        if block and block.stops:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This session is blocked. A proof doesn't end a block")
+        if session.device_id:
+            state.orchestrator.context_processor.repo.save_known_device(payload.user_id, session.device_id)
+    except RedisError as e:
+        logger.error(f"Session could not be read: {e}")
+        raise STORAGE_AWAY
+    except (RecordError, psycopg.Error) as e:
+        logger.error(f"A proof could not be saved: {e}")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The proof could not be saved, so it doesn't count. Send it again")
+    if not state.repo.prove_session(session, session_id):
+        raise STORAGE_AWAY
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def check_owner(session_id: str, user_id: str) -> SessionState:

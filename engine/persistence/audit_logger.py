@@ -112,8 +112,12 @@ class AuditLogger:
 
     def find_block(self, payload: Any) -> Optional[Block]:
         """The block that stops this session, or one of the last 24 hours that makes it strict."""
+        return self.find_session_block(**self._who(payload))  # type: ignore[arg-type]
+
+    def find_session_block(self, session_id: str, user_id: str, device_id: Optional[str]) -> Optional[Block]:
         now = self._now()
-        rows = self._execute(SELECT_BLOCK, {**self._who(payload), "now": now, "strict_since": now - STRICT_FOR})
+        rows = self._execute(SELECT_BLOCK, {
+            "session_id": session_id, "user_id": user_id, "device_id": device_id or None, "now": now, "strict_since": now - STRICT_FOR})
         return Block(**rows[0]) if rows else None
 
     def save_blocked_try(self, payload: Any, result: Any, block: Block) -> bool:

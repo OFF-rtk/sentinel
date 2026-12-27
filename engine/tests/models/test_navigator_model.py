@@ -19,12 +19,8 @@ def generate_normal_metrics():
     """Normal user: low risk, should ALLOW."""
     return {
         "geo_velocity_mph": 30.0,        # Normal driving speed
-        "device_ip_mismatch": 0.0,
         "policy_violation": 0.0,
         "is_new_device": 0.0,
-        "ip_reputation": 0.8,
-        "simultaneous_sessions": 1,
-        "time_since_last_seen": 300.0,
     }
 
 
@@ -32,17 +28,6 @@ def generate_impossible_travel_metrics():
     """Impossible travel: teleportation speed, should BLOCK."""
     return {
         "geo_velocity_mph": 1000.0,      # > 500 mph = impossible
-        "device_ip_mismatch": 0.0,
-        "policy_violation": 0.0,
-        "is_new_device": 0.0,
-    }
-
-
-def generate_infra_mismatch_metrics():
-    """Infrastructure mismatch: desktop + VPN/hosting IP, should flag."""
-    return {
-        "geo_velocity_mph": 0.0,
-        "device_ip_mismatch": 1.0,       # Desktop + VPN detected
         "policy_violation": 0.0,
         "is_new_device": 0.0,
     }
@@ -52,7 +37,6 @@ def generate_policy_violation_metrics():
     """Policy violation: role doesn't have access, should BLOCK."""
     return {
         "geo_velocity_mph": 0.0,
-        "device_ip_mismatch": 0.0,
         "policy_violation": 1.0,         # Access policy violated
         "is_new_device": 0.0,
     }
@@ -62,7 +46,6 @@ def generate_new_device_metrics():
     """New device: moderate risk, should CHALLENGE."""
     return {
         "geo_velocity_mph": 0.0,
-        "device_ip_mismatch": 0.0,
         "policy_violation": 0.0,
         "is_new_device": 1.0,            # Unknown device
     }
@@ -127,14 +110,6 @@ class TestAnomalyVectors:
         
         assert "impossible_travel" in result.anomaly_vectors
     
-    def test_infra_mismatch_vector(self, navigator_engine):
-        """device_ip_mismatch = 1.0 should add 'infra_mismatch' vector."""
-        metrics = generate_infra_mismatch_metrics()
-        
-        result = navigator_engine.evaluate(metrics)
-        
-        assert "infra_mismatch" in result.anomaly_vectors
-    
     def test_policy_violation_vector(self, navigator_engine):
         """policy_violation = 1.0 should add 'policy_violation' vector."""
         metrics = generate_policy_violation_metrics()
@@ -192,7 +167,6 @@ class TestRiskScoreCalculation:
         """Final risk should be max of all components."""
         metrics = {
             "geo_velocity_mph": 100.0,       # 100/500 = 0.2
-            "device_ip_mismatch": 0.3,       # 0.3
             "policy_violation": 0.0,         # 0.0
             "is_new_device": 1.0,            # 0.5
         }
@@ -316,7 +290,6 @@ class TestPolicyIntegration:
         """Employee traveling at normal speed should be ALLOWED."""
         metrics = {
             "geo_velocity_mph": 65.0,        # Highway speed
-            "device_ip_mismatch": 0.0,
             "policy_violation": 0.0,
             "is_new_device": 0.0,
         }
@@ -326,26 +299,10 @@ class TestPolicyIntegration:
         assert result.decision == SentinelDecision.ALLOW
         assert len(result.anomaly_vectors) == 0
     
-    def test_vpn_user_scenario(self, navigator_engine):
-        """VPN user should be flagged but might not be blocked."""
-        metrics = {
-            "geo_velocity_mph": 0.0,
-            "device_ip_mismatch": 1.0,       # VPN detected
-            "policy_violation": 0.0,
-            "is_new_device": 0.0,
-        }
-        
-        result = navigator_engine.evaluate(metrics)
-        
-        assert "infra_mismatch" in result.anomaly_vectors
-        # VPN alone is risk=1.0 (infra_mismatch), should BLOCK
-        assert result.decision == SentinelDecision.BLOCK
-    
     def test_new_device_login_scenario(self, navigator_engine):
         """New device login should trigger CHALLENGE."""
         metrics = {
             "geo_velocity_mph": 0.0,
-            "device_ip_mismatch": 0.0,
             "policy_violation": 0.0,
             "is_new_device": 1.0,            # First time seeing this device
         }

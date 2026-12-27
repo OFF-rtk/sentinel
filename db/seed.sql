@@ -1,8 +1,8 @@
 -- Example data for a laptop, never for a real deployment. Running it again changes nothing.
 -- Everything is invented: names start with "demo", and the addresses are from the ranges kept for documentation.
 
-INSERT INTO engine.user_context (user_id, known_devices, last_ip, last_geo_data)
-VALUES ('demo_seller', '{demo_laptop}', '203.0.113.10', '{"city": "London", "country": "GB", "coords": null}')
+INSERT INTO engine.user_context (user_id, known_devices, proven_devices, last_ip, last_geo_data)
+VALUES ('demo_seller', '{demo_laptop}', '{demo_laptop}', '203.0.113.10', '{"city": "London", "country": "GB", "coords": null}')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO engine.audit_logs (event_id, created_at, payload)

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from main import app, state
 from persistence.model_store import ModelType
+from persistence.session_repository import KeyboardState
 from tests.replay.sessions import _typing, keyboard_recording
 from tests.test_app_keys import KEY, batch
 from tests.test_bad_input import empty_redis, moves, new_id, stored, typing  # noqa: F401 (empty_redis runs by itself)
@@ -318,6 +319,23 @@ def test_the_recorded_person_is_allowed_over_the_whole_recording(client, size, e
             got.append(session.decision())
     assert got == ["ALLOW"] * len(got)
     assert learned(user)[0] > 100 if size < 512 else learned(user)[0] > 50
+
+
+@pytest.mark.parametrize("size", [2, 100, 400])
+def test_a_score_fades_once_however_the_typing_was_cut_into_batches(client, monkeypatch, size):
+    """37 seconds of typing. Each window of a batch used to fade the score again: 0.94, 0.03 and 0.00 (P-071)."""
+    session, events, clock = App(client, new_id("user")), _typing(random.Random(1), 200, 95, 90, 20), [time.time()]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    start = clock[0]
+    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=1.0, score_at=start * 1000))
+    for at in range(0, len(events), size):
+        part = events[at:at + size]
+        clock[0] = start + part[-1]["timestamp"] / 1000
+        session.send("keyboard", part)
+    # What is left is the first windows' own score at most, or the old score faded once: e^(-37/45)
+    kept = state.repo.get_keyboard_state(session.id)
+    own = max(w["score"] for w in kept.completed_windows)
+    assert kept.last_score == pytest.approx(max(own, 0.44), abs=0.05)
 
 
 # --- Learning only in proven sessions, each window once (FR-009, FR-011, US4/4) ----------------------

@@ -69,12 +69,23 @@ def read_postgres(tables):
 
 
 def start_session(repo, steps):
-    """This version only: v2.1 makes a session from the first batch. The name stays, so that records can be compared."""
+    """
+    This version only: v2.1 makes a session from the first batch. The name stays, so that records can be compared.
+    
+    The laptop of an honest person was proven on an earlier day. No session here gets a proof, because that would answer everything
+    in its first 5 minutes.
+    """
     if not hasattr(repo, "start_session"):
         return
+    from persistence import repository
+    from sessions import HONEST
+    
     body = steps[0]["body"]
+    user = body.get("user_id") or body["request_context"]["user_id"]
+    if user in HONEST and hasattr(repository, "SAVE_DEVICE"):
+        repository.SentinelStateRepository().save_known_device(user, "laptop")
     devices = [(s["body"].get("client_fingerprint") or {}).get("device_id") for s in steps if s["path"] == "/evaluate"]
-    repo.start_session(body["session_id"], body.get("user_id") or body["request_context"]["user_id"], (devices or [None])[0])
+    repo.start_session(body["session_id"], user, (devices or [None])[0])
 
 
 def train_account(orchestrator):
@@ -124,7 +135,7 @@ def decide_around_the_limits(orchestrator, client, at):
             start_session(repo, [step])
             started = repo.get_session(name) or SessionState()
             repo._save_session(name, replace(started, mode=mode, trust_score=trust, last_strike_decay_ts=Clock.now * 1000))
-            repo.client.set(repo._mouse_key(name), json.dumps(asdict(MouseState(last_score=hundredths / 100))))
+            repo.client.set(repo._mouse_key(name), json.dumps(asdict(MouseState(last_score=hundredths / 100, total_clicks=1))))
             answers.append([limits, hundredths, client.post(step["path"], json=step["body"]).json()])
     return answers
 
@@ -187,7 +198,7 @@ def main():
         for r in tables.get("user_behavior_models", [])
     )
     contexts = sorted(
-        [r["user_id"], r["known_devices"], r["last_ip"], r["last_geo_data"]]
+        [r["user_id"], r["proven_devices"] if "proven_devices" in r else r["known_devices"]]
         for r in tables.get("user_context", [])
     )
     stored_logs = [

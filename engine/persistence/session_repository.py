@@ -56,14 +56,9 @@ class SessionState:
     
     # Trust system fields
     trust_score: float = 0.0
-    last_context_change_ts: float = 0.0
+    proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     
-    # Keyboard confidence fields
     keyboard_window_count: int = 0
-    keyboard_first_window_ts: float = 0.0
-    
-    # Identity cold-start
-    identity_ready: bool = False
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -78,8 +73,9 @@ class KeyboardState:
     """Keyboard behavioral state stored in Redis."""
     completed_windows: List[Dict[str, Any]] = field(default_factory=list)
     processor: Dict[str, Any] = field(default_factory=dict)  # KeyboardProcessor.state(): what the next batch needs
-    last_score: float = 0.0
-    last_batch_at: float = 0.0  # When the last batch came, by the engine's clock
+    last_score: float = 0.0  # The worst score, which fades. Only for the records: `strange_run` is what counts
+    strange_run: int = 0  # How many of the latest windows in a row look strange. It doesn't fade
+    score_at: float = 0.0  # Until when last_score has faded, by the engine's clock
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -204,6 +200,26 @@ class SessionRepository:
                                   json.dumps([session.strikes, session.last_strike_decay_ts]))
         except RedisError as e:
             logger.error(f"Failed to remember strikes: {e}")
+    
+    def prove_session(self, session: SessionState, session_id: str) -> bool:
+        """
+        The user of this session passed a second proof. False when that could not be stored.
+        
+        The strikes on this device end. What was typed before may be someone else's, so it is dropped and never learned.
+        """
+        def proven(s: SessionState) -> SessionState:
+            s.proven_at = time.time() * 1000.0
+            s.mode, s.strikes, s.consecutive_allows = "NORMAL", 0.0, 0
+            return s
+        
+        try:
+            self.client.delete(self._keyboard_key(session_id))
+            if session.user_id and session.device_id:
+                self.client.delete(self._strikes_key(session.user_id, session.device_id))
+        except RedisError as e:
+            logger.error(f"Failed to prove a session: {e}")
+            return False
+        return self.update_session_atomic(session_id, proven) is not None
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""
