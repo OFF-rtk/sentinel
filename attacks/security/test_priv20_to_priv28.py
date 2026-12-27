@@ -141,25 +141,17 @@ class Priv27HugeStartTime(unittest.TestCase):
 
 
 class Priv28FutureTime(unittest.TestCase):
-<<<<<<< HEAD
-    def scores(self, ahead_ms):
-        """Bad typing, then one short normal batch. Returns the stored score before and after, and the new batch's own."""
-        u = trained(5)
-        s = start_session(u)
-        t = time.time() * 1000 - 60000
-=======
     """Bad typing, then 50 normal keys in small batches. The last batch is dated normally, or an hour ahead: nothing else differs."""
     AHEAD = 3600_000
 
     def scores(self, seed):
         """Stored typing score with a normal date and with one an hour ahead, and the score of the last window alone."""
         u, t = trained(seed), time.time() * 1000 - 60000
->>>>>>> b8b0ba44da526791e5ebac02827850c47d13d7ba
         bad = [{"key": "a", "event_type": k, "timestamp": t + i * 100 + (50 if k == "UP" else 0)} for i in range(60) for k in ("DOWN", "UP")]
         normal = typing(50, seed=1000 * seed, start=t + 9000)  # typing the model has learned; a pause over 2 s is left out of a window
         stored = []
         for ahead in (0, self.AHEAD):
-            s = new_id("s")
+            s = start_session(u)
             stream("keyboard", s, u, bad)
             for b in range(10):
                 part = [{**e, "timestamp": e["timestamp"] + (ahead if b == 9 else 0)} for e in normal[b * 10:b * 10 + 10]]

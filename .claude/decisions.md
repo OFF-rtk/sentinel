@@ -63,11 +63,8 @@ developer), **Open** (not decided).
 | D-059 | Not sure means CHALLENGE; no record means no answer | Accepted |
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
-<<<<<<< HEAD
-| D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
-=======
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
->>>>>>> b8b0ba44da526791e5ebac02827850c47d13d7ba
+| D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
 
 ---
 
