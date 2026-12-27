@@ -1,0 +1,13 @@
+# Lint for all Python in the repo: `uvx ruff@0.17.8 check` at the top. The same version runs on every PR.
+required-version = "==0.17.8"
+target-version = "py311"
+
+extend-exclude = [
+  "auditor", # issue 4 is rewriting it: delete this line after the merge, and fix what shows up
+  "legacy",  # frozen
+]
+
+[lint]
+# Mistakes, not style: unused or undefined names, broken comparisons, bare excepts, syntax errors.
+select = ["F", "E4", "E7", "E9"]
+ignore = ["E731"] # a short function written as a lambda is fine

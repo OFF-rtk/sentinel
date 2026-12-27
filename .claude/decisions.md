@@ -38,6 +38,7 @@ developer), **Open** (not decided).
 | D-030 | The location file is optional and added by hand | Accepted |
 | D-045 | New audit records wait for the auditor in a queue in Postgres | Proposed |
 | D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Proposed |
+| D-050 | What the checks on every pull request are | Proposed |
 
 ---
 
@@ -398,3 +399,17 @@ developer), **Open** (not decided).
   - **The live feed asks every 2 seconds.** *Rejected*: pushing over an open connection (Postgres notifications, a listener
     per server, reconnecting), more parts for a delay an analyst won't notice.
 - **Why**: the browser only talks to the dashboard's own server, and nothing depends on a hosted service.
+
+## D-050: The checks on every pull request
+- **Proposed**: agent, 2026-12-27 (issue 5). **Status**: Proposed.
+- **Decision**: one workflow, `.github/workflows/checks.yml`, with four checks: **Engine tests**, **Method tests**, **Lint**
+  and **Types**.
+  - The tests use Postgres and Redis from `compose.yaml`, with passwords made during the run. *Rejected*: GitHub's own
+    service containers, which need the images and settings written down a second time.
+  - Lint (`ruff.toml`) looks for mistakes, not style. *Rejected*: all of ruff's default rules (367 findings, mostly
+    style) and a formatter, which would rewrite most files while two issues are open.
+  - Types (`engine/mypy.ini`) cover the engine's own code, not its tests.
+  - Actions are named by commit, because a tag can be moved to other code.
+- **Not checked yet**: `auditor/`, because issue 4 is rewriting it. To switch it on after that merge: delete the "if" lines
+  of the jobs **Auditor** and **Dashboard**, delete `auditor` from `ruff.toml`, and give the auditor a type check.
+- **Why**: a rule that a machine checks doesn't depend on a session remembering it (US2).

@@ -6,15 +6,8 @@ Validates stroke termination (click, pause), segment filtering,
 feature calculation, and human data integration.
 """
 
-import pytest
 
-from core.processors.mouse import (
-    MouseProcessor, 
-    MIN_STROKE_EVENTS, 
-    MIN_STROKE_DISTANCE,
-    PAUSE_THRESHOLD_MS
-)
-from core.schemas.inputs import MouseEvent, MouseEventType
+from core.schemas.inputs import MouseEventType
 
 # Import helper from conftest
 from tests.conftest import make_mouse_event as make_event
@@ -50,8 +43,6 @@ class TestStrokeTermination:
     
     def test_pause_terminates_stroke(self, mouse_processor):
         """Long pause (>500ms) should terminate current stroke."""
-        features = None
-        
         # First, create a valid stroke
         for i in range(20):
             ts = i * 10.0
@@ -232,7 +223,7 @@ class TestProcessorReset:
         # Force a stroke with click
         mouse_processor.process_event(make_event(300, 150, MouseEventType.CLICK, 160.0))
         
-        initial_count = mouse_processor.get_stroke_count()
+        assert mouse_processor.get_stroke_count() > 0, "Click should have completed a stroke"
         
         # Reset
         mouse_processor.reset()

@@ -18,11 +18,9 @@ from core.schemas.inputs import (
     MousePayload,
     UserSessionContext,
     BusinessContext,
-    ClientFingerprint,
     ClientNetworkContext,
     EvaluationRequest,
     KeyboardStreamPayload,
-    MouseStreamPayload,
     RequestContext,
     EvaluatePayload,
 )
@@ -30,12 +28,10 @@ from core.schemas.inputs import (
 from core.schemas.outputs import (
     SentinelDecision,
     ActorContext,
-    ActionContext,
     GeoLocation,
     ClientFingerprint as OutputClientFingerprint,
     NetworkContext,
     SentinelAnalysis,
-    SecurityEnforcement,
     EvaluateResponse,
 )
 

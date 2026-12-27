@@ -17,7 +17,7 @@ Session-Level:
     Decay: human strokes reduce strike count
 """
 
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 # Debug flag
 DEBUG = False
@@ -74,7 +74,7 @@ class PhysicsMouseModel:
         """Initialize the physics model (stateless - no configuration needed)."""
         if DEBUG:
             print("[PHYSICS MODEL] Initialized with Tiered Zero Trust scoring")
-            print(f"[PHYSICS MODEL] Tier 1 (Hard Fail):")
+            print("[PHYSICS MODEL] Tier 1 (Hard Fail):")
             print(f"[PHYSICS MODEL]   TELEPORT_SPEED={self.TELEPORT_SPEED} px/ms")
             print(f"[PHYSICS MODEL]   INHUMAN_LINEARITY: path>{self.INHUMAN_PATH_MIN}px AND error<{self.INHUMAN_LINEARITY_MAX}px")
             print(f"[PHYSICS MODEL] Tier 2 (Additive): threshold={self.RISK_THRESHOLD}")
@@ -161,7 +161,7 @@ class PhysicsMouseModel:
             if reasons:
                 print(f"[PHYSICS MODEL] ✅ Human (risk={risk:.2f} < {self.RISK_THRESHOLD}) | partial flags: {reasons}")
             else:
-                print(f"[PHYSICS MODEL] ✅ Human (clean)")
+                print("[PHYSICS MODEL] ✅ Human (clean)")
         return (0.0, [])
 
 
@@ -202,7 +202,7 @@ class MouseSessionTracker:
         return self._session_flagged
     
     @property
-    def stats(self) -> Dict[str, any]:
+    def stats(self) -> Dict[str, Any]:
         """Get session statistics."""
         return {
             "strikes": self._strikes,

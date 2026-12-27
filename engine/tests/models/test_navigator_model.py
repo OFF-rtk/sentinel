@@ -6,9 +6,8 @@ Validates BLOCK/CHALLENGE/ALLOW thresholds, anomaly vector detection,
 and risk score calculation.
 """
 
-import pytest
 
-from core.models.navigator import NavigatorPolicyEngine, MouseSessionTracker
+from core.models.navigator import MouseSessionTracker
 from core.schemas.outputs import SentinelDecision
 
 

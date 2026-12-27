@@ -104,6 +104,22 @@ Entry format:
 
 ## Fixed
 
+## P-031: A test passed only where the bot is signed in to GitHub
+- **Status**: Fixed (verified by the check "Method tests" on PR 13, on a machine without any account).
+- **Found**: 2026-12-27, by the first run of the new checks: 637 passed, 1 failed. On the laptop all 638 passed.
+- **Cause**: the test of the guard's hook asked the real `gh` for the bot's login.
+- **Fix**: the test puts a stand-in for `gh` in front; what it expects is unchanged.
+- **Lesson**: "works without an account" (SC-003) is only tested on a machine that has none.
+
+## P-030: The testing doc claimed coverage that nobody had measured
+- **Status**: Fixed (measured in issue 5; the limit is now checked on every PR).
+- **Found**: 2026-12-27, agent, comparing `engine/docs/testing.md` with a real run.
+- **What we saw**: the doc said at least 90% of the models is tested, with a green tick. Measured: 66% of
+  `core/models/keyboard.py` and 83% of `core/models/mouse.py`.
+- **Cause**: the numbers were written as goals and ticked by hand. The check that ran asked for 80%, over three folders.
+- **Fix**: the doc shows measured numbers, and the workflow keeps the 80% limit. Raising the coverage is not part of issue 5.
+- **Lesson**: a tick in a document is a claim. Let the check print the number.
+
 ## P-028: A stop during a review lost the record
 - **Status**: Fixed (verified by a test that stops the auditor half-way, and by `docker stop`, PR 14).
 - **Found**: 2026-12-27, by the reviewer session of PR 14, stopping the auditor during a slow review.
