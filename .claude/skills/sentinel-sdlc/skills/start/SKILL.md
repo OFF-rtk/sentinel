@@ -21,10 +21,8 @@ Todo → In progress.
 
 ## Hard stops
 Stop, say which one it is, and end the turn. Nothing on GitHub has changed yet.
-- **OFF-rtk is not the active `gh` account.** Never switch it yourself. Ask the developer to run:
-  ```bash
-  gh auth switch --hostname github.com --user OFF-rtk
-  ```
+- **OFF-rtk is not the active `gh` account.** Never switch it yourself (the guard blocks it). Ask the developer to run this
+  in their own terminal: `gh auth switch --hostname github.com --user OFF-rtk`
 - **OFF-rtk-bot is not signed in**, or any other account is the active one.
 - **The milestone's plan is not approved on `main`.** Only exception: the milestone's first issue, because its PR is what
   puts the plan there. It may start when the plan on the local branch the issue names has the line

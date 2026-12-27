@@ -95,7 +95,7 @@ Each one is written as the work happens, not reconstructed later.
 ## Sessions (D-023)
 | Session | Started by | Does | Ends |
 |---|---|---|---|
-| Coordinator | the developer | milestones, specs, plans, issues; starts and briefs the other sessions; reports what is ready | never |
+| Coordinator | the developer, in the repo's main folder (`sentinel/`), so that the skills and the guard load | milestones, specs, plans, issues; starts and briefs the other sessions; reports what is ready | never |
 | `#<issue> <title>` | coordinator, `claude --bg -w <branch> -n ...` | one issue: tests first, code, records, draft PR, checks | PR ready for review (resumes for fixes) |
 | `Review #<pr> <title>` | coordinator, when a PR is ready | reviews the PR, posts the review on GitHub as the bot, reports to the coordinator | review posted |
 | Posts | the developer | discusses and edits post drafts in `docs/journal/posts/` | when the developer closes it |
@@ -114,13 +114,13 @@ The skills say how; this file says what, and wins when they differ. Tests: `test
 | `/sentinel-sdlc:review` | The reviewer session's. A privacy finding or unfixed hole goes to the coordinator, never on GitHub |
 | `/sentinel-sdlc:verify` | The developer's check after the merge |
 | `core/` | The constitution (the rules no change may break) and the templates |
-| `scripts/guard.py` | Runs before every shell command of a Claude Code session. Blocks merging, approving, pushing to `main`, force-pushing, rewriting history, settings, and GitHub writes as anyone but the bot. Work in another project's folder is left alone |
+| `scripts/guard.py` | Runs before every shell command of a Claude Code session. Blocks merging, approving, pushing to `main`, force-pushing, rewriting history, settings, changing who is signed in to `gh`, and commits or GitHub writes as anyone but the bot. Work in another project's folder is left alone |
 | `scripts/check_citations.py` | Checks that every `path:line` in a trace exists |
 | `scripts/board.py` | Reads the board and moves cards, as the bot |
 
 - **When it applies**: a session loads the plugin when it starts, from the folder it starts in. So a change works after
   the merge, a pull, and a **new** session opened in this repo's main folder or one of its worktrees. A session opened in
-  a parent folder has neither the skills nor the guard. An ordinary terminal is never affected.
+  a parent folder has neither the skills nor the guard, and nothing warns about it. An ordinary terminal is never affected.
 - **Identity**: agents write as OFF-rtk-bot (D-010). `GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...`; commits with
   `git -c user.name=... -c user.email=...`, never `git config`; pushes to `git@github-offrtk-bot:OFF-rtk/sentinel.git`.
 

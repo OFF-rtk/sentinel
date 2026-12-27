@@ -24,7 +24,8 @@ the report.
 - **No approved plan on `main`**: start nothing for that milestone. Say what it waits for. Only exception: the milestone's
   first issue, because its PR is what puts the plan on `main`. It may start when the plan on the local branch the issue
   names has the line `**Status**: approved by the developer, <date>`. No branch named, or no such line: start nothing.
-- **Two developer sessions or one reviewer already running** (D-023), or less than 3 GB of memory free: start no new one.
+- **Two developer sessions or one reviewer already running** (D-023), or less than 3 GB in the `available` column of
+  `free -g`: start no new one.
 - **Never answer, approve, merge or close** for the developer.
 - **A privacy finding or an unfixed hole** a session reports: tell the developer in the chat, and nowhere else (D-026).
 

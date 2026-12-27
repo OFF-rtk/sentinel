@@ -23,6 +23,7 @@ import re
 import sys
 
 BOT = "OFF-rtk-bot"
+BOT_EMAIL = "371787375+OFF-rtk-bot@users.noreply.github.com"
 LIVE = "\0"  # stands for a `$variable` or `$(command)` the shell fills in later, so the guard cannot know its text
 
 PUSH = "git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<issue>-<slug>"
@@ -41,10 +42,14 @@ RULES = {
     "history": ("Pushed history is never rewritten (CLAUDE.md, hard rules). Pushes go to the bot's address, so git "
                 "keeps no local record of which commits are already on GitHub: the guard treats all of them as pushed.",
                 "Make a new commit, undo with `git revert`, or bring in changes with `git merge`."),
-    "git-identity": ("Agents leave the git identity unchanged (sdlc.md, Tooling). Worktrees share one config file, so "
-                     "this would also change the developer's identity in the main folder.",
-                     "Give the identity with the commit: git -c user.name=\"OFF-rtk-bot\" "
-                     "-c user.email=\"371787375+OFF-rtk-bot@users.noreply.github.com\" commit ..."),
+    "git-identity": ("Agents commit as OFF-rtk-bot and leave the saved git identity unchanged (sdlc.md, Tooling). It is "
+                     "the developer's, and worktrees share it.",
+                     f"Give the identity with the command: git -c user.name=\"{BOT}\" -c user.email=\"{BOT_EMAIL}\" "
+                     "commit ...  The same goes for merge, revert, cherry-pick, am and tag -a."),
+    "accounts": ("Agents never change who is signed in to gh, or show a token (CLAUDE.md, hard rules). It affects every "
+                 "session and the developer's own terminal.",
+                 "Stop and give the developer the command to run. To act as the bot, use "
+                 f"GH_TOKEN=$(gh auth token --user {BOT}) gh ..."),
     "signed-out": ("Every GitHub write is made as OFF-rtk-bot (D-010). Without a login for the bot, gh ignores the empty "
                    "token and acts as the developer.",
                    "Stop and ask the developer to sign the bot in with `gh auth login`, then make OFF-rtk the active "
@@ -62,11 +67,11 @@ RULES = {
 
 class Block:
     def __init__(self, rule, what):
-        self.rule, self.what = rule, what.replace(LIVE, "$")
+        self.rule, self.what, self.hint = rule, what.replace(LIVE, "$"), ""
 
     def __str__(self):
         why, instead = RULES[self.rule]
-        return f"Blocked by the sentinel-sdlc guard: {self.what}\nRule: {why}\nInstead: {instead}"
+        return f"Blocked by the sentinel-sdlc guard: {self.what}\nRule: {why}\nInstead: {instead}{self.hint}"
 
 
 # --- 1. Splitting command text into commands --------------------------------------------------------------------------
@@ -370,7 +375,12 @@ def check_command(command, folder, exported, named):
         return check(script.replace(LIVE, "$"), folder, bot, named), exported
     elif name == "git":
         folder = git_folder(args, folder)
-        return (check_git(args) if named or folder.kind in ("sentinel", "unknown") else None), exported
+        ours = folder.kind in ("sentinel", "unknown")
+        block = check_git(args, commits=ours) if named or ours else None
+        if block and folder.kind == "unknown":
+            block.hint = ("\nThe guard cannot tell which folder this runs in, so it applies Sentinel's rules. If this is "
+                          "another folder, create it first, then use its full path in a separate command.")
+        return block, exported
     elif name == "gh":
         return (check_gh(args, bot) if named or gh_is_guarded(args, folder) else None), exported
     elif name in WEB:
@@ -422,7 +432,8 @@ def gh_is_guarded(args, folder):
     group, sub = (positional + ["", ""])[:2]
     hidden = any(before in ("-R", "--repo") and LIVE in arg or arg.startswith(("-R", "--repo=")) and LIVE in arg
                  for before, arg in zip([""] + args, args))
-    if folder.kind != "other" or hidden or group in ("project", "gist", "ssh-key", "gpg-key") or (group, sub) == ("repo", "create"):
+    if folder.kind != "other" or hidden or group in ("project", "gist", "ssh-key", "gpg-key") or (
+            (group, sub) == ("repo", "create") or group == "auth" and sub != "token"):
         return True
     in_a_repo = any(re.match(r"(https://api\.github\.com)?/?repos/", arg) for arg in args)
     return group == "api" and ("graphql" in args or not in_a_repo)
@@ -430,8 +441,13 @@ def gh_is_guarded(args, folder):
 
 # --- git --------------------------------------------------------------------------------------------------------------
 
-def check_git(args):
+def check_git(args, commits=True):
+    """`commits`: whether new commits here are Sentinel's, and so must be the bot's."""
+    identity = {}
     while args and args[0].startswith("-"):  # options before the subcommand
+        if args[0] == "-c" and len(args) > 1:
+            name, _, value = args[1].partition("=")
+            identity[name.lower()] = value.lower()
         args = args[2 if args[0] in GIT_VALUED else 1:]
     if not args or {"--help", "-h"} & set(args):
         return None
@@ -457,7 +473,35 @@ def check_git(args):
         moves = any(has(options, mode) for mode in ("--hard", "--soft", "--mixed", "--keep", "--merge"))
         rewrites = bool(target) and target[0] not in ("HEAD", "@") and (
             moves or bool(re.search(r"[~^]|@\{|^[0-9a-f]{7,40}$|^origin/", target[0])))
-    return Block("history", f"git {sub}, which rewrites commits") if rewrites else None
+    if rewrites:
+        return Block("history", f"git {sub}, which rewrites commits")
+    as_bot = (identity.get("user.name"), identity.get("user.email")) == (BOT.lower(), BOT_EMAIL.lower())
+    other_author = sub == "commit" and any(
+        BOT_EMAIL.lower() not in (value if option == "--author" else option).lower()
+        for option, value in zip(args, args[1:] + [""]) if option == "--author" or option.startswith("--author="))
+    if commits and makes_a_commit(sub, args) and (other_author or not as_bot):
+        return Block("git-identity", f"git {sub} without the bot's name and email")
+    return None
+
+
+def makes_a_commit(sub, args):
+    """Whether this git command records a name and email that a push would publish."""
+    options, _ = split(args, ("-m", "-F", "-u", "--message", "--file"))
+    if sub in ("commit", "commit-tree"):
+        return "--dry-run" not in options
+    if sub == "am":
+        return not {"--abort", "--quit"} & set(options)
+    if sub == "merge":
+        return not {"--abort", "--quit", "--ff-only", "--squash", "--no-commit"} & set(options)
+    if sub == "pull":  # a plain pull only moves forward: git stops when it would need a merge commit
+        return bool({"--no-ff", "--no-rebase", "--rebase=false"} & set(options))
+    if sub in ("revert", "cherry-pick"):
+        return not {"--abort", "--quit"} & set(options) and not has(options, "--no-commit", "n", "mSX")
+    if sub == "tag":
+        return any(has(options, long, letter, "mFun") for long, letter in (("--annotate", "a"), ("--sign", "s"))) or any(
+            has(options, long) or any(o.startswith(short) for o in options)
+            for long, short in (("--message", "-m"), ("--file", "-F"), ("--local-user", "-u")))
+    return False
 
 
 def check_config(args):
@@ -499,6 +543,7 @@ def check_push(args):
 
 # --- gh ---------------------------------------------------------------------------------------------------------------
 
+CURL_VALUED = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"  # the short options that take a value
 LOCAL_GROUPS = {"auth", "config", "alias", "extension", "ext", "completion", "help", "version", "status", "search",
                 "browse", "co"}
 READS = {"list", "ls", "view", "status", "diff", "checks", "checkout", "clone", "download", "watch", "verify",
@@ -512,13 +557,18 @@ def check_gh(args, bot):
     group, sub, third = (positional + ["", ""])[:3]
     if group == "api":
         return check_api(args[args.index("api") + 1:], bot)
-    if LIVE in group or (LIVE in sub and group not in LOCAL_GROUPS):
+    if LIVE in group or (LIVE in sub and group not in LOCAL_GROUPS - {"auth"}):
         return Block("unreadable", "gh with its subcommand in a variable")
     what = f"gh {group} {sub}".strip()
+    if group == "auth":
+        return check_auth(sub, args, options)
     if (group, sub) == ("pr", "merge"):
         return Block("merge", what)
     if (group, sub) == ("pr", "review") and has(options, "--approve", "a", "bFR"):
         return Block("approve", what + " --approve")
+    if ((group, sub) == ("pr", "close") and has(options, "--delete-branch", "d", "cR")
+            or (group, sub) == ("release", "delete") and has(options, "--cleanup-tag")):
+        return Block("delete-branch", what + ", which also deletes the branch or tag")
     if (group, sub) == ("pr", "update-branch") and has(options, "--rebase"):
         return Block("history", what + " --rebase")
     if group in LOCAL_GROUPS or not sub or sub in READS or (group == "repo" and third in ("list", "view")):
@@ -526,6 +576,15 @@ def check_gh(args, bot):
     if group in ("repo", "secret", "variable") or (group == "workflow" and sub in ("enable", "disable")):
         return Block("settings", what)
     return None if bot else Block("identity", what)
+
+
+def check_auth(sub, args, options):
+    if sub == "token" and not BOT_LOGIN.search("gh " + " ".join(args)):
+        return Block("identity", "gh auth token for an account that is not the bot")
+    if sub in ("login", "logout", "refresh", "switch", "setup-git") or (
+            sub == "status" and has(options, "--show-token", "t", "h")):
+        return Block("accounts", f"gh auth {sub}")
+    return None
 
 
 API_LONG = {"--method": "X", "--field": "F", "--raw-field": "f", "--input": "input", "--header": "H", "--jq": "q",
@@ -617,11 +676,21 @@ def check_web(name, args):
     """Calls to GitHub's API without gh. They cannot be shown to be the bot's, so only reads pass."""
     if "api.github.com" not in " ".join(args).lower():
         return None
-    for arg, following in zip(args, args[1:] + [""]):
-        method = following if arg == "-X" or arg.lower() in ("--request", "--method", "-method") else ""
-        method = method or (re.fullmatch(r"(?:-X|--request=|--method=)(\w+)", arg) or ["", ""])[1]
-        sends = re.match(r"-d|-[FT]$|--(data|form|json|upload|post|body)|-(body|infile|form)$", arg)
-        if sends or arg.lower() in ("-body", "-infile", "-form") or method.upper() not in ("", "GET", "HEAD"):
+    rest = iter(args)
+    for arg in rest:
+        method, sends = "", False
+        if arg.startswith("--"):
+            option, given, value = arg.partition("=")
+            if option in ("--request", "--method"):
+                method = value if given else next(rest, "")
+            sends = bool(re.match(r"--(data|form|json|upload|post|body)", arg))
+        elif arg.startswith("-") and name == "curl":  # `-sX PUT`: letters in a group, the last one with its value
+            letters = re.split(f"(?<=[{CURL_VALUED}])", arg[1:], maxsplit=1)
+            last, value = letters[0][-1:], "".join(letters[1:])
+            if last and last in CURL_VALUED:
+                value = value or next(rest, "")
+            method, sends = value if last == "X" else "", last in tuple("dFT")
+        if sends or method.upper() not in ("", "GET", "HEAD"):
             return Block("identity", f"{name} that writes to api.github.com")
     return None
 

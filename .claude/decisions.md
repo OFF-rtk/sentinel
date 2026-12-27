@@ -323,10 +323,12 @@ developer), **Open** (not decided).
   1. **The guard covers this repo, not the whole session.** It follows `cd` and `git -C`; another project's folder is left
      alone. What names `OFF-rtk/sentinel`, or reaches beyond one project (GraphQL, new repos), is checked from any
      folder. A folder it cannot tell counts as Sentinel.
-  2. **Bash only.** OpsAgent also reads PowerShell; Sentinel is developed on Fedora.
-  3. **No GitHub Actions for the board.** Sessions move the cards. The agent review happens in Testing, so QA holds only
+  2. **Commits must carry the bot's name and email, and agents can't change who is signed in to `gh`.** Both go wrong
+     silently, and a pushed commit can't be taken back.
+  3. **Bash only.** OpsAgent also reads PowerShell; Sentinel is developed on Fedora.
+  4. **No GitHub Actions for the board.** Sessions move the cards. The agent review happens in Testing, so QA holds only
      what is ready for the developer.
-  4. **The board's number is one setting** (`config.json`), because the board does not exist yet.
+  5. **The board's number is one setting** (`config.json`), because the board does not exist yet.
 - **Rejected**: using OpsAgent's plugin as it is (it writes to OpsAgent's repo and board); a guard for every folder (it
   would block normal work in other projects); a git hook (it would also stop the developer in their own terminal);
   separate files for project and session rules (two places to keep in step).
