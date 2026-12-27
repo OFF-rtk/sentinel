@@ -1,4 +1,4 @@
-"""Measures any version of the auditor's review on the cases in cases/. See README.md.
+"""Measures any version of the auditor's review on the cases in cases/ and held-out/. See README.md.
 
     python eval/auditor/measure.py                                  fixed answers, v2.1 and this folder. Not a measurement
     python eval/auditor/measure.py --real --runs 5                  asks Groq; needs GROQ_API_KEY, and costs money
@@ -109,7 +109,7 @@ def main(arguments: list[str] | None = None) -> Path:
     given = parser.parse_args(arguments)
     given.model = dict(given.model)
     given.out = given.out or HERE / ("results" if given.real or given.report else "out")
-    known = case_files.load()
+    known = case_files.load_all()
 
     if given.report:
         return write_report(given.report, known, given.out)
