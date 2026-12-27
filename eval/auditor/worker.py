@@ -74,12 +74,14 @@ def watch_the_models(job: dict) -> None:
                 result = ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
                 usage = {"prompt_tokens": sum(len(str(m.content)) for m in messages) // 4, "completion_tokens": len(text) // 4}
                 seconds = 0.0
+                finish: str | None = "fixed"
             else:
                 result, seconds = self.ask(messages, stop, more)
                 text = str(result.generations[0].message.content)
                 usage = (result.llm_output or {}).get("token_usage") or {}
+                finish = (result.generations[0].generation_info or {}).get("finish_reason")  # "length": cut off at max_tokens
             now.calls.append({"model": self.model, "asked_for": self.asked_for, "input": usage.get("prompt_tokens"),
-                              "output": usage.get("completion_tokens"), "seconds": round(seconds, 3), "text": text})
+                              "output": usage.get("completion_tokens"), "seconds": round(seconds, 3), "finish": finish, "text": text})
             return result
 
         def ask(self, messages, stop, more):

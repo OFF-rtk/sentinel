@@ -60,8 +60,8 @@ def run_version(version: str, chosen: dict, given: argparse.Namespace, answers: 
         commit, changed = copy_of(version, code)
         if changed and answers == "groq":
             sys.exit(f"{CODE} has changes that are not committed. A number needs a commit: commit first")
-        # One file per version, commit and choice of models, so that answers of different models never mix
-        parts = [name, commit[:12], *(f"with {new}" for new in given.model.values())]
+        # One file per version, commit and choice of models, each with the model it replaces, so that their answers never mix (P-049)
+        parts = [name, commit[:12], *(f"{new} for {old}" for old, new in sorted(given.model.items()))]
         mark = "" if answers == "groq" else "NOT-A-MEASUREMENT-"
         path = given.out / f"{mark}{re.sub(r'[^A-Za-z0-9.]+', '-', '-'.join(parts))}.jsonl"
         given.out.mkdir(parents=True, exist_ok=True)
@@ -75,7 +75,7 @@ def run_version(version: str, chosen: dict, given: argparse.Namespace, answers: 
 
         for run in sorted({run for run, _ in missing()}):
             job = {"code": str(code), "out": str(path), "run": run, "answers": answers, "server": server, "models": given.model,
-                   "line": {"version": name, "commit": commit + (" with changes" if changed else ""), "answers": answers},
+                   "line": {"version": name, "commit": commit + (" with changes" if changed else ""), "answers": answers, "models": given.model},
                    "todo": [{"case": c, "record": chosen[c].record, "fingerprint": case_files.fingerprint(chosen[c].record)}
                             for r, c in missing() if r == run]}
             # Both versions put the policies they found in the order of a set, which changes from start to start. With the run's
