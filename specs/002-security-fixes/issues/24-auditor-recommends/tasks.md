@@ -23,7 +23,7 @@
 ## Phase 3: Checks
 - [X] T012 Attack tests before and after, `attacks/security/RESULT.md`
 - [X] T013 All tests, lint, types; the pages by hand in Firefox and Chromium
-- [ ] T014 The diff searched for secrets, emails and home folders
+- [X] T014 The diff searched for secrets, emails and home folders
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |
