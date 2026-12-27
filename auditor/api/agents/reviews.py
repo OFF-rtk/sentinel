@@ -8,7 +8,7 @@ from psycopg.rows import DictRow
 from .database import execute
 
 MAX_TRIES = 3
-MAX_PER_USER = 5  # reviews by the AI per user in 60 seconds; what is over it waits
+MAX_PER_USER = 5  # reviews by the AI per user in 60 seconds, counted apart for blocks and for the rest; what is over it waits
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
 
 # Takes the next record: blocks first. The 5 seconds keep other auditors away until LOCK holds the record.
@@ -17,10 +17,10 @@ CLAIM = f"""
     UPDATE auditor.review_queue SET tries = tries + 1, not_before = now() + interval '5 seconds'
     WHERE id = (
         SELECT id FROM auditor.review_queue
-        WHERE not_before <= now() AND user_id <> ALL (
-            SELECT user_id FROM auditor.reviews
+        WHERE not_before <= now() AND (user_id, priority = 1) NOT IN (  -- priority 1: the engine blocked
+            SELECT user_id, engine_decision IS NOT DISTINCT FROM 'BLOCK' FROM auditor.reviews
             WHERE created_at > now() - interval '60 seconds' AND outcome <> 'CLEARED'
-            GROUP BY user_id HAVING count(*) >= {MAX_PER_USER})
+            GROUP BY 1, 2 HAVING count(*) >= {MAX_PER_USER})
         ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING id
 """

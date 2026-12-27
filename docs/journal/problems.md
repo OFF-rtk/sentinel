@@ -29,7 +29,9 @@ Entry format:
 - **Fix**: agent, issue 37 (D-072): only a customer's record in an ordinary situation is cleared; a missing or strange fact means a review; the same for records too large for a model.
   The search test now counts a wrongly cleared record as a miss.
 - **How we know it's fixed**: 0 of the 68,304 are cleared. On the local stack, by hand: a quiet record from Iran and a $60,000 approval wait for a person (no key), an ordinary one is cleared.
-- **Lesson**: a check that skips something has to count what it skipped.
+- **After the review of PR 39**: with the first fix, 5 quiet records of a member of staff in a minute held back the same user's block, because they now count towards the limit.
+  Blocks have a limit of their own since then (`test_the_limit_of_other_records_does_not_hold_back_a_block`). A negative risk or age was cleared, and is now reviewed.
+- **Lesson**: a check that skips something has to count what it skipped. Sending more into a queue also changes who waits in it.
 
 ## P-059: The text of an error could reach the analyst as the reason
 - **Status**: Fixed (verified by `test_a_form_that_groq_refuses_is_an_answer_thrown_away` and `test_the_text_of_an_error_stays_out_of_the_case`). Never seen from Groq itself: no key.

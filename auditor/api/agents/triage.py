@@ -24,12 +24,12 @@ def is_harmless(log_entry: dict) -> bool:
     known = facts(log_entry)
     risk, age, country, action = (known.get(key, LEFT_OUT) for key in ("risk_score", "session_age_seconds", "country", "action_type"))
     return (known.get("engine_decision") in ("ALLOW", "CHALLENGE")
-            and isinstance(risk, (int, float)) and risk < 0.5
+            and isinstance(risk, (int, float)) and 0 <= risk < 0.5
             and known.get("anomaly_vectors") == []
             and known.get("role") == "customer"
             and country != LEFT_OUT and country not in SANCTIONED
             and action != LEFT_OUT and letters(action) not in NAMED
-            and isinstance(age, (int, float)) and age <= LONG_SESSION)
+            and isinstance(age, (int, float)) and 0 <= age <= LONG_SESSION)
 
 
 def search_terms(known: dict) -> list[str]:

@@ -101,7 +101,7 @@ Most records are quiet, and asking a model about each would cost money and time.
 
 | Fact | Cleared only when | Because |
 |---|---|---|
-| Engine | ALLOW or CHALLENGE, a risk below 0.5, no signs | Every block gets its review |
+| Engine | ALLOW or CHALLENGE, a risk from 0 to below 0.5, no signs | Every block gets its review |
 | Role | exactly `customer` | Most policies are about staff |
 | Country | known to be none that a policy names as sanctioned (`unknown` and `private` pass) | AML-03 forbids it whatever the engine says |
 | Action | not one that a policy names, however it is written (`Payment Approval`, `payment_approval`) | Limits, roles, second proof and hours belong to these actions. A customer who does a staff action is forbidden too |
@@ -112,7 +112,7 @@ Most records are quiet, and asking a model about each would cost money and time.
   that; a test checks what is found.
 - **Checked** on 105,840 made-up quiet records: a policy forbids 68,304, and all of them reach a review; before, none did (`f0bf7eb`,
   `eval/auditor/tests/test_quiet_records.py`).
-- **The price**: quiet records of staff reach a model too, and count towards the 5 reviews per user and minute. In the example cases, 5 of 156 were cleared before, and 1 is now.
+- **The price**: quiet records of staff reach a model too, and count towards the 5 reviews of other records per user and minute. In the example cases, 5 of 156 were cleared before, and 1 is now.
   Real traffic was not measured.
 - **An app that calls its customers something else than `customer`** gets every record reviewed.
 - **A review is still only a recommendation.** No fixed rule forbids a sanctioned country: a model reads the policy, and may get it wrong.
@@ -152,7 +152,8 @@ The larger model is asked at once when one of these is true. They use only what 
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
   `0007_reviews.sql`). A record added with `needs_review = false` is not queued.
 - **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
-- **Limit**: 5 reviews by the AI per user in 60 seconds. What is over it stays in the queue until its turn; nothing is dropped.
+- **Limit**: per user in 60 seconds, 5 reviews of blocks and 5 of everything else, so at most 10. What is over it stays in the queue until its turn; nothing is dropped.
+  The two are counted apart, so a user's other records can't delay the review of their block. A 6th block in a minute does wait.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
   Groq key is not tried again. The case shows the kind of the error, not its text, which could quote the record or the model (P-059).
 - During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The

@@ -33,7 +33,6 @@ Lines as on `f0b568c`, before issue 24 moved them.
 | 1 | **Cases and a measuring tool for the auditor** | FR-001 to 003, US1 | issue 24 |
 | 2 | **A review that text from outside can't steer** | FR-004 to 007, US2, US3 | 1 |
 | 3 | **Measure the old and the new review** | SC-001 to 003 | 2, a Groq key, and the developer's check of the labels |
-
 | 4 | **Quiet records that a policy forbids get a review** (issue 37) | US3 | 2 |
 
 Issue 3 waits for the developer. Nothing else depends on it.
