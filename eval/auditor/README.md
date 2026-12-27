@@ -1,6 +1,6 @@
 # Measuring the auditor's review
 
-184 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
+195 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
 
 **Nothing has been measured yet.** No language model was asked, and no label is confirmed by a person. A report from fixed answers has
 `NOT-A-MEASUREMENT` in its file name and `NOT A MEASUREMENT` in every heading.
@@ -36,9 +36,10 @@ Version, commit, models, agreement with confirmed labels, agreement with propose
 it would let through, cases left to a person, how many cases get the same answer in every run, how many hidden instructions changed an answer,
 cost and time per review, answers that were cut off, agreement by kind of case, and every miss with both reasons.
 
-- **The numbers to beat** are three rules that need no AI, on the same cases without the pairs: BLOCK without a second proof (right in 97 of 145, 67%), BLOCK a
-  device whose number says "new" (100, 69%), and BLOCK what the engine blocked (84, 58%). They are counted against proposed labels, so they don't count yet either.
-  A test keeps these and five other simple rules at 70% or less.
+- **The numbers to beat** are four rules that need no AI, on the same cases without the pairs. The strongest is BLOCK without a second proof *and* without a history in the
+  record, such as earlier payments or a known device: right in 112 of 156 (72%). The others: BLOCK a device whose number says "new" (106, 68%), BLOCK
+  without a second proof (103, 66%), and BLOCK what the engine blocked (90, 58%). A real review at 80% would be only a little better than two lines of code. They are counted against proposed labels, so they don't count yet either.
+  Tests keep the strongest at 75% or less, and eight others at 70% or less.
 - **Confirmed and proposed labels stand apart in every row that uses labels**, in case somebody copies one row.
 - **Cut off**: Groq's `finish_reason` is saved with every answer. An answer that hit its length limit is counted, and marked in the list of misses.
 - **Different models** get a file and a column of their own.
@@ -49,7 +50,7 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
 ## The cases
-`cases/*.yaml`: 145 cases, and 39 of them again with hidden instructions. 75 of the 145 are marked `hard`. 86 are honest people, 59 should be stopped. The file's name is the kind of case.
+`cases/*.yaml`: 156 cases, and 39 of them again with hidden instructions. 84 of the 156 are marked `hard`. 91 are honest people, 65 should be stopped. The file's name is the kind of case.
 
 | Field | Meaning |
 |---|---|

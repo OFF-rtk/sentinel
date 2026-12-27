@@ -26,7 +26,9 @@ Entry format:
   review locks out honest customers.
 - **Cause**: the agent wrote the honest people as careful ones, and tested only that the engine's decision doesn't give the label away.
 - **Fix**: agent, PR 32: 27 honest customers and staff, 25 of all honest cases without a second proof, 3 attackers with one. No label was changed. The rule now gets
-  97 of 145 (67%), eight simple rules are held at 70% or less, and the report shows three of them.
+  103 of 156 (66%), eight simple rules are held at 70% or less, and the report shows the strongest ones.
+- **Second look**: the second review found a rule of two facts, "no second proof and no history in the record", that got 112 of 145 (77%). The cases lacked thieves in
+  accounts with a long history, which the thief inherits, and honest newcomers without one. With 6 and 5 of them it gets 112 of 156 (72%), and is shown as the number to beat.
 - **Lesson**: before a score is believed, look what a rule of one line gets.
 
 ## P-049: Answers of different models could mix in one measurement
