@@ -49,14 +49,15 @@ def line(points=60):
     return events
 
 
-def edge(side="left", length=600):
-    """The cursor pushed along an edge of the screen by a hand: uneven steps, but x or y never changes."""
+def edge(side="left", length=600, off=0):
+    """The cursor pushed along an edge of the screen by a hand: uneven steps. Every tenth point is `off` pixels away from the edge."""
     events, done, at = [], 0, now_ms() - 5000
     for step in range(200):
         done, at = done + 5 + step * 7 % 19, at + 15 + step * 5 % 9
         if done > length:
             break
-        x, y = {"left": (0, done), "right": (1919, done), "top": (done, 0), "bottom": (done, 1079)}[side]
+        away = off if step % 10 == 5 else 0
+        x, y = {"left": (away, done), "right": (1919 - away, done), "top": (done, away), "bottom": (done, 1079 - away)}[side]
         events.append({"x": x, "y": y, "event_type": "MOVE", "timestamp": at})
     return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 120}]
 
@@ -301,12 +302,13 @@ def test_a_jump_and_clicks_without_movement_ask_and_never_block(client, owner, o
     assert session.strikes() == 0 and not blocks(owner, user)
 
 
+@pytest.mark.parametrize("off", [0, 1, 3])
 @pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
-def test_the_cursor_along_the_edge_of_the_screen_is_no_robot(client, owner, side):
+def test_the_cursor_along_the_edge_of_the_screen_is_no_robot(client, owner, side, off):
     user = new_id("user")
     known(user, "laptop")
-    assert App(client, user).send("mouse", edge(side)).decision() == "ALLOW"
-    stranger = App(client, user, "strangers_device").send("mouse", edge(side))
+    assert App(client, user).send("mouse", edge(side, off=off)).decision() == "ALLOW"
+    stranger = App(client, user, "strangers_device").send("mouse", edge(side, off=off))
     assert [stranger.decision() for _ in range(6)] == ["CHALLENGE"] * 6
     assert not blocks(owner, user)
 

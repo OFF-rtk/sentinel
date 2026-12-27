@@ -6,8 +6,11 @@ Validates stroke termination (click, pause), segment filtering,
 feature calculation, and human data integration.
 """
 
+import random
+
 import pytest
 
+from core.processors.mouse import MouseProcessor
 from core.schemas.inputs import MouseEvent, MouseEventType
 
 # Import helper from conftest
@@ -252,7 +255,7 @@ class TestProcessorReset:
 
 
 # =============================================================================
-# A line in which x or y never changes: the edge of the screen (P-078)
+# A level or upright line, within 3 pixels: the edge of the screen (P-078, P-091)
 # =============================================================================
 
 @pytest.mark.parametrize("point, one_axis", [
@@ -260,10 +263,33 @@ class TestProcessorReset:
     (lambda i: (i * 14, 0), 1.0),
     (lambda i: (0, abs(20 - i) * 14), 1.0),  # there and back
     (lambda i: (i * 14, i * 14), 0.0),
-    (lambda i: (int(i == 20), i * 14), 0.0),  # one point is one pixel off
-], ids=["down", "across", "there and back", "diagonal", "almost"])
-def test_the_processor_tells_when_x_or_y_never_changes(mouse_processor, point, one_axis):
+    (lambda i: (3 * (i == 20), i * 14), 1.0),
+    (lambda i: (4 * (i == 20), i * 14), 0.0),
+    (lambda i: (i // 8, i * 14), 0.0),  # never far from the point before, but not upright
+], ids=["down", "across", "there and back", "diagonal", "3 pixels off", "4 pixels off", "a slight slope"])
+def test_the_processor_tells_when_a_line_is_level_or_upright(mouse_processor, point, one_axis):
     events = [MouseEvent(x=point(i)[0], y=point(i)[1], event_type=MouseEventType.MOVE, timestamp=i * 17.0) for i in range(40)]
     events.append(events[-1].model_copy(update={"event_type": MouseEventType.CLICK, "timestamp": 800.0}))
     features = [f for e in events if (f := mouse_processor.process_event(e))]
     assert [f["one_axis"] for f in features] == [one_axis]
+
+
+@pytest.mark.parametrize("pixels", [1, 2, 3])
+@pytest.mark.parametrize("off", [0, 1, 2, 4, 10])
+def test_a_hand_that_leaves_the_edge_for_a_moment_is_no_robot(mouse_model, off, pixels):
+    for seed in range(10):
+        features = hand_at_the_edge(MouseProcessor(), random.Random(seed), off, pixels)
+        assert features["path_distance"] > 300
+        assert mouse_model.score_one(features) == (0.0, []), seed
+
+
+def hand_at_the_edge(processor, rng, off, pixels):
+    """40 uneven steps down the left edge. `off`: so many of the points are up to `pixels` beside it, one of them exactly."""
+    beside = {i: pixels if n == 0 else rng.randint(1, pixels) for n, i in enumerate(rng.sample(range(40), off))}
+    y, at, events = 0, 0.0, []
+    for i in range(40):
+        y, at = y + max(4, round(rng.gauss(14, 6))), at + rng.choice((15, 16, 17, 18, 24))
+        events.append(MouseEvent(x=beside.get(i, 0), y=y, event_type=MouseEventType.MOVE, timestamp=at))
+    events.append(events[-1].model_copy(update={"event_type": MouseEventType.CLICK, "timestamp": at + 120}))
+    (features,) = [f for e in events if (f := processor.process_event(e))]
+    return features
