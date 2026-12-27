@@ -98,6 +98,7 @@ test("a waiting block is not pushed out of the list by newer cases, and the tota
   await wait("evt_old_block", "BLOCK", "2026-02-01T00:00:00Z");
   await wait("evt_new_block", "BLOCK", "2026-02-01T00:00:01Z");
   for (let i = 10; i < 40; i++) await wait(`evt_challenge_${i}`, "CHALLENGE", `2026-02-02T00:00:${i}Z`);
+  await addReview("evt_record_is_gone", "WAITS_FOR_PERSON", null, "BLOCK"); // can't be opened, so it doesn't count
   const list = await (await logs("?waiting=1")).json();
   expect(list).toHaveLength(25);
   expect(list.slice(0, 3).map((l: { event_id: string }) => l.event_id)).toEqual(["evt_new_block", "evt_old_block", "evt_challenge_39"]);
