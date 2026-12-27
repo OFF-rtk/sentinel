@@ -519,6 +519,8 @@ action is not done, and the refusal goes to your log. The one exception is a 404
 | Own proof | Logging in | Your own check, such as a one-time code |
 | Hold | Everything else: withdrawals, payout methods, password, email, limits | Don't do it now |
 
+An answer that can't be read, or has no known decision, is held too, for every action.
+
 An action nobody thought of is held. So a new money action is never allowed by accident.
 
 `decide` in [9.2](#92-python-backend-middleware) does all this. A test runs that code against the engine (`engine/tests/test_client_guide.py`).
@@ -621,6 +623,17 @@ class SessionEnded(Refused):
     """Nobody started this session, or it has ended."""
 
 
+def read(reply: httpx.Response, name: str) -> str:
+    """One text of an answer. An answer that can't be read, such as a web page of a proxy, counts as a refusal."""
+    try:
+        value = reply.json()[name]
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused("an answer that can't be read") from error
+    if not isinstance(value, str) or not value:
+        raise Refused(f"an answer without a {name}")
+    return value
+
+
 class SentinelClient:
     def __init__(self, sentinel_url: str, user_id: str, device_id: str) -> None:
         self.url, self.user_id, self.device_id = sentinel_url, user_id, device_id
@@ -646,7 +659,7 @@ class SentinelClient:
 
     def _start_session(self) -> None:
         reply = self._post("/sessions", {"user_id": self.user_id, "device_id": self.device_id})
-        self.session_id = reply.json()["session_id"]
+        self.session_id = read(reply, "session_id")
         self._last_batch = {"keyboard": 0, "mouse": 0}  # a new session counts from 1
 
     def _in_session(self, send) -> httpx.Response:
@@ -668,14 +681,13 @@ class SentinelClient:
             return self._post(f"/stream/{kind}", {"session_id": self.session_id, "user_id": self.user_id,
                                                   "batch_id": self._last_batch[kind], "events": events})
         try:
-            self._in_session(send)
-            return True
+            return self._in_session(send).status_code == 204
         except (NoAnswer, Refused) as error:
             logging.warning("Sentinel did not take a batch: %s", error)
             return False
 
     def evaluate(self, *, ip_address: str, user_agent: str, endpoint: str, method: str, service: str, action_type: str,
-                 resource_target: str, role: str = "user", mfa_status: str = "not_verified") -> dict:
+                 resource_target: str, role: str = "user", mfa_status: str = "not_verified") -> str:
         def send() -> httpx.Response:
             return self._post("/evaluate", {
                 "session_id": self.session_id,
@@ -687,9 +699,11 @@ class SentinelClient:
                 "session_start_time": self.session_start_time,
                 "client_fingerprint": {"device_id": self.device_id},
             })
-        answer = self._in_session(send).json()
-        self.blocked = self.blocked or answer["decision"] == "BLOCK"
-        return answer
+        decision = read(self._in_session(send), "decision")
+        if decision not in ("ALLOW", "CHALLENGE", "BLOCK"):
+            raise Refused("an answer with an unknown decision")
+        self.blocked = self.blocked or decision == "BLOCK"
+        return decision
 
 
 def decide(client: SentinelClient, **question) -> str:
@@ -697,7 +711,7 @@ def decide(client: SentinelClient, **question) -> str:
     if client.blocked:
         return "BLOCK"
     try:
-        return client.evaluate(**question)["decision"]
+        return client.evaluate(**question)
     except NoAnswer as error:
         logging.error("No answer from Sentinel: %s", error)
         return WITHOUT_AN_ANSWER.get(question["action_type"], "HOLD")
