@@ -1,18 +1,27 @@
 # Results: who gets in, before and after
 
-**Before**: issue 22's code (`7d245cd`). **After**: `ea050d1`. Measured on 2026-12-28 on one laptop.
+**Before**: issue 22's code (`7d245cd`). **After**: `ea050d1`; what the review of PR 40 changed is measured on its own commit, named there. Measured on 2026-12-28 on one laptop.
 A = ALLOW, C = CHALLENGE, B = BLOCK, one letter per question.
 
 **One recording of one person, made in one sitting.** Everybody else is made up. These are examples, no rates, and say nothing about people in general; M3 measures.
 
 ## (a) The owner, over the whole recording
-Three visits with the same 1,518 key events (about 759 keystrokes), on their known device, with `engine/tests/replay/batch_sizes.py`.
+Three visits with the same 1,518 key events (about 759 keystrokes), on a device **proven before the first key**, with `engine/tests/replay/batch_sizes.py`.
 
 | Events per batch / question every | Before | Windows learned | After | Windows learned |
 |---|---|---|---|---|
 | 6 / 128 | `AAAAACCCCCCC` three times | 55, 110, 165 | **36 of 36 ALLOW** | 142, 276, 410 |
 | 64 / 128 | `AAAAAAACCCCC` `AAAAAACCCCCC` `AAAAAAACCCCC` | 80, 147, 227 | **36 of 36 ALLOW** | 142, 276, 410 |
 | 512 / 512 | `AAA` `ACC` `ACA` | 60, 80, 100 | **9 of 9 ALLOW** | 60, 120, 169 |
+
+**In the order of the guide** (type, get asked, prove, go on) the same recording gives other numbers, because a proof drops what was typed before and so moves every window:
+
+| Who measured | How | Questions with a strange-typing CHALLENGE |
+|---|---|---|
+| Reviewer of PR 40, `ba1aec7` | their own replay, 6 visits, 72 questions | **2 of 72**, in visits 3 and 6 |
+| Agent, `087ff52` | `tests/replay/visits.py owner 64 128`, 6 visits, 72 questions | 0 of 72. Only the first question asks, for the new device |
+
+So "36 of 36" is not what every owner gets. We did not look for the cut that explains the difference: with a run of 16 of 20, a few windows more or less decide.
 
 The margin is thin: the owner's longest run of strange windows is 16 of the 20 that are needed (`engine/tests/replay/strange_runs.py`).
 
@@ -67,9 +76,32 @@ One proof answers each of them for 5 minutes; the fixed sessions send none.
 - **At the owner's own device, a stranger can teach a model of fewer than 100 windows** (P-072): in `attacks/security/test_real_recording.py` it went from 80 to 327 windows, before from 80 to 320. The stranger's
   first question there was CHALLENGE and is ALLOW now. From any other device nothing is learned.
 - **Someone at the owner's own device who types like people in general is allowed**, and learned. Before, the typing model stopped them, and the owner too.
-- **A bot there gets 2 ALLOWs** before 145 keys came. On a model of fewer than 100 windows, typing isn't judged at all.
+- **A bot there gets 2 ALLOWs per session** before 145 keys came, and is never stopped when it logs in again before that (next section). On a model of fewer than 100 windows, typing isn't
+  judged at all. After the update that is every user for about 550 keys, because old models are set aside (P-073).
+- **A typing bot on an unknown device is never blocked** any more. It gets CHALLENGE for ever (P-075).
+- **"Others noticed"**: 16 of 16 made-up typists against a model that learned the whole recording is the best case. Over 20 models it was 60% (`research.md`).
 - **Every user proves once per device**: also the first device, and also devices that were known before this version.
 - **A touch user proves once in every session.**
+
+## Logging in again before the run is long enough
+At the owner's known device, a model of 264 windows; 8 made-up typists with 8 sessions each, one question at the end of each session. `visits.py others <keys>` on `087ff52`; the
+reviewer of PR 40 got the same on `ba1aec7`.
+
+| Keys per session | ALLOW | Typists who taught the model something |
+|---|---|---|
+| 100 | 64 of 64 | 0 of 8 |
+| 140 | 64 of 64 | 0 of 8 |
+| 300 | 0 of 64 | 0 of 8 |
+
+## One jump of the cursor (P-074)
+An hour on a known device, a question every 2 minutes, a code whenever asked. `visits.py jump`.
+
+| Jumps | Codes, `ba1aec7` | Codes, `087ff52` |
+|---|---|---|
+| none | 0 | 0 |
+| one, in the first minute | 10 | **1** |
+| every 10 minutes | 10 | 6 |
+| every 2 minutes | 10 | 10 |
 
 ## Fading (P-071)
 A score of 1.0, then the same 200 keystrokes in 37 seconds. Fading once leaves 0.44. "Once" below means 0.44, or the new windows' own score where that is higher.

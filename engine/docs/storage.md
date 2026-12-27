@@ -23,7 +23,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
+| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
 
@@ -53,6 +53,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 |---|---|---|---|
 | `user_context` | user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
 | `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
+| `user_behavior_models_before_proof` | user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record | `persistence/audit_logger.py` |

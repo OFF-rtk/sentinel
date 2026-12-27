@@ -26,7 +26,9 @@ Entry format:
   windows. Before issue 23 it was 80 → 320, but the stranger's first question got a CHALLENGE.
 - **Cause**: a model judges only from 100 windows on, because a score needs others to be compared with. Until then the proven device is the only evidence.
 - **How bad**: it needs the owner's own device and login, early on. From any other device nothing is learned. With 362 to 399 windows, 20 rounds of a stranger's typing taught nothing.
-- **Fix**: none yet. Possible: learn only in a session that has a proof of its own until the model has 100 windows. That asks new users for a code in several sessions.
+- **Fix**: none yet. Possible: learn only in a session that has a proof of its own until the model has 100 windows. That asks new users for a code in several sessions. Measured by the reviewer of PR 40
+  and written down as a choice for the developer in D-066.
+- **After an update to this version it holds for everybody** until they have typed about 550 keys, because old models are set aside (P-073).
 - **Lesson**: read what a passing test prints. This one only checks the owner.
 
 ## P-017: One request took 24 seconds with the database stopped
@@ -116,7 +118,7 @@ Entry format:
   first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. **Fixed in issue 23** (`ea050d1`): it is made
   and learns. Whether it tells people apart is still not proven (P-003).
 - **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35. **Fixed in issue 23** for an unknown device. At the
-  owner's own device it still gets 2 ALLOWs before 145 keys (`specs/002-security-fixes/issues/23-proof/results.md`).
+  owner's own device it still gets 2 ALLOWs per session, and is never stopped when it logs in again before 145 keys (`specs/002-security-fixes/issues/23-proof/results.md`).
 - **PRIV-6**: fixed in issue 20, see below.
 - **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
   test and 17.7 in an earlier review. Fix: 25, together with ML-1.
@@ -266,6 +268,36 @@ Entry format:
 - **Limit**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours.
 - **Lesson**: before punishing, ask who could have caused this, and who pays for it.
 
+## P-073: Models a stranger had taught kept judging the owner after the update
+- **Status**: Fixed in PR 40 (migration `0010`), verified by `engine/tests/test_update.py`.
+- **Found**: 2026-12-28, by the review of PR 40.
+- **What we saw**: the first version of PR 40 made devices start again, but kept the models. A model of 300 windows and more, all typed by a stranger, still judged. The owner
+  then looks strange; a strange run is never learned; so the model never gets better and the owner needs a code again and again.
+- **Cause**: the rule "only proven typing" was made for new data. Nobody asked what the old data was worth. All tests started with an empty database.
+- **Fix**: `0010` sets all old models aside, in a table no service can read. Everybody starts again with their first proven session. *Price*: typing is judged again
+  only after about 550 keys, and P-072 holds for everybody until then.
+- **Lesson**: a new rule about what to trust needs an answer for everything stored under the old one, and a test that starts with an old database.
+
+## P-074: One jump of the cursor cost the owner a code every 5 minutes
+- **Status**: Fixed in PR 40, verified by `test_one_jump_of_the_cursor_costs_the_owner_one_code`.
+- **Found**: 2026-12-28, by the review of PR 40.
+- **What we saw**: a question every 2 minutes for an hour, one jump in the first minute (a page that was hidden, a second screen): 10 codes. Now 1. A jump every 10 minutes: 10 → 6. One
+  every 2 minutes: 10 → 10, because each is a new one.
+- **Cause**: a session keeps its worst mouse score. The proof answered the question, not the jump, so after 5 minutes the same old jump asked again.
+- **Fix**: a proof makes the engine forget the jump. Strokes keep their score: a robot's line still blocks after a proof.
+- **Lesson**: "the proof answers it" must also say for how long the question stays.
+
+## P-075: Typing could block the owner on a new device, and a stranger could move their last place
+- **Status**: Fixed in PR 40, verified by `test_an_owner_who_types_strangely_on_a_new_device_is_never_blocked` and `test_a_copied_device_name_does_not_move_the_owner`.
+- **Found**: 2026-12-28, when the rule of P-062 ("nothing in another session blocks the owner") was checked against PR 40.
+- **What we saw**: on a device the user never used, strange typing gave a strike per question, so the fourth one was a BLOCK; with clicks made by Enter the first.
+  The owner on a phone types differently. And someone with a copied device number could save a place far away: "impossible travel" plus clicks made by Enter then
+  blocked the owner at home.
+- **Cause**: typing was still treated as evidence against the person, although P-039 had shown how weak it is. The last place was saved after every ALLOW on a known device.
+- **Fix**: typing asks for proof and never blocks. Travel counts towards a BLOCK only from a place that a session with its own proof saved; from any other it asks for proof.
+  *Price*: a typing bot on an unknown device is no longer blocked. It gets CHALLENGE for ever, and nothing it types is learned.
+- **Lesson**: ask of every sign: can the owner cause it, and can someone else cause it for them?
+
 ## P-071: A bad typing score faded by the size of the batch
 - **Status**: Fixed in issue 23 (`ea050d1`), verified by `test_a_score_fades_once` in `engine/tests/test_proof.py`, for 3 batch sizes.
 - **Found**: 2026-12-27, by the agent of issue 19, reading the code; measured 2026-12-28 in issue 23. Older than M1.
@@ -290,9 +322,9 @@ Entry format:
 - **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
 - **Fix**: a single high score says nothing any more. Only 20 windows in a row at 0.75 or more count as strange, from 100 learned windows on (D-066). Rejected
   after measuring: "only the far tail counts", which noticed 3% of others.
-- **How we know it's fixed**: the same person, three visits, whole recording: 36 of 36 ALLOW in batches of 6 and of 64 events, 9 of 9 in batches of 512, and the model
-  learns in every visit. Numbers and what got worse: `specs/002-security-fixes/issues/23-proof/results.md`. The longest strange run of the owner is 16, so
-  the margin is thin.
+- **How we know it's fixed**: the same person, three visits, whole recording, with the device proven before the first key: 36 of 36 ALLOW in batches of 6 and of 64 events, 9 of
+  9 in batches of 512, and the model learns in every visit. In the guide's order (type, get asked, prove) the reviewer of PR 40 counted 2 questions of 72 with
+  a strange-typing CHALLENGE, in visits 3 and 6; our own replay of that order had none. Two ways of cutting the same recording give two numbers: the margin is real but thin. Numbers and what got worse: `specs/002-security-fixes/issues/23-proof/results.md`. The longest strange run of the owner is 16 of 20.
 - **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
 
 ## P-041: Typing that gives no window is not judged
@@ -324,7 +356,8 @@ Entry format:
   every question finds new typing, so the cold start asks only once, and no strikes add up. The holes behind it are older: PRIV-24, PRIV-35
   and learning from a stranger.
 - **Fix**: nothing is learned and no device is saved without the app's proof, and an open run of strange windows is never learned. The bot on the person's account:
-  `AACCCCCCC`, nothing learned. The 8 bots: `CCCCCCCC`, no device saved. **Left**: 2 ALLOWs for a bot at the owner's own device, before 145 keys.
+  `AACCCCCCC`, nothing learned. The 8 bots: `CCCCCCCC`, no device saved. **Left**: 2 ALLOWs **per session** for a bot at the owner's own
+  device. One that logs in again before 145 keys is never stopped by typing: 64 of 64 sessions with 100 or 140 keys allowed, 0 of 64 with 300. It taught the model nothing.
 - **Lesson**: a fix for genuine users helps attackers too, as long as the engine learns from everyone.
 
 ## P-062: The first fix of the lockout still let others block the owner
@@ -338,9 +371,8 @@ Entry format:
   drops any of them, after which strange typing on the owner's own device could block.
 - **Fix**: only a session's own strikes block it; those of earlier sessions ask for proof until they fade. Refused batches are no skipped ones. A device
   missing in Redis is looked up in Postgres. The guide's client no longer uses up a batch number without an answer (three short outages gave strikes).
-- **Still open**: with Redis away a blocked session gets CHALLENGE instead of BLOCK (issue 25). On a device the owner never used, typing can block, and
-  the typing model learns from everyone's sessions (issue 23). When issue 23 saves the last location, another session can set it: impossible travel
-  must then stay too weak to block together with one other sign.
+- **Still open**: with Redis away a blocked session gets CHALLENGE instead of BLOCK (issue 25). What this entry left for issue 23 (typing that blocks, learning
+  from everyone, a last place set by others) is closed there, P-075.
 - **Lesson**: write the rule ("nothing in another session blocks the owner") as a test, not only the cases one thought of.
 
 ## P-061: The new rule for cursor jumps took a real person for a robot

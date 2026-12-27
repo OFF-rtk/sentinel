@@ -208,6 +208,15 @@ Content-Type: application/json
 **Request Body**: `{"user_id": "user_123", "device_id": "device_abc123"}`. Leave `device_id` out if you don't know it; every question of the
 session must then leave it out too.
 
+**The device number is a key, so treat it like one.** The engine trusts it more than anything the user types.
+
+- Your **server** makes it: long and random, for example `secrets.token_urlsafe(32)`, once per browser.
+- It lives in a cookie that scripts in the page can't read: `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **Never** a browser fingerprint, a user agent, a counter, or a value the page sends: others can guess or repeat those.
+- **What a stolen one does**: with the password *and* a copy of the number, someone gets ALLOW on the first question, and while the user's typing model is young
+  (under 100 windows) it learns from them. The engine can't see that a number was copied. It sees strange typing after about 145 keys, and impossible
+  travel if the [location file](../assets/README.md) is there.
+
 **Response** (201 Created): `{"session_id": "ses_..."}`
 
 ---
@@ -366,7 +375,7 @@ Content-Type: application/json
 | `role` | string | ✅ | User role (e.g., "admin", "customer") |
 | `mfa_status` | string | ✅ | MFA status ("verified", "not_verified") |
 | `session_start_time` | float | ✅ | Session start timestamp (ms) |
-| `client_fingerprint` | object | ❌ | Optional device fingerprint |
+| `client_fingerprint` | object | ❌ | Holds `device_id`: your server's [device number](#41a-start-a-session), no fingerprint. Needed when the session has one |
 | `eval_id` | string | ❌ | Optional ID for idempotency |
 
 ### 5.5 Request Context
@@ -491,6 +500,11 @@ gets CHALLENGE again and the withdrawal is not done. A proof never answers a BLO
 
 - **Report only a real second proof**, made just now: a code, a passkey, an authenticator app. Never the password alone, and never "they are logged in":
   whoever has the password would be trusted as the owner.
+- **Setting up a second factor is no proof.** A thief with the password can set up their own. Only a factor the owner had *before this login* counts. The same
+  goes for a phone number or email that was changed in this login.
+- **A code works once**, only for the user and the login it was made for, and only for a few minutes. Else someone's own code could prove a login as somebody else.
+  The engine sees none of this: it believes your `POST`.
+- **Ask again with a new `eval_id`** after the proof. The old one still gets its CHALLENGE for 60 seconds.
 - **Every user proves once per device**, the first device of a new account too. After that, normal work on that device needs none.
 - **Without a second proof in your app**, a new device stays at CHALLENGE. Let it look, but not move money.
 
@@ -874,7 +888,7 @@ No load test exists yet; it comes with M5. Sending the same request many times o
 |--------|---------|-------------|
 | The app's own proof | Once per device | Until then every action gets a CHALLENGE, and nothing is learned |
 | Typing windows learned for this user | 100 | Before that, typing is learned but not judged |
-| Strange typing windows in a row | 20 | About 145 keys. Fewer have no effect |
+| Strange typing windows in a row | 20 | About 145 keys in one session. Fewer have no effect |
 
 The first window of a session is ready after 50 keystrokes, then one every 5. The size of the batches makes no difference
 (P-037). Learning 100 windows takes about 550 keystrokes in one session.
