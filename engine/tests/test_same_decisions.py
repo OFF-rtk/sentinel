@@ -50,6 +50,7 @@ laptops of the honest people were proven on an earlier day (HONEST in replay/ses
 - "takeover-bot", "other-typist-*", at the owner's own desk: challenged once 20 windows were strange. "close" types like people in
   general and is allowed: nothing here tells it from the owner. Before, both were challenged, the owner too.
 - "travel-milton": London to Milton (Washington) in two minutes. The last place is saved now, so it is noticed.
+- "limits-*" above the upper limit: no risk alone blocks any more, so these made-up mouse scores (no mouse rule gives 0.95) are a CHALLENGE.
 - "mouse-only", "script", "old-batch": who doesn't type needs no extra proof on a known device.
 """
 
@@ -153,15 +154,22 @@ def test_the_sessions_cover_what_matters(runs):
     assert {"GB", "US"} <= {log["network_context"]["geo_location"]["country"] for log in old["logs"]}
 
 
+def above_the_upper_limit(runs):
+    """The sessions that decide_around_the_limits made and v2.1 blocked for their risk alone."""
+    return {f"limits-{name}-{hundredths}" for name, hundredths, answer in runs["old"]["limits"] if answer["decision"] == "BLOCK"}
+
+
 def unchanged(part, entries, changed):
     """The entries of a part that have nothing to do with the changed sessions."""
     names = {s: steps[0]["body"] for s, steps in all_sessions().items() if s in changed}
+    if part == "limits":
+        return [e for e in entries if f"limits-{e[0]}-{e[1]}" not in changed]
     users = {body.get("user_id") or body["request_context"]["user_id"] for body in names.values()}
     session_of = {"answers": lambda e: e[0], "logs": lambda e: e["actor"]["session_id"],
                   "stored_logs": lambda e: e[1]["actor"]["session_id"]}
     if part in session_of:
         return [e for e in entries if session_of[part](e) not in changed]
-    return [e for e in entries if part == "limits" or e[0] not in users]
+    return [e for e in entries if e[0] not in users]
 
 
 PARTS = ["answers", "limits", "logs", "stored_logs", "models"]
@@ -171,6 +179,8 @@ PARTS = ["answers", "limits", "logs", "stored_logs", "models"]
     *[("old", "new", CHANGED_DECISIONS, part) for part in PARTS],
     *[("new", "postgres", {}, part) for part in (*PARTS, "contexts")]], ids=lambda v: v if isinstance(v, str) else "")
 def test_identical(runs, before, after, changed, part):
+    if before == "old":
+        changed = {*changed, *above_the_upper_limit(runs)}
     old, new = (unchanged(part, runs[run][part], changed) for run in (before, after))
     if (before, part) == ("old", "models"):
         new = [m for m in new if m[1] != "keyboard_identity"]  # v2.1 never made this model in normal use (PRIV-4)
@@ -181,6 +191,15 @@ def test_identical(runs, before, after, changed, part):
     assert len(old) == len(new)
     assert old or not runs[before][part], "nothing is left to compare"
     assert not different, different[:3]
+
+
+def test_no_risk_alone_blocks_any_more(runs):
+    was, now = ([a for *_, a in runs[run]["limits"]] for run in ("old", "new"))
+    assert Counter(a["decision"] for a in was)["BLOCK"] == len(above_the_upper_limit(runs)) > 0
+    assert "BLOCK" not in {a["decision"] for a in now}
+    for old, new in zip(was, now, strict=True):
+        if old["decision"] == "BLOCK":
+            assert (new["decision"], new["risk"]) == ("CHALLENGE", old["risk"])
 
 
 def answers_of(runs, run, name):
