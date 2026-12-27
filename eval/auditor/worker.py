@@ -144,11 +144,23 @@ def watch_groq(job: dict) -> None:
                 note(used, model, {"prompt_tokens": sum(len(m["content"]) for m in messages) // 4, "completion_tokens": len(text) // 4},
                      0.0, "fixed", text)
                 return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text), finish_reason="stop")])
-            result, seconds = patiently(lambda: inner.chat.completions.create(model=used, messages=messages, **more))
+            result, seconds = patiently(lambda: answer_or_refusal(inner, model=used, messages=messages, **more))
+            if isinstance(result, groq.APIStatusError):  # the model failed, not the provider: noted, and the review goes on as it would
+                note(used, model, {}, seconds, "refused", sys.modules["agents.model"].refused_form(result))  # type: ignore[attr-defined]
+                raise result
             choice = result.choices[0]
             note(used, model, result.usage.model_dump() if result.usage else {}, seconds, choice.finish_reason, choice.message.content or "")
             return result
         return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+    def answer_or_refusal(inner, **request):
+        try:
+            return inner.chat.completions.create(**request)
+        except groq.APIStatusError as e:
+            known = getattr(sys.modules.get("agents.model"), "refused_form", lambda _: None)  # a version that doesn't know it can't go on
+            if known(e) is None:
+                raise
+            return e
 
     setattr(groq, "Groq", client)
 

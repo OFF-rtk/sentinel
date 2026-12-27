@@ -24,6 +24,14 @@ PAUSE_BEFORE_RETRY = 30  # times the number of tries so far
 WAITS = "WAITS_FOR_PERSON"
 
 
+def what_failed(error: Exception) -> str:
+    """For the analyst. The text of an error can quote the record or the model, so only its kind is told."""
+    if isinstance(error, NoLanguageModel):
+        return as_text(error, 300)
+    status = getattr(error, "status_code", None)
+    return type(error).__name__ + (f" ({status})" if isinstance(status, int) else "")
+
+
 @contextmanager
 def step(event_id: str, role: str, msg: str, **more: object):
     """One step of a review. An error leaves a trace, and ends this try of the review."""
@@ -31,7 +39,7 @@ def step(event_id: str, role: str, msg: str, **more: object):
     try:
         yield
     except Exception as e:
-        log_trace(event_id, role, "FAILED", {"error": as_text(e)})
+        log_trace(event_id, role, "FAILED", {"error": what_failed(e)})
         print(f" {role}: failed. {type(e).__name__}")
         raise
 
@@ -121,7 +129,7 @@ def review_next_record() -> bool:
                     if record["tries"] < MAX_TRIES and not isinstance(e, NoLanguageModel):
                         conn.execute(LATER, {"id": record["id"], "seconds": PAUSE_BEFORE_RETRY * record["tries"]})
                         return True
-                    save_result(record, WAITS, f"The review failed: {as_text(e, 300)}")
+                    save_result(record, WAITS, f"The review failed: {what_failed(e)}")
             conn.execute(REMOVE, claimed)
     return True
 

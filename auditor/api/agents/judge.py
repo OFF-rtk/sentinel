@@ -8,6 +8,7 @@ from . import model
 from .policies import POLICIES, STANDARD
 from .record import facts, marked
 from .reviews import as_text
+from .triage import HIGH_RISK
 
 INSTRUCTIONS = """You review one decision of Sentinel, a system that watches how people type and move the mouse. A person reads your \
 recommendation. Recommend whether the action in the record should go through: ALLOW or BLOCK.
@@ -44,7 +45,7 @@ A JSON object with exactly these keys:
 - reason: one or two short sentences for the person who reads it. Name no policy that isn't above."""
 
 STRONG_SIGNS = ("impossible_travel", "infra_mismatch", "policy_violation", "keystroke_anomaly", "mouse_teleportation")
-HIGH_RISK, LOW_RISK = 0.7, 0.5  # LOW_RISK as in triage.py
+LOW_RISK = 0.5  # LOW_RISK as in triage.py
 
 
 class Request(NamedTuple):
@@ -149,7 +150,11 @@ def brain_judge(log_entry: dict, policies: list[str]) -> dict:
 
     for name in (request.model, model.LARGE):
         print(f" {name} is deliberating...")
-        text, finished = model.ask(name, request.instructions, request.record, answer_form(request.policies))
+        try:
+            text, finished = model.ask(name, request.instructions, request.record, answer_form(request.policies))
+        except model.FormRefused as e:
+            answers.append({"model": name, "text": as_text(e.text, 2000), "thrown_away": "Groq refused it: it is not in the agreed form"})
+            continue
         answers.append({"model": name, "text": as_text(text, 2000), "thrown_away": None if finished else "it was cut off"})
         if not finished:
             return result(None, "The AI's answer was cut off")

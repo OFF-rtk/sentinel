@@ -1,5 +1,8 @@
 from .record import LEFT_OUT, facts
 
+HIGH_RISK = 0.7
+SIGNS_OF_POLICIES = ("impossible_travel", "infra_mismatch", "policy_violation")  # policies name these
+
 
 def is_harmless(log_entry: dict) -> bool:
     """A low risk and no signs. Never true for a block: every block gets its review (FR-020)."""
@@ -9,7 +12,8 @@ def is_harmless(log_entry: dict) -> bool:
 
 
 def search_terms(known: dict) -> list[str]:
-    """What to look for in the policies, from the facts of the record. No model is asked, so no text can steer the search."""
+    """What to look for in the policies, from the facts of the record. No model is asked. The names of the action and the role
+    are texts of the app: they decide what their own terms find, and can take nothing away from what the others find."""
     terms = []
     if known.get("action_type", LEFT_OUT) != LEFT_OUT:
         terms += [known["action_type"], f"{known['action_type']} by {known.get('role', 'a user')}"]
@@ -24,10 +28,12 @@ def search_terms(known: dict) -> list[str]:
     age = known.get("session_age_seconds")
     if isinstance(age, (int, float)) and age > 8 * 3600:
         terms.append("session older than 8 hours")
-    signs = known.get("anomaly_vectors")
+    signs, risk = known.get("anomaly_vectors"), known.get("risk_score")
     for sign in signs if isinstance(signs, list) else []:
-        if sign.startswith(("impossible_travel", "infra_mismatch", "policy_violation")):
+        if sign.startswith(SIGNS_OF_POLICIES):
             terms.append(f"{sign} in anomaly_vectors")
+            if isinstance(risk, (int, float)) and risk > HIGH_RISK:  # some policies are about the two together (P-058)
+                terms.append(f"risk_score exceeds {HIGH_RISK} and anomaly_vectors contains {sign}")
         elif sign != LEFT_OUT:
             terms.append("behavioral anomalies")
     return list(dict.fromkeys(terms))
