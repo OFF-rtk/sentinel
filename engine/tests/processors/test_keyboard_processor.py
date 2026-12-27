@@ -8,6 +8,8 @@ and coffee break filtering.
 
 import json
 
+import pytest
+
 from core.processors.keyboard import KeyboardProcessor, WINDOW_SIZE, WINDOW_STRIDE
 from core.schemas.inputs import KeyEventType
 
