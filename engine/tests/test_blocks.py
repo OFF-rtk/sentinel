@@ -440,8 +440,9 @@ def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
     assert home.send("mouse", moves(), skip=14).strikes() == 0.5  # numbers that never came still count
 
 
-def test_a_long_list_of_devices_does_not_make_the_owners_device_unknown(client, owner):
+def test_a_long_list_of_devices_does_not_make_the_owners_device_unknown(client, owner, monkeypatch):
     """The newest 20 are kept. Only a proof adds one, so sessions on other devices can't push out the owner's own."""
+    monkeypatch.setattr(state.repo, "USER_EVAL_RATE_LIMIT", 1000)  # a fast computer asks all 31 questions in one second
     user = new_id("owner")
     known(user)
     for n in range(25):
