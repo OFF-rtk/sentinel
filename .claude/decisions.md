@@ -531,4 +531,4 @@ developer), **Open** (not decided).
 - **Unchanged**: secrets, passwords that may still work, personal data and notes about the developer stay out. `how-i-work.md` stays
   local (D-026).
 - **Rejected**: neutral texts until the fix (D-026). Issues and specs then can't say what they are about.
-- **Cost**: a stranger can read about a hole before it is fixed. Sentinel is not hosted yet.
+- **Cost**: a stranger can read about a hole before it is fixed. Whether the old demo app is still online was not checked.
