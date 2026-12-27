@@ -99,6 +99,7 @@ class ModelStore:
     """
     
     MAX_RETRIES = 3
+    LEARN_WAIT = 3.0  # seconds
     
     # Per-user locks to serialize learn_with_retry calls
     _learn_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
@@ -117,70 +118,45 @@ class ModelStore:
         user_id: str,
         model_type: ModelType = ModelType.IDENTITY
     ) -> Optional[StoredModel]:
-        """Load model from Postgres with checksum verification."""
+        """The model, or None when this user has none. Raises psycopg.Error: "could not read" is not "none" (FR-017)."""
         if self.db is None:
             return None
         
         which = {"user_id": user_id, "model_type": model_type.value}
+        rows = self.db.execute(SELECT_MODEL, which)
+        if not rows:
+            logger.debug(f"No {model_type.value} model for user {user_id}")
+            return None
+        row = rows[0]
         
+        # A damaged model can never be read again, so it is deleted and learning starts anew. A failed read is something else, and
+        # raises above. BaseException: river's Rust part can panic on damaged data, which is no Exception
         try:
-            rows = self.db.execute(SELECT_MODEL, which)
-            
-            if not rows:
-                logger.debug(f"No {model_type.value} model for user {user_id}")
-                return None
-            
-            row = rows[0]
-            blob = row["model_blob"]
-            stored_checksum = row["checksum"]
-            
-            # Validate base64 integrity before decoding
-            if len(blob) % 4 != 0:
-                logger.error(
-                    f"Corrupted blob for {user_id}/{model_type.value}: "
-                    f"base64 length {len(blob)} not divisible by 4. "
-                    f"Deleting corrupted row and rebuilding."
-                )
-                self._delete_corrupted(which)
-                return None
-            blob = base64.b64decode(blob)
-            
-            # Decompress if zlib-compressed (backward compat: try/except)
+            if len(row["model_blob"]) % 4 != 0:
+                raise ValueError("its length can't be right")
+            blob = base64.b64decode(row["model_blob"])
             try:
                 blob = zlib.decompress(blob)
             except zlib.error:
-                pass  # Old uncompressed blob, use as-is
-            
-            if stored_checksum:
-                computed = hashlib.sha256(blob).hexdigest()
-                if computed != stored_checksum:
-                    logger.error(f"Checksum mismatch for {user_id}/{model_type.value}")
-                    return None
-            
-            # Deserialize — wrapped separately because river's Rust/pyo3 backend
-            # can panic (BaseException) on corrupted blobs, which bypasses
-            # a normal `except Exception` handler.
-            try:
-                model = pickle.loads(blob)
-            except BaseException as deser_err:
-                logger.error(
-                    f"Corrupted model blob for {user_id}/{model_type.value}: {deser_err}. "
-                    f"Deleting row so model is rebuilt from scratch."
-                )
-                self._delete_corrupted(which)
+                pass  # an old one, not compressed
+            if row["checksum"] and hashlib.sha256(blob).hexdigest() != row["checksum"]:
+                logger.error(f"Checksum mismatch for {user_id}/{model_type.value}")
                 return None
-            
-            return StoredModel(
-                model=model,
-                feature_window_count=row["feature_window_count"],
-                model_version=row["model_version"],
-                user_id=user_id,
-                model_type=model_type
-            )
-            
+            model = pickle.loads(blob)
+        except (MemoryError, KeyboardInterrupt, SystemExit):
+            raise  # says nothing about the model
         except BaseException as e:
-            logger.error(f"Failed to load {model_type.value} for {user_id}: {e}")
+            logger.error(f"Damaged model {user_id}/{model_type.value}: {e}. Deleting it, so that it is built again")
+            self._delete_corrupted(which)
             return None
+        
+        return StoredModel(
+            model=model,
+            feature_window_count=row["feature_window_count"],
+            model_version=row["model_version"],
+            user_id=user_id,
+            model_type=model_type
+        )
     
     def _delete_corrupted(self, which: dict[str, str]) -> None:
         """Delete a corrupted row, so the next save creates a clean one."""
@@ -198,52 +174,28 @@ class ModelStore:
         model_type: ModelType = ModelType.IDENTITY,
         expected_version: Optional[int] = None
     ) -> bool:
-        """Save model with optimistic locking."""
+        """Save model with optimistic locking. False: someone else saved first. Raises psycopg.Error when it can't be saved."""
         if self.db is None:
             return False
         
-        try:
-            blob = pickle.dumps(model)
-            checksum = hashlib.sha256(blob).hexdigest()
-            compressed = zlib.compress(blob, level=6)
-            encoded_blob = base64.b64encode(compressed).decode("utf-8")
-            
-            logger.info(
-                f"Saving {model_type.value} for {user_id}: "
-                f"pickle={len(blob)} bytes, compressed={len(compressed)} bytes, "
-                f"base64={len(encoded_blob)} chars"
-            )
-            
-            # Sanity check: base64 must always be divisible by 4
-            if len(encoded_blob) % 4 != 0:
-                logger.error(
-                    f"Base64 encoding produced invalid length {len(encoded_blob)} "
-                    f"for {user_id}/{model_type.value}. Aborting save."
-                )
-                return False
-            
-            record = {
-                "user_id": user_id,
-                "model_type": model_type.value,
-                "model_blob": encoded_blob,
-                "feature_window_count": feature_window_count,
-                "checksum": checksum,
-            }
-            
-            if expected_version is not None:
-                record["expected_version"] = expected_version
-                if not self.db.execute(UPDATE_MODEL, record):
-                    logger.warning(f"Version conflict {user_id}/{model_type.value}")
-                    return False
-            else:
-                self.db.execute(INSERT_MODEL, record)
-            
-            logger.debug(f"Saved {model_type.value} for {user_id}, windows={feature_window_count}")
+        blob = pickle.dumps(model)
+        compressed = zlib.compress(blob, level=6)
+        record = {
+            "user_id": user_id,
+            "model_type": model_type.value,
+            "model_blob": base64.b64encode(compressed).decode("utf-8"),
+            "feature_window_count": feature_window_count,
+            "checksum": hashlib.sha256(blob).hexdigest(),
+        }
+        logger.info(f"Saving {model_type.value} for {user_id}: {len(blob)} bytes, compressed {len(compressed)}")
+        
+        if expected_version is None:
+            self.db.execute(INSERT_MODEL, record)
             return True
-            
-        except Exception as e:
-            logger.error(f"Failed to save {model_type.value} for {user_id}: {e}")
+        if not self.db.execute(UPDATE_MODEL, {**record, "expected_version": expected_version}):
+            logger.warning(f"Version conflict {user_id}/{model_type.value}")
             return False
+        return True
     
     def _get_learn_lock(self, user_id: str, model_type: ModelType) -> threading.Lock:
         """Get or create a per-user per-model lock."""
@@ -274,19 +226,13 @@ class ModelStore:
             window_increment: Number of windows being added
         
         Returns:
-            True if learning succeeded
+            True if learning succeeded. Raises psycopg.Error, and then the stored model is as it was
         """
         lock = self._get_learn_lock(user_id, model_type)
         
-        # Non-blocking acquire: if another thread is already learning
-        # for this user+model, skip this cycle entirely instead of
-        # queueing up (the next stream batch will pick it up).
-        acquired = lock.acquire(blocking=False)
-        if not acquired:
-            logger.debug(
-                f"Skipping {model_type.value} learning for {user_id}: "
-                f"another thread is already learning"
-            )
+        # One after the other: skipping would lose the windows, because the caller has already let go of them
+        if not lock.acquire(timeout=self.LEARN_WAIT):
+            logger.warning(f"Skipping {model_type.value} learning for {user_id}: another thread takes too long")
             return False
         
         try:
@@ -324,14 +270,9 @@ class ModelStore:
         user_id: str,
         model_type: ModelType = ModelType.IDENTITY
     ) -> int:
-        """Get feature_window_count without loading full model."""
+        """Get feature_window_count without loading full model. Raises psycopg.Error."""
         if self.db is None:
             return 0
         
-        try:
-            rows = self.db.execute(SELECT_COUNT, {"user_id": user_id, "model_type": model_type.value})
-            return rows[0]["feature_window_count"] if rows else 0
-            
-        except Exception as e:
-            logger.warning(f"Failed to get sample count: {e}")
-            return 0
+        rows = self.db.execute(SELECT_COUNT, {"user_id": user_id, "model_type": model_type.value})
+        return rows[0]["feature_window_count"] if rows else 0

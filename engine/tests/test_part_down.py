@@ -161,12 +161,9 @@ def test_a_question_while_a_part_fails_at_any_moment(client, owner, wanted, part
                 assert state.repo.get_session(session.id).last_decision == "ALLOW", when  # an ALLOW that couldn't be kept is none
         if part == "redis" and session.id in blocked:
             assert reply.status_code == 200, when
-        # The part is back
+        # The part is back. A lock that was left when Redis went away ends by itself after 10 seconds, see below
+        state.repo.client.delete(f"LOCK:{session.id}")
         again = session.ask(session.question(eval_id=new_id("eval")))
-        while again.status_code == 429 and wanted == "ALLOW":
-            again = session.ask(session.question(eval_id=new_id("eval")))
-        if state.repo.client.exists(f"LOCK:{session.id}"):
-            return  # Redis went away while the session was locked. The lock ends by itself, see below
         if wanted == "BLOCK":
             assert again.status_code == 429 or again.json()["decision"] == "BLOCK", when
         else:
@@ -177,13 +174,10 @@ def test_a_question_while_a_part_fails_at_any_moment(client, owner, wanted, part
 
 
 @WAYS
-@PARTS
-@pytest.mark.parametrize("kind", ["keyboard", "mouse"])
+@pytest.mark.parametrize("kind, part", [("keyboard", "redis"), ("keyboard", "postgres"), ("mouse", "redis")])  # the mouse needs no Postgres
 def test_a_batch_is_kept_or_refused_while_a_part_fails(client, kind, part, how):
     """204 means kept. Before this issue the engine said 204 and had kept nothing."""
     events = typing(20) if kind == "keyboard" else moves(12)
-    if (kind, part) == ("mouse", "postgres"):
-        pytest.skip("mouse batches don't need Postgres")
 
     def check(session, reply, when):
         assert reply.status_code in (204, 503), (when, reply.status_code)
@@ -230,7 +224,7 @@ def query(sql, kind=None):
 READS = {
     "the session": redis_read(b"\nSESSION:"), "the typing": redis_read(b"KEYBOARD_STATE:"), "the mouse": redis_read(b"MOUSE_STATE:"),
     "the last place": redis_read(b"LAST_PLACE:"), "a kept answer": redis_read(b"EVAL_DEDUP:"),
-    "the known devices": query(repository.SELECT_DEVICES), "the typing model": query(model_store.SELECT_MODEL, ModelType.HST),
+    "the known devices": query(repository.SELECT_DEVICES), "how much was learned": query(model_store.SELECT_COUNT),
     "the identity model": query(model_store.SELECT_MODEL, ModelType.IDENTITY),
 }
 
@@ -248,6 +242,19 @@ def test_a_single_read_that_fails_is_never_nothing_found(client, owner, read):
     assert (reply.status_code, reply.json()["decision"]) == (200, "CHALLENGE")
     assert [r[1] for r in records(owner, user)[before:]] == ["CHALLENGE"]
     assert learned(user) == models
+
+
+@pytest.mark.parametrize("model", ModelType)
+def test_learning_that_fails_changes_no_answer_and_no_model(client, owner, model):
+    """The answer is decided and recorded by then. The new windows are not learned; what was learned before stays."""
+    user = trained(client, visits=1)
+    session = App(client, user).send("keyboard", typing(100, seed=3)).send("mouse", moves())  # too few windows to need the identity model
+    before, models = len(records(owner, user)), learned(user)
+    with failing("postgres", at=1, on=True, only=query(model_store.SELECT_MODEL, model)[1]) as count:
+        reply = session.ask(session.question(eval_id=new_id("eval")))
+    assert count.failed and reply.json()["decision"] == "ALLOW"
+    assert [r[1] for r in records(owner, user)[before:]] == ["ALLOW"]
+    assert learned(user)[model == ModelType.IDENTITY] == models[model == ModelType.IDENTITY]
 
 
 def test_without_knowing_the_block_there_is_no_answer(client, owner):
@@ -274,7 +281,7 @@ def test_typing_that_can_not_be_judged_is_not_accepted(client):
     """Without the model it would count as ordinary, and end a run of strange typing."""
     user = trained(client, visits=1)
     session = App(client, user)
-    with failing("postgres", at=1, on=True, only=READS["the typing model"][1]):
+    with failing("postgres", at=1, on=True, only=query(model_store.SELECT_MODEL)[1]):
         assert client.post("/stream/keyboard", json=batch(session.id, user, typing(30))).status_code == 503
     assert client.post("/stream/keyboard", json=batch(session.id, user, typing(30))).status_code == 204  # the same number is still free
 

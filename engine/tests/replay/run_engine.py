@@ -183,7 +183,8 @@ def main():
 
     answers = []
     with TestClient(engine.app, raise_server_exceptions=False, headers=KEY) as client:
-        train_account(engine.state.orchestrator)
+        with contextlib.suppress(psycopg.Error):  # in the run without a database nothing is kept
+            train_account(engine.state.orchestrator)
         for name, steps in all_sessions().items():
             Clock.now = START + steps[0]["at"]
             start_session(engine.state.repo, steps)
