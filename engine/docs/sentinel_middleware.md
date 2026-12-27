@@ -19,7 +19,11 @@
 
 ## 1. Architecture Overview
 
-Sentinel operates as a **stateless API** that maintains user session state in Redis. The client middleware is responsible for:
+Sentinel operates as a **stateless API** that maintains user session state in Redis. **Only your backend calls it**, with the app key
+([api.md](api.md#who-may-call)). Your page sends its events to your backend, which adds the session and passes them on. Nothing the page says
+about who the user is, or which session it is in, counts.
+
+The page and your backend together are responsible for:
 
 1. **Collecting** keyboard and mouse events from the user
 2. **Batching** events (every 100-200ms recommended)
@@ -33,8 +37,8 @@ Sentinel operates as a **stateless API** that maintains user session state in Re
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                              │
 │  ┌──────────────────┐    ┌──────────────────┐    ┌─────────────────────┐   │
-│  │  Event Listener  │───▶│  Event Buffer    │───▶│  Sentinel Middleware│   │
-│  │  (keyboard/mouse)│    │  (100-200ms)     │    │  (HTTP Client)      │   │
+│  │  Event Listener  │───▶│  Event Buffer    │───▶│  Your backend       │   │
+│  │  (in the page)   │    │  (100-200ms)     │    │  (has the app key)  │   │
 │  └──────────────────┘    └──────────────────┘    └──────────┬──────────┘   │
 │                                                              │              │
 └──────────────────────────────────────────────────────────────┼──────────────┘
@@ -56,11 +60,12 @@ Sentinel operates as a **stateless API** that maintains user session state in Re
 ```mermaid
 sequenceDiagram
     participant User
-    participant Client
+    participant Client as Your page and backend
     participant Sentinel
     
-    User->>Client: Login/Session Start
-    Client->>Client: Generate session_id (UUID)
+    User->>Client: Login
+    Client->>Sentinel: POST /sessions (user, device)
+    Sentinel-->>Client: 201 {session_id}, kept on your backend
     
     loop Every 100-200ms
         User->>Client: Keyboard/Mouse Events
@@ -88,7 +93,7 @@ sequenceDiagram
 |-----------|-------------|
 | **Async Streaming** | Stream endpoints never return a decision, so the page does not wait for them |
 | **Sync Evaluation** | Evaluate endpoint returns decision synchronously |
-| **Session Isolation** | Each session_id is independent; user_id links identity |
+| **Session Isolation** | Each session belongs to one user and one device; user_id links identity |
 | **Anti-Replay** | batch_id must rise within a session, for keyboard and mouse separately |
 | **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session |
 
@@ -188,6 +193,22 @@ GET /health
 
 ---
 
+### 4.1a Start a Session
+
+Every request from here on needs the header `Authorization: Bearer <SENTINEL_APP_KEY>`.
+
+```http
+POST /sessions
+Content-Type: application/json
+```
+
+**Request Body**: `{"user_id": "user_123", "device_id": "device_abc123"}`. Leave `device_id` out if you don't know it; every question of the
+session must then leave it out too.
+
+**Response** (201 Created): `{"session_id": "ses_..."}`
+
+---
+
 ### 4.2 Keyboard Stream
 
 ```http
@@ -198,7 +219,7 @@ Content-Type: application/json
 **Request Body**:
 ```json
 {
-  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "session_id": "ses_...",
   "user_id": "user_123",
   "batch_id": 1,
   "events": [
@@ -224,7 +245,7 @@ Content-Type: application/json
 **Request Body**:
 ```json
 {
-  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "session_id": "ses_...",
   "user_id": "user_123",
   "batch_id": 1,
   "events": [
@@ -250,7 +271,7 @@ Content-Type: application/json
 **Request Body**:
 ```json
 {
-  "session_id": "550e8400-e29b-41d4-a716-446655440000",
+  "session_id": "ses_...",
   "request_context": {
     "ip_address": "192.168.1.100",
     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0",
@@ -314,7 +335,7 @@ Content-Type: application/json
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `session_id` | string | ✅ | Unique session identifier (UUID) |
+| `session_id` | string | ✅ | The ID that `POST /sessions` gave |
 | `user_id` | string | ✅ | Authenticated user identifier |
 | `batch_id` | int | ✅ | Batch number, 1 or more, higher than the last one |
 | `events` | array | ✅ | Array of keyboard or mouse events |
@@ -364,15 +385,15 @@ Content-Type: application/json
 
 ## 6. Implementation Guide
 
-### 6.1 Middleware Class Structure
+### 6.1 In the page: collect, and send to your own backend
+
+`baseUrl` is an address of your backend, not the engine. Your backend knows the user and the session from its own login
+([9.2](#92-python-backend-middleware)).
 
 ```javascript
 class SentinelMiddleware {
     constructor(config) {
-        this.baseUrl = config.sentinelUrl || 'http://127.0.0.1:8100';
-        this.sessionId = this.generateSessionId();
-        this.sessionStartTime = Date.now();
-        this.userId = config.userId;
+        this.baseUrl = config.baseUrl || '/api/sentinel'; // your backend
         this.keyboardBatchId = 0;
         this.mouseBatchId = 0;
         this.keyboardBuffer = [];
@@ -380,10 +401,6 @@ class SentinelMiddleware {
         this.flushInterval = config.flushInterval || 150; // ms
         
         this.startCollection();
-    }
-    
-    generateSessionId() {
-        return crypto.randomUUID();
     }
     
     startCollection() {
@@ -412,8 +429,6 @@ class SentinelMiddleware {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
-                    session_id: this.sessionId,
-                    user_id: this.userId,
                     batch_id: this.keyboardBatchId,
                     events: events
                 })
@@ -425,42 +440,14 @@ class SentinelMiddleware {
     }
     
     // flushMouse() is the same, with mouseBuffer, mouseBatchId and /stream/mouse
-
-    async evaluate(actionContext) {
-        const response = await fetch(`${this.baseUrl}/evaluate`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                session_id: this.sessionId,
-                request_context: {
-                    ip_address: actionContext.clientIp,
-                    user_agent: navigator.userAgent,
-                    endpoint: actionContext.endpoint,
-                    method: actionContext.method,
-                    user_id: this.userId
-                },
-                business_context: {
-                    service: actionContext.service,
-                    action_type: actionContext.actionType,
-                    resource_target: actionContext.resourceTarget,
-                    transaction_details: actionContext.transactionDetails || {}
-                },
-                role: actionContext.userRole,
-                mfa_status: actionContext.mfaStatus,
-                session_start_time: this.sessionStartTime
-            })
-        });
-        
-        return response.json();
-    }
 }
 ```
 
-### 6.2 Decision Enforcement
+### 6.2 On your backend: ask, and act on the answer
 
 ```javascript
 async function handleSensitiveAction(actionContext) {
-    const sentinel = getSentinelMiddleware();
+    const sentinel = getSentinelClient(); // on your backend, with the app key and this login's session
     const result = await sentinel.evaluate(actionContext);
     
     switch (result.decision) {
@@ -501,10 +488,15 @@ typed something new.
 |------|---------|--------|
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
+| `401` | No valid app key | Check the setting; nothing was stored |
+| `403` | The session belongs to another user or device | Never retry; start a session for this user and device |
+| `404` | No such session, or it has ended | Start a new one with `POST /sessions` |
+| `409` | This `eval_id` was used for another question | Use a new `eval_id` for each question |
 | `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
 | `422` | Validation Error | Fix payload (missing/invalid fields) |
 | `429` | Rate Limited | Reduce request frequency |
 | `500` | Server Error | Retry with backoff |
+| `503` | Session storage is down | Retry with backoff |
 | No answer | Sentinel is down | Decide yourself, see below |
 
 ### Retry Strategy
@@ -515,7 +507,7 @@ async function sendWithRetry(url, payload, maxRetries = 3) {
         try {
             const response = await fetch(url, {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
+                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${process.env.SENTINEL_APP_KEY}`},
                 body: JSON.stringify(payload)
             });
             
@@ -575,8 +567,9 @@ batch_id: 1 → 2 → 3 → 4 → ...
 ### 8.2 Session Isolation
 
 - Each `session_id` maintains independent state
-- Use UUID v4 for session IDs to prevent guessing
-- Never reuse session IDs across users
+- The engine makes the ID, 32 random bytes. An ID of your own is refused
+- A session serves the user and device it was started for, no other. A new login needs a new session
+- Keep the ID and the app key on your server. Never put the key in a page, an app on a phone, an address or a log
 
 ### 8.3 Rate Limiting
 
@@ -607,62 +600,13 @@ function isKeyAllowed(key, activeElement) {
 
 ### 9.1 JavaScript/TypeScript (Browser)
 
-```typescript
-interface SentinelConfig {
-    sentinelUrl: string;
-    userId: string;
-    flushIntervalMs?: number;
-}
-
-class SentinelClient {
-    private config: SentinelConfig;
-    private sessionId: string;
-    private keyboardBatch: KeyboardEvent[] = [];
-    private mouseBatch: MouseEvent[] = [];
-    private kbBatchId = 0;
-    private mouseBatchId = 0;
-    private sessionStartTime: number;
-    
-    constructor(config: SentinelConfig) {
-        this.config = config;
-        this.sessionId = crypto.randomUUID();
-        this.sessionStartTime = Date.now();
-        this.setupListeners();
-        this.startFlushing();
-    }
-    
-    private setupListeners() {
-        document.addEventListener('keydown', (e) => this.onKey(e, 'DOWN'));
-        document.addEventListener('keyup', (e) => this.onKey(e, 'UP'));
-        document.addEventListener('mousemove', (e) => this.onMouse(e, 'MOVE'));
-        document.addEventListener('click', (e) => this.onMouse(e, 'CLICK'));
-    }
-    
-    // Left out: onKey() and onMouse() fill the batches, startFlushing() sends them (section 6.1)
-
-    async evaluate(action: ActionContext): Promise<EvaluateResponse> {
-        const resp = await fetch(`${this.config.sentinelUrl}/evaluate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                session_id: this.sessionId,
-                request_context: action.requestContext,
-                business_context: action.businessContext,
-                role: action.role,
-                mfa_status: action.mfaStatus,
-                session_start_time: this.sessionStartTime
-            })
-        });
-        return resp.json();
-    }
-}
-```
+The class in [6.1](#61-in-the-page-collect-and-send-to-your-own-backend), with your listeners from section 3.
 
 ### 9.2 Python (Backend Middleware)
 
 ```python
+import os
 import time
-import uuid
 import httpx
 from dataclasses import dataclass, field
 from typing import List, Dict, Any
@@ -671,15 +615,21 @@ from typing import List, Dict, Any
 class SentinelClient:
     sentinel_url: str
     user_id: str
-    session_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    device_id: str
+    session_id: str = ""
     session_start_time: float = field(default_factory=lambda: time.time() * 1000)
     _kb_batch_id: int = 0
     _mouse_batch_id: int = 0
     
+    def __post_init__(self) -> None:
+        self._http = httpx.Client(headers={"Authorization": f"Bearer {os.environ['SENTINEL_APP_KEY']}"})
+        resp = self._http.post(f"{self.sentinel_url}/sessions", json={"user_id": self.user_id, "device_id": self.device_id})
+        self.session_id = resp.raise_for_status().json()["session_id"]
+
     def stream_keyboard(self, events: List[Dict[str, Any]]) -> bool:
         self._kb_batch_id += 1
         try:
-            resp = httpx.post(
+            resp = self._http.post(
                 f"{self.sentinel_url}/stream/keyboard",
                 json={
                     "session_id": self.session_id,
@@ -704,7 +654,7 @@ class SentinelClient:
         role: str = "user",
         mfa_status: str = "not_verified"
     ) -> Dict[str, Any]:
-        resp = httpx.post(
+        resp = self._http.post(
             f"{self.sentinel_url}/evaluate",
             json={
                 "session_id": self.session_id,
@@ -722,10 +672,11 @@ class SentinelClient:
                 },
                 "role": role,
                 "mfa_status": mfa_status,
-                "session_start_time": self.session_start_time
+                "session_start_time": self.session_start_time,
+                "client_fingerprint": {"device_id": self.device_id}
             }
         )
-        return resp.json()
+        return resp.raise_for_status().json()  # no answer: see section 7
 ```
 
 ---
@@ -738,11 +689,16 @@ class SentinelClient:
 # 1. Check health
 curl http://127.0.0.1:8100/health
 
-# 2. Send keyboard stream
-curl -X POST http://127.0.0.1:8100/stream/keyboard \
+# 2. Start a session, from the top of the repo. The key goes into a variable, not onto the screen
+KEY=$(sed -n 's/^SENTINEL_APP_KEY=//p' .env)
+SESSION=$(curl -s -X POST http://127.0.0.1:8100/sessions -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" -d '{"user_id": "user_1"}' | jq -r .session_id)
+
+# 3. Send keyboard stream
+curl -X POST http://127.0.0.1:8100/stream/keyboard -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "session_id": "test-123",
+    "session_id": "'"$SESSION"'",
     "user_id": "user_1",
     "batch_id": 1,
     "events": [
@@ -752,11 +708,11 @@ curl -X POST http://127.0.0.1:8100/stream/keyboard \
   }'
 # Expected: 204 No Content
 
-# 3. Evaluate
-curl -X POST http://127.0.0.1:8100/evaluate \
+# 4. Evaluate
+curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "session_id": "test-123",
+    "session_id": "'"$SESSION"'",
     "request_context": {
       "ip_address": "192.168.1.1",
       "user_agent": "Mozilla/5.0",
@@ -781,9 +737,14 @@ curl -X POST http://127.0.0.1:8100/evaluate \
 | Test Case | Expected Result |
 |-----------|-----------------|
 | Health check | 200 with version |
+| Any request but the health check, without the key | 401 Unauthorized |
+| Start a session | 201 with a `session_id` |
+| A batch or question in a session of your own making | 404 Not Found |
+| Another user or device in a session | 403 Forbidden |
+| Another question with an old `eval_id` | 409 Conflict |
 | Valid keyboard stream | 204 No Content |
 | Valid mouse stream | 204 No Content |
-| Evaluate a session without any batch | CHALLENGE with risk 0.5 |
+| Evaluate a new session without any batch | CHALLENGE, risk near 0 for a new user |
 | Evaluate with a few keys typed | CHALLENGE, risk near 0 |
 | Invalid batch_id (replay) | 400 Bad Request |
 | Missing required field | 422 Unprocessable Entity |
@@ -821,5 +782,5 @@ The first window of a session is ready after 50 keystrokes, then one every 5. Th
 
 ## Appendix C: API reference
 
-- **API Documentation**: `http://<sentinel-host>:8100/docs`
-- **OpenAPI Spec**: `http://<sentinel-host>:8100/openapi.json`
+- **API**: [api.md](api.md)
+- **OpenAPI Spec**: `http://<sentinel-host>:8100/openapi.json`, with the app key

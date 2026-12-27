@@ -182,6 +182,7 @@ result1 = orchestrator.evaluate(payload_with_eval_id)
 result2 = orchestrator.evaluate(payload_with_eval_id)
 assert result1.decision == result2.decision
 assert result1.risk == result2.risk
+# Another question with the same eval_id raises AnotherQuestionError, a 409 in the API
 ```
 
 ---

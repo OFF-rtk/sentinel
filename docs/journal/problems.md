@@ -75,7 +75,8 @@ Entry format:
 - **PRIV-25 (real, high)**: one batch with very many events holds up the only worker, because all key presses are sorted
   again for every window: `/health` waited 6.7 seconds for a batch of 32,000 keys. Fix: 20.
 - **PRIV-26 (real, medium)**: a banned user is answered before the rate limit is checked (`engine/main.py:196`), so they can write
-  records without limit. For others the limit is per session ID, which the caller picks. Fix: 22.
+  records without limit. For others the limit is per session ID, which the caller picks. Half fixed in issue 21: a banned user is limited
+  to 10 questions a second too, and only the app can start a session. A limit per user, and fewer records from a blocked session: 22.
 - **PRIV-27 (real, low to medium)**: a huge `session_start_time` gives error 500 before any decision, so a session that would be
   blocked gets no strike, ban or record (`engine/core/orchestrator.py:407`). Fix: 20.
 - **PRIV-28 (real, low)**: a bad typing score fades by the client's own clock, so a time in the future clears it at once
@@ -126,8 +127,7 @@ Entry format:
   browser text (`auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`). Fix: M1b.
 - **PRIV-10 (read in the code)**: until 50 typing windows are learned, every action without fresh typing is challenged. New users
   are therefore challenged by design, which will probably break the 5% limit (D-027). Measured in M3.
-- **PRIV-12 (real, high)**: the caller supplies the user ID, and a repeated `eval_id` returns the answer stored for the session, not for
-  that question (`engine/core/orchestrator.py:357`). Fix: 21.
+- **PRIV-12**: fixed, see below.
 - **PRIV-17 (real, medium)**: skipping batch numbers should add half a strike, but it is never saved
   (`engine/core/orchestrator.py:168`, `:285` change a local copy), and the gap clears the typing collected so far. Fix: 22.
 - **PRIV-18 (real, medium)**: the `teleport_speed` rule can't fire: it needs more than 9 px/ms (`engine/core/models/mouse.py:110`), but
@@ -160,14 +160,15 @@ Entry format:
   not a hard block (D-014, D-058).
 
 ## P-012: Anyone can forge the telemetry
-- **Status**: Open, fix planned in issues 21 and 22. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
+- **Status**: Made harder in issue 21, the rest is planned in issue 22. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
   allowed for 10 of 10 new users, and a new session ID cleared the strikes. Not a detection rate: one script, new users only.
 - **What we saw**: the browser builds the keystroke and mouse events and the server trusts them. An attacker can post
   human-looking events straight to `/stream/*` with no browser, then call the gated action, and can pick a new
   session id to reset strikes and trust.
 - **Why it matters**: this is attack level L4. Commercial products have the same problem and only make it expensive.
-- **Fix**: planned: the app's backend becomes the only caller and starts every session (D-055, which replaces the signed
-  batches planned first). Good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
+- **Fixed in issue 21** (`8d48b77`): the app's backend is the only caller and starts every session (D-055, which replaces the signed
+  batches planned first). A caller can't name its own session, and another user or device in one is refused.
+- **Still open**: strikes don't follow the device into a new session yet (issue 22). Good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
   periods regardless.
 
 ## P-011: The auditor can be talked into lifting a ban
@@ -178,13 +179,6 @@ Entry format:
   leads to the ban being deleted (`auditor/api/agents/enforcer.py:178`, `r.delete(f"blacklist:{user_id}")`).
 - **Fix**: planned: the LLM can only confirm, escalate or recommend; only a human lifts a ban; validated structured
   output; an injection test suite with a pass rate before and after (D-012). The AI's own part is M1b (D-054).
-
-## P-010: The ML service has no authentication
-- **Status**: Open, fix planned in issue 21. From the audit; shown by running it (2026-12-27, `026b149`). On the local stack only this
-  computer can reach the engine.
-- **What we saw**: `engine/main.py` has no auth on any route, and CORS allows every origin and header (`:86`, `:89`). Anyone who
-  can reach port 8000 can send events for any user: trigger a 5-minute ban, or feed their typing model bad data.
-- **Fix**: planned: service-to-service authentication; the browser talks to the host app, which talks to Sentinel.
 
 ## P-009: Pending and deactivated users keep API access
 - **Status**: Open. From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
@@ -261,6 +255,42 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-010: The ML service had no authentication
+- **Status**: Fixed (verified by tests and the attack study, `8d48b77`, issue 21). From the audit; shown by running it (2026-12-27, `026b149`).
+- **What we saw**: `engine/main.py` had no auth on any route, and CORS allowed every origin and header. Anyone who could reach the port could
+  send events for any user: trigger a 5-minute ban, or feed their typing model bad data.
+- **Fix**: an app key for everything but `/health`, no CORS rule, and sessions that the app starts for one user and one device (D-055, D-064).
+- **How we know it's fixed**: `engine/tests/test_app_keys.py`; the 3 attack tests that failed pass. A stranger's 300 keystrokes teach the victim's
+  model nothing.
+- **Limit**: it closes the door for strangers. Whoever has the key can speak for every user of the app.
+
+## PRIV-12: The caller chose the user, and an old answer fitted a new question
+- **Status**: Fixed (verified by tests and the attack study, `8d48b77`, issue 21).
+- **Found**: 2026-12-27, a code review before M1; real, high.
+- **What we saw**: every request named its user freely, also in the middle of someone else's session. And a repeated `eval_id` returned an
+  answer without looking at the question: an ALLOW for viewing a balance was given to a withdrawal.
+- **Cause**: the engine stored only *that* an `eval_id` was answered, and then returned the session's **last** answer. So even the same question
+  could get the answer of another one that came in between.
+- **Fix**: a session has one owner; each answer is kept with a hash of its question (D-064).
+- **How we know it's fixed**: `engine/tests/test_app_keys.py`, `attacks/security/test_priv12_repeated_question.py`.
+- **Lesson**: "already answered" is only useful next to what was asked and what was said.
+
+## P-051: After the update, not even `docker compose stop` worked
+- **Status**: Explained, not changed.
+- **Found**: 2026-12-28, agent, stopping a test database after adding `SENTINEL_APP_KEY` to `compose.yaml`.
+- **What we saw**: every `docker compose` command, also `stop` and `down`, ended with "required variable SENTINEL_APP_KEY is missing".
+- **Cause**: Compose fills in the whole file before it does anything, and an older `.env` lacks the new setting. The strict form is on purpose:
+  without it the engine would get an empty key.
+- **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. The message says so, and so does the top `README.md`.
+
+## P-052: Tests that compare all of Redis failed when an entry ended meanwhile
+- **Status**: Fixed (the tests of `test_bad_input.py` and `test_app_keys.py` pass together, issue 21).
+- **Found**: 2026-12-28, agent: 33 tests of `test_bad_input.py` failed, others in each run.
+- **Cause**: they read all of Redis before and after a request. Kept answers end after 60 seconds, and those of earlier tests ended in between. Before
+  issue 21, a question without events left no kept answer, so it didn't show.
+- **Fix**: each of these tests starts with an empty test database (Redis number 15, used by tests only).
+- **Lesson**: a test that looks at everything must own everything it looks at.
 
 ## P-037: Typing between two batches was lost after each full window
 - **Status**: Fixed in issue 19. Closed.
@@ -504,7 +534,7 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | V-4 | High | Payment approval not atomic, no balance check | P-008 | Payouts app |
 | V-3 | High | Pending and deactivated users keep access | P-009 | Payouts app |
 | V-2 | Medium | Behavioural step-up enforced only in the browser | P-009 | Payouts app: the server enforces it |
-| ML-6 | High | No authentication; CORS `*` | P-010 | M1, issue 21 |
+| ML-6 | High | No authentication; CORS `*` | P-010 | Fixed in issue 21 |
 | A-1 | High | The AI's answer can lift a ban | P-011 | M1, issue 24; the prompts in M1b |
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | M1, issue 22 |
 | ML-1 | High | Lost updates in session state | - | M1, issue 25 |
@@ -512,14 +542,14 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: M1, issue 20. Loading: M2a |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | M1, issue 25 |
 | ML-7 | Medium | `pickle.loads` on database content | - | M2a |
-| ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | M1, issue 21 |
+| ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |
 | ML-9 | Low | Rate limit and ban check let requests through on Redis errors | - | M1, issue 25 |
 | ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |
 | ML-11 | Info | Cold start challenges every gated action | PRIV-10 | M3 measures |
 | ML-12 | Info | `mfa_status` is never used in scoring | - | Not used for trust (D-056) |
 | V-5 | Medium | Sentinel's address defaults to the backend's own port | - | Payouts app |
 | V-6 | Medium | Step-up "idle" timeout doesn't slide | - | Payouts app |
-| V-7 | Medium | Client controls IP, device ID and session ID | P-012 | M1, issue 21; payouts app |
+| V-7 | Medium | Client controls IP, device ID and session ID | P-012 | The session ID: fixed in issue 21. What the app passes on: payouts app |
 | V-8 | Low | Noisy logs with user data | - | Payouts app |
 | V-9 | Info | New Sentinel session per page | - | Payouts app |
 | V-10 | Low | ERP simulator state per process | - | Dropped with the old demo app |

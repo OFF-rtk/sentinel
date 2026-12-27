@@ -14,12 +14,20 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
         own, from the second click on.
     *   **Typing model** (`KeyboardAnomalyModel`): scores how much typing differs from what the user's model learned.
 
+### 1a. Callers who are not the app
+*   **Attack**: sending events or questions straight to the engine, for any user, in any session.
+*   **What the code does**: without the app key every request but `/health` is refused, and nothing is stored. The app starts each session
+    for one user and one device, and the engine refuses any other in it. No page in a browser may call.
+*   **What stays**: someone who is logged in to the app can still send invented events *through* it. The key shows which app asks, not that a
+    person typed (P-012). Whoever has the key can speak for every user, so it stays on the app's server.
+
 ### 2. Replay Attacks
 *   **Attack**: Recording a real human's session and replaying it later to bypass behavioral checks.
 *   **Characteristics**: Valid "human" data, but identical to a previous session.
 *   **What the code does**:
     *   **Batch order**: `batch_id` must rise within a session. A repeated or older batch is refused with a 400.
-    *   **Repeated evaluation**: an `eval_id` that was already answered is not evaluated again, for 60 seconds.
+    *   **Repeated evaluation**: an `eval_id` that was already answered is not evaluated again, for 60 seconds. Its answer is only given to the same
+        question; another one gets a 409.
 
 ### 3. Mimicry / Generative Bots
 *   **Attack**: Advanced AI (e.g., generative adversarial networks) treating mouse generation as a pathfinding problem to "look human."
@@ -52,7 +60,7 @@ When Sentinel issues a BLOCK:
 
 ## Assumptions
 
-*   **Secure Transport**: We assume TLS between Client and Orchestrator.
+*   **Secure Transport**: We assume TLS between the app's backend and the engine. The app key crosses that connection.
 *   **Client Integrity**: We assume the client-side JavaScript is not fully reverse-engineered to suppress all events.
 
 ## Failure Modes

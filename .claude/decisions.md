@@ -63,6 +63,7 @@ developer), **Open** (not decided).
 | D-059 | Not sure means CHALLENGE; no record means no answer | Accepted |
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
+| D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
 
 ---
 
@@ -599,3 +600,21 @@ developer), **Open** (not decided).
   batch, against 1. What counts as a complete key press is issue 20.
 - **Cost**: users reach 50 windows sooner, and with them the strict typing model of P-039. Decisions change; the list is in
   `engine/tests/test_same_decisions.py`.
+
+## D-064: How the app key, a session's owner and an answer's question are checked
+- **Proposed**: agent, 2026-12-28 (issue 21), within the approved plan of M1 (D-055). **Status**: Proposed; accepted when the PR is merged.
+- **The key**: `Authorization: Bearer <key>`, checked before the body is read, for every address but `/health`. The engine keeps only its SHA-256
+  and compares hashes in constant time. It doesn't start with a missing key or one under 32 characters. *Rejected*: starting without a key
+  and a warning (a forgotten setting would open the engine again); a slow password hash (the key is 24 random bytes, nobody can try them all).
+- **The session**: its user and device are stored in the session itself, so they can't end at different times. 404 for a session nobody
+  started, 403 for another user or device. *Rejected*: letting the app choose the ID (it could be guessed or used twice).
+- **A question that leaves out the device of its session is refused.** *Rejected*: filling in the session's device. The record would then say
+  something the app didn't. A session may be started without a device; how such a question is judged is issue 23.
+- **The answer** is kept 60 seconds with a SHA-256 of the whole question, session and times included. Same: same answer. Different: 409.
+  *Rejected*: comparing only action, amount and target (a field added later would be forgotten); judging the second question anew (the app
+  would not notice its mistake).
+- **Limits**: a banned user's questions count too, 10 a second per session. *Rejected*: a limit on new sessions. Counted per user, a thief
+  could use up the owner's; counted per device, a thief names another device. Issue 22 limits what a blocked session records.
+- **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
+- **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
+  opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.

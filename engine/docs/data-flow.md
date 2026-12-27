@@ -5,7 +5,9 @@ How an event gets from the user's hand to a decision.
 ## 1. Telemetry Ingestion
 **File**: `main.py` (FastAPI)
 
-Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
+The app's backend starts a session with `POST /sessions`. Data then enters via `POST /stream/mouse` or `POST /stream/keyboard`.
+*   **Who asks**: without the app key a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
+    belongs to another user a 403.
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check the types, and that
     `batch_id` is 1 or more.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
@@ -63,7 +65,8 @@ The `SentinelOrchestrator` class manages the lifecycle:
 ## 6. Decision Output
 
 When `POST /evaluate` is called:
-1.  A banned user gets BLOCK at once, and an unknown session CHALLENGE with risk 0.5. Otherwise: read the session, typing and mouse state from Redis.
+1.  Check the key, whose session it is, and the limit per second. A banned user then gets BLOCK at once. A question already answered
+    under its `eval_id` gets the same answer; another question with that `eval_id` gets a 409. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.
 4.  Apply TOFU (Trust On First Use): a new device of a user without a remembered context adds no risk.

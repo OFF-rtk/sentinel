@@ -3,6 +3,36 @@
 **Base URL**: `http://127.0.0.1:8100` on the local stack (inside its container the engine listens on port 8000)
 **Version**: 2.1.0
 
+## Who may call
+
+**Only the backend of your app calls the engine, never a page in a browser** (D-055). Every request except `GET /health` carries the
+app key:
+
+```http
+Authorization: Bearer <SENTINEL_APP_KEY>
+```
+
+`scripts/create-env.sh` makes the key and writes it to `.env`; the engine reads it from its environment and doesn't start
+without one of at least 32 characters. Without the right key every address answers `401 Unauthorized`, before the body is read, and
+nothing is stored. That includes `/docs` and `/openapi.json`. There is no CORS rule, so a browser refuses to let a page read an answer.
+
+## Start a session
+`POST /sessions`, after the user logged in to your app:
+
+```json
+{ "user_id": "string", "device_id": "string, or left out when you don't know it" }
+```
+
+**Response**: `201 Created` with `{ "session_id": "ses_..." }`. The engine chooses the ID. Keep it on your server, in your own login session.
+It ends 30 minutes after its last use.
+
+A session belongs to that user and that device. Every batch and question in it is checked before anything is stored:
+
+*   `404 Not Found`: nobody started this session, or it has ended. Start a new one.
+*   `403 Forbidden`: the session belongs to another user, or the question names another device. Leaving the device out of a question
+    also counts as another one, when the session has one.
+*   `503 Service Unavailable`: the session storage (Redis) can't be reached. For batches and `POST /sessions` only.
+
 ## 1. Biometric Streaming
 
 The app sends the events here while the user works. The engine processes each batch before it answers, and never returns
@@ -14,7 +44,7 @@ a decision here.
 **Payload**:
 ```json
 {
-  "session_id": "uuid",
+  "session_id": "ses_...",
   "user_id": "string",
   "batch_id": 1,
   "events": [
@@ -30,7 +60,7 @@ a decision here.
 **Payload**:
 ```json
 {
-  "session_id": "uuid",
+  "session_id": "ses_...",
   "user_id": "string",
   "batch_id": 1,
   "events": [
@@ -62,7 +92,7 @@ Used synchronously at decision points (login, payment approval, admin actions).
 **Payload**:
 ```json
 {
-  "session_id": "uuid",
+  "session_id": "ses_...",
   "request_context": {
     "ip_address": "203.0.113.45",
     "user_agent": "Mozilla/5.0 ...",
@@ -96,8 +126,8 @@ Used synchronously at decision points (login, payment approval, admin actions).
 
 - A user with an active ban gets `BLOCK` with risk 1.0, mode `BANNED`, and the seconds left in `ban_expires_in_seconds`.
   In every other answer that field is `null`.
-- A `session_id` without any stored batch gets `CHALLENGE` with risk 0.5.
-- The same `eval_id` within 60 seconds is not evaluated again.
+- The same question with the same `eval_id` gets the same answer again, for 60 seconds. Every field counts as part of the question, also the
+  session and the time in it. Another question with that `eval_id` gets a `409 Conflict`, so an answer can't be used for something else.
 
 **Side Effects**:
 - On `BLOCK`: Sets a provisional 5-minute ban in Redis (`blacklist:{user_id}`).
@@ -106,13 +136,14 @@ Used synchronously at decision points (login, payment approval, admin actions).
 
 ## Error Handling
 
-For `/evaluate`:
+For `/evaluate`, besides the answers under [Who may call](#who-may-call) and [Start a session](#start-a-session):
 
+*   `409 Conflict`: this `eval_id` was used for another question.
 *   `422 Unprocessable Entity`: a field is missing or has the wrong type.
-*   `429 Too Many Requests`: more than 10 evaluations in a second for this session.
+*   `429 Too Many Requests`: more than 10 evaluations in a second for this session, also while the user is banned.
 *   `500 Internal Server Error`: the evaluation failed. The app decides what to do then.
 
 When Redis is away, the engine answers `CHALLENGE` with risk 0.5 after a few seconds
 ([architecture.md](architecture.md#when-redis-is-away)).
 
-For full OpenAPI specifications, visit `/docs` on the running API instance.
+The OpenAPI description is at `/openapi.json`, with the key: `curl -H "Authorization: Bearer $SENTINEL_APP_KEY" http://127.0.0.1:8100/openapi.json`.
