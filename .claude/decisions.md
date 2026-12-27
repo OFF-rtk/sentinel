@@ -36,6 +36,18 @@ developer), **Open** (not decided).
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
 | D-029 | How the local stack and its database are set up | Accepted |
 | D-030 | The location file is optional and added by hand | Accepted |
+| D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Accepted |
+| D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Accepted |
+| D-033 | A block stops the session; the account and the device only get stricter | Accepted |
+| D-034 | A rule per action for when Sentinel can't answer: allow, own proof, hold | Accepted |
+| D-035 | The limits of D-027 are counted per genuine session, with the sample size | Accepted |
+| D-036 | Keeping times, and volunteers' recordings never in the public repo | Accepted |
+| D-037 | Analysts see only their apps; the platform admin sees all, recorded | Accepted |
+| D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Proposed |
+| D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Accepted |
+| D-040 | While recording, decisions are saved and not enforced | Accepted |
+| D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
+| D-042 | Typed characters may be sent for Sentinel's own challenge sentence only, checked and never stored | Accepted |
 | D-045 | New audit records wait for the auditor in a queue in Postgres | Proposed |
 | D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Proposed |
 | D-050 | What the checks on every pull request are | Proposed |
@@ -137,6 +149,7 @@ developer), **Open** (not decided).
   3. Details held back until fixed (D-026).
   4. Details held back until fixed (D-026).
   5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
+     One exception, for Sentinel's own challenge sentence: D-042.
   6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
      traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
 - **Why**: Sentinel should do what it sets out to do.
@@ -280,6 +293,7 @@ developer), **Open** (not decided).
 - **Decision**: the order becomes M0 foundation → M1 security fixes → M2 platform and payouts app → **M3 baseline** →
   M4 detection improvements → M5 production run. The baseline is measured on the payouts app under the DraftKings
   attack, not on lab data, so every later version is compared on the same thing.
+- **Amended** 2026-12-27 by D-041: M2 is split into M2a, the platform, and M2b, the payouts app. The order stays.
 - **How the comparison stays fair**:
   1. **Tag `v2.1`** at the import, before anything in `engine/` or `auditor/` changes.
   2. **Record once, replay many times**: the attack runs and the genuine sessions on the payouts app are recorded,
@@ -365,6 +379,48 @@ developer), **Open** (not decided).
 - **Rejected**: downloading during the build. Every build, also in CI, would need the key, and the key could end up in
   the image.
 
+## D-031 to D-041: The system design
+- **Proposed**: agent, 2026-12-27 (issue 7). **Decided**: developer, 2026-12-27, passed on by the coordinator.
+  **Status**: Accepted, except D-038, which stays Proposed until the developer approves the design. The options, what
+  changes with another answer, and the reasons are in
+  [the open questions](../specs/000-system/open-questions.md): Q1 to Q7 are D-031 to D-037, Q8 to Q10 are D-039 to D-041.
+- **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
+  use a new, published contract from M2. *Rejected*: fitting a product into formats that may not change.
+- **D-032** settles v2 D-022. Before money moves only the app's own proof counts, at least until M4 (confirmed by the
+  developer, 2026-12-27). For the payouts app that is the code of D-039. *Rejected*: only the typing challenge; only the app's own proof.
+- **D-033**: after a block the device is treated more strictly, not blocked (confirmed by the developer, 2026-12-27).
+  *Rejected*: blocking the whole account (the owner loses access as well); refusing the device (easily renewed,
+  and shared computers suffer); only the session. Depends on D-039.
+- **D-034**: login asks for the app's own proof, money waits, the rest is allowed; an app can change it. *Rejected*: one
+  rule for everything.
+- **D-035** makes D-027 measurable. *Rejected*: per action (flattering); per user (needs hundreds of people).
+- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings
+  stay on the developer's laptop, with at most one encrypted copy outside it (developer, 2026-12-27), until the project
+  ends or the person withdraws; then both go. Agent assumptions: the laptop's own files are encrypted too, and what is
+  made from a recording (level L4) is as private. *Rejected*: publishing them.
+- **D-037** settles v2 D-024. *Rejected*: only the developer; only each app's own people.
+- **D-038** settles v2 D-025 to D-027: waiting reviews and models live in Postgres, live state in Redis, and the engine
+  checks app keys itself. It adds one shared mailbox table to the logins of D-029. *Rejected*: a message broker, a gateway
+  and a model service, more to run than one laptop and one developer need. *Changes if* a speed test shows a need.
+- **D-039** adds to D-019, which leaves passkeys for later. *Rejected*: a code by email; passkeys first; none.
+- **D-040**: *Rejected*: enforcing, because a recording then ends where one version stopped it.
+- **D-041** amends the order in D-024: M2 becomes M2a, the platform, then M2b, the payouts app. The names are the
+  coordinator's, so that M3 to M5 keep their numbers. *Rejected*: one milestone of several weeks.
+- Details around these answers, such as what an account without a second proof may do, are agent assumptions, marked in the
+  spec and the open questions.
+
+## D-042: Characters of Sentinel's own challenge sentence may be sent
+- **Proposed**: agent, 2026-12-27 (issue 7). **Decided**: developer, 2026-12-27, passed on by the coordinator.
+  **Status**: Accepted. An exception to D-012 point 5; everything else in that point stays.
+- **Decision**: in Sentinel's typing challenge, the browser may send a typed character where it matches the sentence
+  Sentinel shows. The engine checks it and never stores it. Any other character typed there is sent only as "wrong". In
+  every field of an app, D-012 point 5 holds without exception.
+- **Why**: the engine has to check that its sentence was typed. It wrote the sentence, so a matching character tells it
+  nothing new about the person.
+- **Rejected**: sending no characters (the engine would have to take the browser's word that the sentence was typed);
+  sending everything typed there (someone may type something private into the wrong box).
+- **Limit**: a bot that reads the page can send the right characters too. The check shows a fresh answer, not a human.
+
 ## D-045: New audit records wait in a queue in Postgres
 - **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Status**: Proposed, until the developer merges the PR.
 - **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor reviews them one by one.
@@ -384,6 +440,8 @@ developer), **Open** (not decided).
     no second strike. After it has expired, or when the stop falls inside setting the ban, a second strike is possible.
     A pardon is judged again too.
 - **Why**: works on any Postgres, the engine is unchanged, and a record waits when the auditor is down.
+- **Later**: this is what runs now. The mailbox in the system design (M2a) holds only flagged cases, and the engine adds
+  them itself.
 - **Without a Groq key** the auditor starts, sends nothing, and the trace of a flagged record says why it has no verdict.
 
 ## D-046: The dashboard's login and live feed

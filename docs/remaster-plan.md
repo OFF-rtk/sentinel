@@ -18,7 +18,8 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 |---|---|---|
 | M0 | Foundation | "One repo, full history, a method" |
 | M1 | Security fixes | "Fixing the holes my audit found" |
-| M2 | The platform and the payouts app | "Sentinel is now a product: here's a marketplace using it" |
+| M2a | The platform (D-041) | "Sentinel is now a product: another app can connect" |
+| M2b | The payouts app | "Here's a marketplace using it" |
 | M3 | **Baseline on the real attack** | **"I ran the 2022 DraftKings attack against my security engine. Here's what held."** |
 | M4 | Detection improvements | "v2.1 vs v3 on the same attack" |
 | M5 | Production run | "Deployed, load-tested, traced" |
@@ -68,11 +69,11 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
     Supabase. Lint and type checks. Required to pass before merge.
 
 **The system spec and design**
-17. Rewrite `specs/000-system/spec.md` from the recovered v2 spec, updated for: Sentinel as a product any app
+17. ✅ Issue 7, waits for your approval: rewrite `specs/000-system/spec.md` from the recovered v2 spec, updated for: Sentinel as a product any app
     connects to (D-016), the payouts dashboard (D-003), the DraftKings case (D-002), the measurement order (D-024),
     production grade (D-012).
-18. A new system design diagram for your approval (rewritten from the recovered v2 diagram into
-    `docs/architecture/`), then the decisions it needs.
+18. ✅ Issue 7, waits for your approval: the system design with diagrams, `docs/architecture/system-design.md`, and the
+    decisions it needs (D-031 to D-042, all but D-038 accepted; `specs/000-system/open-questions.md`).
 19. `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
 20. Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
 
@@ -105,6 +106,8 @@ detection by comparing `v2.1` with the fixed version.
 ---
 
 ## M2: The platform and the payouts app
+
+*Split in two (D-041): **M2a**, the platform (37 to 40), then **M2b**, the payouts app (41 to 47).*
 
 **Sentinel as a product (D-016)**
 37. Tenants: each connecting app has API keys, its own data kept apart, and its own settings (sensitive actions,
@@ -163,8 +166,8 @@ detection by comparing `v2.1` with the fixed version.
 61. Population signals for credential stuffing: failed logins across many accounts, one behaviour across many
     sessions (DraftKings phase A).
 62. Learning only from verified sessions; models trained offline, versioned, with rollback.
-63. `dk-2022` phases B (L3: human-like mouse curves with tools like `ghost-cursor`) and C (L4: replays), L5, and
-    held-out bot families; 2–3 rounds of building a bot to beat the current detector.
+63. `dk-2022` phases B (L3: human-like mouse curves with tools like `ghost-cursor`) and C (L4: replays),
+    behaviour data made up without a browser, and held-out bot families; 2–3 rounds of building a bot to beat the current detector.
 64. **Rerun `dk-2022` in full: `v2.1` → fixed → improved, on the same recordings.** Case study Results completed.
 
 ---
@@ -187,5 +190,5 @@ detection by comparing `v2.1` with the fixed version.
 | When | Question | Recommendation |
 |---|---|---|
 | M2 plan | Payment provider: Stripe test mode or a full mock | Stripe test mode for the real integration, a mock for bot runs |
-| M3 plan | How many volunteers, and consent wording for recording | At least 5 people, timing-only data, a clear consent screen |
+| M3 plan | How many volunteers, and consent wording for recording | At least 5 people, timing-only data, a clear consent screen. Too few to show the 0.5% limit: see Q5 in `specs/000-system/open-questions.md` |
 | M5 plan | Hosting provider | Decided by current free-tier limits, checked at the time |

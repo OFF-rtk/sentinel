@@ -35,6 +35,10 @@ Older records cite paths in the earlier repos: `sentinel-core/x` is `engine/x` h
 The code is reworked behind frozen contracts; the baseline is measured on the payouts app under the DraftKings attack,
 with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 
+## Where the whole system is described
+`specs/000-system/spec.md` (what and why) and `docs/architecture/system-design.md` (parts, contracts, failure, and which
+milestone brings what). They describe the goal; the engine and auditor docs describe what runs now.
+
 ## Known facts about the code (checked 2026-12-27)
 - About 20 hand-set thresholds in `engine/core/orchestrator.py` (lines 51–92), none backed by data.
 - Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and a type check (`.github/workflows/checks.yml`, D-050); the auditor and the dashboard are not checked yet.
