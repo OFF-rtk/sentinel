@@ -101,7 +101,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low.
 - **Suggested fix**: use the server's clock.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. For three people, a batch dated an hour ahead leaves the bad score at 1.0, the same as with the right date. The last window alone scores 0.33 to 0.41. This test was replaced in issue 19 (`d422d57`), so it ran on `c1c3696`, with the same product code.
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. For three people, a batch dated an hour ahead leaves the bad score at 1.0, the same as with the right date. The last window alone scores 0.33 to 0.41. This test was replaced in issue 19 (`d422d57`), so it ran again on `d270d26`, with the same product code. The batch is accepted (204), because a clock that is wrong by hours must still work.
 
 ### PRIV-3: with the database down, an unknown device is trusted
 - **What we did**: removed the device list from Redis (as after an empty restart) and stopped Postgres, then an unknown device asked for a withdrawal.
