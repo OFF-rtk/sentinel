@@ -1,20 +1,20 @@
 """The combined takeover (PRIV-20 + PRIV-35) on 10 new accounts, set up exactly as in the first run, with 10 different generated strangers."""
 import unittest
 from common import *
-from test_priv20_priv35_takeover import EV, owner_account
+from test_priv20_priv35_takeover import EV, ask_as_stranger, owner_account
 from test_trained_by_stranger_priv04_priv05 import style
 
 ACCOUNTS = 10
 
 
 def withdraw(user, make, seed, warm_up):
-    s, steps = new_id("stranger"), []
+    s, steps = start_session(user, None if warm_up else "strangers_device"), []
     stream("mouse", s, user, clicks(1, 12))
     for _ in range(15 if warm_up else 0):
         steps.append(evaluate(s, user, device=None, action="view_page").json()["decision"])
         time.sleep(0.12)
     stream("keyboard", s, user, make(seed))
-    r = evaluate(s, user, device="strangers_device").json()
+    r = ask_as_stranger(s, user)
     return r["decision"], round(r["risk"], 3), steps.count("ALLOW")
 
 
@@ -24,7 +24,8 @@ class TenAccounts(unittest.TestCase):
         for i in range(ACCOUNTS):
             hold, gap = rng.uniform(60, 200), rng.uniform(60, 320)
             make = style(hold, hold * rng.uniform(0.1, 0.3), gap, gap * rng.uniform(0.2, 0.5))
-            u, s = owner_account(), new_id("s")
+            u = owner_account()
+            s = start_session(u, "owners_device")
             stream("keyboard", s, u, EV[1200:])
             owner = evaluate(s, u, device="owners_device").json()["decision"]
             straight = withdraw(u, make, 100 + i, False)

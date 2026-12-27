@@ -64,6 +64,7 @@ developer), **Open** (not decided).
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
+| D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
 
 ---
 
@@ -611,10 +612,31 @@ developer), **Open** (not decided).
 - **Keys**: of a key only its times and "is a correction" are kept. While it is down, a keyed hash of session ID, keystroke number and key
   stands for it, with a random secret that lives only in the running engine. The session ID is in it because without it, whoever reads Redis could
   type every letter in sessions of their own and compare (found in the review of PR 33: 9 of 9 letters). *What is left*: reading Redis and also
-  sending key ups into the victim's own session; app keys close that (issue 21). *Rejected*: only a category (two letters held at once can't be told apart, so their times get mixed up); a plain
+  sending key ups into the victim's own session; since issue 21 a session takes events only with the app key and for its own user (D-064). *Rejected*: only a category (two letters held at once can't be told apart, so their times get mixed up); a plain
   hash (there are so few keys that it can be guessed); a stored secret (whoever reads Redis could read that too).
 - **Complete key presses**: a typing window counts from 40 complete ones of its 50 keystrokes. *Agent assumption*: the one real recording has 44 to 49.
   It also changes decisions: a bot that leaves out key ups is no longer judged by its typing (P-041), and a held key that repeats no longer gives windows.
   In the reviewer's replay of 3 made-up people who hold Backspace for 2 seconds, 24 questions went from 12 ALLOW, 3 CHALLENGE and 9 BLOCK to 21, 3 and 0.
 - **Cost**: a key held down while the engine restarts is not matched, so that one key press is lost. With several engine processes this would
   happen often; today there is one.
+
+## D-064: How the app key, a session's owner and an answer's question are checked
+- **Proposed**: agent, 2026-12-28 (issue 21), within the approved plan of M1 (D-055). **Status**: Proposed; accepted when the PR is merged.
+- **The key**: `Authorization: Bearer <key>`, checked before the body is read, for every address but `/health`. The engine keeps only its SHA-256
+  and compares hashes in constant time. It doesn't start with a missing key or one under 32 characters. *Rejected*: starting without a key
+  and a warning (a forgotten setting would open the engine again); a slow password hash (the key is 24 random bytes, nobody can try them all).
+- **The session**: its user and device are stored in the session itself, so they can't end at different times. 404 for a session nobody
+  started, 403 for another user or device. *Rejected*: letting the app choose the ID (it could be guessed or used twice).
+  This also closes what D-063 left: whoever reads Redis can't find a held key by sending key ups into the victim's session, because that needs
+  the app key, which Redis doesn't hold. *What is left*: someone with the app key too. There is one key, so one app; keys per app come in M2a.
+- **A question that leaves out the device of its session is refused.** *Rejected*: filling in the session's device. The record would then say
+  something the app didn't. A session may be started without a device; how such a question is judged is issue 23.
+- **The answer** is kept 60 seconds with a SHA-256 of the whole question, session and times included. Same: same answer. Different: 409.
+  *Rejected*: comparing only action, amount and target (a field added later would be forgotten); judging the second question anew (the app
+  would not notice its mistake).
+- **Limits**: a banned user's questions count too, 10 a second per session. *Rejected*: a limit on new sessions. Counted per user, a thief
+  could use up the owner's; counted per device, a thief names another device. Issue 22 limits what a blocked session records.
+  So an app that starts very many sessions can still fill Redis (the rest of PRIV-22).
+- **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
+- **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
+  opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.

@@ -14,7 +14,8 @@ def docker(*a):
 
 class DatabaseDown(unittest.TestCase):
     def setUp(self):
-        self.user, s = new_id("known"), new_id("s")
+        self.user = new_id("known")
+        s = start_session(self.user)
         stream("keyboard", s, self.user, typing(145, seed=90))
         self.assertEqual(evaluate(s, self.user).json()["decision"], "ALLOW")  # the device is now known
         redis("DEL", f"PROFILE:{self.user}:devices")  # as if Redis had restarted empty: the database still knows it
@@ -27,7 +28,7 @@ class DatabaseDown(unittest.TestCase):
             time.sleep(0.5)
 
     def strange_device(self):
-        s = new_id("s")
+        s = start_session(self.user, "never_seen_device")
         stream("keyboard", s, self.user, typing(145, seed=91))
         return evaluate(s, self.user, device="never_seen_device").json()
 
@@ -43,7 +44,7 @@ class DatabaseDown(unittest.TestCase):
         self.assertNotEqual(r["decision"], "ALLOW", "a failed read was taken for a new user")
 
     def test_health_answers_quickly_while_a_question_waits(self):
-        s = new_id("s")
+        s = start_session(self.user)
         stream("mouse", s, self.user, clicks(1, 12))
         docker("stop", "-t", "2", PG)
         t = threading.Thread(target=evaluate, args=(s, self.user))

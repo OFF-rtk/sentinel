@@ -27,8 +27,8 @@ class Size(unittest.TestCase):
     def test_1_priv25_one_big_batch_does_not_hold_up_others(self):
         steps = []
         for keys in (150, 1000, 4000, 8000, 16000, 32000):
-            events, worst = typing(keys, seed=keys), 0
-            t = threading.Thread(target=stream, args=("keyboard", new_id("s"), new_id("u"), events))
+            events, worst, u = typing(keys, seed=keys), 0, new_id("u")
+            t = threading.Thread(target=stream, args=("keyboard", start_session(u), u, events))
             begin = time.time()
             t.start()
             while t.is_alive():  # others keep asking while the batch is worked on
@@ -48,10 +48,10 @@ class Size(unittest.TestCase):
             steps = []
             for size in (0, 1, 4, 6):
                 for _ in range(25):  # the feed shows the newest 25
-                    body = {"session_id": new_id("none"), "role": "seller", "mfa_status": "verified", "session_start_time": time.time() * 1000,
+                    body = {"session_id": start_session(u, None), "role": "seller", "mfa_status": "verified", "session_start_time": time.time() * 1000,
                             "request_context": {"ip_address": "203.0.113.10", "user_agent": "t", "endpoint": "/w", "method": "POST", "user_id": u},
                             "business_context": {"service": "payouts", "action_type": "withdraw", "resource_target": "demo", "transaction_details": {"note": "x" * (size * MB)}}}
-                    requests.post(f"{ENGINE}/evaluate", json=body, timeout=60)
+                    post("/evaluate", body)
                 time.sleep(2)
                 start = time.time()
                 try:
@@ -71,7 +71,8 @@ class Size(unittest.TestCase):
             sql(f"DELETE FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{u}'")
 
     def block(self):
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("mouse", s, u, clicks(3, 0))
         r = evaluate(s, u)
         return r.json()["decision"] if r.ok else r.status_code, bool(ban(u))
@@ -87,7 +88,8 @@ class Size(unittest.TestCase):
                 return all("OOM" in redis("SET", "sectest_probe", "x", "EX", 5) for _ in range(4) if not time.sleep(0.3))
             while sent < 400 and not full():
                 size = int(min(3 * MB, max((96 * MB - info()) / 3, 60_000)))
-                codes.add(stream("keyboard", new_id("s"), new_id("u"), [{"key": "x" * size, "event_type": "DOWN", "timestamp": time.time() * 1000}]).status_code)
+                u = new_id("u")
+                codes.add(stream("keyboard", start_session(u), u, [{"key": "x" * size, "event_type": "DOWN", "timestamp": time.time() * 1000}]).status_code)
                 sent += 1
             used = info() / MB
             after = self.block()

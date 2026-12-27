@@ -120,6 +120,11 @@ class SecurityEnforcement(BaseModel):
 # Simplified Evaluate Response (Per New Spec)
 # =============================================================================
 
+class SessionResponse(BaseModel):
+    """Answer of POST /sessions."""
+    session_id: str = Field(..., description="Goes with every batch and question of this session")
+
+
 class EvaluateResponse(BaseModel):
     """
     Simplified response for /evaluate endpoint.

@@ -1,11 +1,12 @@
 # Storage & State Management
 
 Sentinel separates "Hot State" (sessions and bans, in **Redis**) from "Cold State" (what must outlive a session, in
-**Postgres**). Both are reached through one address each, so a different host is only a different setting:
+**Postgres**). Both are reached through one address each, so a different host is only a different setting. The engine's settings:
 
 | Setting | Example | Without it |
 |---|---|---|
 | `REDIS_URL` | `redis://:password@127.0.0.1:6380/0` | The engine doesn't start |
+| `SENTINEL_APP_KEY` | made by `scripts/create-env.sh` | The engine doesn't start. It keeps only a hash of the key in memory, and stores it nowhere |
 | `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts, warns, and keeps no devices, models or audit log |
 
 On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at the top of the repo (D-017, D-018).
@@ -14,11 +15,11 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
-| `SESSION:{session_id}` | Engine | 30 min after the last use | Mode, strikes, trust score, last batch numbers, last decision |
-| `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and a mark for each key that is not up yet. Never which key it was (D-063) |
+| `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision. A session without a user can't be used |
+| `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and a mark for each key that is not up yet. Never which key it was (D-063). Only the session's own app and user can send the key up that fits a mark |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests per second: 20 stream batches and 10 evaluations a second |
-| `EVAL_DEDUP:{eval_id}` | Engine | 60 s | Marks an evaluation that was already answered |
+| `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
 | `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
 | `blacklist:{user_id}` | Engine (provisional) / Auditor (confirmed) | 5 min / 1 h / 24 h | Why the user is banned |
 | `global_strikes:{user_id}` | Auditor | 7 days | Strike counter |

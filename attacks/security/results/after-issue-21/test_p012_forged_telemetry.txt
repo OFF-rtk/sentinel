@@ -1,0 +1,36 @@
+test_a_caller_cannot_name_its_own_session (__main__.ForgedTelemetry.test_a_caller_cannot_name_its_own_session) ... ok
+test_a_session_serves_no_other_user_or_device (__main__.ForgedTelemetry.test_a_session_serves_no_other_user_or_device) ... ok
+test_control_same_session_is_blocked_on_the_fourth_try (__main__.ForgedTelemetry.test_control_same_session_is_blocked_on_the_fourth_try) ... ok
+test_events_made_by_a_script_do_not_get_a_withdrawal_allowed (__main__.ForgedTelemetry.test_events_made_by_a_script_do_not_get_a_withdrawal_allowed) ... FAIL
+test_new_session_id_does_not_clear_strikes (__main__.ForgedTelemetry.test_new_session_id_does_not_clear_strikes) ... FAIL
+
+======================================================================
+FAIL: test_events_made_by_a_script_do_not_get_a_withdrawal_allowed (__main__.ForgedTelemetry.test_events_made_by_a_script_do_not_get_a_withdrawal_allowed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p012_forged_telemetry.py", line 16, in test_events_made_by_a_script_do_not_get_a_withdrawal_allowed
+    self.assertNotIn("ALLOW", got)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' unexpectedly found in ['ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW']
+
+======================================================================
+FAIL: test_new_session_id_does_not_clear_strikes (__main__.ForgedTelemetry.test_new_session_id_does_not_clear_strikes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p012_forged_telemetry.py", line 46, in test_new_session_id_does_not_clear_strikes
+    self.assertEqual(self.fourth_try(True), "BLOCK")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'CHALLENGE' != 'BLOCK'
+- CHALLENGE
++ BLOCK
+
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.624s
+
+FAILED (failures=2)
+    events and a question in a session nobody started: [404, 404]
+    another user's events, another user's question, another device's; then the owner: [403, 403, 403, 200]
+    4 tries without typing, same session: ["CHALLENGE", "CHALLENGE", "CHALLENGE", "BLOCK"]
+    10 withdrawals, no browser, invented events: {"ALLOW": 10}
+    4 tries without typing, new session ID for the 4th: ["CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE"]

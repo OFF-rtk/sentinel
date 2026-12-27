@@ -67,6 +67,7 @@ services:
       DATABASE_URL: postgresql://sentinel_engine:${ENGINE_DB_PASSWORD}@postgres:5432/sentinel
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       SENTINEL_ENV: local
+      SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?run scripts/create-env.sh, it adds one} # only the app's backend knows it too
     ports:
       - "127.0.0.1:8100:8000"
     volumes:

@@ -24,6 +24,36 @@ def address(service, inside, normal):
 ENGINE = address("engine", 8000, 8100)
 
 
+def _app_key():
+    """The copy's app key, from its .env. None for a version before issue 21, which has none."""
+    env = pathlib.Path(STACK, ".env") if STACK else None
+    lines = env.read_text().splitlines() if env and env.exists() else []
+    return next((line.split("=", 1)[1] for line in lines if line.startswith("SENTINEL_APP_KEY=")), None)
+
+
+KEY = _app_key()
+
+
+def post(path, body, key=KEY, timeout=60):
+    """Asks the engine as the app does, with its key. key=None asks as a stranger."""
+    return requests.post(ENGINE + path, json=body, timeout=timeout, headers={"Authorization": f"Bearer {key}"} if key else {})
+
+
+def start_session(user, device="demo_laptop"):
+    """The app starts a session for this user and device. A version before issue 21 can't, there the caller invents the ID."""
+    r = post("/sessions", {"user_id": user, "device_id": device})
+    if r.status_code == 404:
+        return new_id("s")
+    if r.status_code != 201:
+        raise SystemExit(f"No session (HTTP {r.status_code}). Is SECTEST_STACK set? The app key is in its .env.")
+    return r.json()["session_id"]
+
+
+def decision(r):
+    """The engine's decision, or how it refused to give one."""
+    return r.json()["decision"] if r.ok else f"refused, HTTP {r.status_code}"
+
+
 def _exec(service, *cmd):
     name = f"{PROJECT}-{service}-1"
     out = subprocess.run(["docker", "exec", name, *cmd], capture_output=True, text=True, timeout=60)
@@ -80,17 +110,16 @@ def clicks(n=2, moves_before=0):
     return events
 
 
-def stream(kind, session, user, events, batch=1):
-    return requests.post(f"{ENGINE}/stream/{kind}", timeout=60,
-                         json={"session_id": session, "user_id": user, "batch_id": batch, "events": events})
+def stream(kind, session, user, events, batch=1, key=KEY):
+    return post(f"/stream/{kind}", {"session_id": session, "user_id": user, "batch_id": batch, "events": events}, key)
 
 
-def evaluate(session, user, device="demo_laptop", agent="Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", eval_id=None, action="withdraw", resource="demo_account", start=None, **ctx):
+def evaluate(session, user, device="demo_laptop", agent="Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", eval_id=None, action="withdraw", resource="demo_account", start=None, key=KEY, **ctx):
     body = {"session_id": session, "role": "seller", "mfa_status": "verified",
             "session_start_time": start or time.time() * 1000 - 60000, "client_fingerprint": {"device_id": device} if device else None, "eval_id": eval_id,
             "request_context": {"ip_address": "203.0.113.10", "user_agent": agent, "endpoint": "/withdraw", "method": "POST", "user_id": user, **ctx},
             "business_context": {"service": "payouts", "action_type": action, "resource_target": resource}}
-    return requests.post(f"{ENGINE}/evaluate", json=body, timeout=60)
+    return post("/evaluate", body, key)
 
 
 def show(label, value):
@@ -111,7 +140,7 @@ def trained(seed=1, times=4):
     """A user with a known device and a typing model past 50 windows."""
     u = new_id("trained")
     for i in range(times):
-        s = new_id("s")
+        s = start_session(u)
         stream("keyboard", s, u, typing(145, seed=seed * 1000 + i))
         evaluate(s, u)
     return u

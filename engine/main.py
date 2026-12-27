@@ -1,37 +1,45 @@
 """
 Sentinel Orchestrator API
 
-FastAPI application exposing:
+FastAPI application exposing, to callers with the app key:
+- POST /sessions → JSON response
 - POST /stream/keyboard → 204 (no body)
 - POST /stream/mouse → 204 (no body)
 - POST /evaluate → JSON response
 
-All endpoints implement rate limiting via Redis.
+Streams and questions have a limit per second, counted in Redis. GET /health needs no key.
 """
 
 from contextlib import asynccontextmanager
+import hashlib
+import hmac
 import logging
+import os
+import secrets
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, status, BackgroundTasks
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.orchestrator import (
     SentinelOrchestrator,
+    AnotherQuestionError,
     ReplayAttackError,
 )
 from core.schemas.inputs import (
     KeyboardStreamPayload,
     MouseStreamPayload,
     EvaluatePayload,
+    SessionPayload,
 )
-from core.schemas.outputs import EvaluateResponse, SentinelDecision
+from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
-from persistence.session_repository import SessionRepository
+from persistence.session_repository import SessionRepository, SessionState
 from persistence.audit_logger import AuditLogger
 
 
@@ -52,9 +60,20 @@ class AppState:
     orchestrator: SentinelOrchestrator
     repo: SessionRepository
     audit_logger: AuditLogger
+    app_key_hash: bytes  # the key itself is not kept
 
 
 state = AppState()
+
+MIN_KEY_LENGTH = 32
+
+
+def read_app_key() -> bytes:
+    """The hash of the app key from the environment. Without a good key the engine doesn't start."""
+    key = os.environ.get("SENTINEL_APP_KEY", "")
+    if len(key) < MIN_KEY_LENGTH:
+        raise RuntimeError(f"SENTINEL_APP_KEY is missing or shorter than {MIN_KEY_LENGTH} characters. To get one, delete its line in .env and run scripts/create-env.sh.")
+    return hashlib.sha256(key.encode()).digest()
 
 
 @asynccontextmanager
@@ -62,6 +81,7 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
     logger.info("Starting Sentinel Orchestrator API...")
+    state.app_key_hash = read_app_key()
     state.repo = SessionRepository()
     state.orchestrator = SentinelOrchestrator(repo=state.repo)
     state.audit_logger = AuditLogger()
@@ -155,14 +175,36 @@ async def refuse_unreadable(request: Request, error: StarletteHTTPException) -> 
     return await http_exception_handler(request, error)
 
 
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately for production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# =============================================================================
+# The App Key (FR-001): only the backend of a known app may ask
+# =============================================================================
+
+class AppKeyCheck:
+    """
+    Refuses every request without "Authorization: Bearer <the app key>", before its body is read. Only /health needs no key.
+    
+    There is no CORS rule on purpose: a browser doesn't call the engine, the app's backend does (D-055).
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] != "/health" and not self.has_key(scope):
+            refusal = JSONResponse({"detail": "A valid app key is needed"}, status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
+            return await refusal(scope, receive, send)
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def has_key(scope: Scope) -> bool:
+        given = [value for name, value in scope["headers"] if name == b"authorization"]
+        scheme, _, key = (given[0] if len(given) == 1 else b"").partition(b" ")
+        # Hashes have one length, so the time says nothing about the key's length either
+        same = hmac.compare_digest(hashlib.sha256(key).digest(), state.app_key_hash)
+        return same and scheme.lower() == b"bearer"
+
+
+app.add_middleware(AppKeyCheck)  # added last, so it runs first
 
 
 # =============================================================================
@@ -183,6 +225,50 @@ async def root():
 
 
 # =============================================================================
+# Sessions (FR-002): one user and one device each
+# =============================================================================
+
+STORAGE_AWAY = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The session storage can't be reached")
+
+
+@app.post("/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionResponse)
+async def start_session(payload: SessionPayload):
+    """Start a session for a user who logged in. It ends 30 minutes after its last use."""
+    session_id = f"ses_{secrets.token_urlsafe(32)}"
+    try:
+        state.repo.start_session(session_id, payload.user_id, payload.device_id)
+    except RedisError as e:
+        logger.error(f"Session start failed: {e}")
+        raise STORAGE_AWAY
+    return SessionResponse(session_id=session_id)
+
+
+def check_owner(session_id: str, user_id: str) -> SessionState:
+    """The session, if the app started it for this user. Raises RedisError when it can't be read."""
+    session = state.repo.get_started_session(session_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such session, or it has ended. Start one with POST /sessions")
+    if session.user_id != user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another user")
+    return session
+
+
+def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
+    """Before anything of a batch is stored: whose session it is, then the limit per second."""
+    try:
+        check_owner(payload.session_id, payload.user_id)
+    except RedisError as e:
+        logger.error(f"Session could not be read: {e}")
+        raise STORAGE_AWAY
+    
+    if not state.repo.check_stream_rate_limit(payload.session_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded (max 20 batches/sec)"
+        )
+
+
+# =============================================================================
 # Stream Endpoints (HTTP 204)
 # =============================================================================
 
@@ -195,12 +281,7 @@ async def stream_keyboard(payload: KeyboardStreamPayload):
     - Updates behavioral state
     - Never returns security decisions
     """
-    # Rate limiting
-    if not state.repo.check_stream_rate_limit(payload.session_id):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded (max 20 batches/sec)"
-        )
+    check_stream(payload)
     
     try:
         state.orchestrator.process_keyboard_stream(payload)
@@ -228,12 +309,7 @@ async def stream_mouse(payload: MouseStreamPayload):
     - Updates behavioral state
     - Never returns security decisions
     """
-    # Rate limiting
-    if not state.repo.check_stream_rate_limit(payload.session_id):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded (max 20 batches/sec)"
-        )
+    check_stream(payload)
     
     try:
         state.orchestrator.process_mouse_stream(payload)
@@ -262,11 +338,31 @@ async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
     Evaluate session risk and produce security decision.
     
     - Short-circuits on blacklisted users (returns BLOCK + TTL)
-    - Supports idempotency via eval_id
+    - Only in a session the app started, for its user and device
+    - The same eval_id and question within 60 seconds get the same answer; another question gets a 409
     - Returns ALLOW, CHALLENGE, or BLOCK
     - Adds up the weighted risks (weighted sum)
     - Writes an audit log record to Postgres after every call
     """
+    # ===== Whose session it is =====
+    try:
+        session = check_owner(payload.session_id, payload.request_context.user_id)
+    except RedisError as e:
+        logger.error(f"Session could not be read: {e}")
+        result = EvaluateResponse(decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None)
+        background_tasks.add_task(state.audit_logger.log, payload, result)
+        return result
+    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
+    if session.device_id != device_id:  # also when the question leaves out a device that the session has
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
+    
+    # Counted before the ban is answered: else a banned session writes records without end
+    if not state.repo.check_eval_rate_limit(payload.session_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded (max 10 evaluations/sec)"
+        )
+    
     # ===== Blacklist Short-Circuit =====
     user_id = payload.request_context.user_id
     try:
@@ -286,18 +382,13 @@ async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
     except Exception as e:
         logger.warning(f"Blacklist check failed: {e}")
     
-    # Rate limiting (10/sec for evaluate)
-    if not state.repo.check_eval_rate_limit(payload.session_id):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded (max 10 evaluations/sec)"
-        )
-    
     try:
         result = state.orchestrator.evaluate(payload)
         # Fire-and-forget audit log insertion
         background_tasks.add_task(state.audit_logger.log, payload, result)
         return result
+    except AnotherQuestionError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e))
     except Exception as e:
         logger.error(f"Evaluate error: {e}")
         raise HTTPException(

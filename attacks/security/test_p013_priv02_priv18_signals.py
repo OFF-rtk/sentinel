@@ -6,7 +6,8 @@ from common import *
 class Signals(unittest.TestCase):
     def test_person_using_the_keyboard_is_not_blocked(self):
         """Enter on a focused button makes the browser report a click without any mouse movement."""
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("keyboard", s, u, typing(145, seed=77))
         first = evaluate(s, u).json()["decision"]
         stream("keyboard", s, u, typing(145, seed=78), batch=2)
@@ -18,7 +19,8 @@ class Signals(unittest.TestCase):
 
     def test_cursor_jump_across_the_screen_is_flagged(self):
         """1,900 px in 5 ms (380 px/ms), far above the rule's limit of 9 px/ms."""
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         t, ev = time.time() * 1000 - 3000, []
         for i in range(12):
             ev.append({"x": 20 + i * 4, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": t + i * 17 + i % 4})
@@ -33,7 +35,8 @@ class Signals(unittest.TestCase):
 
     def test_last_location_is_saved_after_an_allow(self):
         """Impossible travel compares with the last place, so that must be stored somewhere it is read from."""
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("keyboard", s, u, typing(145, seed=79))
         d = evaluate(s, u).json()["decision"]
         saved = redis("GET", f"SESSION:{u}")

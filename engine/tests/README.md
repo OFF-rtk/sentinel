@@ -45,6 +45,8 @@ tests/
 ├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py and lost_key_up.py are run by hand
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
+├── test_app_keys.py         # Only known apps ask, one owner per session, one question per answer (integration)
+├── test_client_guide.py     # The sample client in docs/sentinel_middleware.md, run against the engine (integration)
 ├── test_location_file.py    # With and without the location file
 ├── test_version.py          # One version number, in the code and the docs
 ├── test_bad_input.py        # Bad requests are refused, typed text is stored nowhere (integration)
@@ -52,6 +54,12 @@ tests/
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)
 ```
+
+## The app key and sessions
+
+The engine refuses requests without the app key and sessions nobody started. `conftest.py` makes a new key for each run, and
+`app_client()` gives a client that sends it and starts a session under the name the test chose. Only `test_app_keys.py`
+and `test_client_guide.py` go through `POST /sessions`, as an app does.
 
 ## Test Categories
 

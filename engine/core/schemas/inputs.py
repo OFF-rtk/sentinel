@@ -207,6 +207,12 @@ class EvaluationRequest(BaseModel):
 # New Orchestrator API Schemas (Per Security Spec)
 # =============================================================================
 
+class SessionPayload(BaseModel):
+    """For whom the app starts a session. The engine chooses the session's ID."""
+    user_id: Id = Field(..., description="The user who logged in")
+    device_id: Optional[Text] = Field(None, description="The device they use; leave it out when the app doesn't know it")
+
+
 class KeyboardStreamPayload(BaseModel):
     """
     Stream payload for keyboard events with anti-replay protection.

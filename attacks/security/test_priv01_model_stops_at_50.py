@@ -10,7 +10,7 @@ class StopsAtFifty(unittest.TestCase):
     def teach(self, *windows):
         user = new_id("user")
         for i, n in enumerate(windows):
-            s = new_id("s")
+            s = start_session(user)
             stream("keyboard", s, user, typing(KEYS_FOR[n], seed=10 + i))
             evaluate(s, user)
         return user
@@ -19,7 +19,7 @@ class StopsAtFifty(unittest.TestCase):
         user, codes = self.teach(*windows), []
         learned = windows_learned(user)
         for i in range(3):
-            s = new_id("s")
+            s = start_session(user)
             codes.append(stream("keyboard", s, user, typing(145, seed=50 + i)).status_code)
             evaluate(s, user)
         show("windows learned, next 3 typing batches, windows learned then", [learned, codes, windows_learned(user)])

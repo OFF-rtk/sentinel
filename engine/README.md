@@ -86,7 +86,7 @@ The same behaviour is judged differently at second 1 than at minute 10.
 ⚠️ *Sentinel is a research-grade prototype, not a production authentication replacement.*
 
 ### Prerequisites
-- Docker & Docker Compose. No accounts and no keys.
+- Docker & Docker Compose. No accounts. The script below makes the passwords and the app key.
 
 ### Start it
 From the top of the repo (the first line is needed once):
@@ -95,7 +95,7 @@ From the top of the repo (the first line is needed once):
 bash scripts/create-env.sh
 docker compose up --build --wait
 ```
-API available at `http://127.0.0.1:8100`, with its reference at `/docs`. Postgres is on port 5433 and Redis on 6380,
+API available at `http://127.0.0.1:8100`, for callers with the app key ([how](docs/api.md#who-may-call)). Postgres is on port 5433 and Redis on 6380,
 all open to this computer only. Stop it with `docker compose down`; the data stays.
 
 Locations are "unknown" until you [add the location file](assets/README.md).
@@ -110,6 +110,8 @@ uv venv --python 3.11 && uv pip install -r requirements.txt
 ```
 
 ## API Overview
+Only the app's backend calls the engine, with the app key from `.env`.
+- `/sessions` — Starts a session for one user and one device
 - `/stream/*` — High-frequency async telemetry ingestion
 - `/evaluate` — Synchronous risk decision for sensitive actions
 

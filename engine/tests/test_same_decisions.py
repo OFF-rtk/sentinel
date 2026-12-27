@@ -25,6 +25,11 @@ Changed by issue 19 (P-037): typing goes on from one batch to the next, so sessi
   (P-039). v2.1 does the same as soon as it has 50 windows.
 - "takeover-bot": what the bot types is learned faster too, so it looks like the owner sooner. Issue 23 stops that.
 - "other-typist-*": the owner's model learned other windows before. One BLOCK becomes a CHALLENGE, the rest stays.
+
+Changed by issue 21: the app starts each session, so run_engine.py does that for this version.
+- "nothing-streamed": the session is known from its start, so it is judged like any other. The answer is still CHALLENGE, with
+  another risk and mode.
+- "too-fast": a banned user is limited too. On v2.1 all 12 questions within a second are answered, now the last 2 are refused.
 """
 
 import io
@@ -59,14 +64,16 @@ CHANGED_DECISIONS = {
     "takeover-bot": ("AAAAACCCC", "AAAAAAAAA"),
     **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
     **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},
+    "nothing-streamed": ("CC", "CC"),
 }
 # Their sessions now end calmly, so the device is saved as known. No other account gets or loses one.
 SAVED_DEVICE_NOW = {f"typist_{n}" for n in range(8)}
 # Without a database no model is stored, so only the sessions that wait for new typing differ.
 CHANGED_WHEN_DOWN = {
     "owner": ("CACACACBBBBB", "CAAAAAAAAAAA"),
-    **{name: change for name, change in CHANGED_DECISIONS.items() if name.startswith(("travel-", "typing-"))},
+    **{name: change for name, change in CHANGED_DECISIONS.items() if name.startswith(("travel-", "typing-", "nothing-"))},
 }
+LIMITED_NOW = "too-fast"
 
 
 def old_engine(folder):
@@ -122,6 +129,8 @@ def test_the_sessions_cover_what_matters(runs):
 
 def unchanged(part, entries, changed):
     """The entries of a part that have nothing to do with the changed sessions."""
+    if changed:  # a comparison with v2.1
+        changed = {*changed, LIMITED_NOW}
     names = {s: steps[0]["body"] for s, steps in all_sessions().items() if s in changed}
     users = {body.get("user_id") or body["request_context"]["user_id"] for body in names.values()}
     session_of = {"answers": lambda e: e[0], "logs": lambda e: e["actor"]["session_id"],
@@ -159,6 +168,13 @@ def test_only_the_listed_decisions_change(runs, before, after, changed):
 
     old, new = decisions(before), decisions(after)
     assert {name: (old[name], new[name]) for name in changed} == changed
+
+
+@pytest.mark.parametrize("before, after", [("old", "new"), ("old_down", "new_down")])
+def test_a_banned_user_is_limited_and_nothing_else_changes_for_them(runs, before, after):
+    old, new = ([a for a in runs[run]["answers"] if a[0] == LIMITED_NOW] for run in (before, after))
+    assert new[:-2] == old[:-2]
+    assert [a[3]["mode"] for a in old[-2:]] == ["BANNED"] * 2 and [a[2] for a in new[-2:]] == [429] * 2
 
 
 def test_only_the_listed_accounts_get_a_known_device(runs):
