@@ -9,7 +9,7 @@ Implements a sliding window with configurable stride for continuous streaming.
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from core.schemas.inputs import KeyboardEvent, KeyEventType
 
@@ -168,7 +168,7 @@ class KeyboardProcessor:
         }
         
         if DEBUG:
-            print(f"[PROCESSOR] Features extracted:")
+            print("[PROCESSOR] Features extracted:")
             for k, v in features.items():
                 print(f"[PROCESSOR]   {k}: {v:.4f}")
         

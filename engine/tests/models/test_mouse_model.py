@@ -8,9 +8,6 @@ and session-level strike tracking.
 
 import pytest
 
-from core.models.mouse import PhysicsMouseModel, MouseSessionTracker
-from core.processors.mouse import MouseProcessor
-from core.schemas.inputs import MouseEvent, MouseEventType
 
 
 # =============================================================================

@@ -6,10 +6,9 @@ Validates window thresholds, stride intervals, dwell/flight time calculations,
 and coffee break filtering.
 """
 
-import pytest
 
-from core.processors.keyboard import KeyboardProcessor, WINDOW_SIZE, WINDOW_STRIDE
-from core.schemas.inputs import KeyboardEvent, KeyEventType
+from core.processors.keyboard import WINDOW_SIZE, WINDOW_STRIDE
+from core.schemas.inputs import KeyEventType
 
 # Import helper from conftest
 from tests.conftest import make_keyboard_event as make_event

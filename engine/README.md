@@ -122,7 +122,10 @@ We use pytest for unit and integration testing.
 
 ```bash
 .venv/bin/pytest   # from engine/, with the stack running
+.venv/bin/mypy     # types
+uvx ruff@0.17.8 check ..   # lint, for the whole repo
 ```
+Every pull request runs the same three on GitHub.
 > Testing strategy: [docs/testing.md](docs/testing.md)
 
 ## Documentation

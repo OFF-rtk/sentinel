@@ -48,6 +48,7 @@ developer), **Open** (not decided).
 | D-040 | While recording, decisions are saved and not enforced | Accepted |
 | D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
 | D-042 | Typed characters may be sent for Sentinel's own challenge sentence only, checked and never stored | Accepted |
+| D-050 | What the checks on every pull request are | Proposed |
 
 ---
 
@@ -417,3 +418,17 @@ developer), **Open** (not decided).
 - **Rejected**: sending no characters (the engine would have to take the browser's word that the sentence was typed);
   sending everything typed there (someone may type something private into the wrong box).
 - **Limit**: a bot that reads the page can send the right characters too. The check shows a fresh answer, not a human.
+
+## D-050: The checks on every pull request
+- **Proposed**: agent, 2026-12-27 (issue 5). **Status**: Proposed.
+- **Decision**: one workflow, `.github/workflows/checks.yml`, with four checks: **Engine tests**, **Method tests**, **Lint**
+  and **Types**.
+  - The tests use Postgres and Redis from `compose.yaml`, with passwords made during the run. *Rejected*: GitHub's own
+    service containers, which need the images and settings written down a second time.
+  - Lint (`ruff.toml`) looks for mistakes, not style. *Rejected*: all of ruff's default rules (367 findings, mostly
+    style) and a formatter, which would rewrite most files while two issues are open.
+  - Types (`engine/mypy.ini`) cover the engine's own code, not its tests.
+  - Actions are named by commit, because a tag can be moved to other code.
+- **Not checked yet**: `auditor/`, because issue 4 is rewriting it. To switch it on after that merge: delete the "if" lines
+  of the jobs **Auditor** and **Dashboard**, delete `auditor` from `ruff.toml`, and give the auditor a type check.
+- **Why**: a rule that a machine checks doesn't depend on a session remembering it (US2).

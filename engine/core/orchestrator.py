@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import math
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
 from core.processors import KeyboardProcessor, MouseProcessor, NavigatorContextProcessor
@@ -400,8 +400,7 @@ class SentinelOrchestrator:
         from core.schemas.inputs import (
             EvaluationRequest, 
             UserSessionContext, 
-            ClientNetworkContext,
-            ClientFingerprint
+            ClientNetworkContext
         )
         
         # Convert ms timestamp to datetime

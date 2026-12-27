@@ -11,9 +11,8 @@ All endpoints implement rate limiting via Redis.
 
 from contextlib import asynccontextmanager
 import logging
-from typing import Optional
 
-from fastapi import FastAPI, HTTPException, status, Request, BackgroundTasks
+from fastapi import FastAPI, HTTPException, status, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
@@ -44,10 +43,10 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 class AppState:
-    """Application state container."""
-    orchestrator: Optional[SentinelOrchestrator] = None
-    repo: Optional[SessionRepository] = None
-    audit_logger: Optional[AuditLogger] = None
+    """Application state container. Its fields are set at the start, before the first request."""
+    orchestrator: SentinelOrchestrator
+    repo: SessionRepository
+    audit_logger: AuditLogger
 
 
 state = AppState()
@@ -203,7 +202,7 @@ async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
                 decision=SentinelDecision.BLOCK,
                 risk=1.0,
                 mode="BANNED",
-                ban_expires_in_seconds=max(ttl, 0)
+                ban_expires_in_seconds=max(ttl, 0)  # type: ignore[type-var]
             )
             # Still log the blocked attempt
             background_tasks.add_task(state.audit_logger.log, payload, result)

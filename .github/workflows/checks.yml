@@ -1,0 +1,135 @@
+# The checks on every pull request (issue 5, D-050). They need no account and no key: the containers
+# get passwords made here.
+#
+# The names below ("Engine tests", "Lint", ...) are required on main. Rename one and no PR can merge, because GitHub
+# keeps waiting for the old name. engine/tests/stack/test_checks.py guards the names and the other rules.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main] # what was merged, together
+
+permissions:
+  contents: read
+
+concurrency: # a new push to a PR stops the checks of the push before it
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV: uv==0.13.14
+
+jobs:
+  engine-tests:
+    name: Engine tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Get version 2.1, to compare decisions with
+        run: git fetch --depth=1 --no-tags origin tag v2.1
+      - name: Install
+        working-directory: engine
+        run: |
+          pipx install "$UV"
+          uv venv --python 3.11
+          uv pip install -r requirements.txt
+      - name: Start Postgres and Redis
+        run: |
+          bash scripts/create-env.sh
+          docker compose up --wait postgres redis
+      # These logs are public, so a failure shows the assertion and not what the engine printed.
+      # 80% is the limit of the old workflow, for the same three folders.
+      - name: Test
+        working-directory: engine
+        run: >-
+          .venv/bin/pytest --show-capture=no
+          --cov=core/models --cov=core/processors --cov=core/schemas --cov-config=.coveragerc
+          --cov-report=term --cov-fail-under=80
+
+  method-tests:
+    name: Method tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: pipx install "$UV"
+      - run: uv run --no-project --with pytest==9.0.2 pytest -q --show-capture=no .claude/skills/sentinel-sdlc/tests
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: pipx install "$UV"
+      - run: uvx ruff@0.17.8 check # rules and folders: ruff.toml
+
+  types:
+    name: Types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install
+        working-directory: engine
+        run: |
+          pipx install "$UV"
+          uv venv --python 3.11
+          uv pip install -r requirements.txt
+      - name: Check types
+        working-directory: engine
+        run: .venv/bin/mypy # rules and folders: engine/mypy.ini
+
+  # Off until issue 4 is merged: it is rewriting both. To switch one on, delete its "if" line. GitHub shows a job that
+  # is off as "skipped" and counts it as passed, so make these two required only after that.
+  auditor:
+    name: Auditor
+    if: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install
+        working-directory: auditor/api
+        run: |
+          pipx install "$UV"
+          uv venv --python 3.11
+          uv pip install -r requirements.txt pytest==9.0.2
+      - name: Start Postgres and Redis
+        run: |
+          bash scripts/create-env.sh
+          docker compose up --wait postgres redis
+      - name: Test
+        working-directory: auditor/api
+        run: .venv/bin/pytest --show-capture=no tests
+
+  dashboard:
+    name: Dashboard
+    if: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Install
+        working-directory: auditor/dashboard
+        run: npx --yes pnpm@10.34.10 install --frozen-lockfile
+      - name: Start Postgres and Redis
+        run: |
+          bash scripts/create-env.sh
+          docker compose up --wait postgres redis
+      - name: Lint, types and tests
+        working-directory: auditor/dashboard
+        run: |
+          npx eslint
+          npx tsc --noEmit
+          npx vitest run
