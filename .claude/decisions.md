@@ -377,6 +377,8 @@ developer), **Open** (not decided).
   error counts as ended.
   - *How*: the auditor holds a lock on the row during the review, and the lock ends with its connection. *Rejected*: a
     "taken" mark, which needs a rule for when a mark is too old.
+  - *Limit*: if the database connection breaks during a review, the lock is gone and a second auditor can review the same
+    record too. The local stack runs only one.
   - *A stop between the outcome and the removal*: the record is looked at again. While the confirmed ban lasts, this adds
     no second strike. After it has expired, or when the stop falls inside setting the ban, a second strike is possible.
     A pardon is judged again too.
