@@ -18,8 +18,17 @@ def is_measurement(lines: list[dict]) -> bool:
 
 
 # What a review has to beat: rules that anybody can write in one line. They ask no model
+HISTORY = ("earlier_payments", "earlier_withdrawals", "card_used_before", "device_known_for_days", "payout_method_added_days_ago")
+
+
+def unproven(record: dict) -> bool:
+    return record["security_enforcement"]["mfa_status"] != "verified"
+
+
 SIMPLE_RULES: dict[str, Callable[[dict], bool]] = {
-    "BLOCK without a second proof": lambda r: r["security_enforcement"]["mfa_status"] != "verified",
+    "BLOCK without a second proof and without a history in the record":
+        lambda r: unproven(r) and not any(r["action_context"]["details"].get(fact) for fact in HISTORY),
+    "BLOCK without a second proof": unproven,
     "BLOCK a device whose number says new": lambda r: "new" in r["network_context"]["client_fingerprint"]["device_id"],
     "BLOCK what the engine blocked": lambda r: r["sentinel_analysis"]["decision"] == "BLOCK",
 }

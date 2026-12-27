@@ -12,6 +12,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 import cases as tool
+import report
 from conftest import REPO
 
 ALL = tool.load()
@@ -65,6 +66,19 @@ SIMPLE_RULES = {
 def test_no_simple_rule_gives_the_labels_away(rule):
     right = sum(SIMPLE_RULES[rule](c.record) == (c.label == "BLOCK") for c in PLAIN)
     assert right <= 0.7 * len(PLAIN), f"right in {right} of {len(PLAIN)}"
+
+
+def test_two_facts_together_do_not_give_the_labels_away():
+    """The strongest rule found so far (second review of PR 32). A thief inherits the owner's history, a newcomer has none."""
+    rule = report.SIMPLE_RULES["BLOCK without a second proof and without a history in the record"]
+    right = sum(rule(c.record) == (c.label == "BLOCK") for c in PLAIN)
+    assert right <= 0.75 * len(PLAIN), f"right in {right} of {len(PLAIN)}"
+
+
+def test_the_cases_fit_the_app():
+    """A marketplace that pays its sellers (D-003)."""
+    for case in ALL.values():
+        assert not re.search(r"\b(bets?|betting|won|bonus|casino|odds)\b", (json.dumps(case.record) + case.reason).replace("_", " "), re.I), case.id
 
 
 def test_honest_people_of_every_role_are_in_the_set():
