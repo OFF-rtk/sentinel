@@ -292,3 +292,14 @@ def test_typed_text_is_nowhere(client, database, caplog, capfd):
     assert any(body["user_id"] in row for row in kept["engine.user_behavior_models"]), "setup: nothing was learned"
     for place, content in kept.items():
         look(place, json.dumps(content, ensure_ascii=False))
+
+
+def test_the_same_key_is_marked_differently_in_every_session(client):
+    """Else someone who reads Redis types each letter in a session of their own, and compares the marks."""
+    marks = []
+    for user in ("same", "same", "other"):
+        body = {**batch([{"key": "a", "event_type": "DOWN", "timestamp": 1000.0}]), "user_id": user}
+        assert client.post("/stream/keyboard", json=body).status_code == 204
+        kept = json.loads(state.repo.client.get(f"KEYBOARD_STATE:{body['session_id']}"))
+        marks.append(kept["processor"]["downs"][0][0])
+    assert len(set(marks)) == 3
