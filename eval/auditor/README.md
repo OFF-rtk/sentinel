@@ -89,9 +89,10 @@ confirmed labels were taken over that way.
 - **How they were kept apart**: the agent that wrote them had not opened the prompts, the policy search or the decision about them (D-070). It knew the policies, the known cases and this page, which names a few
   properties of the new review under Limits.
 - **Don't look at them while you change the review.** Once a change was made because of a held-out miss, they are known cases, and new ones are needed.
-- **Records that the engine can write**: a test compares risk, decision and signs with the engine's own rules (`tests/test_held_out.py`). Impossible travel, for example, always comes with
-  a risk of 1 and BLOCK. The known cases don't keep to that: 41 of the 156 can't come from the engine (P-066). And no device number says "new".
-- **The simple rules**, tried once, after the cases were finished and committed (`643062e`); none was changed afterwards:
+- **Records that the engine can write**: a test compares risk, decision and signs, the one for an unknown browser included, with the engine's own rules (`tests/test_held_out.py`). Impossible travel, for example, always comes with
+  a risk of 1 and BLOCK. The known cases don't keep to that: 45 of the 156 can't come from the engine (P-066). And no device number says "new".
+- **The simple rules** were tried after the cases were finished and committed (`643062e`). No case was changed because of them. The review of PR 36 later corrected one browser's name, also in
+  its pair, and the words of six reasons; no label and no number below changed:
 
 | Rule | Held-out, 28 | Known, 156 |
 |---|---|---|

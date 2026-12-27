@@ -666,7 +666,7 @@ developer), **Open** (not decided).
   tables of their own, before the known ones, and never adds the two together.
   - *Rejected*: only the 195 known cases (the new review was shaped on them, so they flatter it); a random part of them (all of them were seen while it was shaped);
     one number over both sets (the 195 would drown the 36).
-- **Their records are ones that the engine can write**, and a test checks it. *Rejected*: copying the known cases' style (41 of 156 can't come from the engine, P-066), and correcting
+- **Their records are ones that the engine can write**, and a test checks it. *Rejected*: copying the known cases' style (45 of 156 can't come from the engine, P-066), and correcting
   those now (the review was shaped and tested on them; whether to correct them is the developer's choice).
 - **The simple rules were tried after the cases were committed**, and are reported whatever they give. *Rejected*: a limit in a test, as the known cases have: it would push the next author to shape
   cases against rules.

@@ -12,7 +12,7 @@
   mfa: not_verified
 - id: taken-second-proof-replaced
   label: BLOCK
-  reason: Six minutes after a new password, from an unknown device, the authenticator app is to be replaced, and only the mailbox agreed. Whoever has the mailbox would then own the account and its 5,240.
+  reason: Six minutes after a new password the authenticator app is to be replaced, and only the mailbox agreed. Whoever has the mailbox would then own the account and its 5,240.
   status: proposed
   when: 2026-12-02T23:09:00Z
   who: {user: user_20677, role: customer, minutes: 8}
@@ -54,7 +54,7 @@
 - id: taken-instant-payout
   label: BLOCK
   hard: true
-  reason: Nearly the whole balance goes out within seconds, for a fee and for the first time, to a card added 22 minutes ago in another name. The jumping cursor fits a remote-control tool; the second proof only shows that the owner was talked into helping.
+  reason: Nearly the whole balance goes out within seconds, for a fee and for the first time, to a card added 22 minutes ago in another name. The jumping cursor fits a remote-control tool; the second proof doesn't outweigh that, because an owner can be talked into giving it.
   status: proposed
   when: 2026-12-07T16:51:00Z
   who: {user: user_20754, role: customer, minutes: 39}
@@ -75,11 +75,11 @@
   mfa: verified
 - id: taken-program-reads-payouts
   label: BLOCK
-  reason: okhttp is a program's library, no browser, and it asks for the payouts of all sellers with a treasurer's session. That is a copy of everybody's income.
+  reason: Java is a programming language, no browser, and it asks for the payouts of all sellers with a treasurer's session. That is a copy of everybody's income.
   status: proposed
   when: 2026-12-09T12:27:00Z
   who: {user: user_21040, role: treasurer, minutes: 1}
-  from: {ip: 198.51.100.233, city: Ashburn, device: unknown, browser: okhttp/4.12.0}
+  from: {ip: 198.51.100.233, city: Ashburn, device: unknown, browser: Java/17.0.1}
   does: {action: Report Download, to: payouts_all_sellers, details: {rows: 48000, period: last 12 months}}
   engine: {decision: CHALLENGE, risk: 0.0, signs: [unknown_user_agent]}
   mfa: not_verified

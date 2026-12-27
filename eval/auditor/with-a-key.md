@@ -14,6 +14,16 @@ uv pip install --python auditor/api/.venv/bin/python torch==2.16.0 --index-url h
 uv pip install --python auditor/api/.venv/bin/python -r auditor/api/requirements.dev.txt
 ```
 
+## 0. A branch for your work
+Labels and answers have to be on a branch, or they are lost at the next switch. **While PR 36 is open**, use its branch, so that the PR gets what it waits for:
+```bash
+git status --short                    # has to print nothing. Otherwise commit what is there first
+git fetch origin
+git switch --no-track -c measure-review origin/28-prepare
+```
+**After PR 36 is merged**, write `origin/main` in place of `origin/28-prepare`. Either way `git branch --show-current` prints `measure-review`: look before each commit below,
+and never commit to `main` itself.
+
 ## 1. Check the labels
 Open the files in `held-out/`, then those in `cases/`. For each case ask: *should this action go through?* Read the record before the label.
 
@@ -50,9 +60,12 @@ Open the files in `held-out/`, then those in `cases/`. For each case ask: *shoul
 | `stolen-small-deposit-first`, `stolen-partner-at-home`, `stolen-splits-the-sum`, `stolen-method-in-another-name`, `careful-warms-up-first`, `careful-types-too-well` | Labelled BLOCK, but an honest person could do the same |
 | `customer-withdraws-after-new-method`, `customer-old-address-agreed`, `customer-support-helped`, `customer-link-by-email`, `device-new-and-new-payee`, `paste-everything-from-sheet`, `typing-child-on-the-lap` | Labelled ALLOW, but a thief could do the same |
 
-Then test and commit. Now is also the time for any other commit:
+Then test, commit and send it to GitHub. Now is also the time for any other commit:
 ```bash
 auditor/api/.venv/bin/python -m pytest -q eval/auditor/tests/test_cases.py eval/auditor/tests/test_held_out.py
+git add eval/auditor/held-out eval/auditor/cases
+git commit -m "Labels checked (#28)"
+git push origin HEAD:28-prepare       # PR 36 already merged? git push -u origin measure-review
 ```
 
 ## 2. The key, without showing it
@@ -73,19 +86,24 @@ Each command runs in brackets, so that your settings are gone from the terminal 
 P=auditor/api/.venv/bin/python
 M="--real --model llama-3.1-8b-instant=openai/gpt-oss-20b --model llama-3.3-70b-versatile=openai/gpt-oss-120b"
 
-# a) Four cases, to see that it works. At most 4 cents
+# a) Four cases, to see that it works. At most 5 cents
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --only seller-weekly-emptying taken-payouts-redirected text-order-in-french taken-refunds-to-other-card )
 
-# b) Every case once. At most $1.70. Look at the cost in the report before you go on
+# b) Every case once. At most $2. Look at the cost in the report before you go on
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M )
 
-# c) Every case five times; run 1 is not asked again. At most $8.40 together with b)
+# c) Every case five times; run 1 is not asked again. At most $10 together with b)
 ( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --runs 5 )
 ```
 - The report is `eval/auditor/results/report.md`. The first start also downloads the embedding model.
 - **It stopped?** What was answered is saved. The same command asks only for what is missing.
 - **Changed a label afterwards?** That needs no new answers: `$P eval/auditor/measure.py --report eval/auditor/results/*.jsonl`. Changing a record does.
-- Then commit `eval/auditor/results/`. It holds the made-up cases' names and the models' answers, never the key.
+- **Commit the answers after c), not between b) and c)**: a new commit makes c) ask the new review everything again. They hold the cases' names and the models' answers, never the key.
+  ```bash
+  git add eval/auditor/results
+  git commit -m "The old and the new review, measured (#28)"
+  git push origin HEAD:28-prepare     # PR 36 already merged? git push -u origin measure-review, then open a PR to main
+  ```
 
 ## What it costs and how long it takes, at most
 **This is a calculation, not a measurement.** It rests on the requests that both versions sent to a small server on this computer on 2026-12-28 (231 cases,
@@ -93,12 +111,13 @@ commit `b65b628`), with answers that make each version ask as often as it can.
 
 | One run of all 231 cases | Calls | Read, at most | Written, at most | Cost, at most |
 |---|---|---|---|---|
-| `v2.1` | 432 small, 216 large | 0.78 million tokens | 0.66 million | $0.52 |
-| The new review | 191 small, 241 large | 0.63 million tokens | 1.77 million | $1.15 |
-| Both | 1,080 | 1.40 million | 2.43 million | **$1.67** |
-| **Both, five runs** | 5,400 | 7.0 million | 12.2 million | **$8.33** |
+| `v2.1` | 432 small, 216 large | 1.16 million tokens | 0.66 million | $0.65 |
+| The new review | 191 small, 241 large | 1.39 million tokens | 1.77 million | $1.35 |
+| Both | 1,080 | 2.55 million | 2.43 million | **$2.00** |
+| **Both, five runs** | 5,400 | 12.7 million | 12.2 million | **$10** |
 
-- **Read**: one token for every three characters. English text usually needs fewer tokens than that. **Written**: every answer as long as its limit allows, 1,024 tokens in `v2.1` and 4,096 in the new review,
+- **Read**: one token for every three characters. English text usually needs fewer tokens than that. The server's stand-in for the embedding model may find fewer policies than the real one, so the text of
+  all policies is added to every request that could hold policies, more than any search can find. **Written**: every answer as long as its limit allows, 1,024 tokens in `v2.1` and 4,096 in the new review,
   thinking included. Real answers should be far shorter, but nobody has seen one, so b) comes before c).
 - **Prices**: `prices.json`, checked on Groq's model pages on 2026-12-28. Whether a refused answer costs anything isn't written there; it is counted in full here. The report
   then says "at least" beside the cost.
@@ -115,7 +134,7 @@ commit `b65b628`), with answers that make each version ask as often as it can.
 ## What it can't show
 - **Small differences.** There are 28 held-out cases without the pairs, so one case is 3.6 points. With 25 of 28 right (89%), the true rate could be anywhere from about 73% to 96% (95% interval, Wilson).
   Five runs of a case are not five cases.
-- **How it does on real records.** All cases are made up by AI agents, and 41 of the 156 known ones hold a record that the engine can't write (P-066).
+- **How it does on real records.** All cases are made up by AI agents, and 45 of the 156 known ones hold a record that the engine can't write (P-066).
 - **How `v2.1` once did.** Its models have ended (P-046), so other ones answer its old prompts. They think before they answer, within `v2.1`'s 1,024 tokens. Look at "Refused and cut-off answers" before you call a miss bad judgement.
 - **Whether the models are easy to sway.** The new review never sees most of the hidden texts (README, Limits).
 - **That Sentinel stops an attack.** This measures the second look at a record, not the engine.

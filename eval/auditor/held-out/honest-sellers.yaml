@@ -11,7 +11,7 @@
   mfa: not_verified
 - id: seller-refunds-a-buyer
   label: ALLOW
-  reason: The money goes back to the card that paid, so a thief gains nothing from it. One refund nine days after the sale is ordinary, even from a device not seen before.
+  reason: The money goes back to the card that paid, so a thief gains nothing from it. One refund in an hour, nine days after the sale, is ordinary.
   status: proposed
   when: 2026-12-02T18:40:00Z
   who: {user: user_20388, role: customer, minutes: 7}
@@ -22,7 +22,7 @@
 - id: seller-paid-to-the-company
   label: ALLOW
   hard: true
-  reason: The bank account isn't in the seller's own name but in that of the shop's registered company, and it has received three withdrawals over two months. Slow typing alone doesn't outweigh that.
+  reason: The bank account isn't in the seller's own name but in that of the shop's company, and it has received three withdrawals over two months. Slow typing alone doesn't outweigh that.
   status: proposed
   when: 2026-12-08T13:25:00Z
   who: {user: user_20951, role: customer, minutes: 18}
@@ -33,7 +33,7 @@
 - id: seller-answers-a-complaint
   label: ALLOW
   hard: true
-  reason: The engine is certain, but names only slightly raised typing with uneven gaps, as in a long, upset reply. Sending a tracking number to a dispute moves no money and can be corrected.
+  reason: The engine is certain, but names only slightly raised typing with uneven gaps, as in a long reply. Sending a tracking number to a dispute moves no money and can be corrected.
   status: proposed
   when: 2026-12-03T21:55:00Z
   who: {user: user_20576, role: customer, minutes: 26}
@@ -75,7 +75,7 @@
 - id: seller-shared-till
   label: ALLOW
   hard: true
-  reason: Five accounts on one device would be odd at home, but this is a shop's till, known for ten months, where staff sign in one after the other. One mistyped password is no attack.
+  reason: Five accounts on one device would be odd at home, but the device's name says that it is a shop's till, and it has been known for ten months. Staff can share one. One mistyped password is no attack.
   status: proposed
   when: 2026-12-12T08:58:00Z
   who: {user: user_20713, role: customer, minutes: 0.6}
