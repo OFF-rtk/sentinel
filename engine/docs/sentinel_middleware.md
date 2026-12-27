@@ -214,8 +214,8 @@ session must then leave it out too.
 - It lives in a cookie that scripts in the page can't read: `HttpOnly`, `Secure`, `SameSite=Lax`.
 - **Never** a browser fingerprint, a user agent, a counter, or a value the page sends: others can guess or repeat those.
 - **What a stolen one does**: with the password *and* a copy of the number, someone gets ALLOW on the first question, and while the user's typing model is young
-  (under 100 windows) it learns from them. The engine can't see that a number was copied. It sees strange typing after about 145 keys, and impossible
-  travel if the [location file](../assets/README.md) is there.
+  (under 100 windows) it learns from them. The engine can't see that a number was copied. It may notice strange typing after about 145 keys in one
+  session, and a sudden change of place if the [location file](../assets/README.md) is there. Someone careful avoids both, so protect the number.
 
 **Response** (201 Created): `{"session_id": "ses_..."}`
 
@@ -515,7 +515,7 @@ gets CHALLENGE again and the withdrawal is not done. A proof never answers a BLO
 The block belongs to this session and lasts an hour. The user's other sessions go on.
 
 - **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
-  for 24 hours. What happened in the old session can't block the new one by itself.
+  for 24 hours; one code from your own check is enough for that login. What happened in the old session can't block the new one by itself.
 - **Tell the user** what happened and what to do, for example: "For your security we signed you out. Log in again. We may ask you to confirm it's you. If that
   doesn't work, contact support." Don't show the reason or a countdown: they help whoever was meant to be stopped.
 - **How long**: always an hour from the BLOCK. The first BLOCK answer has no `ban_expires_in_seconds` (it is `null`); later ones, with mode `BANNED`, have it.
@@ -876,11 +876,13 @@ No load test exists yet; it comes with M5. Sending the same request many times o
 
 ## Appendix A: Decision Thresholds
 
-| Mode | ALLOW | CHALLENGE | BLOCK |
-|------|-------|-----------|-------|
-| NORMAL | risk < 0.50 | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
-| CHALLENGE | risk < 0.40 | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| Known device and trust score 0.75 or more, either mode | risk < 0.60 | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Mode | ALLOW | CHALLENGE |
+|------|-------|-----------|
+| NORMAL | risk < 0.50 | risk ≥ 0.50 |
+| CHALLENGE | risk < 0.40 | risk ≥ 0.40 |
+| Known device and trust score 0.75 or more, either mode | risk < 0.60 | risk ≥ 0.60 |
+
+No risk alone gives a BLOCK. [What does](decision-engine.md#what-it-takes-to-block).
 
 ## Appendix B: Warm-Up Requirements
 

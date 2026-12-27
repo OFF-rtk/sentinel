@@ -21,8 +21,8 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 `/evaluate` answers `BANNED` as mode for a try in a blocked session.
 
 **A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
-ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because both also set the limit for a
-BLOCK, and the block may come from someone else's session. A fresh proof answers it.
+ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because
+the block may come from someone else's session. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
 
 ### Trusted sessions
 From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
@@ -36,7 +36,7 @@ and not being the first one of an account (D-066).
   answers a BLOCK. A jump of the cursor that it answered is forgotten, else that one jump would ask for a code every 5 minutes (P-074). A robot's
   stroke is not forgotten.
 - **For the whole session** it answers what comes from the device itself and would only ask again and again: clicks without movement
-  (touch, the Enter key), typing that can't be read, and no input at all.
+  (touch, the Enter key), typing that can't be read, and no input at all. It also answers that the device is strict.
 - **From then on** the device is known. Later sessions there need no proof.
 
 ### What is missing asks for proof
@@ -46,7 +46,7 @@ record's anomaly vectors:
 | Name | When |
 |---|---|
 | `unknown_device` | The device isn't known, or the session has none, and this session has no proof |
-| `strict_device` | The device had a block in the last 24 hours |
+| `strict_device` | The device had a block in the last 24 hours, and this session has no proof |
 | `unreadable_typing` | 50 keys or more came since the last usable window, but too few were complete presses for one (P-041) |
 | `no_input` | Not one key or mouse event of this session arrived: there is no page, or its script is blocked |
 
@@ -112,7 +112,7 @@ Not all signals are equal.
     | `analyst` | `secret` |
 
 *   **Impossible travel**: the speed between this device's last allowed place and this one, 500 mph = risk 1.0. Under 100 miles it doesn't
-    count, because the place of an address is often that wrong. The last place is kept for 25 hours. Needs the [location file](../assets/README.md).
+    count, because the place of an address is often that wrong. The last place is kept for 25 hours. It asks for proof and never blocks. Needs the [location file](../assets/README.md).
 
 ## Weighted SUM Fusion Formula
 
@@ -145,13 +145,15 @@ of these, and the first that applies is saved as the reason of the block:
 | `strikes` | Alone, from 3 strikes on |
 | `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. The mouse rules answer only yes or no |
 | `forbidden_action` | Alone: the context rule |
-| `clicks_without_movement` | Only with another sign |
-| `mouse_jump` | Only with another sign. A proof answers a jump: the engine then forgets it |
-| `impossible_travel` | Only with another sign, and only from a place that a session with a proof of its own saved. A VPN looks the same |
+| `clicks_without_movement` | Only together with `mouse_jump` |
+| `mouse_jump` | Only together with `clicks_without_movement`. A proof answers a jump: the engine then forgets it |
 
-Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason, as in `clicks_without_movement, impossible_travel`. An
-unknown device is missing proof, no sign. **Strange typing never blocks**, on any device and with any other sign: the owner may have another keyboard, a phone or
-an injured hand. It asks for proof each time (P-075). These rules were chosen, not measured; the numbers come with M3.
+Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason: `clicks_without_movement, mouse_jump`. An
+unknown device is missing proof, no sign. **Strange typing and impossible travel never block**, on any device and with any other sign: the owner may have
+another keyboard, a phone or an injured hand (P-075), or a VPN on a touch screen (P-077). They ask for proof.
+
+**A person can still cause a BLOCK** without doing anything wrong (P-078): with 2 Enter presses and one jump of the cursor in one login, or with the cursor pushed
+about 300 pixels along the edge of the screen. These rules were chosen, not measured; the numbers come with M3.
 
 ## Risk Fusion & Decision Lifecycle
 
@@ -192,11 +194,10 @@ flowchart TD
     NavCheck -- No --> SoftFusion["Weighted sum, signs, and what is missing (above)"]
 ```
 
-**Limits:**
-The last column is only for a mouse stroke that breaks the rules and whose score has faded a little since; else a higher risk is a CHALLENGE too.
+**Limits.** No risk is high enough for a BLOCK by itself.
 
-| Mode      | ALLOW         | CHALLENGE        | BLOCK        |
-|-----------|---------------|------------------|--------------|
-| NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
-| CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| Trusted session on a known device, either mode | risk < 0.60   | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Mode      | ALLOW         | CHALLENGE    |
+|-----------|---------------|--------------|
+| NORMAL    | risk < 0.50   | risk ≥ 0.50  |
+| CHALLENGE | risk < 0.40   | risk ≥ 0.40  |
+| Trusted session on a known device, either mode | risk < 0.60   | risk ≥ 0.60 |

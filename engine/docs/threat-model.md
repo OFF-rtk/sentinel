@@ -55,7 +55,11 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **What stays**:
     *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
         and types like people in general.
-    *   Someone who uses the same session within 5 minutes after the owner's proof is answered by it.
+    *   Someone who uses the same session within 5 minutes after the owner's proof is answered by it. After that they are judged as on any known device, also
+        when the device is strict.
+    *   **Impossible travel is easy to avoid.** With a copied number, 20 steps of 95 miles, a second apart, got 20 ALLOWs (reviewer of PR 40, `81fe86b`): each is
+        under the 100 miles that don't count, and each moves the last place. From 3,000 miles away, 12 hours without the owner are enough. A VPN near the
+        owner does it at once. Far away *and* clicking without movement was a BLOCK for a while and is a CHALLENGE now, because the owner can cause both.
     *   **A copied device number.** With the password and that number, someone is at the owner's device as far as the engine can tell: ALLOW on the first
         question, and a young model learns from them (P-072). So the number must be random, made by the app's server, and out of reach of scripts in the page
         ([guide](sentinel_middleware.md#41a-start-a-session)). The engine can't see whether the app does that, nor whether a code was used twice, was
@@ -75,12 +79,13 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
-    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE; they don't change the limit for a BLOCK. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
-    device, so sessions on other devices can't push out the owner's. Typing never blocks, and neither does travel from a place that a session without its own proof saved.
+    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
+    device, so sessions on other devices can't push out the owner's. Typing and travel never block.
 *   **What stays**:
     *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
-        The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
-    *   The same person can move the device's last place. The owner at home may then be asked for a code, never blocked for it.
+        The owner's sessions there then get CHALLENGE instead of ALLOW until a code is typed: one code per login, no BLOCK. A login that already has a proof isn't asked.
+    *   The same person can move the device's last place. The owner at home may then be asked for a code, never blocked for it: at
+        most one per visit in the try of the reviewer of PR 40 (`81fe86b`), none while the owner logs in every 20 minutes.
     *   With several sessions sending all the time, someone logged in as the owner can use up the limit per user. The owner's app then loses
         typing data: 188 of 390 batches in the test of the reviewer of PR 38 (`9822a91`). The owner was still allowed.
 

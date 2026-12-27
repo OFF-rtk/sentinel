@@ -77,13 +77,13 @@ When `POST /evaluate` is called:
 5.  See whether the typing is strange: a run of 20 windows, by either model.
 6.  Check hard-block priority chain.
 7.  Apply Weighted SUM Fusion. What is missing (a known device, readable typing, any input) sets the risk to at least 0.50.
-8.  Compare **final risk** against mode-specific thresholds. A BLOCK also needs [the right signs](decision-engine.md#what-it-takes-to-block); without them a higher risk is a CHALLENGE:
+8.  Compare **final risk** against mode-specific thresholds. No risk alone is a BLOCK: that needs [the right signs](decision-engine.md#what-it-takes-to-block).
 
-    | Mode      | ALLOW         | CHALLENGE           | BLOCK        |
-    |-----------|---------------|---------------------|--------------|
-    | NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85  | risk ≥ 0.85  |
-    | CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75  | risk ≥ 0.75  |
-    | Trusted*  | risk < 0.60   | 0.60 ≤ risk < 0.92  | risk ≥ 0.92  |
+    | Mode      | ALLOW         | CHALLENGE    |
+    |-----------|---------------|--------------|
+    | NORMAL    | risk < 0.50   | risk ≥ 0.50  |
+    | CHALLENGE | risk < 0.40   | risk ≥ 0.40  |
+    | Trusted*  | risk < 0.60   | risk ≥ 0.60  |
 
     *Trusted is not a mode: in either mode, a session on a known device with a trust score of 0.75 or more uses these limits.
 

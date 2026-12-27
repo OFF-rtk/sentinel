@@ -82,6 +82,25 @@ One proof answers each of them for 5 minutes; the fixed sessions send none.
 - **"Others noticed"**: 16 of 16 made-up typists against a model that learned the whole recording is the best case. Over 20 models it was 60% (`research.md`).
 - **Every user proves once per device**: also the first device, and also devices that were known before this version.
 - **A touch user proves once in every session.**
+- **A far-away stranger with a copied device number who clicks without movement** gets CHALLENGE; for a while it was BLOCK (P-077).
+
+## Who can be blocked without doing anything wrong (P-077, P-078)
+Every reason for a BLOCK, and whether an honest person can cause it without typing. `visits.py honest` on `d5e4bb2`, made-up events, a known device.
+
+| Reason | Honest cause | Result |
+|---|---|---|
+| Clicks without movement | touch, Enter on a button | alone CHALLENGE, one proof per login |
+| Jump of the cursor | a page that hung, a remote desktop, Windows moving the cursor to a button | alone CHALLENGE, one proof |
+| **Both in one login** | someone who uses Enter or taps, and has one jump | **2 clicks and 1 jump: BLOCK** |
+| Impossible travel, alone or with any of these | mobile data, a VPN, a flight | CHALLENGE since `d5e4bb2`; with taps it was 7 of 7 BLOCK (reviewer, `81fe86b`) |
+| **A perfectly straight line** | the cursor pushed along the edge of the screen | **350 px or more: 15 of 15 BLOCK**; 250 px: 0 of 5; with a wobble of about a pixel: 0 of 20 |
+| Strikes | a second tab doesn't cause them when the app's server counts the batches, as the guide says. Read, not measured | |
+| Forbidden action | the app names role and target | not a matter of behaviour |
+
+After such a BLOCK the next login gets CHALLENGE and gets in with one code (`test_a_jump_and_clicks_without_movement_block_one_login_and_not_the_next`).
+
+## A strict device
+A question every 10 minutes after the owner's code: before `d5e4bb2` a code each time (the reviewer counted 10 an hour with a question every 2 minutes), now one per login.
 
 ## Logging in again before the run is long enough
 At the owner's known device, a model of 264 windows; 8 made-up typists with 8 sessions each, one question at the end of each session. `visits.py others <keys>` on `087ff52`; the
