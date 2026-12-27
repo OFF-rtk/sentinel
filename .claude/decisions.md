@@ -671,7 +671,7 @@ developer), **Open** (not decided).
   engine can't tell isn't noticed.
 - **Price**: 4 more of the 156 cases reach a model, and every quiet record of staff does.
 - **Blocks have a limit of their own**: 5 reviews of blocks and 5 of other records per user and minute (it was 5 together, D-067). Quiet records of staff now count, and would have delayed
-  the same user's block. *Rejected*: no limit for blocks (a blocked user could cause any number of model calls). *Cost*: up to 10 reviews per user and minute instead of 5, and a review can ask two models.
+  the same user's block. *Rejected*: no limit for blocks (a blocked user could cause any number of model calls). *Cost*: up to 10 reviews per user and minute instead of 5 (with one auditor; several at once can go a few over it), and a review can ask two models.
 - **Open, for M2b: actions that no policy knows.** A customer's `Approve Payment` or `Bulk Payment Approval` is cleared today, because no policy names it word for word. The stricter way is a short
   list of ordinary customer actions, with everything else reviewed. It costs a list to keep and a model call for each new action. To decide when the payouts app has its action names; not built.
 - **For the developer: should a fixed rule forbid sanctioned countries, without a model?**
