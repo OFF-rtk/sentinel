@@ -24,7 +24,7 @@ Changed by issue 19 (P-037): typing goes on from one batch to the next, so sessi
 - "person-*" and "owner", a real recording: the model has 50 windows sooner and then judges its own user too strictly
   (P-038). v2.1 does the same as soon as it has 50 windows.
 - "takeover-bot": what the bot types is learned faster too, so it looks like the owner sooner. Issue 23 stops that.
-- "other-typist-*" get the same decisions with other scores.
+- "other-typist-*": the owner's model learned other windows before. One BLOCK becomes a CHALLENGE, the rest stays.
 """
 
 import io
@@ -55,6 +55,7 @@ CHANGED_DECISIONS = {
     "owner": ("AAAAAAAABBBB", "AACBBBBBBBBB"),
     "other-typist-steady": ("CBBBB", "CBBBB"),
     "other-typist-close": ("CBBBB", "CBBBB"),
+    "other-typist-slow": ("BBBBB", "CBBBB"),
     "takeover-bot": ("AAAAACCCC", "AAAAAAAAA"),
     **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
     **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},

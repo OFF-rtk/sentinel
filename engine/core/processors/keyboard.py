@@ -57,7 +57,7 @@ class KeyDown:
     """A key that went down and is not up yet."""
     key: str
     press_time: float
-    keystroke: int  # its number in the session
+    keystroke: int  # number of its latest DOWN in the session
 
 
 # =============================================================================
@@ -123,14 +123,13 @@ class KeyboardProcessor:
         # Pair DOWN/UP events
         if event.event_type == KeyEventType.DOWN:
             self._keystroke_count += 1
-            down = KeyDown(event.key, event.timestamp, self._keystroke_count)
-            went_down_last = bool(self._recent_events) and self._recent_events[-1] is not None
-            if went_down_last and self._downs and self._downs[-1].key == event.key:
-                # The same key twice, with nothing between: it is held and repeats itself, so its first DOWN counts
-                down.press_time = self._downs[-1].press_time
-            # A DOWN that still waits for this key lost its UP. So did one that waits for a whole window
+            # A held key repeats its DOWN but goes up once, so its first DOWN counts
+            waiting = next((d for d in self._downs if d.key == event.key), None)
+            press_time = waiting.press_time if waiting else event.timestamp
+            # A key that has waited for a whole window lost its UP: forget it
             self._downs = [d for d in self._downs
-                           if d.key != event.key and self._keystroke_count - d.keystroke < WINDOW_SIZE] + [down]
+                           if d.key != event.key and self._keystroke_count - d.keystroke < WINDOW_SIZE]
+            self._downs.append(KeyDown(event.key, press_time, self._keystroke_count))
             self._recent_events.append(event.key in self.ERROR_KEYS)
             
             if DEBUG:

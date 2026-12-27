@@ -267,12 +267,20 @@ class TestGoingOn:
         tap(keyboard_processor, "Backspace", 5000.0)
         assert [p.dwell_time for p in keyboard_processor._key_presses] == [900.0, 50.0]
 
-    def test_a_lost_key_up_does_not_spoil_the_next_press(self, keyboard_processor):
-        """Shift let go first: "T" goes down and "t" comes up. The next "T" is not held for 9 seconds."""
+    def test_a_lost_key_up_is_forgotten_after_a_window(self, keyboard_processor):
+        """Shift let go first: "T" goes down and "t" comes up. A "T" typed much later is a new press."""
         keyboard_processor.process_event(make_event("T", KeyEventType.DOWN, 0.0))
         keyboard_processor.process_event(make_event("t", KeyEventType.UP, 60.0))
+        last_window(keyboard_processor, 100.0, keys=WINDOW_SIZE)
         tap(keyboard_processor, "T", 9000.0)
-        assert [p.dwell_time for p in keyboard_processor._key_presses] == [50.0]
+        assert keyboard_processor._key_presses[-1].dwell_time == 50.0
+
+    def test_a_lost_key_up_costs_one_press_at_most(self, keyboard_processor):
+        """Within a window the first DOWN still counts, as in v2.1. After that one press the key is right again."""
+        keyboard_processor.process_event(make_event("T", KeyEventType.DOWN, 0.0))
+        for i in range(3):
+            tap(keyboard_processor, "T", 9000.0 + i * 100.0)
+        assert [p.dwell_time for p in keyboard_processor._key_presses] == [9050.0, 50.0, 50.0]
 
     def test_a_jump_of_the_clock_leaves_the_windows_again(self, keyboard_processor):
         """Slow typing with a clock a day ahead, then normal typing with the right one."""
