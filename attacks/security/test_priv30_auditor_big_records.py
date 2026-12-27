@@ -11,12 +11,15 @@ class BigRecords(unittest.TestCase):
         sql("DELETE FROM auditor.review_queue")
         big, normal = new_id("big"), new_id("u")
         try:
-            for _ in range(10):
-                body = {"session_id": new_id("none"), "role": "seller", "mfa_status": "verified", "session_start_time": time.time() * 1000,
-                        "request_context": {"ip_address": "203.0.113.10", "user_agent": "t", "endpoint": "/w", "method": "POST", "user_id": big},
-                        "business_context": {"service": "payouts", "action_type": "withdraw", "resource_target": "demo",
-                                             "transaction_details": {"note": "x" * (6 * MB)}}}
-                requests.post(f"{ENGINE}/evaluate", json=body, timeout=60)
+            # Since issue 20 the engine refuses records this large, so they go straight into the database: a real
+            # record, made bigger and suspicious enough for the AI
+            self.assertEqual(evaluate(start_session(big), big).status_code, 200, "setup")
+            time.sleep(1)
+            sql(f"""WITH real AS (DELETE FROM engine.audit_logs WHERE payload->'actor'->>'user_id'='{big}' RETURNING payload)
+                INSERT INTO engine.audit_logs (event_id, payload)
+                SELECT id, jsonb_set(payload, '{{sentinel_analysis,risk_score}}', '0.6') || jsonb_build_object('event_id', id, 'note', repeat('x', {6 * MB}))
+                FROM real, (SELECT 'sectest_' || gen_random_uuid() AS id FROM generate_series(1, 10)) AS ids""")
+            sql(f"DELETE FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{big}' AND payload->>'note' IS NULL")
             self.assertEqual(attack(normal), "BLOCK", "setup")
             time.sleep(1)
             self.assertEqual(records(big), [10, 10], "setup: the big records wait")

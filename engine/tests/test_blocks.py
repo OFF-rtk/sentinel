@@ -484,6 +484,23 @@ def test_a_blocked_session_stays_blocked_and_cannot_fill_the_records(client, own
     assert len(records(owner, user)) == 3
 
 
+def test_a_blocked_session_that_ended_is_still_blocked(client, owner):
+    """A session ends 30 minutes after its last use, a block after an hour. A 404 would tell the app to start a new session."""
+    session = App(client, new_id("user")).send("mouse", line())
+    assert session.decision() == "BLOCK"
+    state.repo.client.delete(f"SESSION:{session.id}")
+    answer = session.ask().json()
+    assert (answer["decision"], answer["mode"]) == ("BLOCK", "BANNED")
+    assert records(owner, session.user) == [(session.id, "BLOCK", True), (session.id, "BLOCK", False)]
+    assert session.ask().status_code == 429
+    for kind, events in (("keyboard", typing(3)), ("mouse", moves(3))):
+        assert client.post(f"/stream/{kind}", json=batch(session.id, session.user, events, 9)).status_code == 403
+    # Someone else learns nothing about it, and after the block it is only a session that ended
+    assert client.post("/evaluate", json=ask(session.id, new_id("other"), "laptop")).status_code == 404
+    owner.execute("UPDATE engine.blocks SET created_at = created_at - interval '2 hours', ends_at = ends_at - interval '2 hours' WHERE user_id = %s", (session.user,))
+    assert session.ask().status_code == 404
+
+
 def test_an_allow_from_before_the_block_is_not_given_again(client, owner):
     user = new_id("user")
     session = App(client, user).like_a_person()
