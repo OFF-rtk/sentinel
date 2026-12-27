@@ -8,10 +8,12 @@ from psycopg.rows import DictRow
 
 from agents import brain_intel, brain_judge, brain_triage
 from agents.database import connect
+from agents.judge import prepare
+from agents.model import NoLanguageModel
 from agents.policies import store_policies
 from agents.reviews import CLAIM, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, as_text, save_result
 from agents.triage import is_harmless
-from agents.utils import NoLanguageModel, log_trace
+from agents.utils import log_trace
 
 load_dotenv()
 
@@ -23,9 +25,9 @@ WAITS = "WAITS_FOR_PERSON"
 
 
 @contextmanager
-def step(event_id: str, role: str, msg: str):
+def step(event_id: str, role: str, msg: str, **more: object):
     """One step of a review. An error leaves a trace, and ends this try of the review."""
-    log_trace(event_id, role, "THINKING", {"msg": msg})
+    log_trace(event_id, role, "THINKING", {"msg": msg, **more})
     try:
         yield
     except Exception as e:
@@ -57,21 +59,23 @@ def process_audit_log(log_entry: dict) -> None:
 
     with step(event_id, "INTEL", "Searching Vector DB..."):
         policies = brain_intel(plan["search_terms"])
-    log_trace(event_id, "INTEL", "COMPLETED", {"found_docs": len(policies), "top_policy": policies[0][:50] + "..."})
+    log_trace(event_id, "INTEL", "COMPLETED", {"found_docs": len(policies), "policies": policies})
 
-    with step(event_id, "JUDGE", "Deliberating..."):
+    request = prepare(log_entry, policies)
+    with step(event_id, "JUDGE", "Deliberating...", hard_because=request.hard, for_the_model=f"{request.instructions}\n\n{request.record}"):
         verdict = brain_judge(log_entry, policies)
 
     word, reason, model = verdict.get("decision"), as_text(verdict.get("reasoning", "")), verdict.get("model_used", "Junior Analyst")
     log_trace(event_id, "CISO" if model == "CISO" else "JUDGE", "COMPLETED", {
         "verdict": None if word is None else as_text(word, 100),
-        "confidence": verdict.get("confidence"),
         "reason": reason,
+        "policies": verdict.get("policies"),
+        "answers": verdict.get("answers"),
     })
 
     # The fixed rule: exactly these two words are a recommendation. Anything else is for a person.
     if word in ("ALLOW", "BLOCK"):
-        save_result(record, "RECOMMENDED", reason, word, verdict.get("confidence"), model)
+        save_result(record, "RECOMMENDED", reason, word, model)
     elif word is None:
         save_result(record, WAITS, reason or "The AI gave no answer", model=model)
     else:

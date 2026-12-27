@@ -4,20 +4,15 @@
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.127-009688?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)](https://python.org)
-[![LangChain](https://img.shields.io/badge/LangChain-1.2-1C3C3C)](https://langchain.com)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://docker.com)
 
 ## What It Is For
 
 A fixed rule such as "block above $10k" knows nothing about the case. The auditor looks up the policies that fit a flagged
-record and lets a language model judge it: a small model first (Llama 3.1 8B), and a larger one (Llama 3.3 70B) when
-the small one is less than 90% sure of itself.
+record and lets a language model judge it: a small model for a plain case, a larger one for a hard case. Written rules decide which is which.
 
-**How good the verdicts are is not measured yet.** The cases and the tool for it are in [`eval/auditor/`](../../eval/auditor/README.md); the
-numbers come with M1b.
-
-**Both models have ended**: since 2026-08-16 Groq offers them only to companies with a contract
-([its list](https://console.groq.com/docs/deprecations)). With a normal key the reviews are expected to fail and wait for a person (P-046).
+**How good the verdicts are is not measured yet**, and neither is whether a text in a record can still sway a real model. The cases and the tool
+for it are in [`eval/auditor/`](../../eval/auditor/README.md); the numbers come with issue 28, which needs a Groq key.
 
 ## System Architecture
 
@@ -60,8 +55,9 @@ flowchart LR
     WH ==> GW
     GW ==> T
     T -->|search terms| I
-    I -->|policies| J
-    J -->|low confidence| C
+    I -->|policies, plain case| J
+    I -->|policies, hard case| C
+    J -->|answer thrown away| C
     J -->|any answer| RULES
     C -->|any answer| RULES
     
@@ -79,10 +75,10 @@ flowchart LR
 
 | Component | Tech / Model | Role |
 |-----------|--------------|------|
-| **Triage** | Llama 3.1 8B (Groq) | A risk below 0.5 without anomalies ends here, without a model, unless the engine decided BLOCK. For the rest the model makes search terms. |
+| **Triage** | Python (`triage.py`) | A risk below 0.5 without anomalies ends here, without a model, unless the engine decided BLOCK. For the rest, search terms are made from the facts of the record. |
 | **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
-| **Judge** | Llama 3.1 8B (Groq) | The first answer, ALLOW or BLOCK, with the policies found. |
-| **CISO** | Llama 3.3 70B (Groq) | The final answer, when the Judge's own confidence is below 90%. |
+| **Judge** | `openai/gpt-oss-20b` (Groq) | The answer for a plain case, ALLOW or BLOCK, with the policies found. |
+| **CISO** | `openai/gpt-oss-120b` (Groq) | The answer for a hard case, or when the Judge's answer was thrown away. |
 | **Fixed rules** | Python (`main.py`) | Turn the answer into one result in `auditor.reviews`. No result changes anybody's access (D-060). |
 
 ## Core Features
@@ -93,11 +89,41 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 | `outcome` | When |
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
-| `WAITS_FOR_PERSON` | Any other word, an answer that isn't one whole JSON object and nothing else (a code fence around it is fine), 3 failed tries, no Groq key, or a record that is too large (over 64,000 characters) or has the wrong form |
+| `WAITS_FOR_PERSON` | An answer that was cut off; two answers in a row that aren't in the agreed form; 3 failed tries; no Groq key; or a record that is too large (over 64,000 characters) or has the wrong form |
 | `CLEARED` | Low risk and no signs, and the engine didn't block. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a ban**, and the auditor has no address or password for Redis, where the engine keeps
 its bans. The engine's own ban ends after 5 minutes.
+
+### What a model gets
+Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one
+block with the facts of the record, between `<record>` and `</record>`:
+
+- **In it**: weekday and time, role, age of the session, second proof, country, the names of service and action, listed details such as amount,
+  currency and the number of earlier payments, and the engine's decision, risk and signs. The browser is told in our own words: a common browser, an
+  automated program, or not known.
+- **Not in it**: the network address, city, user ID, session and device numbers, the target of the action, and every free text, such as a note, a recipient
+  or a reason. A detail that isn't in the list in `record.py` is left out, whatever it is called. **An app that sends other details needs them added there.**
+- **Each value is checked**: a number is a number, a country has two letters, a name has at most 60 letters, digits, spaces, `_` or `-`. Anything else
+  becomes "(left out: not in the expected form)". `<`, `>` and everything that isn't plain ASCII are written as codes, so nothing can end the block.
+- **What it costs**: a note can also hold a clue, and the model doesn't get it. Issue 28 measures what that does to the answers.
+- **What stays open**: the names of actions, roles and services come from the connected app as they are. Up to 60 characters of an order would fit in one.
+  They stay inside the block, but whether a model obeys them is not tested.
+
+Open a case in the dashboard and click the first JUDGE step: it shows both texts, exactly as they are sent.
+
+### What an answer must look like
+One JSON object with exactly the keys `decision` (`ALLOW` or `BLOCK`), `policies` (at least one number of a policy that was shown, each once) and `reason`,
+which names no policy that wasn't shown. Groq is asked to enforce that form, and `read_answer` checks it again. The model isn't asked how sure it is.
+- In another form: thrown away, and the larger model is asked, once. Then a person.
+- Cut off (`finish_reason` is anything but `stop`): a person, at once, even when the text looks whole.
+
+### Hard cases
+The larger model is asked at once when one of these is true. They use only what the engine measured and the second proof (`why_hard` in `judge.py`):
+- the engine blocked with fewer than two signs
+- a risk of 0.7 or more without any sign
+- a strong sign (travel, network, broken policy, typing anomaly, clicks without movement), but a risk below 0.5 or an ALLOW
+- the engine blocked in spite of a second proof
 
 ### Taking new records
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
@@ -115,12 +141,12 @@ its bans. The engine's own ban ends after 5 minutes.
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
 - The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
-- pgvector search: per search term, the nearest policy with a cosine similarity over 0.3
-- When no policy is near enough, a built-in one is used: block suspicious behaviour unless something exempts it
-- The first model is told to judge by these policies, the second to weigh all the signs together as well
+- pgvector search: per search term, the two nearest policies with a cosine similarity over 0.3. With one, 8 of the 24 policies that decide a case in `eval/auditor/` were missed (P-057)
+- The search terms come from the facts above, not from a model, so no text in a record steers the search
+- STD-00, which every review gets too, is for cases that no other policy decides: weigh the facts as a whole
+- The policies are always shown in the same order, so the same record gives the same request (P-047)
 
 ### Resilience Patterns
-- Fallback search terms when LLM parsing fails
 - Error tracing stored for dashboard replay
 - Without `GROQ_API_KEY` nothing is sent to a language model: a flagged record ends with the trace `JUDGE FAILED` and the reason, and waits for a person
 - After an error, such as a database that is away, the worker waits 5 seconds and goes on
@@ -140,8 +166,9 @@ Every agent decision is persisted as a structured trace record. The dashboard is
   "status": "COMPLETED",
   "output": {
     "verdict": "BLOCK",
-    "confidence": 94,
-    "reason": "Policy FIN-07 prohibits transfers to sanctioned regions."
+    "reason": "TRANSFER-02: More than $10,000 without a second proof.",
+    "policies": ["TRANSFER-02"],
+    "answers": [{"model": "openai/gpt-oss-20b", "text": "...", "thrown_away": null}]
   }
 }
 ```
@@ -154,14 +181,16 @@ They are rows in `auditor.agent_traces`, so any tool that reads Postgres can use
 api/
 ├── main.py              # FastAPI app, the worker that takes new records, orchestrator
 ├── agents/
-│   ├── triage.py        # Risk scoring, search term extraction
+│   ├── triage.py        # What needs no review, search terms
+│   ├── record.py        # The facts a model gets, and the marked block
 │   ├── intel.py         # Policy search with pgvector
 │   ├── policies.py      # The policies, and storing them at the start
-│   ├── judge.py         # Junior/Senior LLM decision chain
+│   ├── judge.py         # The instructions, hard cases, the checked answer
+│   ├── model.py         # The only place that talks to Groq, and the choice of models
 │   ├── reviews.py       # The queue, and the one result of each record
-│   ├── utils.py         # LLM clients, embeddings, traces
+│   ├── utils.py         # Embeddings, traces
 │   └── database.py      # Postgres connection
-├── setup/               # By hand: made-up audit logs, and a check of the Groq key
+├── setup/               # By hand: made-up audit logs, and a check of the key and the models
 ├── tests/               # On the local stack, without a Groq key
 ├── Dockerfile           # Python 3.13 slim image, with the embedding model
 ├── mypy.ini             # Rules of the type check
@@ -172,7 +201,7 @@ api/
 ## Run it
 
 It starts with the rest of the stack: [the README at the top](../../README.md). To have flagged records reviewed, put your
-own Groq key in `.env` as `GROQ_API_KEY` and run `docker compose up --wait` again. The records are then sent to Groq.
+own Groq key in `.env` as `GROQ_API_KEY` and run `docker compose up --wait` again. The facts above are then sent to Groq.
 
 ### Tests
 They need the stack's Postgres, and use a database of their own. With [uv](https://docs.astral.sh/uv/)
@@ -193,12 +222,13 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 
 ## Settings
 
-`compose.yaml` sets the first two.
+`compose.yaml` sets the first four, the last three of them from the `.env` at the top.
 
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | Postgres, with the login `sentinel_auditor` |
 | `GROQ_API_KEY` | Optional: your key for the hosted language models |
+| `AUDITOR_SMALL_MODEL`, `AUDITOR_LARGE_MODEL` | Optional: other models. They have to support Groq's [structured outputs](https://console.groq.com/docs/structured-outputs) in strict mode. The defaults are in `agents/model.py`: what Groq named as replacements when it ended the Llama models (P-046, D-070) |
 | `EMBEDDING_MODEL` | Folder of the embedding model; set in the image. Without it, the model is downloaded at the first start |
 
 ## API Endpoints
@@ -210,8 +240,7 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 ## Technology Stack
 
 - **Runtime**: Python 3.13, FastAPI, Uvicorn
-- **Calls to the language models**: LangChain
-- **Inference**: Groq (Llama 3.1 8B, Llama 3.3 70B)
-- **Embeddings**: HuggingFace Transformers (MiniLM-L6-v2)
+- **Inference**: Groq, with its own Python package
+- **Embeddings**: sentence-transformers (MiniLM-L6-v2)
 - **Vector Store**: Postgres with the pgvector extension
 - **Container**: Docker, Docker Compose

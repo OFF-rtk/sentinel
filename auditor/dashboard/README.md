@@ -137,7 +137,8 @@ flowchart LR
 
 ### Replay System
 - **The graph**: the record first, then each step linked to the one before it.
-- **Details**: a click on a step opens a panel with its status, its time, and everything it stored as JSON.
+- **Details**: a click on a step opens a panel with its status, its time, and everything it stored as JSON. The first JUDGE step also shows the text that
+  goes to the language model, line by line.
 
 ## Project Structure
 

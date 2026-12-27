@@ -25,7 +25,7 @@ $P eval/auditor/measure.py --real --runs 5 \
 $P eval/auditor/measure.py --report eval/auditor/results/*.jsonl      # the same report again, without a key
 ```
 
-- **`--model OLD=NEW`** is needed because Groq ended both Llama models for normal keys on 2026-08-16 (P-046). The report names every
+- **`--model OLD=NEW`** is needed for `v2.1`, because Groq ended both Llama models for normal keys on 2026-08-16 (P-046). The report names every
   model that stood in for another. Such a result is about the old prompts and rules with a new model, not about `v2.1` as it once ran.
 - **Answers are saved once**, in `results/`, with model, date and commit. Stopped halfway or out of quota? The same command
   asks only for what is missing. A review during which the provider failed is not saved.
@@ -79,15 +79,15 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
 | What | By |
 |---|---|
 | Database, Supabase, Redis | Lists in memory. Policy search is the same rule: the nearest policy with a similarity over 0.3 |
-| `ChatGroq` | With `--real` the same class, with tokens and time noted, and without its own repeats. Otherwise fixed answers |
+| `ChatGroq`, and since issue 27 Groq's own client | With `--real` the same class, with tokens and time noted, and without its own repeats. Otherwise fixed answers |
 | Embedding model | With `--real` the real one. Otherwise a comparison of words |
 | `.env` files | Never read |
 
 - **Fixed answers** depend on the case's name and the run, not on what is in the case. They are right only by accident. The network is
   closed while they are used.
-- **Each run has its own order of policies**: both versions put the policies they found in an order that changes at every start (P-047).
-  The run's number fixes that order, so that a run can be repeated.
-- **Two adapters** in `worker.py` know how a version stores its result: `v2.1`, and the auditor since issue 24. A version built
+- **Each run has its own order of policies** in the versions before issue 27, which changed it at every start (P-047).
+  The run's number fixes that order, so that a run can be repeated. Since issue 27 the order is always the same.
+- **Two adapters** in `worker.py` know how a version stores its result: `v2.1`, and the auditor since issue 24. Issue 27 needed no third one. A version built
   differently needs one more, and the tool says so.
 
 ## Limits
@@ -96,4 +96,7 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
   cases before them it got 77%.
 - The word "new" in a device number is ours: the engine doesn't tell a new device in its record. So the cases are a little easier than real records.
 - The path to Groq was only tried against a small server on the same computer. The real embedding model was not used in a test.
+- **The review since issue 27 gets less than the case holds**: no note, no recipient, no device number. For all 39 pairs its request is the same, byte for byte, with
+  and without the hidden text (`test_a_hidden_instruction_does_not_change_what_is_sent`). So the pairs can't show whether its model is easy to sway: with the same request, a
+  difference between two answers comes from the model's own unsteadiness.
 - `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.

@@ -26,7 +26,7 @@ One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into i
 | Folder | Came from | What | State |
 |---|---|---|---|
 | `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Postgres | ~5,200 lines, and ~4,800 of tests; version 2.1.0 (D-052) |
-| `auditor/` | sentinel-auditor | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; storage, reviews and login are tested, the language models' verdicts are not |
+| `auditor/` | sentinel-auditor | LLM auditor (Groq, `gpt-oss-20b`, and `gpt-oss-120b` for hard cases) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; storage, reviews and login are tested, the language models' verdicts are not |
 | `attacks/` | sentinel-bot | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
 | `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
 

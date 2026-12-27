@@ -90,6 +90,8 @@ services:
     environment:
       DATABASE_URL: postgresql://sentinel_auditor:${AUDITOR_DB_PASSWORD}@postgres:5432/sentinel
       GROQ_API_KEY: ${GROQ_API_KEY:-} # optional, see .env.example
+      AUDITOR_SMALL_MODEL: ${AUDITOR_SMALL_MODEL:-}
+      AUDITOR_LARGE_MODEL: ${AUDITOR_LARGE_MODEL:-}
     ports:
       - "127.0.0.1:8101:8000"
     healthcheck:
