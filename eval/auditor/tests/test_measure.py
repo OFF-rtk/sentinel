@@ -113,7 +113,7 @@ def provider(monkeypatch):
         def do_POST(self):
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append((asked["model"], self.headers["Authorization"]))
-            status = 500 if provider.broken else 200
+            status = 500 if provider.broken else 400 if provider.refuses else 200
             verdict = '["travel"]' if "Triage" in str(asked["messages"]) else f'{{"decision": "ALLOW", "confidence": {provider.confidence}, "reasoning": "r"}}'
             if "response_format" in asked:
                 provider.forms.append(asked["response_format"])
@@ -121,6 +121,8 @@ def provider(monkeypatch):
             body = json.dumps({"id": "1", "object": "chat.completion", "created": 1, "model": asked["model"],
                                "choices": [{"index": 0, "finish_reason": provider.finish, "message": {"role": "assistant", "content": verdict}}],
                                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}}).encode()
+            if provider.refuses:
+                body = json.dumps({"error": {"message": provider.refuses, "type": "invalid_request_error", "failed_generation": "{"}}).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -134,7 +136,7 @@ def provider(monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setenv("AUDITOR_EVAL_TEST_SERVER", f"http://127.0.0.1:{server.server_port}")
-    provider.broken, provider.finish = False, "stop"
+    provider.broken, provider.refuses, provider.finish = False, "", "stop"
     provider.confidence, provider.forms = 95, []
     provider.seen = seen
     yield provider
@@ -200,6 +202,15 @@ def test_a_provider_that_fails_is_not_measured_as_an_answer(provider, tmp_path, 
     provider.broken = False
     measure.main(arguments)
     assert len(lines_of(tmp_path)) == 2
+
+
+def test_a_form_that_the_provider_refuses_is_a_failure_of_the_model(provider, tmp_path):
+    provider.refuses = "Generated JSON does not match the expected schema."
+    measure.main(["--versions", ".", "--real", "--only", *CHOSEN, "--out", str(tmp_path)])
+    rows = lines_of(tmp_path)
+    assert [row["outcome"] for row in rows] == ["PERSON"] * 2
+    assert {(call["finish"], call["text"]) for row in rows for call in row["calls"]} == {("refused", "{")}
+    assert all(row["calls"][-1]["model"] == "openai/gpt-oss-120b" for row in rows)
 
 
 def test_a_report_can_be_made_again_without_a_key(provider, tmp_path, monkeypatch):

@@ -59,12 +59,14 @@ test("a case that waits for a person says so, with the reason", async () => {
   await openCase(() => Response.json({ log: strange, traces, review }));
   expect(text()).toContain("Waits for a person");
   expect(text()).toContain("The AI's answer could not be read");
+  expect(text()).not.toContain("The AI saw"); // it recommended nothing
 });
 
 test("a recommendation is shown as one, and not as something that was done", async () => {
   await openCase(() => Response.json({ log: strange, traces, review: { outcome: "RECOMMENDED", recommendation: "ALLOW", reason: "fine" } }));
   expect(text()).toContain("The AI recommends ALLOW");
   expect(text()).toContain("changed nothing");
+  expect(text()).toContain("The AI saw no free text, such as a note or the recipient");
 });
 
 test("a step shows what the model gets, line by line", async () => {
