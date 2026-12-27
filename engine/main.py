@@ -278,6 +278,8 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
         raise STORAGE_AWAY
     
     if not state.repo.check_stream_rate_limit(payload.session_id, payload.user_id):
+        kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
+        state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded (max 20 batches/sec in a session, 60 for a user)"

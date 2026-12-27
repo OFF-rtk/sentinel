@@ -162,6 +162,11 @@ class SentinelOrchestrator:
     # Keyboard Stream Processing
     # -------------------------------------------------------------------------
     
+    def _skipped(self, session_id: str, kind: str, batch_id: int, last_accepted: int) -> int:
+        """How far this batch is from the last one that came. Those the engine refused for the limit did come."""
+        gap = batch_id - last_accepted
+        return gap if gap <= 10 else batch_id - max(last_accepted, self.repo.last_refused_batch(session_id, kind))
+    
     def process_keyboard_stream(self, payload: KeyboardStreamPayload) -> None:
         """Process keyboard stream with persistent HST."""
         session = self.repo.get_or_create_session(payload.session_id)
@@ -174,7 +179,7 @@ class SentinelOrchestrator:
                 f"last accepted was {session.last_keyboard_batch_id}"
             )
         
-        gap = payload.batch_id - session.last_keyboard_batch_id
+        gap = self._skipped(payload.session_id, "keyboard", payload.batch_id, session.last_keyboard_batch_id)
         if gap > 10:
             logger.warning(
                 f"Large keyboard batch gap: last={session.last_keyboard_batch_id}, "
@@ -274,7 +279,7 @@ class SentinelOrchestrator:
                 f"last accepted was {session.last_mouse_batch_id}"
             )
         
-        gap = payload.batch_id - session.last_mouse_batch_id
+        gap = self._skipped(payload.session_id, "mouse", payload.batch_id, session.last_mouse_batch_id)
         if gap > 10:
             logger.warning(
                 f"Large mouse batch gap: last={session.last_mouse_batch_id}, "
@@ -376,7 +381,8 @@ class SentinelOrchestrator:
         """
         Evaluate session risk with full fusion pipeline, and save the record of the answer.
         
-        strict: this device was blocked in the last 24 hours. It is asked for more proof every time (FR-003).
+        strict: this device was blocked in the last 24 hours. It is asked for more proof every time (FR-003), and so is a new
+        session while the strikes of earlier ones on its device last.
         """
         kept = self.kept_answer(payload)
         if kept:
@@ -392,7 +398,8 @@ class SentinelOrchestrator:
             )
             self._save_record(payload, response)
             return response
-        if strict:
+        if strict or time.time() * 1000.0 < session.strict_until:
+            strict = True
             session.mode, session.challenge_entered_ts, session.trust_score = "CHALLENGE", time.time() * 1000.0, 0.0
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
@@ -468,7 +475,8 @@ class SentinelOrchestrator:
             logger.info(f"TOFU: First session for {user_id}. Trusting explicitly.")
             navigator_risk = 0.0
         device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
-        known_device = bool(device_id and trusted_context and device_id in trusted_context["known_devices"])
+        known_device = bool(device_id and trusted_context and (
+            device_id in trusted_context["known_devices"] or self.context_processor.repo.is_stored_device(user_id, device_id)))
         
         # Update context change tracking
         if navigator_risk >= 0.5:

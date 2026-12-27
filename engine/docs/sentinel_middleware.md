@@ -478,7 +478,10 @@ after the user has typed something new.
 The block belongs to this session and lasts an hour. The user's other sessions go on.
 
 - **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
-  for 24 hours.
+  for 24 hours. What happened in the old session can't block the new one by itself.
+- **Tell the user** what happened and what to do, for example: "For your security we signed you out. Log in again. We may ask you to confirm it's you. If that
+  doesn't work, contact support." Don't show the reason or a countdown: they help whoever was meant to be stopped.
+- **How long**: always an hour from the BLOCK. The first BLOCK answer has no `ban_expires_in_seconds` (it is `null`); later ones, with mode `BANNED`, have it.
 - **Never start a new session for the same login.** A new one isn't blocked. The engine helps: until the block is over, a blocked
   session that has ended gets BLOCK or a 403, never a 404. The client in [9.2](#92-python-backend-middleware) remembers the BLOCK, starts no new session and answers BLOCK from then on.
 - **A client that asks on** gets BLOCK with mode `BANNED` once per 10 seconds, and a 429 with `Retry-After` in between.
@@ -494,10 +497,10 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
 | `401` | No valid app key | Check the setting; nothing was stored |
-| `403` | The session belongs to another user or device | Don't send it again. Find out why your app mixed them up, or who tried |
+| `403` | The session belongs to another user or device, or a blocked session has ended ("This session is blocked", for a batch) | Don't send it again. Blocked: see [6.3](#63-after-a-block). Else find out why your app mixed them up, or who tried |
 | `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
 | `409` | This `eval_id` was used for another question | Use a new `eval_id` for each question |
-| `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
+| `400` | Bad Request | `batch_id` is not higher than the last one: see [Sending again](#sending-again) |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
 | `429` | Rate limited, or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
@@ -538,7 +541,8 @@ login is still valid, and never after a BLOCK: then the user logs in again.
 
 ### Sending again
 
-Don't send a batch again after an error: the next one goes on. Ask a question again at most once, and never in a loop: 10 a second is the limit.
+Don't send a batch again after an error: the next one goes on, with the number of the lost one. Numbers used up during an outage would look like
+skipped batches. If the next one gets a 400, the lost one did arrive: send it once more with the number after that. Ask a question again at most once, and never in a loop: 10 a second is the limit.
 
 ---
 
@@ -619,6 +623,10 @@ class Refused(Exception):
     """The engine works and said no to this request."""
 
 
+class OldBatch(Refused):
+    """The engine has a batch with this number already."""
+
+
 class SessionEnded(Refused):
     """Nobody started this session, or it has ended."""
 
@@ -653,6 +661,8 @@ class SentinelClient:
             raise NoAnswer(f"HTTP {reply.status_code}")
         if reply.status_code == 404:
             raise SessionEnded("HTTP 404")
+        if reply.status_code == 400:
+            raise OldBatch("HTTP 400")
         if not reply.is_success:
             raise Refused(f"HTTP {reply.status_code}")
         return reply
@@ -676,10 +686,18 @@ class SentinelClient:
 
     def stream(self, kind: str, events: list) -> bool:
         """Pass on a batch of the page. `kind` is "keyboard" or "mouse". A lost batch is no reason to stop the user."""
-        def send() -> httpx.Response:
-            self._last_batch[kind] += 1
+        def post() -> httpx.Response:
             return self._post(f"/stream/{kind}", {"session_id": self.session_id, "user_id": self.user_id,
-                                                  "batch_id": self._last_batch[kind], "events": events})
+                                                  "batch_id": self._last_batch[kind] + 1, "events": events})
+
+        def send() -> httpx.Response:
+            try:
+                reply = post()
+            except OldBatch:  # the last batch did arrive, only its answer got lost
+                self._last_batch[kind] += 1
+                reply = post()
+            self._last_batch[kind] += 1  # only now: numbers used up in an outage would look like skipped batches
+            return reply
         try:
             return self._in_session(send).status_code == 204
         except (NoAnswer, Refused) as error:
@@ -720,7 +738,7 @@ def decide(client: SentinelClient, **question) -> str:
         return "HOLD"
 ```
 
-This works in one process. When your backend runs in several, keep the session's ID and its batch numbers in the storage of your logins.
+This works in one process. When your backend runs in several, keep the session's ID, its batch numbers and `blocked` in the storage of your logins.
 
 ---
 

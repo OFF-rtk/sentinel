@@ -8,7 +8,8 @@ Key Schemas:
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
-    STRIKES:{hash}               → Strikes of a user on one device, for their next session there
+    STRICT:{hash}                → Until when a user's next sessions on one device are asked for more proof
+    REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
     EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
@@ -20,7 +21,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Optional, Callable, Tuple
+from typing import Any, Dict, List, Optional, Callable
 
 from redis.exceptions import RedisError, WatchError
 from .connection import get_redis_client
@@ -39,7 +40,8 @@ class SessionState:
     user_id: Optional[str] = None  # Who the app started it for. None: nobody started it, so nobody may use it
     device_id: Optional[str] = None
     mode: str = "NORMAL"
-    strikes: float = 0.0
+    strikes: float = 0.0  # Only this session's own
+    strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
     last_verified_ts: float = 0.0       # Evaluate only (for trust decay)
     last_keyboard_batch_id: int = 0
@@ -133,7 +135,7 @@ class SessionRepository:
     EVAL_RATE_LIMIT: int = 10   # per second
     USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
     USER_EVAL_RATE_LIMIT: int = 30
-    STRIKES_TTL: int = 86400
+    STRICT_TTL: int = 86400
     MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
     
@@ -177,33 +179,47 @@ class SessionRepository:
     def start_session(self, session_id: str, user_id: str, device_id: Optional[str]) -> None:
         """Store a new session for one user and one device. Raises RedisError: the app must know that it didn't work."""
         now = time.time() * 1000.0
-        strikes, since = self._device_strikes(user_id, device_id) or (0.0, now)
-        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, strikes=strikes, last_strike_decay_ts=since)
+        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
+                               strict_until=self._strict_until(user_id, device_id))
         self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
     
-    # Strikes follow the device, never the user (FR-003). A running session keeps its own count: whoever learned the name of
-    # someone's device can't get the owner's running session blocked.
+    # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
+    # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
     
-    def _strikes_key(self, user_id: str, device_id: str) -> str:
-        return "STRIKES:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+    def _strict_key(self, user_id: str, device_id: str) -> str:
+        return "STRICT:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
     
-    def _device_strikes(self, user_id: Optional[str], device_id: Optional[str]) -> Optional[Tuple[float, float]]:
-        """The strikes a new session starts with, and since when they fade. Raises RedisError."""
-        data = self.client.get(self._strikes_key(user_id, device_id)) if user_id and device_id else None
-        return tuple(json.loads(data)) if data else None  # type: ignore[arg-type]
+    def _strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
+        """Until when a new session on this device is asked for more proof, or 0. Raises RedisError."""
+        until = self.client.get(self._strict_key(user_id, device_id)) if user_id and device_id else None
+        return float(until) if until else 0.0  # type: ignore[arg-type]
     
     def remember_strikes(self, session: SessionState) -> None:
-        """After a session got a strike: keep it for the next one on this device, unless another session left more."""
+        """After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds."""
         if not session.user_id or not session.device_id:
             return
         try:
-            strikes, since = self._device_strikes(session.user_id, session.device_id) or (0.0, 0.0)
-            faded = strikes - (time.time() * 1000.0 - since) / 20_000  # half a strike per 10 seconds
-            if session.strikes >= faded:
-                self.client.setex(self._strikes_key(session.user_id, session.device_id), self.STRIKES_TTL,
-                                  json.dumps([session.strikes, session.last_strike_decay_ts]))
+            lasts = min(int(session.strikes * 20), self.STRICT_TTL)
+            until = time.time() * 1000.0 + lasts * 1000.0
+            if lasts > 0 and until > self._strict_until(session.user_id, session.device_id):
+                self.client.setex(self._strict_key(session.user_id, session.device_id), lasts, until)
         except RedisError as e:
             logger.error(f"Failed to remember strikes: {e}")
+    
+    def remember_refused_batch(self, session_id: str, kind: str, batch_id: int) -> None:
+        """A batch over the limit came, so its number is not a skipped one. Else a flood in another session would give strikes here."""
+        try:
+            if batch_id > self.last_refused_batch(session_id, kind):
+                self.client.setex(self._refused_key(session_id, kind), self.SESSION_TTL, batch_id)
+        except RedisError as e:
+            logger.error(f"Failed to remember a refused batch: {e}")
+    
+    def last_refused_batch(self, session_id: str, kind: str) -> int:
+        """The highest batch number that was over the limit, or 0. Raises RedisError."""
+        return int(self.client.get(self._refused_key(session_id, kind)) or 0)  # type: ignore[arg-type]
+    
+    def _refused_key(self, session_id: str, kind: str) -> str:
+        return f"REFUSED_BATCH:{session_id}:{kind}"
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""

@@ -44,9 +44,11 @@ With 3 or more strikes the answer is BLOCK. Every 10 seconds take away 0.5, at m
 | Any other CHALLENGE: missing proof, one sign, or strange typing on a known device | 0 |
 | More than 10 batch numbers skipped | 0.5 |
 
-Strikes follow the user on one device: a new session there starts with them, for up to 24 hours. A session that is already running
-keeps its own count, so nobody who learned a device's name can get the owner's running session blocked. Sessions without a device
-share nothing.
+Only a session's own strikes can block it. They follow the user on one device in another way: until they have faded (20 seconds per
+strike, at most 24 hours), a new session there gets CHALLENGE instead of ALLOW. Any session can name the owner's device, so what
+happened in it must not block the owner. Sessions without a device share nothing.
+
+A batch that the engine refused for the rate limit doesn't count as skipped.
 
 ## Logic & Gating
 

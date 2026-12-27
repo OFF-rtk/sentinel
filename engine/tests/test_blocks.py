@@ -359,6 +359,9 @@ def later(monkeypatch, hours):
 def test_strikes_follow_the_device_into_a_new_session(client, monkeypatch):
     """They ask for proof there, and never block: a session that names the device may be someone else's (US1/4)."""
     user = new_id("user")
+    known(user)
+    known(user, "phone")
+    assert App(client, user).like_a_person().decision() == "ALLOW"
     skip_batches(client, user, times=6)
     assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
     again = App(client, user).like_a_person()
