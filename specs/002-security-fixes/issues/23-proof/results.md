@@ -1,0 +1,75 @@
+# Results: who gets in, before and after
+
+**Before**: issue 22's code (`7d245cd`). **After**: `ea050d1`. Measured on 2026-12-28 on one laptop.
+A = ALLOW, C = CHALLENGE, B = BLOCK, one letter per question.
+
+**One recording of one person, made in one sitting.** Everybody else is made up. These are examples, no rates, and say nothing about people in general; M3 measures.
+
+## (a) The owner, over the whole recording
+Three visits with the same 1,518 key events (about 759 keystrokes), on their known device, with `engine/tests/replay/batch_sizes.py`.
+
+| Events per batch / question every | Before | Windows learned | After | Windows learned |
+|---|---|---|---|---|
+| 6 / 128 | `AAAAACCCCCCC` three times | 55, 110, 165 | **36 of 36 ALLOW** | 142, 276, 410 |
+| 64 / 128 | `AAAAAAACCCCC` `AAAAAACCCCCC` `AAAAAAACCCCC` | 80, 147, 227 | **36 of 36 ALLOW** | 142, 276, 410 |
+| 512 / 512 | `AAA` `ACC` `ACA` | 60, 80, 100 | **9 of 9 ALLOW** | 60, 120, 169 |
+
+The margin is thin: the owner's longest run of strange windows is 16 of the 20 that are needed (`engine/tests/replay/strange_runs.py`).
+
+In the fixed sessions of `engine/tests/test_same_decisions.py`, before → after:
+
+| Session | Before | After |
+|---|---|---|
+| The recorded person, visit 1, 2, 3 | `AAAAAACCCCCC` `CCCCCCCCCCCC` `ACCCCCCCCCCC` | `AAAAAAAAAAAA` `CCCAAAAAAAAA` `AAAAAAAAAAAA` |
+| "owner" | `AACCCCCCCCCC` | `AAAAACCCCCAA` |
+
+Two gaps are left there: visit 2 has a mouse recording cut into pieces, which looks like a jump; in "owner" 20 strange windows really came in a row.
+One proof answers each of them for 5 minutes; the fixed sessions send none.
+
+## (b) Someone else on the owner's account
+
+| Who, where | Before | After |
+|---|---|---|
+| 10 made-up strangers, own device, the takeover (`attacks/security/test_takeover_10_accounts.py`) | 10 of 10 ALLOW | **0 of 10** |
+| Another typist, own device or none | ALLOW after enough questions | never ALLOW without a proof |
+| Bot at the owner's own device, 64 events per batch | `AAAAAAAAA`, 99 windows learned | `AACCCCCCC`, 0 learned |
+| Bot at the owner's own device, 6 events per batch | `AACCCCCCC`, 15 learned | `AACCCCCCC`, 0 learned |
+| Bot at the owner's own device, 512 events per batch | `AACCCCCCC`, 15 learned | `AACCCCCCC`, 0 learned |
+| "takeover-bot" (`v2.1`: `AAAAACCCC`) | `AAACCCCCC` | `AACCCCCCC` |
+| Slow typist, owner's device | `CCCCC` | `AACCC` |
+| Steady typist, owner's device | `CCCCC` | `AACCC` |
+| Typist close to people in general, owner's device | `CCCCC` | **`AAAAA`, worse** |
+
+## (c) New accounts
+
+| Who | `v2.1` | Before | After |
+|---|---|---|---|
+| 8 bots, each on a new account | `CACACACB` | `CAAAAAAA`, device saved | `CCCCCCCC`, device not saved, nothing learned |
+| An honest new user | C, then ALLOW with new typing | the same | C, one proof, then ALLOW; later sessions on this device need none |
+
+## (d) Without a keyboard
+
+| Who | Before | After |
+|---|---|---|
+| Password manager (mouse only), known device | ALLOW | ALLOW, earns no trust |
+| Mouse recording only, with cut-off movements (20 questions) | `C` × 20 | `A` × 20 |
+| Touch: clicks without movement | C each time | one proof per session, then ALLOW |
+| Every 4th key up left out, with mouse moves (P-041) | `AAAAAA` | C, one proof per session |
+| No event at all, known device | C | C, one proof per session |
+
+## What got worse
+- **Someone at the owner's own device who types like people in general is allowed**, and learned. Before, the typing model stopped them, and the owner too.
+- **A bot there gets 2 ALLOWs** before 145 keys came. On a model of fewer than 100 windows, typing isn't judged at all.
+- **Every user proves once per device**: also the first device, and also devices that were known before this version.
+- **A touch user proves once in every session.**
+
+## Fading (P-071)
+A score of 1.0, then the same 200 keystrokes in 37 seconds. Fading once leaves 0.44. "Once" below means 0.44, or the new windows' own score where that is higher.
+
+| Events per batch | Before | After |
+|---|---|---|
+| 400 | 0.00 | once |
+| 100 | 0.03 | once |
+| 2 | 0.94 | once |
+
+Test: `test_proof.py`, `test_a_score_fades_once…`, with a tolerance of 0.05.

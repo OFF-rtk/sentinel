@@ -38,17 +38,26 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 3. Mimicry / Generative Bots
 *   **Attack**: Advanced AI (e.g., generative adversarial networks) treating mouse generation as a pathfinding problem to "look human."
 *   **Characteristics**: Smooth curves, variable timing.
-*   **What the code does**: the identity model is meant to compare the typing with that user's, not with people in
-    general. Its effect is not proven (P-003).
+*   **What the code does**: both models compare the typing with that user's, and a long strange run asks for proof. How well that tells
+    people apart is not proven (P-003).
 
 ### 4. Model Poisoning
-*   **Attack**: An attacker slowly changes their behavior over weeks to "train" the model to accept malicious patterns.
-*   **What the code does**: it learns only under conditions ([learning-safety.md](learning-safety.md)).
+*   **Attack**: teaching the owner's model someone else's typing, at once or slowly.
+*   **What the code does**: it learns only on a proven device or in a proven session, only after an ALLOW without a bad sign, and never from a run of
+    strange typing ([learning-safety.md](learning-safety.md)).
 
-### 5. Environment Manipulation
-*   **Attack**: using another device than the user's.
-*   **What the code does**: `NavigatorPolicyEngine` raises the risk for a new device. For a user without a remembered
-    context the first device is trusted (TOFU). An unknown user agent is only noted in the audit log.
+### 5. Taking over an account
+*   **Attack**: someone logged in as the owner, for example with a stolen password, on their own device, tries to move money or to become trusted.
+*   **What the code does**: a device is known only after the app's own second proof. Until then the answer is never ALLOW, whatever is typed, left out or asked
+    before, and nothing is learned. Measured on 10 test accounts, all taught from one recording:
+    [RESULT.md](../../attacks/security/RESULT.md).
+*   **What the app must do**: report only a real second proof, never the password. The engine believes it.
+*   **What stays**:
+    *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
+        and types like people in general.
+    *   Someone who uses the same session within 5 minutes after the owner's proof is answered by it.
+    *   A bot on the owner's own device is allowed until about 145 keys look strange, and always when it only moves the mouse.
+    *   An unknown user agent is only noted in the audit log.
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
@@ -84,8 +93,8 @@ When Sentinel issues a BLOCK:
 ## Failure Modes
 
 *   **False Positive (Type I)**: A legitimate user is challenged or blocked.
-    *   A medium risk gives a CHALLENGE, not a BLOCK. What the challenge is, is up to the app; the old demo app asks the
-        user to type a phrase. New users get challenges until their typing is learned.
+    *   A medium risk gives a CHALLENGE, not a BLOCK. What the challenge is, is up to the app: its own second proof. Every user meets it once per
+        device.
 *   **False Negative (Type II)**: An attacker is ALLOWED.
     *   Sentinel is one layer, next to passwords, a second factor and limits of the app. The Auditor also reviews allowed
         records with a risk of 0.5 or more or with anomalies.

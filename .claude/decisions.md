@@ -670,6 +670,26 @@ developer), **Open** (not decided).
 - **Old bans** in Redis are never read any more. One that exists when the new version starts has no effect and expires by itself.
 - **No record, no answer**: 503 when Postgres is away. The cost: the app needs its own rule for that case.
 
+## D-066: How a device becomes known, what strange typing is, and what a proof answers
+- **Proposed**: agent, 2026-12-28 (issue 23), within the approved plan of M1 (D-056, D-058). **Status**: Proposed; accepted when the PR is merged.
+  Replaces in D-065: typing alone no longer blocks at once on an unknown device, it asks for proof. The numbers are chosen; M3 can change them.
+- **A device is known only after `POST /sessions/{id}/proof`**, the first one of an account too. *Rejected*: trusting the first device (a thief may be
+  first); trust as proof (PRIV-20); copying the devices known so far (remembered without proof, some a thief's). *The price*: everybody proves once per device.
+- **A proof answers every CHALLENGE of its session for 5 minutes**, never a BLOCK: the app sends one code for several actions. *Rejected*: one
+  action per proof (a code for each step); the whole session (someone who takes it over later is let in).
+- **What the device itself causes stays answered for the session**: clicks without movement, unreadable typing, no input. Else a touch user is asked every 5 minutes.
+- **Missing information asks for proof** (FR-007): unknown or no device, unreadable typing, no event at all. Mouse events without typing on a known device are
+  fine (password managers), but earn no trust.
+- **Strange typing is 20 windows in a row at 0.75 or more**, judged from 100 learned windows on. An owner's window is that high one time in four, so one says nothing.
+  *Rejected, measured on one recording*: the highest score, fading (owner asked in 59% of questions); only the far tail (4%, but only 3% of others noticed);
+  runs of 10 (owner 5%); weighing it by how much was typed (PRIV-35).
+  *Not taken, worth trying in M4*: comparing each feature with the owner's average noticed 90% of others and the owner never. It is a new detector, and one
+  recording can't justify one.
+- **Learning only after an ALLOW without a bad sign**, on a known device or in a proven session. Both models learn the same windows once; an open strange run
+  waits; what was typed before a proof is dropped. *Rejected*: learning from challenged typing "to know the user sooner" (PRIV-24).
+- **The last place is kept per device for 25 hours, in Redis.** *Rejected*: per user (two devices in two places are no travel); Postgres (it is only a hint).
+- **The network-type sign is removed**: nothing ever gave it data.
+
 ## D-067: How a review ends, in what order, and the login limit of a known browser
 - **Proposed**: agent, 2026-12-27, issue 24, within the approved plan (D-060). **Status**: Proposed; accepted by merging its PR.
   Numbers D-062 to D-066 are left for the issues before it.

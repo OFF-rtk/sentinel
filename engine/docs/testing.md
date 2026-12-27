@@ -89,6 +89,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `core/orchestrator.py` | `tests/test_orchestrator.py` |
 | `main.py` | `tests/test_api.py` |
 | Blocks, strikes, limits and records, across files | `tests/test_blocks.py` |
+| Proofs, known devices, strange typing, who teaches the models, across files | `tests/test_proof.py` |
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |

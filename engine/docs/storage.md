@@ -22,9 +22,11 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
 | `STRIKES:{hash of user and device}` | Engine | 24 h | The strikes a new session of this user on this device starts with, and since when they fade |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
+| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
+
+`PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
 `blacklist:{user_id}`, the ban on a whole account of older versions, is no longer read or written. One that exists when this version
 starts has no effect and expires by itself.
@@ -48,7 +50,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 
 | Engine table | One row per | Holds | Class |
 |---|---|---|---|
-| `user_context` | user | Known devices, last address, last place | `persistence/repository.py` |
+| `user_context` | user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
 | `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
@@ -75,7 +77,7 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 is noticed. Each statement is saved on its own.
 
 **No record, no answer**: when the block can't be read or the record can't be saved, `/evaluate` answers 503. The first failed call
-ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved".
+ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved". A device that can't be read is unknown, so it is asked for proof.
 
 An unreachable Postgres fails at once, or after 3 seconds when nothing answers. With the container stopped, looking up its name took
 about 2 seconds for each call, so a keyboard batch took about 2 seconds too (measured 2026-12-27, issue 3).

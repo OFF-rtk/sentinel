@@ -36,6 +36,23 @@ A session belongs to that user and that device. Every batch and question in it i
     also counts as another one, when the session has one.
 *   `503 Service Unavailable`: the session storage (Redis) can't be reached. For batches and `POST /sessions` only.
 
+## Report the app's own proof
+`POST /sessions/{session_id}/proof`, right after the user passed your app's own second proof, such as a one-time code:
+
+```json
+{ "user_id": "string" }
+```
+
+**Response**: `204 No Content`. The session's device is known from then on, and for 5 minutes the proof answers every CHALLENGE of this session
+([what it does](decision-engine.md#proof-how-a-device-becomes-known)). Typing from before it is dropped, so it is never learned.
+
+*   `404` and `403`: as above.
+*   `409 Conflict`: the session is blocked. A proof doesn't end a block.
+*   `503 Service Unavailable`: it could not be saved, so nothing was proven. Send it again.
+
+**Never report the password as a proof**, or that someone is logged in: whoever stole the password would then be the owner to the engine. The engine can't
+check this.
+
 ## 1. Biometric Streaming
 
 The app sends the events here while the user works. The engine processes each batch before it answers, and never returns

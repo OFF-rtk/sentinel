@@ -48,8 +48,9 @@ That is exactly the gap Sentinel is built for: continuous checks on behaviour, n
 ### Honest limits
 
 - **Sentinel does not stop the password leak.** The credentials were stolen elsewhere. Sentinel can only make stolen credentials much harder to *use*.
-- **The identity check needs history.** A brand-new account, or one with little typing history, gives the identity model little to compare against (the roadmap notes about 50 events before it engages). For those accounts, defence relies on bot detection and the sensitive-action gates.
-- **Today the identity check takes no part** (`026b149`): in normal use its model is never created (PRIV-4). A stranger who is logged in as the owner could take over 10 of 10 test accounts. Their typing was made up; the accounts were taught from one real recording. The [attack study](../attacks/security/RESULT.md) has the steps, and M1 is the fix.
+- **The identity check needs history.** A brand-new account, or one with little typing history, gives the identity model little to compare against: typing is judged only from 100 learned windows on, about 550 keystrokes. For those accounts, defence relies on bot detection and the sensitive-action gates.
+- **A stranger who is logged in as the owner** could take over 10 of 10 test accounts on `026b149`. Since issue 23 it is 0 of 10: a device is known only after the app's own second proof. Their typing was made up; the accounts were taught from one real recording. The [attack study](../attacks/security/RESULT.md) has the steps. This rests on the app's second proof, so an app without one, or a thief who also gets the code, is not covered.
+- **The identity check exists now, but its effect is not proven.** Until issue 23 its model was never created (PRIV-4). At the owner's own computer, someone who types like people in general is allowed.
 - **A skilled human attacker is the hardest case.** Expect the weakest numbers at the "different real human" step. They will be reported as measured, not hidden.
 
 ---
@@ -120,6 +121,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | The attack study on `026b149` is in the repo (`attacks/security/`): a logged-in stranger is accepted as the owner on 10 of 10 test accounts. Not a rate for real people. M1 fixes it, and the same test is run again. |
 | 2026-12-28 | Issue 21: only the app's backend may ask, in sessions it starts for one user and device. The thief of the case is logged in to the app, so this alone doesn't stop them: the takeover test still fails until issue 23. |
 | 2026-12-28 | Issue 22: a thief who gets blocked no longer locks the owner out of the account (`attacks/security/results/after-issue-22/`, run on `125f734`). The block stops the thief's session for an hour; a new session on the same device is asked for more proof. |
+| 2026-12-28 | Issue 23: the takeover is closed for a stranger on their own device: 0 of 10 test accounts instead of 10 (`attacks/security/results/after-issue-23/`). The stranger is asked for the app's second proof, and their typing is no longer learned. |
 
 ---
 

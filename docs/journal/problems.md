@@ -19,53 +19,6 @@ Entry format:
 
 ## Open
 
-## P-039: The typing model is too strict with its own user
-- **Status**: Open. It needs numbers from many people before a limit is changed (M3, then M4). Issue 22 made its effect smaller:
-  on a known device strange typing is a CHALLENGE and adds no strike, and a block stops a session, not the account. Issue 23 changes when the model learns. The bots' side is P-054.
-- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037.
-- **What we saw**: one recorded person types the same text three times. As soon as their model has 50 windows, they get a CHALLENGE and
-  then BLOCKs. On `v2.1` with large batches the first CHALLENGE comes in visit 2. With small batches it never comes, because PRIV-1
-  had stopped the model: every action was allowed, those of a typing bot too. With both fixes it comes in visit 1, for small batches.
-  All numbers: `specs/002-security-fixes/issues/19-learning/results.md`.
-- **Cause**: the risk is the place of a score among the scores learned so far (`engine/core/models/keyboard.py`,
-  `_compute_percentile_risk`). An ordinary window is above the middle half of the time, and a session keeps its highest one. The limit
-  for ALLOW is 0.50. After a CHALLENGE nothing more is learned. Before issue 22, 3 strikes then were a BLOCK.
-- **After issue 22**, the same person in the fixed sessions of `test_same_decisions.py`: `AAAAAACCCCCC CCCCCCCCCCCC ACCCCCCCCCCC`. No BLOCK, but
-  29 of 36 questions still end in a CHALLENGE. The price: another typist or a bot on the owner's own device is no longer blocked either.
-- **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
-- **Fix**: none yet.
-- **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
-
-## P-041: Typing that gives no window is not judged
-- **Status**: Open. Fix: 23.
-- **Found**: 2026-12-28, by the reviewer session of PR 33; measured again by the agent.
-- **What we saw**: a bot that leaves out every 4th key up is allowed since issue 20. On an account with a trained model, 60 robotic keys per
-  question, 6 questions:
-
-  | What the bot sends | Before issue 20 (`eecc414`) | Now |
-  |---|---|---|
-  | All key ups | C B B B B B | C B B B B B |
-  | Every 4th key up left out | B B B B B B | A A A A A A, risk 0.00 |
-  | No typing, only a few mouse moves | A A A A A A | A A A A A A |
-
-- **Cause**: a window counts only with 40 complete key presses of 50 (PRIV-23). The bot has 36 or 37, so there is no window and no score, and no
-  score counts as no risk.
-- **How bad**: it gives an attacker nothing new. Sending no typing at all gives the same ALLOW today, and did before.
-- **Fix**: proposed for issue 23: typing that arrives but gives no window, and missing typing, must not count as "no risk".
-- **Lesson**: refusing to judge bad data is only safe when "not judged" is not the same as "fine".
-
-## P-054: Bots get further since typing goes on between batches
-- **Status**: Open, for issue 23: learn only in sessions that have proven themselves, and save a device only after the app's own proof.
-- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037; written down after the review of PR 30.
-- **What we saw** in the fixed sessions, one letter per question (Allow, Challenge, Block), `v2.1` → now:
-  - a bot on the account of the recorded person: `AAAAACCCC` → `AAAAAAAAA`. It is never challenged now;
-  - 8 bots, each on a new account: `CACACACB` → `CAAAAAAA`. Their device is now saved as known.
-- **Cause**: small batches give more windows. So the bot's own typing is learned faster as the owner's, and its risk falls. On a new account
-  every question finds new typing, so the cold start asks only once, and no strikes add up. The holes behind it are older: PRIV-24, PRIV-35
-  and learning from a stranger.
-- **Fix**: none yet. `engine/tests/test_same_decisions.py` keeps both results, so the change in issue 23 will show there.
-- **Lesson**: a fix for genuine users helps attackers too, as long as the engine learns from everyone.
-
 ## P-017: One request took 24 seconds with the database stopped
 - **Status**: Solved for `/evaluate` in issue 22: without a database there is no answer, so the first failed call ends it with a 503. Before that
   it took about 6 seconds, and 22 when it also learned.
@@ -91,16 +44,17 @@ Entry format:
 - **Status**: Open, for M1.
 - **PRIV-20 (real, high)**: without a device ID the new-device check gives no risk
   (`engine/core/processors/context.py:356`). On a trained account each such call is an ALLOW and adds trust; from 0.75 trust on, an
-  unknown device gets the wider limit of 0.60, is allowed and is saved as known. Fix: 23.
+  unknown device gets the wider limit of 0.60, is allowed and is saved as known. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-35 (real, high)**: the typing risk is multiplied by a confidence that starts near 0 and is full only after 20 seconds and 15
   windows (`engine/core/orchestrator.py:605`). Whoever types and asks at once is allowed, and that typing is learned as the owner's.
-  Together with PRIV-20 this takes over an account: 10 of 10 test accounts. Fix: 23.
+  Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
+  device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
 - **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
   The engine doesn't limit how many the app starts; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
-  same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. Fix: 23.
+  same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
 - **PRIV-26**: fixed in issues 21 and 22, see below.
 
@@ -143,13 +97,16 @@ Entry format:
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
 - **Status**: Open, for M1, except those marked as fixed, PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
 - **PRIV-1**: fixed, see below.
-- **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
+- **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. **Fixed in issue 23** (`ea050d1`): it is saved after an ALLOW,
+  for each device. It works only with the optional location file.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
   as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
   passes. A single read that fails is still taken for a new user. Fix: 25.
 - **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
-  first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. Fix: 23.
-- **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35.
+  first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. **Fixed in issue 23** (`ea050d1`): it is made
+  and learns. Whether it tells people apart is still not proven (P-003).
+- **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35. **Fixed in issue 23** for an unknown device. At the
+  owner's own device it still gets 2 ALLOWs before 145 keys (`specs/002-security-fixes/issues/23-proof/results.md`).
 - **PRIV-6**: fixed in issue 20, see below.
 - **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
   test and 17.7 in an earlier review. Fix: 25, together with ML-1.
@@ -178,8 +135,8 @@ Entry format:
 - **Status**: Open.
 
 ## P-013: Some detection signals can never fire, and one misfires on real users
-- **Status**: Half fixed. Clicks without movement alone no longer block (issue 22, `ca94817`). Impossible travel still can't fire
-  (PRIV-2, issue 23). From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
+- **Status**: Fixed. Clicks without movement alone no longer block (issue 22, `ca94817`). Impossible travel can fire (PRIV-2), and the
+  network-type sign, which never had data, is gone (issue 23, `ea050d1`). From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
   movement blocked and banned an ordinary user. How often real people do this is not measured.
 - **What we saw**: impossible-travel and IP checks can't fire, because the data they need is never written. The
   teleportation rule (fewer than 3 mouse moves before a click) can hard-block real people who click without moving
@@ -298,6 +255,67 @@ Entry format:
 - **Fix**: a block belongs to a session and is saved with its record; strikes follow the user's device (D-057, D-065).
 - **Limit**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours.
 - **Lesson**: before punishing, ask who could have caused this, and who pays for it.
+
+## P-071: A bad typing score faded by the size of the batch
+- **Status**: Fixed in issue 23 (`ea050d1`), verified by `test_a_score_fades_once` in `engine/tests/test_proof.py`, for 3 batch sizes.
+- **Found**: 2026-12-27, by the agent of issue 19, reading the code; measured 2026-12-28 in issue 23. Older than M1.
+- **What we saw**: a score of 1.0, then the same 200 keystrokes in 37 seconds. Fading once leaves 0.44. It left 0.00 in one batch, 0.03 in batches of 100 events, 0.40 in
+  batches of 20 and 0.94 in batches of 2.
+- **Cause**: every window of a batch faded the score again, from the time of the batch before. And in small batches most had no window, but moved that time on.
+- **Fix**: the score has its own time, which moves only when a window is scored. Decisions no longer use this score: they count windows (P-039).
+- **Lesson**: a client chooses the size of its batches, so nothing may depend on it.
+
+## P-039: The typing model is too strict with its own user
+- **Status**: Fixed for our one recording, in issue 23 (`ea050d1`). Whether it holds for other people is not known: M3 measures.
+- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037.
+- **What we saw**: one recorded person types the same text three times. As soon as their model has 50 windows, they get a CHALLENGE and
+  then BLOCKs. On `v2.1` with large batches the first CHALLENGE comes in visit 2. With small batches it never comes, because PRIV-1
+  had stopped the model: every action was allowed, those of a typing bot too. With both fixes it comes in visit 1, for small batches.
+  All numbers: `specs/002-security-fixes/issues/19-learning/results.md`.
+- **Cause**: the risk is the place of a score among the scores learned so far (`engine/core/models/keyboard.py`,
+  `_compute_percentile_risk`). An ordinary window is above the middle half of the time, and a session keeps its highest one. The limit
+  for ALLOW is 0.50. After a CHALLENGE nothing more is learned. Before issue 22, 3 strikes then were a BLOCK.
+- **After issue 22**, the same person in the fixed sessions of `test_same_decisions.py`: `AAAAAACCCCCC CCCCCCCCCCCC ACCCCCCCCCCC`. No BLOCK, but
+  29 of 36 questions still end in a CHALLENGE. The price: another typist or a bot on the owner's own device is no longer blocked either.
+- **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
+- **Fix**: a single high score says nothing any more. Only 20 windows in a row at 0.75 or more count as strange, from 100 learned windows on (D-066). Rejected
+  after measuring: "only the far tail counts", which noticed 3% of others.
+- **How we know it's fixed**: the same person, three visits, whole recording: 36 of 36 ALLOW in batches of 6 and of 64 events, 9 of 9 in batches of 512, and the model
+  learns in every visit. Numbers and what got worse: `specs/002-security-fixes/issues/23-proof/results.md`. The longest strange run of the owner is 16, so
+  the margin is thin.
+- **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
+
+## P-041: Typing that gives no window is not judged
+- **Status**: Fixed in issue 23 (`ea050d1`), verified by `engine/tests/test_proof.py`.
+- **Found**: 2026-12-28, by the reviewer session of PR 33; measured again by the agent.
+- **What we saw**: a bot that leaves out every 4th key up is allowed since issue 20. On an account with a trained model, 60 robotic keys per
+  question, 6 questions:
+
+  | What the bot sends | Before issue 20 (`eecc414`) | Now |
+  |---|---|---|
+  | All key ups | C B B B B B | C B B B B B |
+  | Every 4th key up left out | B B B B B B | A A A A A A, risk 0.00 |
+  | No typing, only a few mouse moves | A A A A A A | A A A A A A |
+
+- **Cause**: a window counts only with 40 complete key presses of 50 (PRIV-23). The bot has 36 or 37, so there is no window and no score, and no
+  score counts as no risk.
+- **How bad**: it gives an attacker nothing new. Sending no typing at all gives the same ALLOW today, and did before.
+- **Fix**: 50 keys that give no usable window ask for the app's proof, and so does a session without any event. One proof per session answers it, for people whose
+  device causes it. Only mouse events on a known device stay an ALLOW, because a password manager looks the same; they earn no trust and teach nothing.
+- **Lesson**: refusing to judge bad data is only safe when "not judged" is not the same as "fine".
+
+## P-054: Bots get further since typing goes on between batches
+- **Status**: Fixed in issue 23 (`ea050d1`), verified by `engine/tests/test_same_decisions.py`.
+- **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037; written down after the review of PR 30.
+- **What we saw** in the fixed sessions, one letter per question (Allow, Challenge, Block), `v2.1` → now:
+  - a bot on the account of the recorded person: `AAAAACCCC` → `AAAAAAAAA`. It is never challenged now;
+  - 8 bots, each on a new account: `CACACACB` → `CAAAAAAA`. Their device is now saved as known.
+- **Cause**: small batches give more windows. So the bot's own typing is learned faster as the owner's, and its risk falls. On a new account
+  every question finds new typing, so the cold start asks only once, and no strikes add up. The holes behind it are older: PRIV-24, PRIV-35
+  and learning from a stranger.
+- **Fix**: nothing is learned and no device is saved without the app's proof, and an open run of strange windows is never learned. The bot on the person's account:
+  `AACCCCCCC`, nothing learned. The 8 bots: `CCCCCCCC`, no device saved. **Left**: 2 ALLOWs for a bot at the owner's own device, before 145 keys.
+- **Lesson**: a fix for genuine users helps attackers too, as long as the engine learns from everyone.
 
 ## P-061: The new rule for cursor jumps took a real person for a robot
 - **Status**: Fixed before the PR (verified by `test_the_recorded_person_never_jumps`)
@@ -647,7 +665,7 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | A-1 | High | The AI's answer can lift a ban | P-011 | M1, issue 24; the prompts in M1b |
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
 | ML-1 | High | Lost updates in session state | - | M1, issue 25 |
-| ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | M1, issue 23 |
+| ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | Fixed in issue 23 |
 | ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | M1, issue 25 |
 | ML-7 | Medium | `pickle.loads` on database content | - | M2a |
