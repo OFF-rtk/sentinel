@@ -1,12 +1,12 @@
 """
-Sentinel Orchestrator (v3.1)
+Sentinel Orchestrator
 
 Stateless orchestrator with identity continuity and trust system.
 
 Detection Layers:
     Physics → HST → Identity → Trust → Decision
 
-Bug Fixes in v3.1:
+Earlier bug fixes it keeps:
 - HST model now persistent (per-user in Postgres)
 - Separate last_verified_ts for trust decay
 - Identity learning with retry loop
@@ -140,7 +140,7 @@ class SentinelOrchestrator:
         self.context_processor = NavigatorContextProcessor()
         self.policy_engine = NavigatorPolicyEngine()
         
-        logger.info("SentinelOrchestrator v3.1 initialized (Navigator Integrated)")
+        logger.info("SentinelOrchestrator initialized (Navigator Integrated)")
     
     # -------------------------------------------------------------------------
     # Keyboard Stream Processing
