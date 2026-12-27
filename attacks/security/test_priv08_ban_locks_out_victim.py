@@ -6,7 +6,7 @@ from common import *
 class LockOut(unittest.TestCase):
     def run_case(self, attack):
         victim = new_id("victim")
-        home, away = start_session(victim), start_session(victim, "other_device")
+        home, away = own_session(victim), start_session(victim, "other_device")
         # The owner, at their own computer: normal typing and mouse use.
         stream("keyboard", home, victim, typing(300, seed=3))
         stream("mouse", home, victim, clicks(3, 12))

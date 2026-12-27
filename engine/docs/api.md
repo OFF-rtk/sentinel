@@ -16,6 +16,9 @@ Authorization: Bearer <SENTINEL_APP_KEY>
 without one of at least 32 characters. Without the right key every address answers `401 Unauthorized`, before the body is read, and
 nothing is stored. That includes `/docs` and `/openapi.json`. There is no CORS rule, so a browser refuses to let a page read an answer.
 
+**The app checks the login, the engine doesn't.** The engine believes the user and the device the app names. So the app must check its own login on
+every request it passes on, and take the user, the device and the session from there, never from the page.
+
 ## Start a session
 `POST /sessions`, after the user logged in to your app:
 
@@ -28,7 +31,7 @@ It ends 30 minutes after its last use.
 
 A session belongs to that user and that device. Every batch and question in it is checked before anything is stored:
 
-*   `404 Not Found`: nobody started this session, or it has ended. Start a new one.
+*   `404 Not Found`: nobody started this session, or it has ended. Start a new one, and count its batches from 1.
 *   `403 Forbidden`: the session belongs to another user, or the question names another device. Leaving the device out of a question
     also counts as another one, when the session has one.
 *   `503 Service Unavailable`: the session storage (Redis) can't be reached. For batches and `POST /sessions` only.
@@ -126,7 +129,8 @@ Used synchronously at decision points (login, payment approval, admin actions).
 
 - A `BLOCK` stops this session for an hour. Other sessions of the user go on. A try in a blocked session gets `BLOCK` with risk 1.0, mode
   `BANNED`, and the seconds left in `ban_expires_in_seconds`, once per 10 seconds; the tries in between get a 429. In every other
-  answer that field is `null`.
+  answer that field is `null`. A blocked session that has ended (30 minutes after its last use) still gets this answer instead of a 404,
+  and its batches a 403, so that no app starts a new session for it by itself.
 - The same question with the same `eval_id` gets the same answer again, for 60 seconds. Every field counts as part of the question, also the
   session and the time in it. Another question with that `eval_id` gets a `409 Conflict`, so an answer can't be used for something else.
 

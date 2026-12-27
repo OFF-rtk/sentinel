@@ -145,7 +145,8 @@ Entry format:
 - **PRIV-1**: fixed, see below.
 - **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
-  as the first one. By reading only: a nearly empty model can replace the learned one. Fix: 25.
+  as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
+  passes. A single read that fails is still taken for a new user. Fix: 25.
 - **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
   first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. Fix: 23.
 - **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35.
@@ -347,7 +348,29 @@ Entry format:
 - **What we saw**: every `docker compose` command, also `stop` and `down`, ended with "required variable SENTINEL_APP_KEY is missing".
 - **Cause**: Compose fills in the whole file before it does anything, and an older `.env` lacks the new setting. The strict form is on purpose:
   without it the engine would get an empty key.
-- **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. The message says so, and so does the top `README.md`.
+- **Fix**: `bash scripts/create-env.sh` adds what is missing and keeps the passwords. It also fills in a key that is there but empty. The message says so, and so does the top `README.md`.
+
+## P-055: The guide's sample code turned a refusal into an ALLOW
+- **Status**: Fixed (verified by `engine/tests/test_client_guide.py`, issue 21).
+- **Found**: 2026-12-28, by the reviewer session of PR 34, who ran the guide's Python client.
+- **What we saw**: the sample treated every error as "Sentinel is down" and then allowed harmless-looking actions. Since issue 21 the engine refuses
+  more: another device, an ended session, a changed question. An app that copied the sample would have allowed exactly those.
+- **Cause**: the sample was written when an error could only mean "down". The new refusals were added to the engine and to the table of codes,
+  but not to the sample. Nothing ran it.
+- **Fix**: a refusal is never an ALLOW. Only without an answer the app's own rule counts, and an action it doesn't list is held (D-034). The client also
+  goes on in a new session when one ends. A test takes the code out of the guide and runs it.
+- **Second look** (same reviewer): a broken answer, such as a proxy's web page with status 200, made the client crash. It gave no ALLOW, but the user
+  saw an error. It is held now.
+- **Lesson**: sample code gets copied, so it is product code. Run it in a test, also with answers the engine never gives.
+
+## P-060: The settings script took a real password for an empty one
+- **Status**: Fixed (verified by `test_create_env_keeps_passwords_that_really_are_change_me`, issue 21).
+- **Found**: 2026-12-28, by the reviewer session of PR 34, before anyone ran it.
+- **What we saw**: with an `.env` once copied from `.env.example` by hand, the database's password really is `change-me`. The script called it empty,
+  stopped, and didn't add the new app key. Without that key no `docker compose` command works.
+- **Cause**: the pattern for "no app key yet" (empty, or `change-me`) was used for passwords too, in the fix for an empty key.
+- **Fix**: such a password is kept, with a warning. The script also writes a new file and renames it, so a full disk can't cut `.env` short.
+- **Lesson**: a placeholder can be a real value once a database was made with it.
 
 ## P-053: The tests passed in three groups and failed in one run
 - **Status**: Fixed (GitHub's "Engine tests" on PR 34, issue 21).

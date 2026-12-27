@@ -213,7 +213,7 @@ class TestTrouble:
         assert store.save_model("u1", "x", 1) is False
         assert store.learn_with_retry("u1", ModelType.HST, lambda m: None, list) is False
         assert store.get_sample_count("u1") == 0
-        for lost in (lambda: audit.save(*evaluation()), lambda: audit.find_block(evaluation()[0])):
+        for lost in (lambda: audit.save(*evaluation()), lambda: audit.find_block("s", "u", None)):
             with pytest.raises(RecordError):
                 lost()
         assert time.monotonic() - began < 5

@@ -10,7 +10,7 @@ class StopsAtFifty(unittest.TestCase):
     def teach(self, *windows):
         user = new_id("user")
         for i, n in enumerate(windows):
-            s = start_session(user)
+            s = start_session(user) if i else own_session(user)
             stream("keyboard", s, user, typing(KEYS_FOR[n], seed=10 + i))
             evaluate(s, user)
         return user

@@ -15,7 +15,7 @@ def docker(*a):
 class DatabaseDown(unittest.TestCase):
     def setUp(self):
         self.user = new_id("known")
-        s = start_session(self.user)
+        s = own_session(self.user)
         stream("keyboard", s, self.user, typing(145, seed=90))
         self.assertEqual(evaluate(s, self.user).json()["decision"], "ALLOW")  # the device is now known
         redis("DEL", f"PROFILE:{self.user}:devices")  # as if Redis had restarted empty: the database still knows it
@@ -30,18 +30,18 @@ class DatabaseDown(unittest.TestCase):
     def strange_device(self):
         s = start_session(self.user, "never_seen_device")
         stream("keyboard", s, self.user, typing(145, seed=91))
-        return evaluate(s, self.user, device="never_seen_device").json()
+        return decision(evaluate(s, self.user, device="never_seen_device"))  # since issue 22 it is refused with a 503
 
     def test_control_unknown_device_is_challenged_with_database_up(self):
         r = self.strange_device()
-        show("database up, unknown device", [r["decision"], r["risk"]])
-        self.assertNotEqual(r["decision"], "ALLOW")
+        show("database up, unknown device", r)
+        self.assertEqual(r, "CHALLENGE")
 
     def test_unknown_device_is_not_trusted_with_database_down(self):
         docker("stop", "-t", "2", PG)
         r = self.strange_device()
-        show("database down, unknown device", [r["decision"], r["risk"]])
-        self.assertNotEqual(r["decision"], "ALLOW", "a failed read was taken for a new user")
+        show("database down, unknown device", r)
+        self.assertNotEqual(r, "ALLOW", "a failed read was taken for a new user")
 
     def test_health_answers_quickly_while_a_question_waits(self):
         s = start_session(self.user)

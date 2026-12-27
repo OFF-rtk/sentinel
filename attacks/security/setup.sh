@@ -36,6 +36,10 @@ if grep -E 'published: "(5433|6380|8100|8101|3100)"|image: sentinel-' <<<"$confi
   echo "A port or image of the normal stack is left, stopping" >&2; exit 1
 fi
 
+# MaxMind's test file with invented places, so that travel can be tested. It is in the repo for the engine's own tests
+places=engine/tests/assets/location/GeoLite2-City-Test.mmdb
+[ ! -f "$places" ] || cp "$places" engine/assets/GeoLite2-City.mmdb
+
 bash scripts/create-env.sh # new random passwords, in the copy's .env only
 docker compose build engine auditor dashboard
 # The auditor stays off: the tests start it themselves, with fixed answers instead of a language model

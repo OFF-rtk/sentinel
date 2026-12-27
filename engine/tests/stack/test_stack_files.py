@@ -2,7 +2,9 @@
 
 import json
 import re
+import resource
 import shutil
+import signal
 import subprocess
 
 import pytest
@@ -124,6 +126,85 @@ def test_create_env_adds_what_an_older_env_misses(tmp_path):
     assert "kept" not in done.stdout + done.stderr
 
 
-@pytest.mark.parametrize("path", [".env", "engine/.env", "engine/assets/GeoLite2-City.mmdb"])
+@pytest.mark.parametrize("empty", ["SENTINEL_APP_KEY=", 'SENTINEL_APP_KEY=""', "SENTINEL_APP_KEY=  ", "SENTINEL_APP_KEY=change-me"])
+def test_create_env_fills_an_empty_key(tmp_path, empty):
+    """Compose says "run scripts/create-env.sh first" for an empty key, so that one step must be enough."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / ".env.example", tmp_path)
+    shutil.copy(REPO / "scripts" / "create-env.sh", tmp_path / "scripts")
+    run = lambda: subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True)
+    assert run().returncode == 0
+    made = tmp_path / ".env"
+    before = made.read_text()
+    [line] = re.findall(r"^SENTINEL_APP_KEY=.*$", before, re.M)
+    made.write_text(before.replace(line, empty))
+
+    done = run()
+    assert done.returncode == 0, done.stderr
+    [key] = re.findall(r"^SENTINEL_APP_KEY=(.*)$", made.read_text(), re.M)
+    assert len(key) == 48 and key.isalnum() and key not in line
+    assert made.read_text().replace(key, "") == before.replace(line, "SENTINEL_APP_KEY=")  # nothing else changed
+    assert made.stat().st_mode & 0o777 == 0o600
+    assert key not in done.stdout + done.stderr
+
+
+def old_env(tmp_path, change=lambda text: text):
+    """A copy of the script with an .env that someone copied by hand: every password really is change-me. The app key is missing."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / ".env.example", tmp_path)
+    shutil.copy(REPO / "scripts" / "create-env.sh", tmp_path / "scripts")
+    text = change(re.sub(r"^SENTINEL_APP_KEY=.*\n", "", (REPO / ".env.example").read_text(), flags=re.M))
+    (tmp_path / ".env").write_text(text)
+    return tmp_path / ".env", text
+
+
+@pytest.mark.parametrize("change", [lambda t: t, lambda t: t + "SENTINEL_APP_KEY=\n", lambda t: t + "\n\n", lambda t: t.rstrip("\n")],
+                         ids=["key missing", "key empty", "empty lines at the end", "no line break at the end"])
+def test_create_env_keeps_passwords_that_really_are_change_me(tmp_path, change):
+    env, before = old_env(tmp_path, change)
+    env.chmod(0o644)
+    done = subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    after = env.read_text()
+    [key] = re.findall(r"^SENTINEL_APP_KEY=(.+)$", after, re.M)
+    assert len(key) == 48 and key not in done.stdout + done.stderr
+    if "SENTINEL_APP_KEY=" in before:
+        assert after.replace(key, "") == before
+    else:
+        assert after.startswith(before)
+        assert re.findall(r"^\w+=", after[len(before):], re.M) == ["SENTINEL_APP_KEY="]
+    assert "change-me" in done.stderr and "POSTGRES_PASSWORD" in done.stderr  # a warning
+    assert env.stat().st_mode & 0o777 == 0o600
+    assert sorted(f.name for f in tmp_path.iterdir()) == [".env", ".env.example", "scripts"]
+
+
+def test_create_env_loses_nothing_when_the_disk_is_full(tmp_path):
+    env, before = old_env(tmp_path, lambda t: t + "SENTINEL_APP_KEY=\n")
+
+    def no_room():  # every write to a file fails, as on a full disk
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+
+    done = subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True, preexec_fn=no_room, restore_signals=False)
+    assert done.returncode != 0
+    assert env.read_text() == before
+
+
+def test_create_env_does_not_make_up_a_password_for_an_old_database(tmp_path):
+    """The database was made with the old password, so a new one would not fit it."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / ".env.example", tmp_path)
+    shutil.copy(REPO / "scripts" / "create-env.sh", tmp_path / "scripts")
+    run = lambda: subprocess.run(["bash", tmp_path / "scripts" / "create-env.sh"], capture_output=True, text=True)
+    assert run().returncode == 0
+    made = tmp_path / ".env"
+    broken = re.sub(r"^REDIS_PASSWORD=.*$", "REDIS_PASSWORD=", made.read_text(), flags=re.M)
+    made.write_text(broken)
+    done = run()
+    assert done.returncode != 0 and "REDIS_PASSWORD" in done.stderr
+    assert made.read_text() == broken
+
+
+@pytest.mark.parametrize("path", [".env", ".env.new", "engine/.env", "engine/assets/GeoLite2-City.mmdb"])
 def test_private_files_are_ignored_by_git(path):
     assert subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO).returncode == 0

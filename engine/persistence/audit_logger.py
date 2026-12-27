@@ -39,7 +39,7 @@ INSERT_LOG_AND_BLOCK = """
 
 # The block that stops this session, else the last one that makes it strict, else nothing
 SELECT_BLOCK = """
-    SELECT id, session_id = %(session_id)s AND ends_at > %(now)s AS stops,
+    SELECT id, session_id = %(session_id)s AND user_id = %(user_id)s AND ends_at > %(now)s AS stops,
         ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
     FROM engine.blocks
     WHERE (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
@@ -108,13 +108,15 @@ class AuditLogger:
             return
         now = self._now()
         self._execute(INSERT_LOG_AND_BLOCK, {
-            **params, **self._who(payload), "reason": result.block_reason, "now": now, "ends_at": now + BLOCK_LASTS})
+            **params, "session_id": payload.session_id, "user_id": payload.request_context.user_id,
+            "device_id": (payload.client_fingerprint.device_id if payload.client_fingerprint else None) or None, "reason": result.block_reason, "now": now, "ends_at": now + BLOCK_LASTS})
 
-    def find_block(self, payload: Any) -> Optional[Block]:
-        """The block that stops this session, or one of the last 24 hours that makes it strict."""
-        return self.find_session_block(**self._who(payload))  # type: ignore[arg-type]
-
-    def find_session_block(self, session_id: str, user_id: str, device_id: Optional[str]) -> Optional[Block]:
+    def find_block(self, session_id: str, user_id: str, device_id: Optional[str]) -> Optional[Block]:
+        """
+        The block that stops this session, or one of the last 24 hours that makes it strict.
+        
+        An empty device name says as little as none: sessions without a device have nothing in common.
+        """
         now = self._now()
         rows = self._execute(SELECT_BLOCK, {
             "session_id": session_id, "user_id": user_id, "device_id": device_id or None, "now": now, "strict_since": now - STRICT_FOR})
@@ -138,12 +140,6 @@ class AuditLogger:
     @staticmethod
     def _now() -> datetime:
         return datetime.fromtimestamp(time.time(), timezone.utc)
-
-    @staticmethod
-    def _who(payload: Any) -> Dict[str, Optional[str]]:
-        """An empty device name says as little as none: sessions without a device have nothing in common."""
-        device = payload.client_fingerprint.device_id if payload.client_fingerprint else None
-        return {"session_id": payload.session_id, "user_id": payload.request_context.user_id, "device_id": device or None}
 
     # ------------------------------------------------------------------
     # GeoIP Lookup

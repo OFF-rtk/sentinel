@@ -127,9 +127,9 @@ def test_a_stranger_is_never_allowed_whatever_they_asked_before(client, later, d
     got = []
     for step in range(20):
         stranger.send("keyboard", typing(60, seed=500 + step))
-        got.append(stranger.decision())
+        got.append(stranger.ask().json().get("decision", "refused"))  # refused: strange typing got the session blocked
         later(3)
-    assert "ALLOW" not in got
+    assert "ALLOW" not in got and got[0] == "CHALLENGE"
     assert known_devices(user) == ["laptop"]
     assert learned(user) == before
     assert state.repo.get_session(stranger.id).trust_score == 0

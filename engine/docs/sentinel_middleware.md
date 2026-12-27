@@ -23,6 +23,9 @@ Sentinel operates as a **stateless API** that maintains user session state in Re
 ([api.md](api.md#who-may-call)). Your page sends its events to your backend, which adds the session and passes them on. Nothing the page says
 about who the user is, or which session it is in, counts.
 
+> **Your app checks the login. Sentinel doesn't.** It believes the user and the device your backend names. So on every request from the page,
+> check your own login first, and take the user, the device and the session from there, never from the page.
+
 The page and your backend together are responsible for:
 
 1. **Collecting** keyboard and mouse events from the user
@@ -95,7 +98,7 @@ sequenceDiagram
 | **Sync Evaluation** | Evaluate endpoint returns decision synchronously |
 | **Session Isolation** | Each session belongs to one user and one device; user_id links identity |
 | **Anti-Replay** | batch_id must rise within a session, for keyboard and mouse separately |
-| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session |
+| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session. Also per user: [8.3](#83-rate-limiting) |
 
 ---
 
@@ -394,8 +397,6 @@ Content-Type: application/json
 class SentinelMiddleware {
     constructor(config) {
         this.baseUrl = config.baseUrl || '/api/sentinel'; // your backend
-        this.keyboardBatchId = 0;
-        this.mouseBatchId = 0;
         this.keyboardBuffer = [];
         this.mouseBuffer = [];
         this.flushInterval = config.flushInterval || 150; // ms
@@ -407,7 +408,14 @@ class SentinelMiddleware {
         // Your listeners from section 3, filling this.keyboardBuffer and this.mouseBuffer
         
         // Start flush timer
-        setInterval(() => this.flushBuffers(), this.flushInterval);
+        this.flushLoop();
+    }
+
+    async flushLoop() {
+        for (;;) { // one after the other, so that your backend gets the batches in order
+            await new Promise((done) => setTimeout(done, this.flushInterval));
+            await this.flushBuffers();
+        }
     }
     
     async flushBuffers() {
@@ -422,16 +430,12 @@ class SentinelMiddleware {
         
         const events = [...this.keyboardBuffer];
         this.keyboardBuffer = [];
-        this.keyboardBatchId++;
         
         try {
             await fetch(`${this.baseUrl}/stream/keyboard`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    batch_id: this.keyboardBatchId,
-                    events: events
-                })
+                body: JSON.stringify({ events })
             });
         } catch (error) {
             console.warn('Sentinel keyboard stream failed:', error);
@@ -439,43 +443,45 @@ class SentinelMiddleware {
         }
     }
     
-    // flushMouse() is the same, with mouseBuffer, mouseBatchId and /stream/mouse
+    // flushMouse() is the same, with mouseBuffer and /stream/mouse
 }
 ```
 
+The page sends no session and no batch number. Your backend adds both, so the page doesn't notice when a session ends and a new one starts.
+
 ### 6.2 On your backend: ask, and act on the answer
 
-```javascript
-async function handleSensitiveAction(actionContext) {
-    const sentinel = getSentinelClient(); // on your backend, with the app key and this login's session
-    const result = await sentinel.evaluate(actionContext);
-    
-    switch (result.decision) {
-        case 'ALLOW':
-            // Proceed with action
-            return performAction(actionContext);
-            
-        case 'CHALLENGE':
-            // Trigger additional verification
-            const verified = await triggerMFA();
-            if (verified) {
-                // Go on: your own check has answered the challenge.
-                // Don't ask the engine again here, see below.
-                return performAction(actionContext);
-            }
-            return { success: false, reason: 'verification_failed' };
-            
-        case 'BLOCK':
-            // Log security event, end session
-            await logSecurityEvent('blocked_action', result);
-            await endSession();
-            return { success: false, reason: 'blocked' };
-    }
-}
+`client` is this login's `SentinelClient` from [9.2](#92-python-backend-middleware), and `decide` is there too.
+
+```python
+def withdraw(request, client):
+    decision = decide(client, action_type="withdraw", **details_of(request))
+    if decision == "ALLOW":
+        return do_withdrawal(request)
+    if decision == "CHALLENGE":
+        # Your own check, such as a one-time code. When it passes, go on: it has answered the challenge.
+        # Don't ask the engine again here, see below.
+        return do_withdrawal(request) if own_check_passed(request) else "Not confirmed"
+    if decision == "BLOCK":
+        end_login(request)
+        return "Blocked"
+    return "This isn't possible right now. Please try again later."  # HOLD, and anything unexpected
 ```
 
 **Why the sample doesn't ask again after the app's own check**: without new typing, a new user gets CHALLENGE again. Ask again only
 after the user has typed something new.
+
+---
+
+### 6.3 After a BLOCK
+
+The block belongs to this session and lasts an hour. The user's other sessions go on.
+
+- **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
+  for 24 hours.
+- **Never start a new session for the same login.** A new one isn't blocked. The engine helps: until the block is over, a blocked
+  session that has ended gets BLOCK or a 403, never a 404. The client in [9.2](#92-python-backend-middleware) remembers the BLOCK, starts no new session and answers BLOCK from then on.
+- **A client that asks on** gets BLOCK with mode `BANNED` once per 10 seconds, and a 429 with `Retry-After` in between.
 
 ---
 
@@ -488,65 +494,51 @@ after the user has typed something new.
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
 | `401` | No valid app key | Check the setting; nothing was stored |
-| `403` | The session belongs to another user or device | Never retry; start a session for this user and device |
-| `404` | No such session, or it has ended | Start a new one with `POST /sessions` |
+| `403` | The session belongs to another user or device | Don't send it again. Find out why your app mixed them up, or who tried |
+| `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
 | `409` | This `eval_id` was used for another question | Use a new `eval_id` for each question |
 | `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
-| `429` | Rate Limited | Reduce request frequency |
-| `500` | Server Error | Retry with backoff |
-| `503` | Session storage is down | Retry with backoff |
-| No answer | Sentinel is down | Decide yourself, see below |
+| `429` | Rate limited, or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
+| `500` | Server Error | There is no answer, see below |
+| `503` | A session can't be stored, or an answer can't be recorded | There is no answer, see below |
+| Nothing | Sentinel is down, or too slow | There is no answer, see below |
 
-### Retry Strategy
+### A refusal is not a missing answer
 
-```javascript
-async function sendWithRetry(url, payload, maxRetries = 3) {
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
-        try {
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${process.env.SENTINEL_APP_KEY}`},
-                body: JSON.stringify(payload)
-            });
-            
-            if (response.status === 429) {
-                // Rate limited - wait and retry
-                await sleep(1000 * (attempt + 1));
-                continue;
-            }
-            
-            return response;
-        } catch (error) {
-            if (attempt === maxRetries - 1) throw error;
-            await sleep(500 * (attempt + 1));
-        }
-    }
-}
-```
+**A refusal never becomes an ALLOW.** Every 4xx means that the engine works and said no to this request: a wrong key, someone else's session, a
+question that was changed. If your app treated that as "Sentinel is down", an attacker could cause a refusal to get around the check. The
+action is not done, and the refusal goes to your log. The one exception is a 404: start a new session and ask once more, but not after a BLOCK. If that is refused too, it stays a no.
 
-### Fail-Safe Behavior
+**Only when there is no answer** (the connection fails or takes too long, 500, 503), your app decides by its own rule, one per action (D-034):
 
-If Sentinel is unavailable, implement fail-safe logic:
+| Rule | For | Then |
+|---|---|---|
+| Allow | Only actions that can't do harm, such as looking at a balance | Do it |
+| Own proof | Logging in | Your own check, such as a one-time code |
+| Hold | Everything else: withdrawals, payout methods, password, email, limits | Don't do it now |
 
-```javascript
-async function evaluateWithFailsafe(actionContext) {
-    try {
-        return await sentinel.evaluate(actionContext);
-    } catch (error) {
-        console.error('Sentinel unavailable:', error);
-        
-        // Fail-safe: require challenge for high-risk actions
-        if (isHighRiskAction(actionContext)) {
-            return { decision: 'CHALLENGE', risk: 0.5, mode: 'NORMAL' };
-        }
-        
-        // Allow low-risk actions
-        return { decision: 'ALLOW', risk: 0.0, mode: 'NORMAL' };
-    }
-}
-```
+An answer that can't be read, or has no known decision, is held too, for every action.
+
+An action nobody thought of is held. So a new money action is never allowed by accident.
+
+`decide` in [9.2](#92-python-backend-middleware) does all this. A test runs that code against the engine (`engine/tests/test_client_guide.py`).
+
+### When a session ends while someone is working
+
+A session ends 30 minutes after its last use, for example during a long phone call. The next batch or question then gets a 404. The client in 9.2:
+
+1. starts a new session for the same login,
+2. counts its batches from 1 again. The old numbers would look like a gap, which clears the typing collected so far,
+3. sends the refused batch or question once more, so nothing typed is lost.
+
+The page doesn't have to know. The new session starts without the trust of the old one, so the next answer may be a CHALLENGE. Do this only while your own
+login is still valid, and never after a BLOCK: then the user logs in again.
+
+### Sending again
+
+Don't send a batch again after an error: the next one goes on. Ask a question again at most once, and never in a loop: 10 a second is the limit.
 
 ---
 
@@ -562,7 +554,8 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 - Sending `batch_id: 3` after `batch_id: 5` returns `400 Bad Request`
 - Gaps of up to 10 are accepted
-- A larger gap clears the typing or mouse state collected so far
+- A larger gap clears the typing or mouse state collected so far, and costs half a strike
+- A new session counts from 1 again. That is no gap
 
 ### 8.2 Session Isolation
 
@@ -575,8 +568,8 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 | Endpoint | Limit | Scope |
 |----------|-------|-------|
-| `/stream/keyboard` and `/stream/mouse` together | 20/sec | Per session |
-| `/evaluate` | 10/sec | Per session |
+| `/stream/keyboard` and `/stream/mouse` together | 20/sec, 60/sec | Per session, per user |
+| `/evaluate` | 10/sec, 30/sec | Per session, per user. The first of a session in a second is never refused for the user's limit |
 
 ### 8.4 Data Minimization
 
@@ -604,80 +597,130 @@ The class in [6.1](#61-in-the-page-collect-and-send-to-your-own-backend), with y
 
 ### 9.2 Python (Backend Middleware)
 
+One `SentinelClient` per login. Make it after your app has checked the login, and take `user_id` and `device_id` from there.
+
 ```python
+import logging
 import os
+import threading
 import time
+
 import httpx
-from dataclasses import dataclass, field
-from typing import List, Dict, Any
 
-@dataclass
+# Your app's own rule for each action when there is no answer. What isn't listed is held: money never moves unchecked.
+WITHOUT_AN_ANSWER = {"view_balance": "ALLOW", "login": "CHALLENGE"}
+
+
+class NoAnswer(Exception):
+    """The engine is away, too slow or broken."""
+
+
+class Refused(Exception):
+    """The engine works and said no to this request."""
+
+
+class SessionEnded(Refused):
+    """Nobody started this session, or it has ended."""
+
+
+def read(reply: httpx.Response, name: str) -> str:
+    """One text of an answer. An answer that can't be read, such as a web page of a proxy, counts as a refusal."""
+    try:
+        value = reply.json()[name]
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused("an answer that can't be read") from error
+    if not isinstance(value, str) or not value:
+        raise Refused(f"an answer without a {name}")
+    return value
+
+
 class SentinelClient:
-    sentinel_url: str
-    user_id: str
-    device_id: str
-    session_id: str = ""
-    session_start_time: float = field(default_factory=lambda: time.time() * 1000)
-    _kb_batch_id: int = 0
-    _mouse_batch_id: int = 0
-    
-    def __post_init__(self) -> None:
+    def __init__(self, sentinel_url: str, user_id: str, device_id: str) -> None:
+        self.url, self.user_id, self.device_id = sentinel_url, user_id, device_id
+        self.session_id = ""  # started with the first request
+        self.blocked = False  # after a BLOCK, until the user logs in again
+        self.session_start_time = time.time() * 1000
+        self._last_batch = {"keyboard": 0, "mouse": 0}
+        self._lock = threading.Lock()  # one request at a time for each login, so the batches stay in order
         self._http = httpx.Client(headers={"Authorization": f"Bearer {os.environ['SENTINEL_APP_KEY']}"})
-        resp = self._http.post(f"{self.sentinel_url}/sessions", json={"user_id": self.user_id, "device_id": self.device_id})
-        self.session_id = resp.raise_for_status().json()["session_id"]
 
-    def stream_keyboard(self, events: List[Dict[str, Any]]) -> bool:
-        self._kb_batch_id += 1
+    def _post(self, path: str, body: dict) -> httpx.Response:
         try:
-            resp = self._http.post(
-                f"{self.sentinel_url}/stream/keyboard",
-                json={
-                    "session_id": self.session_id,
-                    "user_id": self.user_id,
-                    "batch_id": self._kb_batch_id,
-                    "events": events
-                }
-            )
-            return resp.status_code == 204
-        except httpx.RequestError:
+            reply = self._http.post(self.url + path, json=body)
+        except httpx.RequestError as error:
+            raise NoAnswer(type(error).__name__) from error
+        if reply.status_code >= 500:
+            raise NoAnswer(f"HTTP {reply.status_code}")
+        if reply.status_code == 404:
+            raise SessionEnded("HTTP 404")
+        if not reply.is_success:
+            raise Refused(f"HTTP {reply.status_code}")
+        return reply
+
+    def _start_session(self) -> None:
+        reply = self._post("/sessions", {"user_id": self.user_id, "device_id": self.device_id})
+        self.session_id = read(reply, "session_id")
+        self._last_batch = {"keyboard": 0, "mouse": 0}  # a new session counts from 1
+
+    def _in_session(self, send) -> httpx.Response:
+        with self._lock:
+            if not self.session_id:
+                self._start_session()
+            try:
+                return send()
+            except SessionEnded:
+                if self.blocked:
+                    raise  # a new session would get around the block
+                self._start_session()
+                return send()  # once more, not in a loop
+
+    def stream(self, kind: str, events: list) -> bool:
+        """Pass on a batch of the page. `kind` is "keyboard" or "mouse". A lost batch is no reason to stop the user."""
+        def send() -> httpx.Response:
+            self._last_batch[kind] += 1
+            return self._post(f"/stream/{kind}", {"session_id": self.session_id, "user_id": self.user_id,
+                                                  "batch_id": self._last_batch[kind], "events": events})
+        try:
+            return self._in_session(send).status_code == 204
+        except (NoAnswer, Refused) as error:
+            logging.warning("Sentinel did not take a batch: %s", error)
             return False
-    
-    def evaluate(
-        self,
-        ip_address: str,
-        user_agent: str,
-        endpoint: str,
-        method: str,
-        service: str,
-        action_type: str,
-        resource_target: str,
-        role: str = "user",
-        mfa_status: str = "not_verified"
-    ) -> Dict[str, Any]:
-        resp = self._http.post(
-            f"{self.sentinel_url}/evaluate",
-            json={
+
+    def evaluate(self, *, ip_address: str, user_agent: str, endpoint: str, method: str, service: str, action_type: str,
+                 resource_target: str, role: str = "user", mfa_status: str = "not_verified") -> str:
+        def send() -> httpx.Response:
+            return self._post("/evaluate", {
                 "session_id": self.session_id,
-                "request_context": {
-                    "ip_address": ip_address,
-                    "user_agent": user_agent,
-                    "endpoint": endpoint,
-                    "method": method,
-                    "user_id": self.user_id
-                },
-                "business_context": {
-                    "service": service,
-                    "action_type": action_type,
-                    "resource_target": resource_target
-                },
+                "request_context": {"ip_address": ip_address, "user_agent": user_agent, "endpoint": endpoint, "method": method,
+                                    "user_id": self.user_id},
+                "business_context": {"service": service, "action_type": action_type, "resource_target": resource_target},
                 "role": role,
                 "mfa_status": mfa_status,
                 "session_start_time": self.session_start_time,
-                "client_fingerprint": {"device_id": self.device_id}
-            }
-        )
-        return resp.raise_for_status().json()  # no answer: see section 7
+                "client_fingerprint": {"device_id": self.device_id},
+            })
+        decision = read(self._in_session(send), "decision")
+        if decision not in ("ALLOW", "CHALLENGE", "BLOCK"):
+            raise Refused("an answer with an unknown decision")
+        self.blocked = self.blocked or decision == "BLOCK"
+        return decision
+
+
+def decide(client: SentinelClient, **question) -> str:
+    """ALLOW, CHALLENGE, BLOCK, or HOLD: don't do it now."""
+    if client.blocked:
+        return "BLOCK"
+    try:
+        return client.evaluate(**question)
+    except NoAnswer as error:
+        logging.error("No answer from Sentinel: %s", error)
+        return WITHOUT_AN_ANSWER.get(question["action_type"], "HOLD")
+    except Refused as error:
+        logging.error("Sentinel refused a question: %s", error)
+        return "HOLD"
 ```
+
+This works in one process. When your backend runs in several, keep the session's ID and its batch numbers in the storage of your logins.
 
 ---
 
@@ -742,6 +785,10 @@ curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
 | A batch or question in a session of your own making | 404 Not Found |
 | Another user or device in a session | 403 Forbidden |
 | Another question with an old `eval_id` | 409 Conflict |
+| Your app, when the engine refuses a question (401, 403, 409, 422) | The action is not done |
+| Your app, when the engine is stopped | Its own rule: a withdrawal is held |
+| Your app, after 30 minutes without a request | Goes on in a new session |
+| Your app, after a BLOCK and 30 minutes | Still blocked, no new session |
 | Valid keyboard stream | 204 No Content |
 | Valid mouse stream | 204 No Content |
 | Evaluate a new session without any batch | CHALLENGE, risk near 0 for a new user |

@@ -49,6 +49,27 @@ def start_session(user, device="demo_laptop"):
     return r.json()["session_id"]
 
 
+def prove(session, user):
+    """The app says that this user passed its second proof. A version before issue 23 can't be told: there an ALLOW was enough."""
+    r = post(f"/sessions/{session}/proof", {"user_id": user})
+    if r.status_code not in (204, 404):
+        raise SystemExit(f"No proof (HTTP {r.status_code})")
+
+
+def own_session(user, device="demo_laptop"):
+    """A session of the real owner, who passed the second proof on this device."""
+    s = start_session(user, device)
+    prove(s, user)
+    return s
+
+
+def known_devices(user):
+    """The devices the engine trusts for this user."""
+    if sql("SELECT count(*) FROM information_schema.columns WHERE table_schema='engine' AND column_name='proven_devices'") == "0":
+        return redis("SMEMBERS", f"PROFILE:{user}:devices").split()
+    return sql(f"SELECT unnest(proven_devices) FROM engine.user_context WHERE user_id='{user}'").splitlines()
+
+
 def decision(r):
     """The engine's decision, or how it refused to give one."""
     return r.json()["decision"] if r.ok else f"refused, HTTP {r.status_code}"
@@ -180,7 +201,7 @@ def trained(seed=1, times=4):
     """A user with a known device and a typing model past 50 windows."""
     u = new_id("trained")
     for i in range(times):
-        s = start_session(u)
+        s = start_session(u) if i else own_session(u)
         stream("keyboard", s, u, typing(145, seed=seed * 1000 + i))
         evaluate(s, u)
     return u
