@@ -13,14 +13,15 @@
 
 - [X] T002 The skills, templates, constitution, `sdlc.md` and the PR template follow D-053 (T001)
 - [X] T003 The texts held back under D-026 return: problems, plan, decisions, knowledge base, case study
-- [ ] T004 The attack study in `attacks/security/`: scripts, notes, results, recording kit, both videos, `README.md`, `RESULT.md` (D-061)
-- [ ] T005 Records: decisions, problems, `docs/architecture-docs.md`
+- [X] T004 The attack study in `attacks/security/`: scripts, notes, results, recording kit, both videos, `README.md`, `RESULT.md` (D-061)
+- [X] T005 Records: decisions, problems, `docs/architecture-docs.md`
 
 ## Phase 3: Checks
 
-- [ ] T006 Every file of the study is in the repo, or listed in its README with the reason
-- [ ] T007 The setup of the README on a fresh copy, and every attack, compared with the saved results
-- [ ] T008 The whole diff, every commit and frames of both videos searched for secrets, emails, home folders and new recordings of people
+- [X] T006 Every file of the study is in the repo, or listed in its README with the reason
+- [X] T007 The setup of the README on a fresh copy, and every attack, compared with the saved results. Done in two parts: all 19 test files by the
+  attack session from nothing (`results/rerun-from-nothing/`), then 6 of them again from this folder
+- [X] T008 The whole diff, every commit and frames of both videos searched for secrets, emails, home folders and new recordings of people
 - [ ] T009 Method tests, lint and the checks on GitHub
 
 ## Coverage

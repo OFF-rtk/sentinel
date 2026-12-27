@@ -428,6 +428,16 @@ Entry format:
 - **Lesson**: a fake is a guess about the real service, so ask the real one once and copy its answer. And test the whole
   path, not only the part that holds the logic.
 
+## P-038: An attack test passed although its hole was open
+- **Status**: Reduced (the README of the study says it; nothing enforces it). The same test fails again when it runs alone.
+- **Found**: 2026-12-27, agent, checking the attack study's copy for issue 18.
+- **What we saw**: PRIV-6 passed. It looks for typed text in the engine's log, and that hole is open.
+- **Cause**: the video recorder ran on the same copy at the same moment. Its typing landed in the same log, and the test compares only
+  the end of what it reads.
+- **How we found it**: `run.sh` now compares each test with `expected-failures.txt`, and reported the change.
+- **Fix**: `attacks/security/README.md`: one thing at a time on one copy.
+- **Lesson**: a test that passes when a hole should be open is as suspicious as one that fails. Compare with what you expect.
+
 ## P-005: A licensed GeoIP database is committed to the repo
 - **Status**: Fixed (verified by `engine/tests/test_location_file.py`, issue 3). Removed from every commit of the new
   repo (D-022, 2026-12-27); the engine runs without it.
