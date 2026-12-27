@@ -340,3 +340,12 @@ def test_without_a_key_the_case_still_shows_what_would_be_sent(fake_embeddings, 
                        (event,))
     assert "<record>" in shown and "priya" not in shown
     assert query("SELECT outcome FROM auditor.reviews") == [("WAITS_FOR_PERSON",)]
+
+
+def test_the_facts_have_the_names_that_the_policies_use():
+    from agents.policies import POLICIES as KNOWN
+    from agents.record import facts
+    written = " ".join(p.page_content for p in KNOWN)
+    named = set(re.findall(r"\b(mfa_status|risk_score|anomaly_vectors|session_age_seconds|action_type|role|country)\b", written))
+    assert len(named) == 7
+    assert named <= set(facts(RECORD))

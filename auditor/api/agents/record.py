@@ -75,20 +75,20 @@ DETAILS: dict[str, Callable[[object], object]] = {
         "test_payment_confirmed"), yes_or_no),
 }
 
-# Name in the block, place in the record, and what may be there. The record's format: engine/persistence/audit_logger.py
+# Name in the block, as the policies call it, place in the record, and what may be there. The record's format: engine/persistence/audit_logger.py
 FIELDS: list[tuple[str, str, Callable[[object], object]]] = [
     ("time_utc", "timestamp", moment),
     ("role", "actor.role", name),
     ("session_age_seconds", "actor.session_age_seconds", number),
-    ("second_proof", "security_enforcement.mfa_status", second_proof),
+    ("mfa_status", "security_enforcement.mfa_status", second_proof),
     ("country", "network_context.geo_location.country", country),
     ("browser", "network_context.client_fingerprint.user_agent", browser),
     ("service", "action_context.service", name),
-    ("action", "action_context.action_type", name),
+    ("action_type", "action_context.action_type", name),
     *((f"details.{key}", f"action_context.details.{key}", check) for key, check in DETAILS.items()),
     ("engine_decision", "sentinel_analysis.decision", decision),
-    ("engine_risk", "sentinel_analysis.risk_score", number),
-    ("signs", "sentinel_analysis.anomaly_vectors", signs),
+    ("risk_score", "sentinel_analysis.risk_score", number),
+    ("anomaly_vectors", "sentinel_analysis.anomaly_vectors", signs),
 ]
 
 

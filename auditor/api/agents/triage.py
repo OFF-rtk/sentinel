@@ -11,8 +11,8 @@ def is_harmless(log_entry: dict) -> bool:
 def search_terms(known: dict) -> list[str]:
     """What to look for in the policies, from the facts of the record. No model is asked, so no text can steer the search."""
     terms = []
-    if known.get("action", LEFT_OUT) != LEFT_OUT:
-        terms += [known["action"], f"{known['action']} by {known.get('role', 'a user')}"]
+    if known.get("action_type", LEFT_OUT) != LEFT_OUT:
+        terms += [known["action_type"], f"{known['action_type']} by {known.get('role', 'a user')}"]
     if "details.amount" in known:
         terms.append("transaction amount exceeds a limit in USD")
     if known.get("country", LEFT_OUT) not in (LEFT_OUT, "unknown", "private"):
@@ -24,7 +24,7 @@ def search_terms(known: dict) -> list[str]:
     age = known.get("session_age_seconds")
     if isinstance(age, (int, float)) and age > 8 * 3600:
         terms.append("session older than 8 hours")
-    signs = known.get("signs")
+    signs = known.get("anomaly_vectors")
     for sign in signs if isinstance(signs, list) else []:
         if sign.startswith(("impossible_travel", "infra_mismatch", "policy_violation")):
             terms.append(f"{sign} in anomaly_vectors")
