@@ -104,6 +104,15 @@ Entry format:
 
 ## Fixed
 
+## P-030: The testing doc claimed coverage that nobody had measured
+- **Status**: Fixed (measured in issue 5; the limit is now checked on every PR).
+- **Found**: 2026-12-27, agent, comparing `engine/docs/testing.md` with a real run.
+- **What we saw**: the doc said at least 90% of the models is tested, with a green tick. Measured: 66% of
+  `core/models/keyboard.py` and 83% of `core/models/mouse.py`.
+- **Cause**: the numbers were written as goals and ticked by hand. The check that ran asked for 80%, over three folders.
+- **Fix**: the doc shows measured numbers, and the workflow keeps the 80% limit. Raising the coverage is not part of issue 5.
+- **Lesson**: a tick in a document is a claim. Let the check print the number.
+
 ## P-019: The comparison with v2.1 did not look at what Postgres stored
 - **Status**: Fixed (verified by `engine/tests/test_same_decisions.py`, which now fails when saving is broken).
 - **Found**: 2026-12-27, review of PR 10, by breaking the save in a copy: still "0 different".

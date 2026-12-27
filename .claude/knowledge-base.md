@@ -37,8 +37,8 @@ with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 
 ## Known facts about the code (checked 2026-12-27)
 - About 20 hand-set thresholds in `engine/core/orchestrator.py` (lines 51–92), none backed by data.
-- Integration tests need only the local stack (`compose.yaml`). `engine/.github/workflows/test.yml` is the old hosted setup; GitHub does not run it, and issue 5 replaces it.
-- `engine/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`engine/core/orchestrator.py:822`, `:874`). Neither is proven to work by a test or number (P-003).
+- Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and a type check (`.github/workflows/checks.yml`, D-050); the auditor and the dashboard are not checked yet.
+- `engine/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).
 - Details held back until fixed (D-026).
 - The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005). The engine runs without it (`engine/assets/README.md`).
 

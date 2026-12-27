@@ -7,15 +7,15 @@
 
 ## Phase 1: Tests (US2)
 
-- [ ] T001 The workflow runs on every PR, with stable names, no secrets, read-only rights, fixed versions, and nothing
+- [X] T001 The workflow runs on every PR, with stable names, no secrets, read-only rights, fixed versions, and nothing
   that hides a failure, in `engine/tests/stack/test_checks.py` (FR-008, SC-003)
 
 ## Phase 2: Implementation
 
-- [ ] T002 `.github/workflows/checks.yml`; the old `engine/.github/` goes (T001)
-- [ ] T003 Lint rules in `ruff.toml`; the code follows them (FR-008)
-- [ ] T004 Type rules in `engine/mypy.ini`; the code follows them (FR-008)
-- [ ] T005 Docs and records
+- [X] T002 `.github/workflows/checks.yml`; the old `engine/.github/` goes (T001)
+- [X] T003 Lint rules in `ruff.toml`; the code follows them (FR-008)
+- [X] T004 Type rules in `engine/mypy.ini`; the code follows them (FR-008)
+- [X] T005 Docs and records
 
 ## Phase 3: Checks
 
