@@ -66,9 +66,16 @@ The auditor and the dashboard start using theirs in issue 4.
 is noticed. Each statement is saved on its own.
 
 A storage error never becomes an HTTP error: it is logged, and the class returns "nothing found" or "not saved". An
-unreachable Postgres fails at once, or after 3 seconds when nothing answers. Each evaluation makes several calls. With
-the container stopped, looking up its name takes about 2 seconds each time, and one `/evaluate` took about 6 seconds
-in all (measured 2026-12-27, issue 3).
+unreachable Postgres fails at once, or after 3 seconds when nothing answers. Each evaluation makes several calls, one
+after the other. With the container stopped, looking up its name takes about 2 seconds each time, so how long one
+`/evaluate` takes depends on what it does (measured 2026-12-27, issue 3, three or more tries each):
+
+| With Postgres stopped | Failed calls | One `/evaluate` |
+|---|---|---|
+| It doesn't learn (a few keys typed, no full typing window) | 3 | about 6 seconds |
+| It learns (60 keys typed): loading and saving the model is tried 3 times | 11 | about 22 seconds |
+
+A keyboard batch takes about 2 seconds. With Postgres running, the same requests took 0.2 seconds or less.
 
 What each class did before the move, and still does: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 

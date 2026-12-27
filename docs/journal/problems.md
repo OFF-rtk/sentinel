@@ -104,14 +104,19 @@ Entry format:
 - **Lesson**: removing a file from history needs a build afterwards, not only a search for what opens it.
 
 ## P-017: One request took 24 seconds with the database stopped
-- **Status**: Reduced to about 6 seconds (measured, no automatic test).
+- **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
+  also learns takes about 22 seconds, because it makes 11 calls instead of 3. Behaviour must not change in this
+  milestone, so the calls stay as they are.
 - **Found**: 2026-12-27, agent, stopping Postgres while the engine ran.
 - **What we saw**: `/evaluate` answered correctly but after 24 seconds, although a connection may take at most 3.
 - **Cause**: a stopped container has no address. Docker took 8 seconds per call to say so, and Postgres's time limit
   doesn't cover looking up a name. One evaluation makes several calls. The tests didn't show it: they use an address
   that refuses at once.
 - **Fix**: `dns_opt` in `compose.yaml` limits a lookup to about 2 seconds.
-- **Lesson**: test an outage by stopping the real thing, not only with an address that refuses.
+- **Correction**: the first version of this entry gave only the 6 seconds. The review of PR 10 measured about 20 for a
+  request that learns.
+- **Lesson**: test an outage by stopping the real thing, not only with an address that refuses. And measure the request
+  that does the most work, not the first one at hand.
 
 ## P-018: A compiled Python file with a private path was almost published
 - **Status**: Fixed (checked: no compiled file in the branch).
@@ -120,6 +125,15 @@ Entry format:
 - **Cause**: only `engine/.gitignore` ignored them, and `db/` is new.
 - **Fix**: the top `.gitignore` ignores `__pycache__/` everywhere; the commit was redone before the first push.
 - **Lesson**: a text scan of the diff doesn't look inside binary files. Read the list of files too.
+
+## P-019: The comparison with v2.1 did not look at what Postgres stored
+- **Status**: Fixed (verified by `engine/tests/test_same_decisions.py`, which now fails when saving is broken).
+- **Found**: 2026-12-27, review of PR 10, by breaking the save in a copy: still "0 different".
+- **Cause**: the test kept each audit record when the engine built it, before it was saved.
+- **Fix**: it also reads the records back from Postgres and compares those. It empties the tables first, because other
+  tests in the same run use them. New decisions in small steps around each limit close another gap: moving the 0.50
+  limit to 0.45 was not noticed before.
+- **Lesson**: to trust a test, break each thing it claims to check.
 
 ---
 

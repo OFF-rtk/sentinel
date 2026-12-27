@@ -56,11 +56,13 @@ def use_fake_database(storage, tables):
 
 
 def read_postgres(tables):
-    from persistence.database import get_database
+    """What Postgres really holds. Read with the owner's login: the engine's can't read the audit log."""
+    import psycopg
+    from psycopg.rows import dict_row
 
-    db = get_database()
-    for table in ("user_context", "user_behavior_models"):
-        tables[table] = db.execute(f"SELECT * FROM engine.{table}", {})
+    with psycopg.connect(os.environ["OWNER_DATABASE_URL"], row_factory=dict_row) as conn:
+        for table, order in (("user_context", "user_id"), ("user_behavior_models", "user_id"), ("audit_logs", "id")):
+            tables[table] = conn.execute(f"SELECT * FROM engine.{table} ORDER BY {order}").fetchall()
 
 
 def train_account(orchestrator):
@@ -83,6 +85,34 @@ def train_account(orchestrator):
             orchestrator.model_store.learn_with_retry(
                 TRAINED_USER, model_type, learn, KeyboardAnomalyModel, len(part)
             )
+
+
+def decide_around_the_limits(orchestrator, client, at):
+    """
+    Real /evaluate calls with a chosen mouse score, in steps of 0.01 around each of the six limits, so that a limit
+    moved by 0.01 or more changes an answer. The sessions alone leave gaps between their scores.
+    """
+    from dataclasses import asdict
+
+    from persistence.session_repository import MouseState, SessionState
+    from sessions import TRAINED_USER, Session
+
+    answers = []
+    for limits, mode, trust, middles in (
+        ("normal", "NORMAL", 0.0, (56, 94)),  # the mouse counts for 0.9 here: 0.50 and 0.85
+        ("challenge", "CHALLENGE", 0.0, (40, 75)),
+        ("trusted", "CHALLENGE", 0.9, (60, 92)),
+    ):
+        for hundredths in [m + step for m in middles for step in range(-3, 4)]:
+            at += 301  # a ban from the case before has ended
+            Clock.now = START + at
+            name = f"limits-{limits}-{hundredths}"
+            repo = orchestrator.repo
+            repo._save_session(name, SessionState(mode=mode, trust_score=trust, last_strike_decay_ts=Clock.now * 1000))
+            repo.client.set(repo._mouse_key(name), json.dumps(asdict(MouseState(last_score=hundredths / 100))))
+            step = Session(name, TRAINED_USER, at).evaluate().steps[0]
+            answers.append([limits, hundredths, client.post(step["path"], json=step["body"]).json()])
+    return answers
 
 
 def comparable_log(entry):
@@ -132,6 +162,7 @@ def main():
                 reply = client.post(step["path"], json=step["body"])
                 body = reply.json() if reply.content else None
                 answers.append([name, step["path"], reply.status_code, body])
+        limits = decide_around_the_limits(engine.state.orchestrator, client, step["at"])
 
     if args.storage == "postgres":
         read_postgres(tables)
@@ -143,9 +174,14 @@ def main():
         [r["user_id"], r["known_devices"], r["last_ip"], r["last_geo_data"]]
         for r in tables.get("user_context", [])
     )
-    Path(args.out).write_text(json.dumps(
-        {"answers": answers, "logs": logs, "models": models, "contexts": contexts}
-    ))
+    stored_logs = [
+        [r["event_id"] == r["payload"]["event_id"], comparable_log(r["payload"])]
+        for r in tables.get("audit_logs", [])
+    ]
+    Path(args.out).write_text(json.dumps({
+        "answers": answers, "limits": limits, "logs": logs, "stored_logs": stored_logs,
+        "models": models, "contexts": contexts,
+    }))
 
 
 if __name__ == "__main__":

@@ -11,8 +11,9 @@ The sessions are in replay/sessions.py. They go through the real API with a fixe
 | old_down | tag v2.1 | every database call fails | no |
 | new_down | this version | every database call fails | no |
 
-Compared exactly: every answer (status, decision, full score, mode), every audit record, the learned models
-(windows, version, checksum of the model itself) and the stored devices and places.
+Compared exactly: every answer (status, decision, full score, mode), every audit record as the engine built it and
+as the storage holds it, the learned models (windows, version, checksum of the model itself) and the stored devices
+and places. "limits" adds decisions in small steps on both sides of every limit.
 
 This holds for M0. A later change that is meant to alter decisions replaces it with its own comparison (D-024).
 """
@@ -26,8 +27,10 @@ import sys
 import tarfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 
+import psycopg
 import pytest
 
 ENGINE = Path(__file__).resolve().parents[1]
@@ -46,6 +49,8 @@ def old_engine(folder):
 def runs(tmp_path_factory, database):
     base = tmp_path_factory.mktemp("replay")
     old = old_engine(base / "v2.1")
+    with psycopg.connect(database["owner"], autocommit=True) as conn:  # other tests use this database too
+        conn.execute("TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs")
 
     def run(name, engine, storage, location):
         work = base / name
@@ -56,7 +61,8 @@ def runs(tmp_path_factory, database):
             [sys.executable, ENGINE / "tests" / "replay" / "run_engine.py",
              "--engine", engine, "--storage", storage, "--out", work / "out.json"],
             cwd=work, capture_output=True, text=True, timeout=300,
-            env={**os.environ, "PYTHONHASHSEED": "0", "DATABASE_URL": database["engine"]},
+            env={**os.environ, "PYTHONHASHSEED": "0", "DATABASE_URL": database["engine"],
+                 "OWNER_DATABASE_URL": database["owner"]},
         )
         assert done.returncode == 0, done.stderr[-3000:]
         return name, json.loads((work / "out.json").read_text())
@@ -76,14 +82,17 @@ def test_the_sessions_cover_what_matters(runs):
     assert {"NORMAL", "CHALLENGE", "BANNED"} <= modes
     assert {m[1] for m in old["models"]} == {"keyboard_hst", "keyboard_identity"}
     assert max(m[2] for m in old["models"]) > 50
+    assert len(old["stored_logs"]) == len(old["logs"]) > 0
+    for limits in ("normal", "challenge", "trusted"):
+        assert {"ALLOW", "CHALLENGE", "BLOCK"} == {a["decision"] for name, _, a in old["limits"] if name == limits}
     assert {"GB", "US"} <= {log["network_context"]["geo_location"]["country"] for log in old["logs"]}
 
 
 @pytest.mark.parametrize("before, after", [("old", "new"), ("old", "postgres"), ("old_down", "new_down")])
-@pytest.mark.parametrize("part", ["answers", "logs", "models", "contexts"])
+@pytest.mark.parametrize("part", ["answers", "limits", "logs", "stored_logs", "models", "contexts"])
 def test_identical(runs, before, after, part):
     old, new = runs[before][part], runs[after][part]
-    different = [(o, n) for o, n in zip(old, new) if o != n]
+    different = [(o, n) for o, n in zip_longest(old, new) if o != n]
     evaluations = sum(path == "/evaluate" for _, path, *_ in runs[before]["answers"])
     print(f"\n{before} -> {after}: {len(old)} {part}, {len(different)} different"
           + (f" ({evaluations} of them decisions)" if part == "answers" else ""))

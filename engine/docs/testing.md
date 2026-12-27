@@ -63,8 +63,9 @@ Examples:
 
 - **Scope**: the whole engine through its API, with a fixed clock
 - **Method**: the same recorded and generated sessions go through tag `v2.1` and this version; every answer, audit
-  record, learned model and stored device must be identical, on fakes, on real Postgres, and with the database down
-- **Needs**: the tag (`git fetch origin tag v2.1`), about 70 seconds and 750 MB of memory
+  record (as built, and as stored), learned model and stored device must be identical, on fakes, on real Postgres, and
+  with the database down. Extra decisions in small steps around each limit notice a limit that moved by 0.01
+- **Needs**: the tag (`git fetch origin tag v2.1`), about 85 seconds and 750 MB of memory
 - **Purpose**: show that M0 does not change detection (FR-013). A later change that is meant to alter decisions
   replaces this with its own comparison (D-024)
 
