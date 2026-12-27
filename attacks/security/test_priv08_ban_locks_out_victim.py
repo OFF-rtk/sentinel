@@ -20,7 +20,7 @@ class LockOut(unittest.TestCase):
         show("owner before", [before["decision"], before["mode"]])
         show("other session", [other["decision"], other["mode"]])
         show("owner after", [after["decision"], after["mode"], after["ban_expires_in_seconds"]])
-        show("ban in Redis", ban(victim))
+        show("ban of the user, or a block of one of their sessions", ban(victim))
         return before, other, after
 
     def test_control_other_session_with_normal_mouse_does_not_ban(self):
