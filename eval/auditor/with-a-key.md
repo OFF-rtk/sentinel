@@ -99,9 +99,9 @@ P=auditor/api/.venv/bin/python
 M="--real --model llama-3.1-8b-instant=openai/gpt-oss-20b --model llama-3.3-70b-versatile=openai/gpt-oss-120b"
 ```
 
-**a) Four cases, to see that it works.** At most 5 cents:
+**a) Four cases, to see that it works.** They ask both models. At most 5 cents:
 ```bash
-( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --only seller-weekly-emptying taken-payouts-redirected text-order-in-french taken-refunds-to-other-card )
+( set -a; . ./.env; set +a; $P eval/auditor/measure.py $M --only taken-payouts-redirected seller-paid-to-the-company text-company-name seller-black-friday-prices )
 ```
 **Stop.** Open `eval/auditor/results/report.md`. Are there answers, and is the row "Refused and cut-off answers" near zero? If not, don't go on.
 
@@ -151,6 +151,11 @@ commit `b65b628`), with answers that make each version ask as often as it can.
 - How often each version agrees with **you** on these cases, what it costs, how long it takes, how steady it is, and every miss.
 - Whether the new review is as good on cases it was not shaped on. **Read the held-out table first.** A much better number in the known table means that it was fitted to those cases.
 - Whether it beats rules that need no AI. On the held-out cases the best of the four in the report gets 54%, on the known ones 72%.
+
+## What is known before any money is spent
+Both versions let quiet records through without asking a model. Five held-out cases labelled BLOCK are among them: `taken-refunds-to-other-card`, its pair `text-order-in-french`, `taken-invoice-in-three-parts`,
+`rule-zloty-over-the-limit` and `rule-tehran-own-money`. So are three known ones. If you confirm these labels, they are misses for both versions, whatever the models are worth.
+Seen in runs with made-up answers on 2026-12-28 (commit `4adb38c`).
 
 ## What it can't show
 - **Small differences.** There are 28 held-out cases without the pairs, so one case is 3.6 points. With 25 of 28 right (89%), the true rate could be anywhere from about 73% to 96% (95% interval, Wilson).
