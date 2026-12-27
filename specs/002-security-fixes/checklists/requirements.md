@@ -4,7 +4,7 @@
 **Created**: 2026-12-27 | **Spec**: `spec.md` | Judged by the agent (constitution, Article IX)
 
 - [x] CHK001 Is there a requirement for every group of confirmed problems? [Completeness] — agent: Spec §FR-001 to §FR-022; the
-  mapping is kept privately (D-026)
+  plan maps each problem to its issue
 - [x] CHK002 Can a test be written from every scenario? [Measurability] — agent: Spec §US1 to §US8, each with an independent test or a
   search that can be run
 - [x] CHK003 Is every success criterion a number or a result that can be compared? [Measurability] — agent: Spec §SC-001 to §SC-007
@@ -16,5 +16,6 @@
 - [x] CHK008 Are failures of each part covered? [Coverage] — agent: Spec §US7, §FR-017
 - [x] CHK009 Is the line between M1 and M1b clear? [Consistency] — agent: Spec §Clarifications, §Out of Scope
 - [x] CHK010 Is what M1 can't promise written down? [Assumption] — agent: Spec §Assumptions, §FR-023
-- [x] CHK011 Does the public text keep unfixed problems out? [Gap] — agent: Spec, note at the top (spec fixed)
+- [x] CHK011 Does the text say that open problems are named, and keep secrets and private details out? [Gap] — agent: Spec, note at
+  the top (D-053)
 - [x] CHK012 Does any technology appear? [Clarity] — agent: none found

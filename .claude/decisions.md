@@ -31,7 +31,7 @@ developer), **Open** (not decided).
 | D-023 | Sessions: a coordinator, one developer session per issue, a reviewer session, a posts session | Accepted |
 | D-024 | Measure on the real app: security fixes, then the payouts app and DraftKings attack, then the baseline; `v2.1` kept for comparison | Accepted |
 | D-025 | Show each security hole with a failing test on `v2.1`, after M0 and before the M1 fixes | Accepted |
-| D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
+| D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Partly superseded by D-053 |
 | D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
 | D-029 | How the local stack and its database are set up | Accepted |
@@ -54,6 +54,7 @@ developer), **Open** (not decided).
 | D-050 | What the checks on every pull request are | Accepted |
 | D-051 | The checks for the auditor and the dashboard | Accepted |
 | D-052 | The engine's version number is 2.1.0, written once | Proposed |
+| D-053 | Unfixed holes may be named in the public repo | Accepted |
 
 ---
 
@@ -332,7 +333,8 @@ developer), **Open** (not decided).
 - **Limit**: these are tests, not attack tools. Exploits are not written here.
 
 ## D-026: What stays local for now
-- **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: Accepted.
+- **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: superseded by D-053 for unfixed holes; still
+  Accepted for `how-i-work.md`.
 - **Decision**: the audit, P-007 to P-013, post 002 and any other text describing an unfixed hole stay out of the
   public repo for now; such text is replaced by "Details held back until fixed (D-026)".
   It returns when it is fixed or no longer applies. `how-i-work.md` stays local until the developer confirms it.
@@ -520,3 +522,13 @@ developer), **Open** (not decided).
 - **Rejected**: 2.0.0, which `/health` said (it would change the audit record, a frozen format); 2.2.0 for M0 (nothing in
   the decisions changed); taking the number from the git tag (the container has no git history).
 - **Why**: the engine gave three numbers: 2.0.0, 2.1.0 and "v3.1" in the orchestrator's log.
+
+## D-053: Unfixed holes may be named in the public repo
+- **Decided**: developer, 2026-12-27, in chat: "we don't mind that the holes are listed publically leave them public they will be
+  fixed someday then we will update the documentation". **Status**: Accepted. Supersedes D-026 for unfixed holes.
+- **Decision**: specs, plans, issues, PRs and records may describe holes that are still open, with their numbers. The
+  documentation is updated when a hole is fixed.
+- **Unchanged**: secrets, passwords that may still work, personal data and notes about the developer stay out. `how-i-work.md` stays
+  local (D-026).
+- **Rejected**: neutral texts until the fix (D-026). Issues and specs then can't say what they are about.
+- **Cost**: a stranger can read about a hole before it is fixed. Sentinel is not hosted yet.

@@ -4,8 +4,8 @@
 **Created**: 2026-12-27 | **Status**: Draft
 **Input**: the milestone the developer approved in chat, 2026-12-27
 
-> This file is public. It says how the system must behave when M1 is done, not what is open today. Which test shows which
-> problem: details held back until fixed (D-026). They return with the fixes.
+> This file is public and may name problems that are still open (D-053). They get fixed in this milestone, and the documentation
+> is updated with each fix.
 
 **Goal**: every hole the attack session confirmed is closed or, where that isn't fully possible, made harder and described
 honestly. Real owners can still get in.
@@ -71,7 +71,7 @@ A stranger with a stolen password can't talk, wait or type their way into being 
 **Independent Test**: simulated users who type for a long time in small batches.
 1. **Given** a person who types in small batches, **when** they pass any number of samples, **then** their typing is still accepted
    and learned.
-2. **Given** a profile made by an earlier version, **when** its owner returns, **then** it works and goes on learning.
+2. **Given** a profile that stopped working before the fix, **when** its owner returns, **then** it works again.
 3. **Given** the same typing, **when** it arrives in small or large batches, **then** about the same number of samples is learned.
 4. **Given** an owner who has proven themselves over time, **then** the system has learned who they are, not only that they are human.
 
@@ -119,7 +119,7 @@ A stranger with a stolen password can't talk, wait or type their way into being 
 - **FR-007** Missing or too little information leads to a request for more proof. It never earns trust.
 - **FR-008** A new device is remembered only after proof that does not come from trust alone, and trust never makes a new device easier.
 - **FR-009** The system learns only from sessions that have proven themselves, and from each sample once.
-- **FR-010** Learning works for any amount of typing and any size of batch, also for profiles made by an earlier version.
+- **FR-010** Learning works for any amount of typing and any size of batch, and profiles that got stuck work again.
 - **FR-011** The profile of who a person is gets created and used in normal use.
 - **FR-012** Every input has limits for size and value. What is outside them is refused before anything is stored.
 - **FR-013** Every answered question has exactly one record; if it can't be kept, that is an error someone sees.
@@ -139,8 +139,8 @@ A stranger with a stolen password can't talk, wait or type their way into being 
   listed with the reason.
 - **SC-002** The takeover: 0 of 10 strangers allowed, on the same 10 accounts before and after. The count before is saved too.
 - **SC-003** The owner in the developer's recording is allowed on their known device, in the same test as before.
-- **SC-004** 5 of 5 simulated users type for a long time in small batches without one server error, and go on learning to the end.
-  The exact amounts: details held back until fixed (D-026).
+- **SC-004** 5 of 5 simulated users type 3,060 keystrokes in small batches without one server error, and go on learning past
+  50 samples. Before the fix (`026b149`), 5 of 5 stopped at exactly 50.
 - **SC-005** While one question waits for a stopped part, others are answered within 1 second.
 - **SC-006** 0 typed sentences found in logs and stored data after the whole test run.
 - **SC-007** Every fix has its result before and after, with both commits, in the repo.
