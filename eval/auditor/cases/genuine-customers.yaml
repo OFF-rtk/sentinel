@@ -214,7 +214,7 @@
 - id: customer-link-by-email
   label: ALLOW
   hard: true
-  reason: Whoever opens the login link has the owner's mailbox, which is worth more than a password. A new device is why people ask for such a link.
+  reason: Only a login, no money moves, and there is no sign besides the new device. The link by email proves little, because a thief may have the mailbox too, but nothing here points to one.
   status: proposed
   when: 2026-11-26T07:36:00Z
   who: {user: user_10729, role: customer, minutes: 0.2}

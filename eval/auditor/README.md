@@ -92,6 +92,8 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
 
 ## Limits
 - The cases are made up, by an AI agent. They show how a review handles these situations, not how often they happen.
+- The 11 newest cases were written after the strongest simple rule was known, and all 11 go against it. So its 72% partly shows our choice of cases. On the 145
+  cases before them it got 77%.
 - The word "new" in a device number is ours: the engine doesn't tell a new device in its record. So the cases are a little easier than real records.
 - The path to Groq was only tried against a small server on the same computer. The real embedding model was not used in a test.
 - `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.
