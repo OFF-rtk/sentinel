@@ -36,17 +36,17 @@ developer), **Open** (not decided).
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
 | D-029 | How the local stack and its database are set up | Accepted |
 | D-030 | The location file is optional and added by hand | Accepted |
-| D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Proposed |
-| D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Proposed |
-| D-033 | A block stops the session; the account and the device only get stricter | Proposed |
-| D-034 | A rule per action for when Sentinel can't answer: allow, own proof, hold | Proposed |
-| D-035 | The limits of D-027 are counted per genuine session, with the sample size | Proposed |
-| D-036 | Keeping times, and volunteers' recordings never in the public repo | Proposed |
-| D-037 | Analysts see only their apps; the platform admin sees all, recorded | Proposed |
+| D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Accepted |
+| D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Accepted |
+| D-033 | A block stops the session; the account and the device only get stricter | Accepted |
+| D-034 | A rule per action for when Sentinel can't answer: allow, own proof, hold | Accepted |
+| D-035 | The limits of D-027 are counted per genuine session, with the sample size | Accepted |
+| D-036 | Keeping times, and volunteers' recordings never in the public repo | Accepted |
+| D-037 | Analysts see only their apps; the platform admin sees all, recorded | Accepted |
 | D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Proposed |
-| D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Proposed |
-| D-040 | While recording, decisions are saved and not enforced | Proposed |
-| D-041 | Split M2: the platform first, then the payouts app | Proposed |
+| D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Accepted |
+| D-040 | While recording, decisions are saved and not enforced | Accepted |
+| D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
 
 ---
 
@@ -288,6 +288,7 @@ developer), **Open** (not decided).
 - **Decision**: the order becomes M0 foundation → M1 security fixes → M2 platform and payouts app → **M3 baseline** →
   M4 detection improvements → M5 production run. The baseline is measured on the payouts app under the DraftKings
   attack, not on lab data, so every later version is compared on the same thing.
+- **Amended** 2026-12-27 by D-041: M2 is split into M2a, the platform, and M2b, the payouts app. The order stays.
 - **How the comparison stays fair**:
   1. **Tag `v2.1`** at the import, before anything in `engine/` or `auditor/` changes.
   2. **Record once, replay many times**: the attack runs and the genuine sessions on the payouts app are recorded,
@@ -374,7 +375,8 @@ developer), **Open** (not decided).
   the image.
 
 ## D-031 to D-041: The system design
-- **Proposed**: agent, 2026-12-27 (issue 7). **Status**: Proposed, each one until the developer answers. The options, what
+- **Proposed**: agent, 2026-12-27 (issue 7). **Decided**: developer, 2026-12-27, passed on by the coordinator.
+  **Status**: Accepted, except D-038, which stays Proposed until the developer approves the design. The options, what
   changes with another answer, and the reasons are in
   [the open questions](../specs/000-system/open-questions.md): Q1 to Q7 are D-031 to D-037, Q8 to Q10 are D-039 to D-041.
 - **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
@@ -385,13 +387,16 @@ developer), **Open** (not decided).
 - **D-034**: login asks for the app's own proof, money waits, the rest is allowed; an app can change it. *Rejected*: one
   rule for everything.
 - **D-035** makes D-027 measurable. *Rejected*: per action (flattering); per user (needs hundreds of people).
-- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings,
-  and whatever is made from them (level L4), stay encrypted on the developer's laptop until the project ends or the person
-  withdraws. *Rejected*: publishing them.
+- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings
+  stay on the developer's laptop until the project ends or the person withdraws. Agent assumption: what is made from them
+  (level L4) is private too. *Rejected*: publishing them.
 - **D-037** settles v2 D-024. *Rejected*: only the developer; only each app's own people.
 - **D-038** settles v2 D-025 to D-027: waiting reviews and models live in Postgres, live state in Redis, and the engine
   checks app keys itself. It adds one shared mailbox table to the logins of D-029. *Rejected*: a message broker, a gateway
   and a model service, more to run than one laptop and one developer need. *Changes if* a speed test shows a need.
 - **D-039** adds to D-019, which leaves passkeys for later. *Rejected*: a code by email; passkeys first; none.
 - **D-040**: *Rejected*: enforcing, because a recording then ends where one version stopped it.
-- **D-041**: M2a and M2b are names for the proposal only. *Rejected*: one milestone of several weeks.
+- **D-041** amends the order in D-024: M2 becomes M2a, the platform, then M2b, the payouts app. The names are the
+  coordinator's, so that M3 to M5 keep their numbers. *Rejected*: one milestone of several weeks.
+- Details around these answers, such as what an account without a second proof may do, are agent assumptions, marked in the
+  spec and the open questions.

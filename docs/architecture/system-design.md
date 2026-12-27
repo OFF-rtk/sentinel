@@ -1,8 +1,8 @@
 # System design: Sentinel
 
 **Status**: Draft, waits for the developer's approval (issue 7) | **Date**: 2026-12-27
-**What and why**: the [system spec](../../specs/000-system/spec.md). **Choices still open**:
-[open questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here. None is decided.
+**What and why**: the [system spec](../../specs/000-system/spec.md). **The developer's answers**:
+[questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here. D-038 waits for this design's approval.
 
 This is the goal for M1 to M5, not a description of what runs now. What runs now is described in the engine's and the
 auditor's own docs ([list](../architecture-docs.md)). Each milestone's plan fills in the details. All numbers are targets.
@@ -64,7 +64,7 @@ Postgres once it is released.
 
 ## 1. The parts, and when they come
 
-M2a (the platform) and M2b (the payouts app) are a proposed split of M2 (Q10).
+M2a (the platform) and M2b (the payouts app) are the two halves of M2 (Q10, D-041).
 
 | Part | Does | Lives in | Arrives |
 |---|---|---|---|
@@ -315,8 +315,8 @@ Next.js pages and a NestJS server, as before (D-014).
 | Change email | Hold | Message to the old address |
 
 **The second proof** (Q8) is a one-time code from an authenticator app, set up when the account is made. A code by email is not
-enough: who reuses a password may have lost the mailbox too. An account without one can look, but not move money or
-change where it goes. A lost phone is handled by staff, and counts as replacing it.
+enough: who reuses a password may have lost the mailbox too. Agent assumption: an account without one can look, but
+not move money or change where it goes; a lost phone is handled by staff, and counts as replacing it.
 
 Money moves only as balanced entries in one transaction with the balance check; a repeated request finds the first
 one's result. The payment provider is in test mode or mocked, and always mocked when bots run (D-014).

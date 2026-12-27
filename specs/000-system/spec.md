@@ -53,11 +53,11 @@ A patient human thief is the hardest case, and the weakest numbers are expected 
 | M4 | Better detection, each step kept only if the numbers improve | US2, US3, US4 |
 | M5 | Hosting, load test, drills | US9 |
 
-Bots, thieves and genuine users (US2 to US4) are *served* from M2b, *measured* in M3 and *improved* in M4. M2a and M2b are a
-proposed split of M2 (Q10). Without it, both mean M2.
+Bots, thieves and genuine users (US2 to US4) are *served* from M2b, *measured* in M3 and *improved* in M4. M2a and M2b are the
+two halves of M2 (Q10, D-041).
 
-**Your part**: ten choices only you can make are in [open-questions.md](open-questions.md). This spec already uses the
-recommended answers, marked **(Q1)** to **(Q10)**. None of them is decided.
+**Your answers**: the ten choices only you could make are in [open-questions.md](open-questions.md), marked **(Q1)** to
+**(Q10)** here. What is still yours to overturn is under Assumptions.
 
 ## User Scenarios
 
@@ -265,6 +265,10 @@ server starts every session; a fixed-rule review with an AI explainer; models tr
 schema and login per service; 250 sessions at once as the load target.
 
 Agent assumptions, to overturn if wrong:
+- An account without the second proof can look, but not move money or change where it goes. Setting the proof up later or
+  replacing it starts the cooling-off period and sends the owner a message (US3.5, FR-035).
+- What is made from a volunteer's recording is as private as the recording (US8.5).
+- The typing challenge does not count before money moves, until M4 shows that it can (FR-012).
 - Apps share nothing with each other, not even anonymous bot patterns: D-016 keeps each app's data apart.
 - A ban is 5 minutes long, and 1 or 24 hours after a review confirms it. M3's numbers may change this.
 - Cooling-off is 24 hours. The amount that needs staff review is set in M2b.

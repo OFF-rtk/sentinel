@@ -18,7 +18,8 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 |---|---|---|
 | M0 | Foundation | "One repo, full history, a method" |
 | M1 | Security fixes | "Fixing the holes my audit found" |
-| M2 | The platform and the payouts app | "Sentinel is now a product: here's a marketplace using it" |
+| M2a | The platform (D-041) | "Sentinel is now a product: another app can connect" |
+| M2b | The payouts app | "Here's a marketplace using it" |
 | M3 | **Baseline on the real attack** | **"I ran the 2022 DraftKings attack against my security engine. Here's what held."** |
 | M4 | Detection improvements | "v2.1 vs v3 on the same attack" |
 | M5 | Production run | "Deployed, load-tested, traced" |
@@ -71,7 +72,7 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
     connects to (D-016), the payouts dashboard (D-003), the DraftKings case (D-002), the measurement order (D-024),
     production grade (D-012).
 18. ✅ Issue 7, waits for your approval: the system design with diagrams, `docs/architecture/system-design.md`, and the
-    decisions it needs (D-031 to D-041, `specs/000-system/open-questions.md`).
+    decisions it needs (D-031 to D-041, all but D-038 accepted; `specs/000-system/open-questions.md`).
 19. `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
 20. Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
 
@@ -105,7 +106,7 @@ detection by comparing `v2.1` with the fixed version.
 
 ## M2: The platform and the payouts app
 
-*Proposed, not decided (D-041, Q10): split it into M2a, the platform (37 to 40), and M2b, the payouts app (41 to 47).*
+*Split in two (D-041): **M2a**, the platform (37 to 40), then **M2b**, the payouts app (41 to 47).*
 
 **Sentinel as a product (D-016)**
 37. Tenants: each connecting app has API keys, its own data kept apart, and its own settings (sensitive actions,
