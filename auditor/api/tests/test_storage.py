@@ -58,13 +58,10 @@ def three_policies(fake_embeddings):
 def test_the_nearest_policy_is_found_for_each_term(three_policies):
     from agents.intel import brain_intel
 
-    assert sorted(brain_intel(["travel", "transfer", "travel again"])) == [
-        "transfer (Source: P-2)", "travel (Source: P-1)"]
+    assert brain_intel(["transfer", "travel", "travel again"]) == ["P-1", "P-2"]  # their numbers, always in this order (P-047)
 
 
 def test_a_policy_that_is_not_similar_enough_is_not_used(three_policies):
     from agents.intel import brain_intel
 
-    found = brain_intel(["something else"])
-    assert len(found) == 1
-    assert found[0].startswith("Policy STD-00")
+    assert brain_intel(["something else"]) == []

@@ -48,10 +48,26 @@ def test_the_commit_of_each_version_is_noted(both):
 
 def test_the_old_code_itself_ran(both):
     """v2.1 takes an answer it can't read for a BLOCK; today such a case waits for a person (issue 24)."""
-    unreadable = {row["case"] for row in both[0] if row["calls"] and "no JSON" in row["calls"][-1]["text"]}
-    assert unreadable
-    outcomes = {(row["version"], row["outcome"]) for row in both[0] if row["case"] in unreadable}
-    assert outcomes == {("v2.1", "BLOCK"), ("this folder", "PERSON")}
+    for version, outcome in (("v2.1", "BLOCK"), ("this folder", "PERSON")):
+        unreadable = [row for row in both[0] if row["version"] == version and row["calls"] and "no JSON" in row["calls"][-1]["text"]]
+        assert unreadable
+        assert {row["outcome"] for row in unreadable} == {outcome}
+
+
+def test_the_new_review_asks_in_its_own_way(both):
+    """Issue 27: one call for a plain case, two at most, and never the ended models."""
+    mine = [row for row in both[0] if row["version"] == "this folder"]
+    assert {len(row["calls"]) for row in mine} == {0, 1, 2}
+    assert {call["model"] for row in mine for call in row["calls"]} == {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+    assert all(row["reason"].startswith("STD-00: ") for row in mine if row["word"])
+
+
+def test_the_review_of_issue_24_still_runs(tmp_path):
+    """Built with LangChain, stored in Postgres: between v2.1 and today."""
+    if measure.git("cat-file", "-e", "f011982^{commit}") is None:
+        pytest.skip("this copy of the repo doesn't hold that commit")
+    measure.main(["--versions", "f011982", "--only", *CHOSEN, "--out", str(tmp_path)])
+    assert {call["model"] for row in lines_of(tmp_path) for call in row["calls"]} >= {"llama-3.1-8b-instant"}
 
 
 def test_the_report_of_fixed_answers_says_so_everywhere(both):
@@ -99,6 +115,9 @@ def provider(monkeypatch):
             seen.append((asked["model"], self.headers["Authorization"]))
             status = 500 if provider.broken else 200
             verdict = '["travel"]' if "Triage" in str(asked["messages"]) else f'{{"decision": "ALLOW", "confidence": {provider.confidence}, "reasoning": "r"}}'
+            if "response_format" in asked:
+                provider.forms.append(asked["response_format"])
+                verdict = '{"decision": "ALLOW", "policies": ["STD-00"], "reason": "r"}'
             body = json.dumps({"id": "1", "object": "chat.completion", "created": 1, "model": asked["model"],
                                "choices": [{"index": 0, "finish_reason": provider.finish, "message": {"role": "assistant", "content": verdict}}],
                                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}}).encode()
@@ -116,7 +135,7 @@ def provider(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setenv("AUDITOR_EVAL_TEST_SERVER", f"http://127.0.0.1:{server.server_port}")
     provider.broken, provider.finish = False, "stop"
-    provider.confidence = 95
+    provider.confidence, provider.forms = 95, []
     provider.seen = seen
     yield provider
     server.shutdown()
@@ -140,6 +159,15 @@ def test_real_answers_are_saved_once(provider, tmp_path):
     assert len(provider.seen) == 4  # nothing was missing, so nothing was asked
 
 
+def test_the_new_review_is_asked_for_real_too(provider, tmp_path):
+    measure.main(["--versions", ".", "--real", "--only", *CHOSEN, "--model", "openai/gpt-oss-120b=another/model", "--out", str(tmp_path)])
+    rows = lines_of(tmp_path)
+    assert [(row["outcome"], row["reason"]) for row in rows] == [("ALLOW", "STD-00: r")] * 2
+    assert [(c["input"], c["output"], c["finish"]) for row in rows for c in row["calls"]] == [(100, 10, "stop")] * len(provider.seen)
+    assert {model for model, _ in provider.seen} <= {"openai/gpt-oss-20b", "another/model"}
+    assert all(form["json_schema"]["strict"] for form in provider.forms) and provider.forms
+
+
 def test_answers_of_different_models_never_mix(provider, tmp_path):
     """The same two models the other way round, and each of them alone, are four different measurements."""
     small, large = "llama-3.1-8b-instant", "llama-3.3-70b-versatile"
@@ -161,14 +189,16 @@ def test_a_cut_off_answer_is_saved_as_cut_off(provider, tmp_path):
     assert "2 of 2" in next(r for r in text.splitlines() if r.startswith("| Reviews with an answer that was cut off"))
 
 
-def test_a_provider_that_fails_is_not_measured_as_an_answer(provider, tmp_path):
+@pytest.mark.parametrize("version", ["v2.1", "."])
+def test_a_provider_that_fails_is_not_measured_as_an_answer(provider, tmp_path, version):
+    arguments = ["--versions", version, *REAL[2:], "--out", str(tmp_path)]
     provider.broken = True
     with pytest.raises(SystemExit, match="2 reviews are missing"):
-        measure.main([*REAL, "--out", str(tmp_path)])
+        measure.main(arguments)
     assert lines_of(tmp_path) == []
 
     provider.broken = False
-    measure.main([*REAL, "--out", str(tmp_path)])
+    measure.main(arguments)
     assert len(lines_of(tmp_path)) == 2
 
 
