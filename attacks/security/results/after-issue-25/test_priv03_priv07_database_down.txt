@@ -1,0 +1,11 @@
+test_control_unknown_device_is_challenged_with_database_up (__main__.DatabaseDown.test_control_unknown_device_is_challenged_with_database_up) ... ok
+test_health_answers_quickly_while_a_question_waits (__main__.DatabaseDown.test_health_answers_quickly_while_a_question_waits) ... ok
+test_unknown_device_is_not_trusted_with_database_down (__main__.DatabaseDown.test_unknown_device_is_not_trusted_with_database_down) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 14.714s
+
+OK
+    database up, unknown device: CHALLENGE
+    /health while one question waits for the database, seconds: 0.0
+    database down, unknown device: refused, HTTP 503

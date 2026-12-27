@@ -116,7 +116,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but it needs two failures together.
 - **Suggested fix**: tell "no data" from "could not read", and challenge on the second.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: closed as tested. Issue 22, `results/after-issue-22/`. With Postgres stopped nobody gets an answer: 503, because it can't be recorded. **Still open** (issue 25): a read of the known devices that fails while the record can still be saved is taken for a new user.
+- **After the fix**: closed as tested. Issue 22, `results/after-issue-22/`. With Postgres stopped nobody gets an answer: 503, because it can't be recorded. A single read that fails while the record can still be saved: closed in issue 25, commit `be339b0`. It gives a CHALLENGE. `engine/tests/test_part_down.py` lets every call to Redis and Postgres fail, once and from then on.
 
 ## Learning the wrong thing, or nothing
 
@@ -318,7 +318,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: run the handlers in threads, after ML-1 is fixed.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. `/health` 0.0 seconds, test unchanged. With 1 or 20 questions waiting for a stopped or frozen Postgres, the slowest of 20 other calls of each kind took 0.04 seconds; just before the fix 3.96 with a stopped one, and more than 60 with a frozen one. Measured on a laptop that was busy with other work (load 12 to 17).
 
 ### PRIV-25: one big batch holds up everyone
 - **What we did**: sent one batch with more and more keystrokes and asked `/health` meanwhile.
@@ -341,6 +341,16 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
 - **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions.
+- **After the fix**: issue 25, commit `be339b0`, `results/after-issue-25/`: many sessions of one account are closed, many accounts are **harder, not closed**. After 300 sessions of one account Redis holds 20. Many accounts together can still fill it, but a full Redis no longer lets anyone in (next entry).
+
+### PRIV-22, second part: a part that is full, stopped or frozen (added with issue 25)
+- **What we did**: made Redis refuse every write, then stopped and froze Redis and Postgres (`docker stop`, `docker pause`), and each time sent questions and a batch of the owner, who was allowed just before.
+- **Expected**: never ALLOW, no batch answered with OK, an answer within 5 seconds.
+- **Actual** on `c9d135f`, just before the fix: with a full Redis 3 of 3 questions got ALLOW and the batch 204. With Postgres frozen no answer within 60 seconds. With Redis frozen CHALLENGE after 5.0 seconds.
+- **Control**: passes: with everything up the owner gets ALLOW, before and after.
+- **How bad**: high for the full Redis: signs were dropped, and the questions went on.
+- **Files**: `test_part_down.py`, `results/after-issue-25/before/` (the last test then counted all keys in Redis, not sessions)
+- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. Redis full, stopped or frozen: CHALLENGE, and 503 for the batch. Postgres stopped or frozen: 503. The first question waits 1.0 to 2.5 seconds, the next ones are answered at once. When the part is back, the owner gets ALLOW without a restart.
   - Issue 21, PR 34, commit `8d48b77`: only the app can start a session, so a stranger can't. An unused session takes 768 bytes of Redis, one with 500 keystrokes 11 KB (3,000 and 150 sessions measured). How many the app starts isn't limited.
 
 ### PRIV-30: big records stop the dashboard

@@ -105,7 +105,7 @@ class PartDown(unittest.TestCase):
             try:
                 for i in range(20):
                     for name, call in (("health", lambda: requests.get(f"{ENGINE}/health", timeout=60)),
-                                       ("new session", lambda: post("/sessions", {"user_id": other, "device_id": "x"})),
+                                       ("new session", lambda: post("/sessions", {"user_id": new_id("new"), "device_id": "x"})),
                                        ("mouse batch", lambda: stream("mouse", mine, other, clicks(1, 12), batch=i + 1))):
                         r, took = timed(call)
                         self.assertTrue(r.ok, (name, r.status_code))
@@ -140,15 +140,16 @@ class PartDown(unittest.TestCase):
         self.assertEqual(self.send().status_code, 204)  # the same batch, once there is room
 
     def test_one_account_cannot_fill_redis_with_sessions(self):
-        user = new_id("many")
-        keys = lambda: int(redis("DBSIZE"))
+        user, started = new_id("many"), []
         used = lambda: int(re.search(r"used_memory:(\d+)", redis("INFO", "memory"))[1])
-        before, memory = keys(), used()
+        memory = used()
         for n in range(300):
-            stream("keyboard", start_session(user, f"device-{n}"), user, typing(60, seed=n))
-        time.sleep(2.5)  # the counters of requests per second end
-        show("300 sessions of one account", {"new keys in Redis": keys() - before, "more memory, KB": (used() - memory) // 1024})
-        self.assertLess(keys() - before, 60)
+            started.append(start_session(user, f"device-{n}"))
+            stream("keyboard", started[-1], user, typing(60, seed=n))
+        # counted by name: the number of all keys includes counters that ended and that Redis hasn't removed yet
+        kept = {what: int(redis("EXISTS", *(f"{what}:{s}" for s in started))) for what in ("SESSION", "KEYBOARD_STATE")}
+        show("300 sessions of one account", {"kept in Redis": kept, "more memory, KB": (used() - memory) // 1024})
+        self.assertLessEqual(max(kept.values()), 20)
         newest = start_session(user)
         stream("mouse", newest, user, clicks(1, 12))
         self.assertEqual(decision(evaluate(newest, user)), "CHALLENGE")  # a new session is never refused: nobody is locked out
