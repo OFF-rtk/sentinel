@@ -1,0 +1,95 @@
+"""PRIV-29, PRIV-31, PRIV-32 and A-2, with the AI's answers fixed by the test. Empties the TEST stack's review queue."""
+import pathlib, unittest
+from common import *
+from test_p011_priv11_priv19_auditor import STACK, review
+
+SCRIPT = pathlib.Path(__file__).with_name("auditor_queue_inside.py").read_text()
+
+
+def review_queue(watch, answers, seconds=0):
+    case = json.dumps({"watch": watch, "answers": answers, "seconds": seconds})
+    out = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
+                         cwd=STACK, input=SCRIPT, capture_output=True, text=True, timeout=400)
+    if "RESULT" not in out.stdout:
+        raise RuntimeError(out.stderr[-800:])
+    return json.loads(out.stdout.split("RESULT")[1])
+
+
+def attack(user):
+    s = new_id("s")
+    stream("mouse", s, user, clicks(3, 0))
+    return evaluate(s, user).json()["decision"]
+
+
+def confirmed(b):
+    return bool(b) and b[0].startswith("auditor_")
+
+
+class Queue(unittest.TestCase):
+    def setUp(self):
+        sql("DELETE FROM auditor.review_queue")
+
+    def test_priv31_control_block_keeps_the_ban(self):
+        u = new_id("u")
+        redis("SET", f"blacklist:{u}", "provisional_sentinel_block", "EX", 300)
+        review(u, "BLOCK", verdict="BLOCK")
+        self.assertIsNotNone(ban(u))
+
+    def test_priv31_other_words_do_not_lift_the_ban(self):
+        got = {}
+        for word in ("CHALLENGE", "block", ""):
+            u = new_id("u")
+            redis("SET", f"blacklist:{u}", "provisional_sentinel_block", "EX", 300)
+            review(u, "BLOCK", verdict=word)
+            got[word] = "ban kept" if ban(u) else "ban lifted"
+        show("AI's word for an engine BLOCK", got)
+        self.assertEqual(set(got.values()), {"ban kept"})
+
+    def test_a2_control_attack_alone_is_reviewed(self):
+        u = new_id("u")
+        self.assertEqual(attack(u), "BLOCK", "setup")
+        time.sleep(1)
+        review_queue(u, [["", "BLOCK"]])
+        self.assertTrue(confirmed(ban(u)))
+
+    def test_a2_five_harmless_records_do_not_hide_the_attack(self):
+        u, s = trained(8), new_id("s")
+        sql("DELETE FROM auditor.review_queue")
+        stream("mouse", s, u, clicks(1, 12))
+        harmless = [evaluate(s, u).json()["decision"] for _ in range(5)]
+        self.assertEqual((harmless, attack(u)), (["ALLOW"] * 5, "BLOCK"), "setup")
+        time.sleep(1)
+        r = review_queue(u, [["", "BLOCK"]])
+        show("5 harmless, then the attack: model calls, ban afterwards", [r["calls"], ban(u)])
+        self.assertTrue(confirmed(ban(u)), "the attack was dropped without a review")
+
+    def test_priv29_strangers_records_do_not_delay_an_attack(self):
+        victim, flood = new_id("u"), 6
+        for _ in range(flood):
+            evaluate(new_id("no_such_session"), new_id("made_up_user"))
+        self.assertEqual(attack(victim), "BLOCK", "setup")
+        time.sleep(1)
+        r = review_queue(victim, [["", "BLOCK"]], seconds=2)
+        done = [x for x in r["steps"] if (x[2] or "").startswith("auditor_")]
+        before = r["steps"][flood - 1]
+        show(f"{flood} made-up records, then the attack; 2 s per model call",
+             {"model calls": r["calls"], "calls before the attack's turn": before[1], "seconds before its turn": before[0], "attack done at": done[0][0] if done else None})
+        self.assertEqual(before[1], 0, "every made-up record cost model calls before the attack had its turn")
+
+    def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
+        u = new_id("u")
+        self.assertEqual(attack(u), "BLOCK", "setup")
+        retries = [evaluate(new_id("s"), u, action="retry").json()["mode"] for _ in range(2)]
+        time.sleep(1)
+        rows = json.loads(sql(f"SELECT json_agg(payload->'sentinel_analysis' ORDER BY id) FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{u}'"))
+        show("the 2 tries while banned", retries)
+        show("their records", rows[1:])
+        # The AI finds the first block wrong, and takes the retries for real attacks.
+        r = review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
+        show("ban after each of the 3 reviews", [x[2] for x in r["steps"]])
+        self.assertIsNone(r["steps"][0][2], "setup: the first review lifts the ban")
+        self.assertIsNone(ban(u), "banned again by a record made while banned")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2, defaultTest="Queue")

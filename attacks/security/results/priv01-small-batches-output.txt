@@ -1,0 +1,29 @@
+test_3060_keystrokes_without_a_server_error (__main__.SmallBatches.test_3060_keystrokes_without_a_server_error) ... FAIL
+
+======================================================================
+FAIL: test_3060_keystrokes_without_a_server_error (__main__.SmallBatches.test_3060_keystrokes_without_a_server_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv01_small_batches.py", line 28, in test_3060_keystrokes_without_a_server_error
+    self.assertEqual([len(e) for _, e in rows], [0] * 5)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [60, 60, 60, 60, 60] != [0, 0, 0, 0, 0]
+
+First differing element 0:
+60
+0
+
+- [60, 60, 60, 60, 60]
+?  -   -   -   -   -
+
++ [0, 0, 0, 0, 0]
+
+----------------------------------------------------------------------
+Ran 1 test in 332.160s
+
+FAILED (failures=1)
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 1], 50, [[2601, 500]], 60]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 1], 50, [[2601, 500]], 60]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 1], 50, [[2601, 500]], 60]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 1], 50, [[2601, 500]], 60]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 1], 50, [[2601, 500]], 60]

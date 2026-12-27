@@ -1,0 +1,12 @@
+test_owner_is_allowed_on_their_own_account (__main__.RealRecording.test_owner_is_allowed_on_their_own_account) ... test_real_recording.py:11: ResourceWarning: unclosed file <_io.TextIOWrapper name='<the copy>/engine/tests/assets/human_keyboard_recording.csv' mode='r' encoding='utf-8'>
+  ev = [{"key": r["key"], "event_type": r["event_type"], "timestamp": float(r["timestamp"])} for r in csv.DictReader(CSV.open())]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 89.259s
+
+OK
+    windows learned: 80
+    after 21 s: owner, stranger, bot (decision, risk, raw score): [["ALLOW", 0.36, 0.52], ["CHALLENGE", 0.53, 0.76], ["CHALLENGE", 0.54, 0.77]]
+    stranger after adding typing; windows then: [["ALLOW", 0.2, 0.29], 320]

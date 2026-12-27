@@ -1,0 +1,25 @@
+test_3_priv22_long_texts_do_not_stop_bans (test_priv22_25_30_size.Size.test_3_priv22_long_texts_do_not_stop_bans) ... FAIL
+
+======================================================================
+FAIL: test_3_priv22_long_texts_do_not_stop_bans (test_priv22_25_30_size.Size.test_3_priv22_long_texts_do_not_stop_bans)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv22_25_30_size.py", line 98, in test_3_priv22_long_texts_do_not_stop_bans
+    self.assertEqual(after, ("BLOCK", True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('CHALLENGE', False) != ('BLOCK', True)
+
+First differing element 0:
+'CHALLENGE'
+'BLOCK'
+
+- ('CHALLENGE', False)
++ ('BLOCK', True)
+
+----------------------------------------------------------------------
+Ran 1 test in 189.405s
+
+FAILED (failures=1)
+    control, before: decision, ban stored: ["BLOCK", true]
+    batches sent (3 MB, then smaller), HTTP answers, Redis MB of 96, refuses writes: [400, [204], 96.06, false]
+    the same attack now: decision, ban stored: ["CHALLENGE", false]

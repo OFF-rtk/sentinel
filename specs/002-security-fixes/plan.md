@@ -81,11 +81,11 @@ code from an authenticator app (D-039). How often people get challenged is measu
 | P-011, PRIV-11, 19, 31, 32, A-2, PRIV-29 the review | 7 | Closed. Talking the AI into a bad *recommendation*: M1b |
 | PRIV-15, 16, 33, 34 dashboard | 7 | Closed, but PRIV-16 (strangers use up the login limit) is only made harder |
 
-PRIV-22, 25 and 30 are not run yet, and PRIV-15, 16, 33 and 34 are running. One that turns out not to be real leaves the list.
+All of them were run and are real, some weaker than they sounded: `attacks/security/RESULT.md`. PRIV-2 is only partly shown.
 
 ## Test Approach
-The attack tests move to `attacks/security/`, with their output from before the fixes. Each is marked "expected to fail"; the fix removes the
-mark, so a test can't pass or fail unnoticed. They then use an app key and started sessions, and every such change is listed in the PR.
+The attack tests move to `attacks/security/`, with their output from before the fixes. Each failing one is listed in
+`expected-failures.txt`; the fix removes the line, so a test can't pass or fail unnoticed. They then use an app key and started sessions, and every such change is listed in the PR.
 | Scenario | Test | Why it fails today |
 |---|---|---|
 | US1 | PRIV-8, P-013, PRIV-26 tests | ban on the user ID |

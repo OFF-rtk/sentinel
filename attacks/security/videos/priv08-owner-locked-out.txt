@@ -1,0 +1,10 @@
+# priv08-owner-locked-out.mp4
+- **Hole**: PRIV-8. The ban is stored on the user ID, so blocking someone else locks the owner out.
+- **Length**: 32 seconds, 1280 x 720, no sound.
+- **Commit**: `026b149`, on an isolated copy on one laptop.
+- **Real on screen**: two real Firefox windows (new profile) on a separate virtual desktop. The page sends the mouse and key events it gets to the engine, in the format and 300 ms rhythm of the old app, and shows the answers and risk numbers the engine returns.
+- **Built only for the video**: the shop page, the balance and the withdrawal (no money or payment exists), and the captions. A script moves the mouse and types, through the desktop's normal input. Both windows run on one computer; each has its own session and device ID. The page calls the engine directly, without an app's backend or a login in between.
+- **Prepared before**: the owner's account has a typing model past 50 windows (generated typing) and a known device.
+- **Don't claim**: that an outsider could do this in a real app. In an app that takes the user ID from the login, the other person must be logged in to that account, for example with a stolen password.
+- **Make it again**: in attacks/security, with the test copy running: python3 -B recording/record.py lockout <output.mp4> (README.md, "How the videos were made")
+- The script doesn't save a video whose outcome doesn't match its captions. After the fix, change the last captions and that check.

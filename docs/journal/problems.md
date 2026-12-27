@@ -61,14 +61,15 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. Fix: 23.
 - **PRIV-21 (real, high)**: a NUL character in any logged text makes Postgres refuse the audit record. The error is only logged
   (`engine/persistence/audit_logger.py:64`), so the action has no record and the auditor never sees it. Fix: 20.
-- **PRIV-22 (high)**: no text or list has a size limit (`engine/core/schemas/inputs.py:151`). Very long keys or device IDs can fill
-  Redis (96 MB), and then bans and strikes are not stored. Fix: 20.
+- **PRIV-22 (real, high)**: no text or list has a size limit (`engine/core/schemas/inputs.py:151`). Very long keys or device IDs can fill
+  Redis (96 MB), and then bans and strikes are not stored: with Redis full, an attack that is normally blocked got
+  CHALLENGE and no ban. Fix: 20.
 - **PRIV-23 (real, medium)**: 50 key-downs without key-ups make a typing window of zeros, which counts as fresh typing and is learned
   (`engine/core/processors/keyboard.py:123`). Fix: 20.
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. Fix: 23.
-- **PRIV-25 (medium to high)**: one batch with very many events holds up the only worker, because all key presses are sorted
-  again for every window. Fix: 20.
+- **PRIV-25 (real, high)**: one batch with very many events holds up the only worker, because all key presses are sorted
+  again for every window: `/health` waited 6.7 seconds for a batch of 32,000 keys. Fix: 20.
 - **PRIV-26 (real, medium)**: a banned user is answered before the rate limit is checked (`engine/main.py:196`), so they can write
   records without limit. For others the limit is per session ID, which the caller picks. Fix: 22.
 - **PRIV-27 (real, low to medium)**: a huge `session_start_time` gives error 500 before any decision, so a session that would be
@@ -100,16 +101,16 @@ Entry format:
   A retry in the queue can ban someone again right after a pardon.
 - **PRIV-14 (measured once, in the review of PR 14)**: after downtime the limit counts the whole backlog at once: of 8 waiting records
   from one user, 5 were reviewed and 3 dropped. If the auditor's lock is lost during a review, its outcome can be carried out twice.
-- **PRIV-30 (high)**: `transaction_details` has no size limit. Very large records can make the dashboard or the auditor run
-  out of memory. Fix: 20 and 24.
-- **PRIV-33 (medium)**: `amount` or `currency` sent as an object makes the investigation page crash, so an attacker can make their
+- **PRIV-30 (real, high)**: `transaction_details` has no size limit. 25 records of 6 MB made the dashboard run out of memory (seen
+  once); what they do to the auditor was not run. Fix: 20 and 24.
+- **PRIV-33 (real, medium)**: `amount` or `currency` sent as an object makes the investigation page crash, so an attacker can make their
   own case impossible to open.
-- **PRIV-15 (low)**: page addresses that end like a picture (`/investigate/x.png`) skip the dashboard's `proxy.ts`, and
+- **PRIV-15 (real, low)**: page addresses that end like a picture (`/investigate/x.png`) skip the dashboard's `proxy.ts`, and
   `app/layout.tsx` trusts the `x-pathname` header, so a visitor can skip the page's role check. The page held no record in the test, and
   the data routes answered 401.
-- **PRIV-16 (before others can reach the dashboard)**: all visitors share one login limit (`auditor/dashboard/lib/auth.ts:37`), so a few
+- **PRIV-16 (real, medium once others can reach the dashboard)**: all visitors share one login limit (`auditor/dashboard/lib/auth.ts:37`), so a few
   tries per 10 seconds keep every analyst out.
-- **PRIV-34 (low)**: a login with `rememberMe: false` gets a session of 24 hours instead of 12.
+- **PRIV-34 (real, low)**: a login with `rememberMe: false` gets a session of 24 hours instead of 12.
 - **To do, not a hole we could show**: update Next.js 16.1.1. Public advisories exist for it, and no way to reach them in our setup
   was found, by reading only.
 
