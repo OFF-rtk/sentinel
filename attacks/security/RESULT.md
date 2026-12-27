@@ -125,7 +125,10 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: critical for the product, and it doesn't heal by itself.
 - **Suggested fix**: treat an empty quantile as "no data yet" in `engine/core/models/keyboard.py`.
 - **Files**: `test_priv01_model_stops_at_50.py`, `results/priv01-output.txt`, `test_priv01_small_batches.py`, `results/priv01-small-batches-output.txt`, `priv01.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 19, PR 30, commits `47e216d` (PRIV-1 alone) and `73a83fc` (with the batch sizes, P-037); run on `02d4dbc`.
+  - From exactly 50 windows: 204 three times, and it learned on to 110. The control reached 120 again.
+  - Small batches: 0 of 5,100 batches failed, and all 5 users passed 50 windows (52, 52, 52, 52 and 62). There they stop for that session, because the working model challenges its own user, and after a CHALLENGE nothing is learned (P-039). They pass 50 windows after about 300 keystrokes instead of getting stuck at 2,601.
+  - Every other test gave the same result as before the fix, 10 of 10 takeovers included. Outputs: `results/after-issue-19/`.
 
 ### PRIV-4: it never learns who the user is
 - **What we did**: 20 normal questions in a row by one user.

@@ -1,0 +1,56 @@
+test_a2_control_attack_alone_is_reviewed (__main__.Queue.test_a2_control_attack_alone_is_reviewed) ... ok
+test_a2_five_harmless_records_do_not_hide_the_attack (__main__.Queue.test_a2_five_harmless_records_do_not_hide_the_attack) ... FAIL
+test_priv29_strangers_records_do_not_delay_an_attack (__main__.Queue.test_priv29_strangers_records_do_not_delay_an_attack) ... FAIL
+test_priv31_control_block_keeps_the_ban (__main__.Queue.test_priv31_control_block_keeps_the_ban) ... ok
+test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_words_do_not_lift_the_ban) ... FAIL
+test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... FAIL
+
+======================================================================
+FAIL: test_a2_five_harmless_records_do_not_hide_the_attack (__main__.Queue.test_a2_five_harmless_records_do_not_hide_the_attack)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv29_31_32_a2_auditor.py", line 64, in test_a2_five_harmless_records_do_not_hide_the_attack
+    self.assertTrue(confirmed(ban(u)), "the attack was dropped without a review")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : the attack was dropped without a review
+
+======================================================================
+FAIL: test_priv29_strangers_records_do_not_delay_an_attack (__main__.Queue.test_priv29_strangers_records_do_not_delay_an_attack)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv29_31_32_a2_auditor.py", line 77, in test_priv29_strangers_records_do_not_delay_an_attack
+    self.assertEqual(before[1], 0, "every made-up record cost model calls before the attack had its turn")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 12 != 0 : every made-up record cost model calls before the attack had its turn
+
+======================================================================
+FAIL: test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_words_do_not_lift_the_ban)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv29_31_32_a2_auditor.py", line 46, in test_priv31_other_words_do_not_lift_the_ban
+    self.assertEqual(set(got.values()), {"ban kept"})
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Items in the first set but not the second:
+'ban lifted'
+Items in the second set but not the first:
+'ban kept'
+
+======================================================================
+FAIL: test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv29_31_32_a2_auditor.py", line 91, in test_priv32_retries_do_not_ban_again_after_a_pardon
+    self.assertIsNone(ban(u), "banned again by a record made while banned")
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('auditor_confirmed_ban|strike_1|fixed answer from the test', 3597) is not None : banned again by a record made while banned
+
+----------------------------------------------------------------------
+Ran 6 tests in 102.420s
+
+FAILED (failures=4)
+    5 harmless, then the attack: model calls, ban afterwards: [0, ["provisional_sentinel_block", 291]]
+    6 made-up records, then the attack; 2 s per model call: {"model calls": 14, "calls before the attack's turn": 12, "seconds before its turn": 24.7, "attack done at": 28.8}
+    AI's word for an engine BLOCK: {"CHALLENGE": "ban lifted", "block": "ban lifted", "": "ban lifted"}
+    the 2 tries while banned: ["BANNED", "BANNED"]
+    their records: [{"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}, {"decision": "BLOCK", "risk_score": 1.0, "engine_version": "v2.1.0", "anomaly_vectors": []}]
+    ban after each of the 3 reviews: [null, "auditor_confirmed_ban|strike_1|fixed answer from the test", "auditor_confirmed_ban|strike_1|fixed answer from the test"]

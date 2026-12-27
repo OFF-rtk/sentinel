@@ -1,0 +1,11 @@
+test_3060_keystrokes_without_a_server_error (__main__.SmallBatches.test_3060_keystrokes_without_a_server_error) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 338.126s
+
+OK
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 10, 11], 52, [], 0]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 10, 11], 52, [], 0]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 10, 11], 52, [], 0]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 10, 11], 52, [], 0]
+    steps between learned counts, highest count, first error (keystroke, HTTP), errors: [[0, 10, 11], 62, [], 0]

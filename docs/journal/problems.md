@@ -251,16 +251,6 @@ Entry format:
 
 ## Fixed
 
-## P-041: PRIV-28's attack test could not tell fixed from broken
-- **Status**: Fixed in issue 20. Closed.
-- **Found**: 2026-12-27, agent, running the attack tests before the fix of issue 20.
-- **What we saw**: the test's control failed too. The score of "only the new typing" was 1.0, as bad as the old one.
-- **Cause**: since P-037 typing goes on from one batch to the next, so the first windows of a new batch still hold old, bad keystrokes. The
-  test took the highest of all new windows.
-- **Fix**: it sends 60 new keystrokes instead of 50 and looks at the last window, which holds only new typing.
-- **How we know**: on the engine without the fix the control passes (0.58 against 0.48) and the attack shows (0.48 against 0.48).
-- **Lesson**: when a fix changes what a test measures, run the test's control again on the old code first.
-
 ## PRIV-6, 21, 22, 23, 25, 27, 28 and 30: Bad input was accepted, and typed keys were logged
 - **Status**: Fixed in issue 20, except what is left of PRIV-22 and PRIV-30 (see Open).
 - **Found**: 2026-12-27, while building M0 and in the attack study.
