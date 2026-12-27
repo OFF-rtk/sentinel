@@ -90,7 +90,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
-| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 12 since issue 22 | |
+| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22 | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
 | `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
@@ -128,5 +128,8 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - `ban()` reads `engine.blocks` where that table exists, else the old key in Redis. `forget_blocks()` clears both between two steps of a test.
   - PRIV-8 has a new test with the video's clicks. P-012's test of the new session starts from a block, not from three unanswered challenges.
   - PRIV-32 asks again in the blocked session, and wants no second case.
-  - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21). The two auditor tests are left out there: that version has the
-    old auditor.
+  - PRIV-29 has a new test: one blocked session that asks on may leave only one case in the review queue.
+  - PRIV-30 (auditor) puts its big records straight into the database, because the engine refuses them since issue 20.
+  - PRIV-3 counts a refusal (503) as not trusted.
+  - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21), and of the two auditor tests on `073e0c2` (issues 21 and 24
+    together, just before this fix). The first full run was on `125f734`; tests touched after it were run again on the final code, see RESULT.md.

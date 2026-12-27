@@ -113,7 +113,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but it needs two failures together.
 - **Suggested fix**: tell "no data" from "could not read", and challenge on the second.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: 
+- **After the fix**: closed as tested. Issue 22, `results/after-issue-22/`. With Postgres stopped nobody gets an answer: 503, because it can't be recorded. **Still open** (issue 25): a read of the known devices that fails while the record can still be saved is taken for a new user.
 
 ## Learning the wrong thing, or nothing
 

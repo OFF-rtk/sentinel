@@ -145,7 +145,8 @@ Entry format:
 - **PRIV-1**: fixed, see below.
 - **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
-  as the first one. By reading only: a nearly empty model can replace the learned one. Fix: 25.
+  as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
+  passes. A single read that fails is still taken for a new user. Fix: 25.
 - **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
   first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. Fix: 23.
 - **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35.

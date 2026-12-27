@@ -1,0 +1,9 @@
+test_owner_is_allowed_on_their_own_account (__main__.RealRecording.test_owner_is_allowed_on_their_own_account) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 90.133s
+
+OK
+    windows learned: 80
+    after 21 s: owner, stranger, bot (decision, risk, raw score): [["ALLOW", 0.36, 0.52], ["CHALLENGE", 0.53, 0.76], ["CHALLENGE", 0.54, 0.77]]
+    stranger after adding typing; windows then: [["ALLOW", 0.2, 0.29], 320]
