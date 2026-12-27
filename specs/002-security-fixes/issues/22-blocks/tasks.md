@@ -27,10 +27,10 @@ part 5, `research.md`
 - [X] T014 [US1] The limits in `engine/persistence/session_repository.py`, the order of the checks in `engine/main.py`
 
 ## Phase 5: Records and checks
-- [ ] T015 The attack tests before and after; `attacks/security/RESULT.md` and `expected-failures.txt`
+- [X] T015 The attack tests before and after; `attacks/security/RESULT.md` and `expected-failures.txt`
 - [X] T016 Changed decisions listed in `engine/tests/test_same_decisions.py`
 - [X] T017 Docs, problems, decision D-065
-- [ ] T018 Engine tests, types, lint, method tests
+- [X] T018 Engine tests, types, lint, method tests
 
 ## Coverage
 

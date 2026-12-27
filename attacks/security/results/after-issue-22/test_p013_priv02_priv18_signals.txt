@@ -16,7 +16,7 @@ Traceback (most recent call last):
 AssertionError: '' is not true : nothing to compare the next visit with
 
 ----------------------------------------------------------------------
-Ran 3 tests in 1.059s
+Ran 3 tests in 1.105s
 
 FAILED (failures=1)
     mouse score, strokes judged: [1.0, [{"velocity_mean": 0.23, "velocity_std": 0.04, "velocity_max": 0.29, "angle_mean": 0.09, "angle_std": 1.27, "curvature_mean": 0.17, "curvature_std": 0.2, "trajectory_efficiency": 1.0, "path_distance": 59.05, "linearity_error": 5.15, "time_diff_std": 1.41, "segment_count": 15}]]

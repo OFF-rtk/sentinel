@@ -36,7 +36,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: sessions started by the app's backend, signed and numbered batches, strikes that follow the user or device.
 - **Files**: `test_p012_forged_telemetry.py`, `results/p012-output.txt`, `p012.md`
 - **After the fix**: **still open** for someone who is logged in to the app. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. A session ID of one's own making gets 404, another user or device in a session 403 (two new tests). Invented events in a session the app started: still 10 of 10 ALLOW. The 4th try in a new session: still CHALLENGE.
-- **After issue 22**: the second part is closed. Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. The test changed: three tries without typing are no longer punished, so it gets a session blocked first, and then types well in a new one on the same device. Before (`before/`, on `2b4f156`): ALLOW. Now: CHALLENGE. Invented events: still 10 of 10 ALLOW.
+- **After issue 22**: the second part is closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. The test changed: three tries without typing are no longer punished, so it gets a session blocked first, and then types well in a new one on the same device. Before (`before/`, on `2b4f156`): ALLOW. Now: CHALLENGE. Invented events: still 10 of 10 ALLOW.
 
 ### PRIV-17: skipping batch numbers costs nothing
 - **What we did**: sent batch 1, then batch 15.
@@ -47,7 +47,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium: a client can clear its own collected typing.
 - **Suggested fix**: add the strike inside `update_session`, on the freshly read session.
 - **Files**: `test_priv17_skipped_batches.py`, `results/priv17-output.txt`, `priv17.md`
-- **After the fix**: closed. Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. 0.5 strikes, test unchanged.
+- **After the fix**: closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. 0.5 strikes, test unchanged.
 
 ### PRIV-20: leaving out the device ID gets a strange device trusted
 - **What we did**: asked 15 questions without a device ID on a trained account, then one with an unknown device.
@@ -164,7 +164,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high. With a login in between, a thief who gets blocked still locks the owner out.
 - **Suggested fix**: ban the session or device, not the user ID.
 - **Files**: `test_priv08_ban_locks_out_victim.py`, `results/priv08-output.txt`, `priv08.md`, the lockout video
-- **After the fix**: closed. Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. The owner's answer after someone else's block: BLOCK, mode BANNED, in `before/` (on `2b4f156`); now ALLOW, mode NORMAL. The other session is stopped with a perfectly straight mouse line, because the video's clicks alone are no BLOCK any more, only a CHALLENGE. With those clicks the owner also keeps ALLOW. **Still possible**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours (CHALLENGE, not BLOCK).
+- **After the fix**: closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. The owner's answer after someone else's block: BLOCK, mode BANNED, in `before/` (on `2b4f156`); now ALLOW, mode NORMAL. The other session is stopped with a perfectly straight mouse line, because the video's clicks alone are no BLOCK any more, only a CHALLENGE. With those clicks the owner also keeps ALLOW. **Still possible**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours (CHALLENGE, not BLOCK).
 
 ### P-013: people who use the keyboard get banned
 - **What we did**: after an ALLOW, 2 clicks without mouse movement, as a browser reports when someone presses Enter on a button.
@@ -175,7 +175,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, also for accessibility. How often real people trigger it wasn't measured.
 - **Suggested fix**: ignore clicks made by the keyboard or a label, and never block on this rule alone.
 - **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `results/p013-checkbox-label-log.txt`, `p013-priv02-priv18.md`
-- **After the fix**: closed for the block. Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. After the 2 clicks: CHALLENGE, no block and no strike; test unchanged. The clicks still count as a sign, also those on a label.
+- **After the fix**: closed for the block. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. After the 2 clicks: CHALLENGE, no block and no strike; test unchanged. The clicks still count as a sign, also those on a label.
 
 ### PRIV-16: strangers can keep analysts out of the dashboard
 - **What we did**: 3 wrong logins, then the analyst's correct one.
@@ -199,7 +199,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium: protection that is claimed but absent.
 - **Suggested fix**: count dropped jumps.
 - **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `p013-priv02-priv18.md`
-- **After the fix**: closed. Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. Score 1.0, test unchanged. Alone it is a CHALLENGE. A jump with exactly the time of the last click isn't noticed (P-061).
+- **After the fix**: closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. Score 1.0, test unchanged. Alone it is a CHALLENGE. A jump with exactly the time of the last click isn't noticed (P-061).
 
 ### PRIV-2: impossible travel can't be noticed (partly shown)
 - **What we did**: looked for the user's stored last place after an ALLOW.
@@ -258,6 +258,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
 - **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
+- **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
 
 ## The AI reviewer
 
@@ -293,7 +294,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: mark tries made while banned and don't review them.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes, but the test asks something else now, because the AI can't pardon any more: three reviews (ALLOW, BLOCK, BLOCK) left the engine's 5-minute ban as it was. The tries were still reviewed.
-- **After issue 22**: Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. A try in a blocked session is no case of its own any more: 1 record waits for review instead of 3, and the review left the block as it was. The test asks in the blocked session now, because a new session isn't blocked.
+- **After issue 22**: Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. A try in a blocked session is no case of its own any more: 1 record waits for review instead of 3, and the review left the block as it was. The test asks in the blocked session now, because a new session isn't blocked.
 
 ## Overloading it
 
@@ -353,7 +354,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: check the speed limit before the ban.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
 - **After the fix**: closed. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. 50 of 60 calls refused, 10 records in 0.3 seconds, the same as for a user who is not banned.
-- **After issue 22**: Issue 22, commit `ca94817`, run on `125f734`, `results/after-issue-22/`. In a blocked session 59 of 60 calls were refused, 1 record. The control, not blocked: 50 refused, 10 records.
+- **After issue 22**: Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. In a blocked session 59 of 60 calls were refused, 1 record. The control, not blocked: 50 refused, 10 records.
 
 ## The dashboard, and privacy
 

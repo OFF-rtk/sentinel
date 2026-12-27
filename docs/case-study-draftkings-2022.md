@@ -119,7 +119,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | Cash-outs stopped by the app's own rules are counted apart from those stopped by Sentinel (system spec, US5). |
 | 2026-12-27 | The attack study on `026b149` is in the repo (`attacks/security/`): a logged-in stranger is accepted as the owner on 10 of 10 test accounts. Not a rate for real people. M1 fixes it, and the same test is run again. |
 | 2026-12-28 | Issue 21: only the app's backend may ask, in sessions it starts for one user and device. The thief of the case is logged in to the app, so this alone doesn't stop them: the takeover test still fails until issue 23. |
-| 2026-12-28 | Issue 22: a thief who gets blocked no longer locks the owner out of the account (`attacks/security/results/after-issue-22/`, run on `125f734`). The block stops the thief's session for an hour; a new session on the same device is asked for more proof. |
+| 2026-12-28 | Issue 22: a thief who gets blocked no longer locks the owner out of the account (`attacks/security/results/after-issue-22/`, run on `ea6c8c0`). The block stops the thief's session for an hour; a new session on the same device is asked for more proof. |
 
 ---
 
