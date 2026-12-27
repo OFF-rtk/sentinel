@@ -389,6 +389,31 @@ def test_sessions_that_name_the_owners_device_never_get_the_owner_blocked(client
     assert len(blocks(owner, user)) == before
 
 
+@pytest.mark.parametrize("others", [[], [get_blocked, get_blocked]], ids=["control", "others were blocked"])
+def test_strict_does_not_lower_the_limit_for_a_block(client, owner, others):
+    """The owner's typing looks strange on a new laptop. That is a CHALLENGE, also when others were blocked under its name."""
+    user = new_id("owner")
+    known(user, "phone")
+    for other in others:
+        other(client, user)
+    home = App(client, user)
+    bad_typing(home)
+    assert home.decision() == "CHALLENGE"
+    assert not [b for b in blocks(owner, user) if b[0] == home.id]
+
+
+def test_strict_changes_nothing_in_the_session_itself(client):
+    """Else it would still count for the questions after it."""
+    user = new_id("owner")
+    get_blocked(client, user)
+    home = App(client, user).like_a_person()
+    answer = home.ask().json()
+    assert (answer["decision"], answer["mode"]) == ("CHALLENGE", "CHALLENGE")
+    assert state.repo.get_session(home.id).mode == "NORMAL"
+    bad_typing(home)
+    assert home.decision() == "CHALLENGE"
+
+
 def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
     """A stranger's sessions can use up the owner's limit. The owner's app counts on, and must get no strikes for the hole."""
     user = new_id("owner")
