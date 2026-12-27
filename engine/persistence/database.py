@@ -5,7 +5,6 @@ Runs one SQL statement at a time on the Postgres in DATABASE_URL, for the storag
 Any Postgres works; nothing here depends on who hosts it.
 """
 
-import logging
 import os
 from functools import lru_cache
 from queue import Empty, Full, LifoQueue
@@ -15,9 +14,6 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg.types.json import JsonbDumper
-
-
-logger = logging.getLogger(__name__)
 
 
 class Database:

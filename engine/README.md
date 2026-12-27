@@ -103,7 +103,7 @@ all open to this computer only. Stop it with `docker compose down`; the data sta
 Locations are "unknown" until you [add the location file](assets/README.md).
 
 ### Work on the code
-With Python 3.11 and the stack running, from `engine/`:
+With [uv](https://docs.astral.sh/uv/) installed and the stack running, from `engine/`:
 
 ```bash
 uv python install 3.11   # once
