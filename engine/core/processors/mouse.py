@@ -49,6 +49,10 @@ MIN_SEGMENT_TIME_MS = 4.0       # ms - human motor resolution (~250 Hz)
 MAX_SEGMENT_TIME_MS = 2000.0    # ms - beyond this is a pause, not a segment
 MAX_VELOCITY_PX_PER_MS = 8.0    # px/ms - biomechanical ceiling (extreme flicks ≤6, generous)
 
+# A jump of the cursor: faster than the width of a full screen (1920 px) in one frame (16 ms). Slower steps can be a person: in our
+# recording of one, a finger lifted from the touchpad and put down again gives up to 111 px/ms (D-065).
+JUMP_PX_PER_MS = 120.0
+
 
 @dataclass
 class Segment:
@@ -85,6 +89,7 @@ class MouseProcessor:
         self._segment_buffer: List[Segment] = []
         self._last_event: Optional[MouseEvent] = None
         self._stroke_count: int = 0
+        self.jumps: int = 0  # Steps no hand makes. They are counted, not made part of a stroke
         
         if DEBUG:
             print("[MOUSE PROCESSOR] Initialized with action-based segmentation")
@@ -202,6 +207,12 @@ class MouseProcessor:
         dy = p2.y - p1.y
         distance = math.sqrt(dx * dx + dy * dy)
         time_diff = p2.timestamp - p1.timestamp
+        
+        # A touchpad reports a tap and the next touch, somewhere else, with one and the same time: no speed to judge
+        same_moment = p1.event_type == MouseEventType.CLICK and time_diff == 0
+        if not same_moment and distance / max(time_diff, MIN_SEGMENT_TIME_MS) > JUMP_PX_PER_MS:
+            self.jumps += 1
+            return None
         
         # Filter: minimum distance (noise reduction)
         if distance < MIN_SEGMENT_DISTANCE:

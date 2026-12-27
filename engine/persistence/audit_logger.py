@@ -1,18 +1,22 @@
 """
 Sentinel Audit Logger
 
-Fire-and-forget audit log writer that inserts structured
-audit log entries into the Postgres `engine.audit_logs` table
-after every /evaluate call. The table is in db/migrations/0002_engine.sql.
+Saves one record in the Postgres table `engine.audit_logs` for every answer of /evaluate, before the answer is given.
+A block is saved in the same statement as its record (`engine.blocks`), so neither can exist without the other (D-057).
+The tables are in db/migrations/0002_engine.sql and 0008_blocks.sql.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import time
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import psycopg
 
 from core.version import ENGINE_VERSION
 
@@ -21,15 +25,58 @@ from .location_file import open_location_file
 
 logger = logging.getLogger(__name__)
 
+BLOCK_LASTS = timedelta(hours=1)
+STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of the same user on the same device
+BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
+
 INSERT_LOG = "INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s)"
+
+INSERT_LOG_AND_BLOCK = """
+    WITH record AS (INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s))
+    INSERT INTO engine.blocks (event_id, session_id, user_id, device_id, reason, created_at, ends_at)
+    VALUES (%(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
+"""
+
+# The block that stops this session, else the last one that makes it strict, else nothing
+SELECT_BLOCK = """
+    SELECT id, session_id = %(session_id)s AND ends_at > %(now)s AS stops,
+        ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
+    FROM engine.blocks
+    WHERE (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
+        AND created_at > %(strict_since)s
+    ORDER BY stops DESC, ends_at DESC LIMIT 1
+"""
+
+# No row is returned, and nothing is recorded, when the last answer is too fresh. A try is no new case: needs_review is false
+INSERT_BLOCKED_TRY = """
+    WITH allowed AS (
+        UPDATE engine.blocks SET last_answer_at = %(now)s
+        WHERE id = %(block_id)s AND (last_answer_at IS NULL OR last_answer_at <= %(answered_before)s)
+        RETURNING id
+    )
+    INSERT INTO engine.audit_logs (event_id, payload, needs_review)
+    SELECT %(event_id)s, %(payload)s, false FROM allowed
+    RETURNING true AS saved
+"""
+
+
+class RecordError(Exception):
+    """The records can't be read or written. Then no answer may be given: 503 (FR-013)."""
+
+
+@dataclass
+class Block:
+    """What engine.blocks says about a session."""
+    id: int
+    stops: bool  # False: it makes the session strict, but doesn't stop it
+    seconds_left: int
 
 
 class AuditLogger:
     """
-    Builds and inserts structured audit log payloads into Postgres.
+    Builds the audit records and saves them in Postgres, together with the blocks.
     
-    All writes are best-effort — errors are logged but never raised
-    to avoid disrupting the evaluate pipeline.
+    Raises RecordError when that fails, so that nobody gets an answer without a record.
     """
 
     ENGINE_VERSION = f"v{ENGINE_VERSION}"
@@ -37,7 +84,7 @@ class AuditLogger:
     def __init__(self) -> None:
         self.db = get_database()
         if self.db is None:
-            logger.warning("DATABASE_URL is not set, audit logging disabled")
+            logger.warning("DATABASE_URL is not set, so no question can be answered")
 
         # GeoIP reader — same file used by the context processor
         self.geoip = open_location_file()
@@ -46,27 +93,53 @@ class AuditLogger:
     # Public API
     # ------------------------------------------------------------------
 
-    def log(
-        self,
-        payload: Any,
-        result: Any,
-    ) -> None:
+    def save(self, payload: Any, result: Any) -> None:
         """
-        Build and insert an audit log entry.
+        Save the record of an answer, before it is given. A BLOCK also stops the session from now on.
 
         Args:
             payload:  The EvaluatePayload from the request.
-            result:   The EvaluateResponse returned to the caller.
+            result:   The EvaluateResponse for the caller.
         """
-        if self.db is None:
+        entry = self._build_entry(payload, result)
+        params = {"event_id": entry["event_id"], "payload": entry}
+        if result.block_reason is None:
+            self._execute(INSERT_LOG, params)
             return
+        now = self._now()
+        self._execute(INSERT_LOG_AND_BLOCK, {
+            **params, **self._who(payload), "reason": result.block_reason, "now": now, "ends_at": now + BLOCK_LASTS})
 
+    def find_block(self, payload: Any) -> Optional[Block]:
+        """The block that stops this session, or one of the last 24 hours that makes it strict."""
+        now = self._now()
+        rows = self._execute(SELECT_BLOCK, {**self._who(payload), "now": now, "strict_since": now - STRICT_FOR})
+        return Block(**rows[0]) if rows else None
+
+    def save_blocked_try(self, payload: Any, result: Any, block: Block) -> bool:
+        """Save the record of a try during a block, at most one per 10 seconds. False: too soon, and nothing is saved."""
+        entry = self._build_entry(payload, result)
+        now = self._now()
+        return bool(self._execute(INSERT_BLOCKED_TRY, {
+            "event_id": entry["event_id"], "payload": entry, "block_id": block.id, "now": now, "answered_before": now - BLOCKED_ANSWER_EVERY}))
+
+    def _execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        if self.db is None:
+            raise RecordError("DATABASE_URL is not set")
         try:
-            entry = self._build_entry(payload, result)
-            self.db.execute(INSERT_LOG, {"event_id": entry["event_id"], "payload": entry})
-            logger.debug(f"Audit log inserted: {entry['event_id']}")
-        except Exception as e:
-            logger.error(f"Audit log insertion failed: {e}")
+            return self.db.execute(sql, params)
+        except psycopg.Error as e:
+            raise RecordError(str(e)) from e
+
+    @staticmethod
+    def _now() -> datetime:
+        return datetime.fromtimestamp(time.time(), timezone.utc)
+
+    @staticmethod
+    def _who(payload: Any) -> Dict[str, Optional[str]]:
+        """An empty device name says as little as none: sessions without a device have nothing in common."""
+        device = payload.client_fingerprint.device_id if payload.client_fingerprint else None
+        return {"session_id": payload.session_id, "user_id": payload.request_context.user_id, "device_id": device or None}
 
     # ------------------------------------------------------------------
     # GeoIP Lookup

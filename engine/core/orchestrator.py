@@ -39,6 +39,7 @@ from persistence.session_repository import (
     KeyboardState,
     MouseState,
 )
+from persistence.audit_logger import AuditLogger
 from persistence.model_store import ModelStore, StoredModel, ModelType
 
 
@@ -138,9 +139,11 @@ class SentinelOrchestrator:
     def __init__(
         self,
         repo: Optional[SessionRepository] = None,
-        model_store: Optional[ModelStore] = None
+        model_store: Optional[ModelStore] = None,
+        records: Optional[AuditLogger] = None
     ) -> None:
-        """Initialize orchestrator."""
+        """Initialize orchestrator. Without records (some tests), answers are not recorded and nothing is blocked."""
+        self.records = records
         self.repo = repo or SessionRepository()
         self.model_store = model_store or ModelStore()
         
@@ -176,7 +179,6 @@ class SentinelOrchestrator:
                 f"got={payload.batch_id} (gap={gap})"
             )
             keyboard_state = KeyboardState()
-            session.strikes += 0.5
             session.keyboard_window_count = 0
             session.keyboard_first_window_ts = 0.0
         elif gap > 1:
@@ -240,6 +242,9 @@ class SentinelOrchestrator:
         
         def update_session(s: SessionState) -> SessionState:
             s.last_keyboard_batch_id = payload.batch_id
+            if gap > 10:  # here and not above: this copy of the session is the one that is saved (PRIV-17)
+                s.strikes += 0.5
+                self.repo.remember_strikes(s)
             s.last_activity_ts = time.time() * 1000.0  # Stream activity
             s.keyboard_window_count = session.keyboard_window_count
             s.keyboard_first_window_ts = session.keyboard_first_window_ts
@@ -274,7 +279,6 @@ class SentinelOrchestrator:
                 f"got={payload.batch_id} (gap={gap})"
             )
             mouse_state = MouseState()
-            session.strikes += 0.5
         elif gap > 1:
             logger.info(
                 f"Out-of-order mouse batch accepted: expected {session.last_mouse_batch_id + 1}, "
@@ -285,6 +289,7 @@ class SentinelOrchestrator:
         for event_dict in mouse_state.pending_events:
             event = MouseEvent(**event_dict)
             processor.process_event(event)
+        jumps_before = processor.jumps
         
         new_pending = []
         last_event_ts = mouse_state.last_event_ts
@@ -318,6 +323,8 @@ class SentinelOrchestrator:
             if features is not None:
                 score, vectors = self.mouse_model.score_one(features)
                 mouse_state.last_score = max(mouse_state.last_score, score)
+                if score > 0:
+                    mouse_state.only_jumped = False
                 mouse_state.completed_strokes.append({
                     "features": features,
                     "score": score,
@@ -325,11 +332,17 @@ class SentinelOrchestrator:
                 })
                 new_pending = []
         
+        if processor.jumps > jumps_before and mouse_state.last_score < 1.0:
+            mouse_state.last_score, mouse_state.only_jumped = 1.0, True
+        
         mouse_state.pending_events = new_pending
         mouse_state.last_event_ts = last_event_ts
         
         def update_session(s: SessionState) -> SessionState:
             s.last_mouse_batch_id = payload.batch_id
+            if gap > 10:  # here and not above: this copy of the session is the one that is saved (PRIV-17)
+                s.strikes += 0.5
+                self.repo.remember_strikes(s)
             s.last_activity_ts = time.time() * 1000.0  # Stream activity
             return s
         
@@ -343,23 +356,42 @@ class SentinelOrchestrator:
     # Evaluate
     # -------------------------------------------------------------------------
     
-    def evaluate(self, payload: EvaluatePayload) -> EvaluateResponse:
-        """Evaluate session risk with full fusion pipeline."""
-        # Same question, same answer. An answer is never given to another question (FR-004).
+    def kept_answer(self, payload: EvaluatePayload) -> Optional[EvaluateResponse]:
+        """Same question, same answer. An answer is never given to another question (FR-004)."""
         kept = self.repo.get_answer(payload.eval_id) if payload.eval_id else None
+        if kept is None:
+            return None
+        if kept["question"] != question_fingerprint(payload):
+            raise AnotherQuestionError("This eval_id was used for another question")
+        return EvaluateResponse(**kept["answer"])
+    
+    def _save_record(self, payload: EvaluatePayload, response: EvaluateResponse) -> None:
+        """Before anything else of the answer is kept: no record, no answer (FR-013)."""
+        if self.records:
+            self.records.save(payload, response)
+    
+    def evaluate(self, payload: EvaluatePayload, strict: bool = False) -> EvaluateResponse:
+        """
+        Evaluate session risk with full fusion pipeline, and save the record of the answer.
+        
+        strict: this device was blocked in the last 24 hours. It is asked for more proof every time (FR-003).
+        """
+        kept = self.kept_answer(payload)
         if kept:
-            if kept["question"] != question_fingerprint(payload):
-                raise AnotherQuestionError("This eval_id was used for another question")
-            return EvaluateResponse(**kept["answer"])
+            return kept
         
         session = self.repo.get_session(payload.session_id)
         if session is None:
             logger.warning(f"[EVAL DEBUG] Session {payload.session_id} NOT FOUND in Redis. Returning CHALLENGE 0.5 early.")
-            return EvaluateResponse(
+            response = EvaluateResponse(
                 decision=SentinelDecision.CHALLENGE,
                 risk=0.5,
                 mode="NORMAL"
             )
+            self._save_record(payload, response)
+            return response
+        if strict:
+            session.mode, session.challenge_entered_ts, session.trust_score = "CHALLENGE", time.time() * 1000.0, 0.0
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -433,6 +465,8 @@ class SentinelOrchestrator:
         if trusted_context is None and navigator_risk == 0.5:
             logger.info(f"TOFU: First session for {user_id}. Trusting explicitly.")
             navigator_risk = 0.0
+        device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
+        known_device = bool(device_id and trusted_context and device_id in trusted_context["known_devices"])
         
         # Update context change tracking
         if navigator_risk >= 0.5:
@@ -459,59 +493,41 @@ class SentinelOrchestrator:
             self._compute_identity_risk(payload, keyboard_state, session)
         logger.info(f"[EVAL DEBUG] Identity: risk={identity_risk:.4f}, confidence={identity_confidence:.4f}, cold_start={cold_start_identity}, model={'EXISTS' if stored_model else 'NONE'}")
         
-        # Force BLOCK if strikes >= 3
-        if session.strikes >= 3:
-            session.trust_score = 0  # Reset trust on block
-            return self._finalize_evaluate(
-                payload, session, SentinelDecision.BLOCK, 1.0,
-                keyboard_state, navigator_risk, identity_risk,
-                identity_confidence, cold_start_identity, stored_model,
-                nav_metrics=nav_metrics
-            )
-        
         # ===== Hard block priority =====
+        # Only what a person doesn't cause by chance. Clicks without movement, a jump of the cursor and impossible travel
+        # (a VPN) are weighed below: one of them alone is no block (FR-006, D-058).
+        robot_mouse = 0.0 if mouse_state.only_jumped else mouse_risk_physics
+        typing_contradicts = (identity_confidence >= IDENTITY_CONTRADICTION_CONFIDENCE and
+                              identity_risk >= IDENTITY_CONTRADICTION_THRESHOLD)
+        block_reason = None
+        if session.strikes >= 3:
+            block_reason = "strikes"
+        elif robot_mouse >= 1.0 - RISK_EPSILON:
+            block_reason = "robot_mouse"
+        elif nav_metrics["policy_violation"] == 1.0:
+            block_reason = "forbidden_action"
+        elif typing_contradicts and not known_device:
+            block_reason = "typing"
         
-        # Physics violation
-        if mouse_risk >= 1.0 - RISK_EPSILON:
+        if block_reason:
             session.trust_score = 0
             return self._finalize_evaluate(
                 payload, session, SentinelDecision.BLOCK, 1.0,
                 keyboard_state, navigator_risk, identity_risk,
                 identity_confidence, cold_start_identity, stored_model,
+                block_reason=block_reason,
                 nav_metrics=nav_metrics
             )
         
-        # Navigator hard block (Engine Decision)
-        if nav_analysis.decision == SentinelDecision.BLOCK:
-            session.trust_score = 0
-            # If Navigator says BLOCK, we respect it fully
-            return self._finalize_evaluate(
-                payload, session, SentinelDecision.BLOCK, 1.0,
-                keyboard_state, navigator_risk, identity_risk,
-                identity_confidence, cold_start_identity, stored_model,
-                skip_strike_update=False,
-                nav_metrics=nav_metrics
-            )
-        
-        # Identity contradiction (mature model)
-        if (identity_confidence >= IDENTITY_CONTRADICTION_CONFIDENCE and
-                identity_risk >= IDENTITY_CONTRADICTION_THRESHOLD):
-            session.trust_score = 0
-            return self._finalize_evaluate(
-                payload, session, SentinelDecision.BLOCK, 1.0,
-                keyboard_state, navigator_risk, identity_risk,
-                identity_confidence, cold_start_identity, stored_model,
-                nav_metrics=nav_metrics
-            )
-        
-        # Immature identity guard (soft CHALLENGE)
-        if (session.identity_ready and 
+        # Typing that contradicts the owner's: on a known device, or with a young model, only a CHALLENGE
+        if typing_contradicts or (session.identity_ready and
                 identity_confidence < IDENTITY_CONTRADICTION_CONFIDENCE and
                 identity_risk >= IDENTITY_IMMATURE_GUARD_THRESHOLD):
             return self._finalize_evaluate(
                 payload, session, SentinelDecision.CHALLENGE, identity_risk,
                 keyboard_state, navigator_risk, identity_risk,
                 identity_confidence, cold_start_identity, stored_model,
+                adds_strike=not known_device,
                 nav_metrics=nav_metrics
             )
         
@@ -548,12 +564,26 @@ class SentinelOrchestrator:
         final_risk = max(0.0, min(1.0, final_risk))
         
         # ===== Decision =====
-        if final_risk < thresholds["allow"]:
-            decision = SentinelDecision.ALLOW
-        elif final_risk < thresholds["challenge"]:
+        # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session, or
+        # one that is enough for a BLOCK and no accident. An unknown device is missing proof and no sign. On a known device typing is no sign for a BLOCK
+        # either: the typing model is too strict with its own user (P-039).
+        typing_weighted = 0.0 if known_device else kb_weighted + id_weighted
+        normal = WEIGHTS["NORMAL"]
+        signs = {
+            "clicks_without_movement": teleportation_risk * normal["mouse"],
+            "mouse_jump": float(mouse_state.only_jumped) * normal["mouse"],
+            "impossible_travel": min(nav_metrics["geo_velocity_mph"] / NavigatorPolicyEngine.MAX_VELOCITY, 1.0) * normal["navigator"],
+            "typing": typing_weighted / weights["keyboard"] * normal["keyboard"],
+            "robot_mouse": robot_mouse * normal["mouse"],
+        }
+        agreeing = sorted(name for name, sign_risk in signs.items() if sign_risk >= THRESHOLDS["NORMAL"]["allow"])
+        if len(agreeing) >= 2 or robot_mouse * weights["mouse"] + typing_weighted >= thresholds["challenge"]:
+            decision = SentinelDecision.BLOCK
+            block_reason = ", ".join(agreeing) or "robot_mouse, typing"
+        elif final_risk >= thresholds["allow"]:
             decision = SentinelDecision.CHALLENGE
         else:
-            decision = SentinelDecision.BLOCK
+            decision = SentinelDecision.ALLOW
         
         logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, allow_threshold={thresholds['allow']}, challenge_threshold={thresholds['challenge']}")
         
@@ -574,12 +604,17 @@ class SentinelOrchestrator:
                 # Has windows from challenge typing → ALLOW so HST can learn
                 logger.info(f"[COLD START] Allowing: {len(keyboard_state.completed_windows)} fresh windows available, mode={session.mode}")
         
+        if strict and decision == SentinelDecision.ALLOW:
+            decision = SentinelDecision.CHALLENGE
+        
         return self._finalize_evaluate(
             payload, session, decision, final_risk,
             keyboard_state, navigator_risk, identity_risk,
             identity_confidence, cold_start_identity, stored_model,
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
+            adds_strike="typing" in agreeing,
+            block_reason=block_reason,
             nav_metrics=nav_metrics
         )
     
@@ -743,18 +778,24 @@ class SentinelOrchestrator:
     def _update_strikes(
         self,
         session: SessionState,
-        decision: SentinelDecision
+        decision: SentinelDecision,
+        adds_strike: bool
     ) -> None:
-        """Update strikes based on decision."""
+        """
+        A BLOCK is two strikes. A CHALLENGE is one only for strange typing on an unknown device: missing proof, or one sign
+        that a person can cause, would else become a block after three tries (FR-006).
+        """
         if decision == SentinelDecision.BLOCK:
             session.strikes += 2
             session.consecutive_allows = 0
             session.trust_score = 0  # Always reset trust on block
         elif decision == SentinelDecision.CHALLENGE:
-            session.strikes += 1
+            session.strikes += adds_strike
             session.consecutive_allows = 0
         else:
             session.consecutive_allows += 1
+        if decision == SentinelDecision.BLOCK or adds_strike:
+            self.repo.remember_strikes(session)
     
     def _update_trust(
         self,
@@ -833,7 +874,8 @@ class SentinelOrchestrator:
         identity_confidence: float,
         cold_start_identity: bool,
         stored_model: Optional[StoredModel],
-        skip_strike_update: bool = False,
+        adds_strike: bool = False,
+        block_reason: Optional[str] = None,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
         hysteresis_time: float = CHALLENGE_HYSTERESIS_TIME,
         nav_metrics: Optional[Dict] = None
@@ -843,8 +885,7 @@ class SentinelOrchestrator:
         user_id = payload.request_context.user_id
         
         # Update strikes
-        if not skip_strike_update:
-            self._update_strikes(session, decision)
+        self._update_strikes(session, decision, adds_strike)
         
         # Update mode
         self._update_mode(session, decision, hysteresis_allows, hysteresis_time)
@@ -945,28 +986,6 @@ class SentinelOrchestrator:
         session.last_eval_id = payload.eval_id
         session.last_activity_ts = now
         
-        self.repo.update_session_atomic(
-            payload.session_id,
-            lambda s: session
-        )
-        
-        # ===== Provisional Ban (First Responder) =====
-        # On BLOCK, set a 5-minute provisional ban in Redis.
-        # Stops spam while the Sentinel Auditor reviews the audit log.
-        # NX = won't overwrite a longer auditor-confirmed ban.
-        if decision == SentinelDecision.BLOCK:
-            ban_key = f"blacklist:{user_id}"
-            try:
-                was_set = self.repo.client.set(
-                    ban_key, "provisional_sentinel_block", ex=300, nx=True
-                )
-                if was_set:
-                    logger.info(f"Provisional ban set for {user_id} (300s)")
-                else:
-                    logger.info(f"Ban already exists for {user_id}, skipping provisional")
-            except Exception as e:
-                logger.error(f"Failed to set provisional ban for {user_id}: {e}")
-        
         # Collect anomaly vectors from ALL detection layers
         anomaly_vectors = []
         
@@ -1002,12 +1021,20 @@ class SentinelOrchestrator:
             anomaly_vectors.append(
                 f"mouse_teleportation_{ratio:.2f}"
             )
+        if mouse_state_final.only_jumped:
+            anomaly_vectors.append("mouse_jump")
         
         response = EvaluateResponse(
             decision=decision,
             risk=risk,
             mode=session.mode,
-            anomaly_vectors=anomaly_vectors
+            anomaly_vectors=anomaly_vectors,
+            block_reason=block_reason
+        )
+        self._save_record(payload, response)
+        self.repo.update_session_atomic(
+            payload.session_id,
+            lambda s: session
         )
         if payload.eval_id:
             self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"))

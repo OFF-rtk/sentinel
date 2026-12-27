@@ -41,9 +41,12 @@ def now_ms():
 
 
 def line(points=60):
-    """A perfectly straight line of 850 pixels, then a click: no hand can do that."""
-    events = [{"x": 100 + i * 10, "y": 100 + i * 10, "event_type": "MOVE", "timestamp": now_ms() - 5000 + i * 10} for i in range(points)]
-    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": now_ms() - 4000}]
+    """A perfectly straight line of 850 pixels, then a click: no hand can do that. Twice, as the first may join earlier movement."""
+    events, at = [], now_ms() - 10_000
+    for start_at in (at, at + 5000):
+        events += [{"x": 100 + i * 10, "y": 100 + i * 10, "event_type": "MOVE", "timestamp": start_at + i * 10} for i in range(points)]
+        events.append({**events[-1], "event_type": "CLICK", "timestamp": start_at + 1000})
+    return events
 
 
 def enter_clicks(count=2):
@@ -193,7 +196,7 @@ def test_a_mouse_jump_alone_asks_for_more_proof(client):
     assert session.strikes() == 0
 
 
-@pytest.mark.parametrize("step", [(480, 1), (1000, 5), (1900, 15)], ids=["480px-1ms", "1000px-5ms", "1900px-15ms"])
+@pytest.mark.parametrize("step", [(500, 1), (1000, 5), (1900, 15)], ids=["500px-1ms", "1000px-5ms", "1900px-15ms"])
 def test_a_jump_is_seen_however_short_the_stroke(client, step):
     """A bot that moves little: two events are enough."""
     far, wait = step

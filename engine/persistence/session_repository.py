@@ -8,17 +8,19 @@ Key Schemas:
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
-    RATE:{session_id}:{second}   → Rate limit counter
+    STRIKES:{hash}               → Strikes of a user on one device, for their next session there
+    EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Optional, Callable
+from typing import Any, Dict, List, Optional, Callable, Tuple
 
 from redis.exceptions import RedisError, WatchError
 from .connection import get_redis_client
@@ -99,6 +101,7 @@ class MouseState:
     # A real human hand always produces micro-movements before clicking.
     total_clicks: int = 0
     teleportation_clicks: int = 0
+    only_jumped: bool = False  # The score comes from jumps of the cursor alone, not from the shape of a stroke
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -128,6 +131,9 @@ class SessionRepository:
     BATCH_TOLERANCE: int = 3
     STREAM_RATE_LIMIT: int = 20  # per second
     EVAL_RATE_LIMIT: int = 10   # per second
+    USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
+    USER_EVAL_RATE_LIMIT: int = 30
+    STRIKES_TTL: int = 86400
     MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
     
@@ -171,8 +177,33 @@ class SessionRepository:
     def start_session(self, session_id: str, user_id: str, device_id: Optional[str]) -> None:
         """Store a new session for one user and one device. Raises RedisError: the app must know that it didn't work."""
         now = time.time() * 1000.0
-        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now)
+        strikes, since = self._device_strikes(user_id, device_id) or (0.0, now)
+        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, strikes=strikes, last_strike_decay_ts=since)
         self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+    
+    # Strikes follow the device, never the user (FR-003). A running session keeps its own count: whoever learned the name of
+    # someone's device can't get the owner's running session blocked.
+    
+    def _strikes_key(self, user_id: str, device_id: str) -> str:
+        return "STRIKES:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+    
+    def _device_strikes(self, user_id: Optional[str], device_id: Optional[str]) -> Optional[Tuple[float, float]]:
+        """The strikes a new session starts with, and since when they fade. Raises RedisError."""
+        data = self.client.get(self._strikes_key(user_id, device_id)) if user_id and device_id else None
+        return tuple(json.loads(data)) if data else None  # type: ignore[arg-type]
+    
+    def remember_strikes(self, session: SessionState) -> None:
+        """After a session got a strike: keep it for the next one on this device, unless another session left more."""
+        if not session.user_id or not session.device_id:
+            return
+        try:
+            strikes, since = self._device_strikes(session.user_id, session.device_id) or (0.0, 0.0)
+            faded = strikes - (time.time() * 1000.0 - since) / 20_000  # half a strike per 10 seconds
+            if session.strikes >= faded:
+                self.client.setex(self._strikes_key(session.user_id, session.device_id), self.STRIKES_TTL,
+                                  json.dumps([session.strikes, session.last_strike_decay_ts]))
+        except RedisError as e:
+            logger.error(f"Failed to remember strikes: {e}")
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""
@@ -415,25 +446,35 @@ class SessionRepository:
     # Rate Limiting
     # -------------------------------------------------------------------------
     
-    def check_stream_rate_limit(self, session_id: str) -> bool:
-        """Check rate limit for stream endpoints (20/sec)."""
-        return self._check_rate_limit(session_id, "STREAM_RATE", self.STREAM_RATE_LIMIT)
+    def check_stream_rate_limit(self, session_id: str, user_id: str) -> bool:
+        """20 batches a second per session, 60 per user."""
+        return self._check_rate_limit("STREAM_RATE", session_id, self.STREAM_RATE_LIMIT, user_id, self.USER_STREAM_RATE_LIMIT)
     
-    def check_eval_rate_limit(self, session_id: str) -> bool:
-        """Check rate limit for evaluate endpoint (10/sec)."""
-        return self._check_rate_limit(session_id, "EVAL_RATE", self.EVAL_RATE_LIMIT)
+    def check_eval_rate_limit(self, session_id: str, user_id: str) -> bool:
+        """10 questions a second per session, 30 per user."""
+        return self._check_rate_limit("EVAL_RATE", session_id, self.EVAL_RATE_LIMIT, user_id, self.USER_EVAL_RATE_LIMIT)
     
-    def _check_rate_limit(self, session_id: str, prefix: str, limit: int) -> bool:
-        """Redis-based sliding window rate limit."""
-        key = f"{prefix}:{session_id}:{int(time.time())}"
+    def _check_rate_limit(self, prefix: str, session_id: str, limit: int, user_id: str, user_limit: int) -> bool:
+        """
+        Count one request, and say if it is within both limits.
+        
+        The limit of the user never refuses the first request of a session in a second: else a stranger with a few sessions
+        on the account could use it up, and lock the owner out.
+        """
         try:
-            count = self.client.incr(key)
-            if count == 1:
-                self.client.expire(key, 2)  # Auto-cleanup
-            return count <= limit  # type: ignore[operator]
+            count = self._count(f"{prefix}:{session_id}")
+            return count <= limit and (self._count(f"USER_{prefix}:{user_id}") <= user_limit or count == 1)
         except RedisError as e:
             logger.warning(f"Rate limit check failed: {e}")
             return True  # Fail open
+    
+    def _count(self, name: str) -> int:
+        """How many times this was counted in this second."""
+        key = f"{name}:{int(time.time())}"
+        count = self.client.incr(key)
+        if count == 1:
+            self.client.expire(key, 2)  # Auto-cleanup
+        return count  # type: ignore[return-value]
     
     # -------------------------------------------------------------------------
     # Idempotency
