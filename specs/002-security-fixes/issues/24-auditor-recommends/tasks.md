@@ -14,11 +14,11 @@
   `login-limit.test.ts` (US8.5, PRIV-15, 16, 34)
 
 ## Phase 2: Implementation
-- [ ] T007 `db/migrations/0007_reviews.sql`: results, order of the queue, tries, the mark "needs no review"
-- [ ] T008 The auditor: `main.py`, `agents/reviews.py`, `agents/judge.py`; `agents/enforcer.py` goes
-- [ ] T009 The dashboard: summaries, case page, error page, waiting cases, access, login; Next.js 16.5.3
-- [ ] T010 `compose.yaml`, settings and example data without Redis for the auditor
-- [ ] T011 Docs and records
+- [X] T007 `db/migrations/0007_reviews.sql`: results, order of the queue, tries, the mark "needs no review"
+- [X] T008 The auditor: `main.py`, `agents/reviews.py`, `agents/judge.py`; `agents/enforcer.py` goes
+- [X] T009 The dashboard: summaries, case page, error page, waiting cases, access, login; Next.js 16.5.3
+- [X] T010 `compose.yaml`, settings and example data without Redis for the auditor
+- [X] T011 Docs and records
 
 ## Phase 3: Checks
 - [ ] T012 Attack tests before and after, `attacks/security/RESULT.md`

@@ -33,7 +33,7 @@ open to this computer only. To open the dashboard, make a password for the examp
 docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
 ```
 
-Without your own Groq key the auditor doesn't review flagged records; it says so in their trace
+Without your own Groq key the AI doesn't review flagged records; they wait for a person, and the dashboard says so
 ([the auditor](auditor/README.md)). Do you have a `.env` from before? Run the first line again: it adds what is missing.
 
 `docker compose down` stops everything and keeps the data;

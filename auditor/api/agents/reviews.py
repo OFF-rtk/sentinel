@@ -67,4 +67,4 @@ def save_result(record: DictRow | dict, outcome: str, reason: object = "", recom
         "outcome": outcome, "recommendation": recommendation, "confidence": as_percent(confidence),
         "reason": as_text(reason), "model": model,
     })
-    print(f" RESULT: {outcome} {recommendation or ''} for {record['event_id']}")
+    print(f" SAVED: {outcome} {recommendation or ''} for {record['event_id']}")

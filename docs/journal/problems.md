@@ -77,7 +77,18 @@ Entry format:
   (`engine/core/orchestrator.py:226`). Fix: 20.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
-- **Status**: Open, for M1 (issue 24). What the real language model answers was not tested: no key.
+- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
+  limits: PRIV-16 is only harder, and PRIV-30's records are still stored at full size until issue 20. What the real language model
+  answers was not tested: no key.
+- **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
+  for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
+  the lock is lost (PRIV-14). The feed gets summaries, and a huge record is cut (PRIV-30). Any value can be shown (PRIV-33). The role
+  check reads no header (PRIV-15). A browser that logged in before has its own login limit (PRIV-16). Every login lasts 12 hours
+  (PRIV-34). Next.js is 16.5.3.
+- **Found while fixing**: with two auditors, a record one had claimed was skipped once, because the other's search held its lock for a
+  moment. The claim now waits for that lock; the test then passed 12 of 12 times.
+- **Still open**: many made-up BLOCK records can delay other blocks until callers must prove who they are (issue 21).
+- What follows is how it was before the fix; line numbers are those of `026b149`.
 - **PRIV-11 and PRIV-19 (real, high)**: the AI's answer alone sets and lifts bans. BLOCK bans for 1 or 24 hours even when the engine
   answered ALLOW (`auditor/api/main.py:116`), and an answer that can't be read counts as BLOCK (`auditor/api/agents/judge.py:124`).
 - **PRIV-31 (real, medium)**: any answer that isn't exactly "BLOCK" lifts the ban, also "CHALLENGE" or "block"
@@ -168,7 +179,8 @@ Entry format:
   periods regardless.
 
 ## P-011: The auditor can be talked into lifting a ban
-- **Status**: Open, fix planned in issue 24. From the audit. Shown by running it (2026-12-27, `026b149`): an ALLOW from the AI lifts a ban.
+- **Status**: Fixed in issue 24 for what an answer can do: no answer changes a ban (`auditor/api/tests/test_fixed_rules.py`). Talking the AI
+  into a wrong recommendation is still possible in theory; that is M1b. From the audit. Shown by running it (2026-12-27, `026b149`): an ALLOW from the AI lifts a ban.
   **Not tested**: whether text in a record can talk the real model into that answer (it needs a language model key).
 - **What we saw**: `auditor/api/agents/judge.py:57` puts the whole raw log, including fields the
   attacker controls such as the user-agent string, into the prompt as `json.dumps(log_entry)`. An ALLOW verdict
