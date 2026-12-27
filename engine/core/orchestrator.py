@@ -481,8 +481,8 @@ class SentinelOrchestrator:
         logger.info(f"[EVAL DEBUG] Trust: score={session.trust_score:.4f}, is_trusted={is_trusted}, threshold={TRUSTED_THRESHOLD}")
         
         # ===== Hard block priority =====
-        # Only what a person doesn't cause by chance. Clicks without movement, a jump of the cursor and impossible travel
-        # (a VPN) are weighed below: one of them alone is no block (FR-006, D-058).
+        # Only what a person doesn't cause by chance. The rest is weighed below and asks for proof, also together: clicks without
+        # movement (touch, Enter), a jump of the cursor (a page that hung), impossible travel (a VPN), strange typing (D-066, D-073).
         robot_mouse = 0.0 if mouse_state.only_jumped else mouse_risk_physics
         block_reason = None
         if session.strikes >= 3:
@@ -527,17 +527,7 @@ class SentinelOrchestrator:
         final_risk = max(0.0, min(1.0, final_risk))
         
         # ===== Decision =====
-        # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session.
-        # An unknown device is missing proof and no sign. Neither is strange typing: the owner may have another keyboard or a phone,
-        # and is asked for proof, never blocked (D-066). Nor is impossible travel: on a touch screen every tap is a click without
-        # movement, so an owner whose address moved would be blocked in every login, before they can type a code (P-077).
-        normal = WEIGHTS["NORMAL"]
-        signs = {
-            "clicks_without_movement": teleportation_risk * normal["mouse"],
-            "mouse_jump": float(mouse_state.only_jumped) * normal["mouse"],
-        }
-        agreeing = sorted(name for name, sign_risk in signs.items() if sign_risk >= THRESHOLDS["NORMAL"]["allow"])
-        
+        # The sum decides between ALLOW and CHALLENGE, and never blocks.
         # What is missing asks for a proof too (FR-007). A trait of the device, such as a blocked script, is answered by one per session
         missing = []
         if not vouched:
@@ -557,13 +547,7 @@ class SentinelOrchestrator:
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
         
-        if len(agreeing) >= 2:
-            decision, only_strict = SentinelDecision.BLOCK, False
-            block_reason = ", ".join(agreeing)
-        elif clean or fresh_proof:
-            decision = SentinelDecision.ALLOW
-        else:
-            decision = SentinelDecision.CHALLENGE
+        decision = SentinelDecision.ALLOW if clean or fresh_proof else SentinelDecision.CHALLENGE
         
         logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, missing={missing}, fresh_proof={fresh_proof}")
         
@@ -574,7 +558,6 @@ class SentinelOrchestrator:
             fresh_proof=fresh_proof,
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
-            block_reason=block_reason,
             only_strict=only_strict,
             nav_metrics=nav_metrics
         )

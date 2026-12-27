@@ -6,17 +6,17 @@
 ## Phase 1: The edge of the screen
 - [x] T001 The mouse rules tell a line in which x or y never changes from other straight lines (`engine/tests/processors/test_mouse_processor.py`, `engine/tests/models/test_mouse_model.py`)
 - [x] T002 All four edges: ALLOW on a known device, CHALLENGE for ever on another; a robot's line in the same session still blocks (`engine/tests/test_blocks.py`)
-- [ ] T003 `engine/core/processors/mouse.py`, `engine/core/models/mouse.py`
+- [x] T003 `engine/core/processors/mouse.py`, `engine/core/models/mouse.py`
 
 ## Phase 2: Clicks without movement and a jump
 - [x] T004 Together they ask for proof, in both orders, without a strike; a stranger is never allowed (`engine/tests/test_blocks.py`)
 - [x] T005 After one code the owner goes on, and the device isn't strict (`engine/tests/test_proof.py`)
-- [ ] T006 `engine/core/orchestrator.py`
+- [x] T006 `engine/core/orchestrator.py`
 
 ## Phase 3: What else changes, and the records
 - [x] T007 Three fixed sessions, and every changed decision (`engine/tests/replay/sessions.py`, `engine/tests/test_same_decisions.py`)
-- [ ] T008 Other honest ways to make a straight or even line, measured and written down, not changed (`results.md`, P-091)
-- [ ] T009 Docs that describe the rules, D-073, P-078, part 9 of the plan
+- [x] T008 Other honest ways to make a straight or even line, measured and written down, not changed (`results.md`, P-091)
+- [x] T009 Docs that describe the rules, D-073, P-078, part 9 of the plan
 - [ ] T010 The tests, and the attack files about mouse, signals and the takeover, on the last commit; `attacks/security/RESULT.md`
 
 ## Coverage

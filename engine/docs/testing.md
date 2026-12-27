@@ -153,7 +153,7 @@ assert 0.0 <= result.risk <= 1.0  # Always bounded
 
 ### Decision Thresholds
 
-No risk alone gives a BLOCK. Without a fixed rule, two signs that agree, a trusted session or a cold start, in NORMAL mode (all limits:
+No risk alone gives a BLOCK. Without a fixed rule, a trusted session or a cold start, in NORMAL mode (all limits:
 [decision-engine.md](decision-engine.md)):
 
 ```python
@@ -166,7 +166,7 @@ else:
 ### Mouse rules
 
 ```python
-# More than 300 px, and never more than 0.2 px from a straight line
+# More than 300 px, on average less than 0.2 px from a straight line, and not along one axis (the edge of the screen)
 assert mouse_model.score_one(stroke) == (1.0, ["inhuman_linearity"])
 ```
 

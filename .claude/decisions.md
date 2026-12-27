@@ -69,6 +69,7 @@ developer), **Open** (not decided).
 | D-066 | How a device becomes known, what strange typing is, and what a proof answers | Proposed |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
 | D-068 | What the engine answers when a part is away, in what order it saves, and one request at a time per session | Proposed |
+| D-073 | A jump with clicks without movement asks for proof; a line along one axis is no robot's | Proposed |
 
 ---
 
@@ -712,7 +713,7 @@ developer), **Open** (not decided).
   device after a code (the owner's code would let the stranger in too).
 - **For the developer to choose: may a jump and clicks without movement still block together?** They are the last pair, and a person can cause both (P-078). *The other way*: they only ask
   for proof. The bot that does it then gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict. The agent recommends that way. The same question, for M3: a cursor pushed
-  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue.
+  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue. Taken up by D-073 (issue 42).
 - **A proof ends a jump of the cursor**, also one in the 5 minutes it covers (P-074). *Rejected*: keeping it (10 codes an hour for one jump); forgetting all mouse evidence (a
   robot's line would be answered too).
 - **Models learned before this version are set aside**, and every user's start again (P-073). *Rejected*: keeping them (a stranger may have taught them, and the owner can't correct
@@ -761,3 +762,19 @@ developer), **Open** (not decided).
 - **A damaged model asks for proof, and is replaced only after one.** *Rejected*: a new model at once (until now; the typing wasn't judged and nobody noticed);
   keeping it for good (the owner would be asked for ever, H-001).
 - **A user has at most 20 sessions; one more ends the one unused for the longest time.** *Rejected*: ending the one that began first (it can be the only one in use); refusing the 21st (a stranger could lock the owner out, as in PRIV-8); a limit per app now (there is one app key until M2a).
+
+## D-073: A jump with clicks without movement asks for proof, and a line along one axis is no robot's
+- **Proposed**: agent, 2026-12-28, issue 42, which the coordinator added to M1 that night. **Status**: Proposed; the developer has to confirm the issue itself, and accepts
+  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 are
+  not in this branch.
+- **Clicks without movement and a jump of the cursor together ask for proof.** So no sum and no pair of signs blocks any more: only strikes, a robot's stroke and the context rule.
+  *Rejected*: more clicks or more jumps before it blocks (a touch user makes any number of them); keeping it for unknown devices (the owner's new phone is one).
+  *The price*: a bot that does both gets CHALLENGE for ever, no BLOCK, and its device isn't strict for 24 hours. It gets no ALLOW without a proof.
+- **A line in which x or y never changes is not judged by its straightness alone.** The edge of the screen holds the cursor. *Rejected*: only at x or y = 0 (the right and
+  the lower edge depend on the window, which the engine doesn't know); a new field with the window's size (the format is frozen, D-008, and a bot would fill it in); dropping
+  the straight-line rule (it is what stops the simple bots of the attack study).
+  *The price*: a bot that moves only along one axis, with uneven steps, isn't noticed by its mouse. On an unknown device it still gets no ALLOW. On a known one it does, as did
+  one that sends a slightly shaky line before.
+- **Such a line with even times and an even speed is still a robot's** (3 signs of the second tier together). The issue doesn't name this case. *Rejected*: exempting it too (the
+  edge explains straightness, not the same step 20 times). The one honest way we found is the number pad as a mouse with a very fine browser clock (0.005 ms; not with 0.1 ms).
+- **Only what the issue names changes.** Other honest lines that still block are in P-091, for the developer and M3.
