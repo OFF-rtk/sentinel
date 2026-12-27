@@ -27,7 +27,7 @@ class BigRecords(unittest.TestCase):
             show("10 records of 6 MB, then an attack: model calls, seconds for all, results for the attack", [r["calls"], r["steps"][-1][0], reviews(normal)])
             show("results of the big ones", reviews(big))
             self.assertEqual(reviews(normal), [["RECOMMENDED", "BLOCK"]])
-            self.assertEqual(r["calls"], 2, "the big records were sent to the model")
+            self.assertEqual(r["calls"], 1, "the big records were sent to the model")
             # 5 a minute per user: the others still wait, none is dropped
             self.assertEqual(len(reviews(big)) + records(big)[1], 10)
         finally:

@@ -273,6 +273,17 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 
 ## The AI reviewer
 
+### PRIV-9: the hosted model gets private data and text from outside
+- **What we did**: in the study only read in the code. With the fix: a blocked withdrawal with an email as user ID, a name as device, target and recipient, and an order to
+  the AI in the note and the browser's name.
+- **Expected**: none of it reaches the model.
+- **Before**: the whole record went into the prompts, in the middle of the instructions (read on `026b149`, not run).
+- **How bad**: high for privacy, and the way in for a text that wants to steer the AI.
+- **Files**: `test_priv09_what_the_ai_gets.py`
+- **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
+  For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
+  whether an order of up to 60 letters in the name of an action would sway it.
+
 ### P-011, PRIV-11 and PRIV-19: the AI's answer alone lifts and sets bans
 - **What we did**: ran the auditor's review with the AI's answer fixed: ALLOW after an engine BLOCK, BLOCK after an ALLOW, and an unreadable second answer after a CHALLENGE.
 - **Expected**: the ban stays for a person to decide; no new bans.
@@ -306,6 +317,17 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes, but the test asks something else now, because the AI can't pardon any more: three reviews (ALLOW, BLOCK, BLOCK) left the engine's 5-minute ban as it was. The tries were still reviewed.
 - **After issue 22**: Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. A try in a blocked session is no case of its own any more: 1 record waits for review instead of 3, and the review left the block as it was. The test asks in the blocked session now, because a new session isn't blocked.
+
+### P-076: a quiet session keeps a forbidden payment from review (found after the study)
+- **What we did**: not run against the copy. The auditor's triage was given 105,840 made-up records with a low risk and no signs, and compared with the written policies.
+- **Expected**: every record that a policy forbids reaches a review.
+- **Actual**: none of the 68,304 did. Access from a sanctioned country, or $60,000 approved without a second proof, was cleared without a look.
+- **Control**: a quiet withdrawal of a customer is cleared, before and after the fix.
+- **Commit**: `4c8ae43`. Same rule in `v2.1` (read, not run)
+- **How bad**: medium: the engine had allowed it already, and the review was the only place that knows the policies.
+- **Suggested fix**: clear only what no policy can forbid.
+- **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
+- **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
 
 ## Overloading it
 
@@ -455,7 +477,6 @@ No hole on the list turned out to be completely wrong. These are weaker than the
 ## Not tested
 - **P-007, P-008, P-009** (the old demo app): skipped, a decision by the developer.
 - **P-011, with a real language model**: needs a key. So whether log text can talk it into an answer is open.
-- **PRIV-9** (what is sent to the hosted model): not run.
 - **PRIV-10 and PRIV-14**: measured or read by others, not run here.
 - **PRIV-13**: closed before the study.
 - **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30; tested with issue 24's fix only); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).

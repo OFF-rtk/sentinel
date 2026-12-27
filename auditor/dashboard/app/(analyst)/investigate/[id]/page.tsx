@@ -46,6 +46,8 @@ function ReviewResult({ review }: { review: Review }) {
                         : "No review by the AI was needed."}
             </strong>{" "}
             {text(review.reason)}
+            {/* What a model gets: auditor/api/agents/record.py */}
+            {review.outcome === "RECOMMENDED" && <p className="text-zinc-400">The AI saw no free text, such as a note or the recipient. Read those yourself.</p>}
         </div>
     );
 }

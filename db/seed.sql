@@ -15,7 +15,7 @@ SELECT
         'timestamp', at,
         'environment', 'demo',
         'actor', jsonb_build_object(
-            'user_id', user_id, 'role', 'seller', 'session_id', 'demo_session_' || user_id, 'session_age_seconds', 120),
+            'user_id', user_id, 'role', 'customer', 'session_id', 'demo_session_' || user_id, 'session_age_seconds', 120),
         'network_context', jsonb_build_object(
             'ip_address', ip,
             'geo_location', jsonb_build_object('country', country, 'city', city, 'lat', lat, 'lng', lng),
@@ -49,7 +49,7 @@ WHERE NOT EXISTS (SELECT FROM auditor.agent_traces WHERE event_id = 'evt_demo_3'
 
 INSERT INTO auditor.reviews (event_id, user_id, engine_decision, outcome, recommendation, confidence, reason)
 VALUES
-    ('evt_demo_1', 'demo_seller', 'ALLOW', 'CLEARED', NULL, NULL, 'Low risk score and no anomalies.'),
+    ('evt_demo_1', 'demo_seller', 'ALLOW', 'CLEARED', NULL, NULL, 'A customer with a low risk, no signs, and nothing that a policy names.'),
     ('evt_demo_2', 'demo_seller', 'CHALLENGE', 'WAITS_FOR_PERSON', NULL, NULL, 'The AI''s answer could not be read. Example, not a real review.'),
     ('evt_demo_3', 'demo_bot', 'BLOCK', 'RECOMMENDED', 'BLOCK', 97, 'Example review, not a real one.')
 ON CONFLICT DO NOTHING;

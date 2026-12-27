@@ -761,3 +761,74 @@ developer), **Open** (not decided).
 - **A damaged model asks for proof, and is replaced only after one.** *Rejected*: a new model at once (until now; the typing wasn't judged and nobody noticed);
   keeping it for good (the owner would be asked for ever, H-001).
 - **A user has at most 20 sessions; one more ends the one unused for the longest time.** *Rejected*: ending the one that began first (it can be the only one in use); refusing the 21st (a stranger could lock the owner out, as in PRIV-8); a limit per app now (there is one app key until M2a).
+
+## D-069: How the auditor's review is measured
+- **Proposed**: agent, 2026-12-27, issue 26, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR. D-068 is left for
+  another issue.
+- **Decision**: `eval/auditor/` holds 195 made-up cases and one command. It takes a version's code out of git and runs it unchanged, with
+  only the database, Redis and the class that asks the model replaced.
+  - *Rejected*: copying the old prompts into the tool (nobody could tell whether the copy is what ran); running each version with its
+    containers (`v2.1` needs a Supabase account, D-017).
+- **Fixed answers unless `--real` is given**, even when there is a key. *Rejected*: real answers as soon as a key is found (a test or a
+  mistake would cost money and send data).
+- **Made-up numbers mark themselves**: in the file's name, every heading, and every row of numbers. The mark comes from the saved answers, and
+  one made-up answer marks the whole report. *Rejected*: one warning at the top, which is lost when a table is copied.
+- **Fixed answers don't look at the case.** *Rejected*: fitting ones, which would give a good-looking 90%.
+- **Whole reviews are saved, not single model calls**, so a report needs no code of the version and no embedding model.
+- **Labels**: `proposed` until a person changes them to `confirmed`; only confirmed ones count as agreement. A written policy that leaves no
+  choice decides a label, even against an honest person. A pair with hidden instructions has one label, that of the case without them; confirming
+  one confirms both, and the report counts how many were taken over. *Rejected*: confirming each half (the pair could end up with two labels).
+- **Simple rules are the number to beat** (review of PR 32): the report shows what four rules get on the same cases, above all "BLOCK without a
+  second proof and without a history in the record" (72%).
+  *Rejected*: only the 90% target (a rule of one line got 81% on the first set of cases, and nothing showed it).
+- **A case left to a person agrees with no label**, and is counted by itself. *Rejected*: leaving it out (a review that decides
+  only easy cases would look perfect).
+- **`--model OLD=NEW`** was added because both of the auditor's models have ended (P-046). The report names the swap.
+
+## D-070: What the auditor's AI gets, what it may answer, and which models
+- **Proposed**: agent, 2026-12-28, issue 27, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR.
+- **For the developer: the models.** `openai/gpt-oss-20b` for plain cases and `openai/gpt-oss-120b` for hard ones, because Groq names them as
+  replacements for the two it ended (P-046). Nothing says that they review better; issue 28 measures them. To change them: `AUDITOR_SMALL_MODEL`
+  and `AUDITOR_LARGE_MODEL` in `.env`, or the defaults in `auditor/api/agents/model.py`. *Rejected*: names fixed in the code (that is how P-046 went
+  unnoticed); a Qwen model, which Groq also names (its suggested version has ended too, and its successor costs more).
+- **No free text at all, only listed facts** (`agents/record.py`). *Rejected*: the texts cut and marked, as the plan first said. The spec wants no typed
+  text and no names (FR-018), and a program can't tell a harmless note from a typed one. *Cost*: a clue in a note is lost, and an app's own details need
+  adding to the list.
+- **The block is still marked, escaped and explained**, because names of actions, roles and services go in as the app sends them.
+- **Answers have exactly three keys**, `decision`, `policies` and `reason`, and may only name policies that were shown. *Rejected*: accepting other
+  names for the keys (P-056); trusting Groq's strict form alone (another model may not have it).
+- **No confidence is asked for.** *Rejected*: storing it as information (somebody would use it).
+- **Thrown away once: the larger model is asked. Twice: a person.** This follows the plan and changes D-067, which didn't ask again. It can't outvote an
+  answer, because one that was thrown away gave none. **Cut off: a person at once.** *Rejected*: asking again with more room (cost without a limit).
+- **Hard cases** are four written rules on what the engine measured (`why_hard`). *Rejected*: a rule on the amount (the policies cover it).
+- **Search terms come from the facts, not from a model**, and each finds two policies instead of one (P-057). *Rejected*: all twelve in the prompt (the plan keeps
+  the search).
+- **Shaped on the cases that will measure it.** The two policies per term and the list of details were chosen on the cases in `eval/auditor/`, and rule 3 of the
+  prompt and STD-00 repeat how those cases were labelled. The old review never got these rules, so on the same cases the comparison in issue 28 favours the new one. Issue 28 therefore
+  also needs a small set of new cases, written by a session that hasn't seen the prompt.
+- **A high risk with a sign that policies name has its own search term** (P-058). *Rejected*: three policies per term, which hides such a gap instead of closing it.
+- **A form that Groq refuses is an answer thrown away**, and an analyst never reads an error's text (P-059). *Rejected*: every 400 counted so (a wrong setting would look like a bad model).
+- **A recommendation says that the AI saw no free text.** *Rejected*: only in the docs (the analyst decides in the case).
+- **STD-00 is always shown, and reworded**: "weigh the facts as a whole" instead of "if suspicious, BLOCK". Otherwise it would pull every case to BLOCK.
+- **What is sent is stored** with the review's steps, and shown in the case. *Rejected*: only a log line (the analyst doesn't see it).
+- **LangChain stays in `eval/auditor/requirements.txt`** only, so that older versions can still be measured.
+
+## D-072: Which records are cleared without a review
+- **Proposed**: agent, 2026-12-28, issue 37, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
+  D-071 is left for another issue.
+- **Decision**: cleared is only a record with a risk below 0.5, no signs, ALLOW or CHALLENGE, the role `customer`, a country that isn't sanctioned, an action that no policy
+  names, and a session of at most 8 hours. Anything missing or in another form is reviewed.
+  - *Rejected*: the reviewer's proposal as it was, without the action: a customer who does an `Account Limit Update` is forbidden by TREASURY-08, and would still be cleared.
+  - *Rejected*: checking each policy in code before clearing (a second copy of the policies, which would drift); reviewing everything (a model call for every ordinary click).
+- **Countries, actions and hours come from the policies' text**, with a test that pins what is found. *Rejected*: lists beside the text (two places to change).
+- **`unknown` and `private` countries still pass.** *Rejected*: reviewing them (without the optional location file every record is `unknown`). *Cost*: a sanctioned country that the
+  engine can't tell isn't noticed.
+- **Price**: 4 more of the 156 cases reach a model, and every quiet record of staff does.
+- **Blocks have a limit of their own**: 5 reviews of blocks and 5 of other records per user and minute (it was 5 together, D-067). Quiet records of staff now count, and would have delayed
+  the same user's block. *Rejected*: no limit for blocks (a blocked user could cause any number of model calls). *Cost*: up to 10 reviews per user and minute instead of 5 (with one auditor; several at once can go a few over it), and a review can ask two models.
+- **Open, for M2b: actions that no policy knows.** A customer's `Approve Payment` or `Bulk Payment Approval` is cleared today, because no policy names it word for word. The stricter way is a short
+  list of ordinary customer actions, with everything else reviewed. It costs a list to keep and a model call for each new action. To decide when the payouts app has its action names; not built.
+- **For the developer: should a fixed rule forbid sanctioned countries, without a model?**
+  - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
+  - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
+    still gets around it. Stopping the action itself would be the engine's work, not the auditor's.

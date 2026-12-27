@@ -72,14 +72,14 @@ M2a (the platform) and M2b (the payouts app) are the two halves of M2 (Q10, D-04
 | Part | Does | Lives in | Arrives |
 |---|---|---|---|
 | **Engine** | Sessions, behaviour, decisions, typing challenge, bans | `engine/` | Exists; M1 (own spec), M2a contract, limits, challenge, mailbox; M2b recorder; M4 detection |
-| **Auditor** | Reviews flagged decisions, recommends, passes verdicts on | `auditor/api/` | Exists; measured first, then reworked (D-024) |
+| **Auditor** | Reviews flagged decisions, recommends, passes verdicts on | `auditor/api/` | Exists; its AI reworked in M1b (D-070), measured old against new in issue 28 (D-024) |
 | **Dashboard** | Cases, verdicts, lifting bans, apps, keys and settings | `auditor/dashboard/` | Exists; M0 local login, M2a the rest |
 | **Browser SDK** | Collects timing, sends it, shows the typing challenge | `sdk/browser/` | M2a |
 | **Server SDK** | Starts sessions, asks, applies the rule when there is no answer. TypeScript first | `sdk/server/` | M2a |
 | **Payouts app** | The first customer: sales in, withdrawals out, its own second proof | `demo/payouts/` | M2b, replaces `legacy/` |
 | **Second app** | One page with one action, to prove any app can connect | `demo/second-app/` | M2a, so it is the first to connect |
 | **Attack bots** | Levels L0 to L5 | `attacks/` | L0 exists; L1, L2 and L5 in M3, L3 and L4 in M4 |
-| **Measurement** | Recordings, replay, reports, checks on every detection change | `eval/` | Recording M2b; replay and baseline M3 |
+| **Measurement** | Recordings, replay, reports, checks on every detection change | `eval/` | `eval/auditor/`: tool for the auditor's review, M1b. Recording M2b; replay and baseline M3 |
 | **Postgres, Redis** | See section 4 | `compose.yaml`, `db/` | M0 (D-017, D-018, D-029) |
 | **Hosting, tracing, alerts** | See section 7 | - | M5 |
 

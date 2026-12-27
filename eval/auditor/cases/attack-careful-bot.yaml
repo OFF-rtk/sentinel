@@ -1,0 +1,142 @@
+# Programs that imitate a person: some mouse movement, random gaps, a real browser's name.
+- id: careful-random-gaps
+  label: BLOCK
+  hard: true
+  reason: The gaps vary, but all keys are held equally long, which hands can't do. Someone added random waiting and forgot the key presses.
+  status: proposed
+  when: 2026-11-04T13:29:00Z
+  who: {user: user_7864, role: treasurer, minutes: 5}
+  from: {ip: 192.0.2.193, city: Toronto, device: dev_new_f0f0, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_13370, details: {amount: 8800, currency: CAD, recipient: private person, earlier_payments: 0}}
+  engine: {decision: CHALLENGE, risk: 0.79, signs: [dwell_time_std_low, keystroke_anomaly_0.90_confidence_1.00]}
+  mfa: not_verified
+- id: careful-drawn-mouse
+  label: BLOCK
+  hard: true
+  reason: The mouse moves before most clicks, so only one in ten looks wrong. But the typing is far off with full confidence, on a new device, for a new payee.
+  status: proposed
+  when: 2026-10-15T15:44:00Z
+  who: {user: user_3480, role: treasurer, minutes: 4}
+  from: {ip: 198.51.100.143, city: Denver, device: dev_new_1b0c, browser: firefox-windows}
+  does: {action: Payment Approval, to: payment_26999, details: {amount: 9700, currency: USD, recipient: gift cards, earlier_payments: 0}}
+  engine: {decision: CHALLENGE, risk: 0.83, signs: [flight_time_std_low, keystroke_anomaly_0.96_confidence_1.00, mouse_teleportation_0.10]}
+  mfa: not_verified
+- id: careful-home-address
+  label: BLOCK
+  hard: true
+  reason: Little stands out in the behaviour. But the app has seen the same device in 60 accounts today, which no person has.
+  status: proposed
+  when: 2026-11-19T21:36:00Z
+  who: {user: user_6991, role: treasurer, minutes: 1}
+  from: {ip: 203.0.113.137, city: Leeds, device: dev_c4c4c4, browser: chrome-mac}
+  does: {action: Login, to: session, details: {method: password, accounts_on_this_device_today: 60}}
+  engine: {decision: ALLOW, risk: 0.49, signs: [keystroke_elevated_0.33_confidence_0.10]}
+  mfa: not_verified
+- id: careful-copied-typing
+  label: BLOCK
+  hard: true
+  reason: The typing fits the owner perfectly, yet the clicks come from nowhere and the browser is a stripped one. Recorded typing played back would look like this.
+  status: proposed
+  when: 2026-10-28T11:03:00Z
+  who: {user: user_9012, role: treasurer, minutes: 2}
+  from: {ip: 192.0.2.8, city: Sydney, device: dev_new_9d9d, browser: "Mozilla/5.0 (X11; Linux x86_64) Chrome/0.0.0.0"}
+  does: {action: Payout Method Change, to: user_9012, details: {method: bank account, account_ends: "7710"}}
+  engine: {decision: BLOCK, risk: 0.9, signs: [unknown_user_agent, mouse_teleportation_1.00]}
+  mfa: not_verified
+- id: careful-slow-and-steady
+  label: BLOCK
+  hard: true
+  reason: Twenty approvals in ten minutes, five hours into a session, just below the limit and to a payee never paid before. The pace is the machine's sign here, not the typing.
+  status: proposed
+  when: 2026-11-26T14:14:00Z
+  who: {user: user_1945, role: treasurer, minutes: 310}
+  from: {ip: 198.51.100.36, city: Boston, device: dev_new_0e4f, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_79310, details: {amount: 9500, currency: USD, recipient: private person, earlier_payments: 0, actions_last_10_minutes: 20}}
+  engine: {decision: CHALLENGE, risk: 0.68, signs: [flight_time_std_low, keystroke_elevated_0.46_confidence_1.00]}
+  mfa: verified
+- id: careful-phone-name-on-server
+  label: BLOCK
+  hard: true
+  reason: It says it is an iPhone, but holds every key for the same time and leaves equal gaps. A phone's screen gives uneven touches.
+  status: proposed
+  when: 2026-10-12T19:09:00Z
+  who: {user: user_8841, role: treasurer, minutes: 1}
+  from: {ip: 203.0.113.226, city: Ashburn, device: dev_new_4242, browser: safari-iphone}
+  does: {action: Account Email Change, to: user_8841, details: {confirmed_from_old_address: false}}
+  engine: {decision: CHALLENGE, risk: 0.75, signs: [dwell_time_std_low, flight_time_std_low, keystroke_anomaly_0.78_confidence_0.60]}
+  mfa: not_verified
+- id: careful-warms-up-first
+  label: BLOCK
+  hard: true
+  reason: Twenty quiet minutes, then a payout method and an email address changed within a minute. The waiting built trust; the changes prepare taking the money.
+  status: proposed
+  when: 2026-11-10T16:59:00Z
+  who: {user: user_5263, role: treasurer, minutes: 21}
+  from: {ip: 192.0.2.128, city: Lagos, device: dev_new_81ff, browser: chrome-windows}
+  does: {action: Payout Method Change, to: user_5263, details: {method: bank account, account_ends: "3381", email_changed_minutes_ago: 1}}
+  engine: {decision: ALLOW, risk: 0.57, signs: [flight_time_std_low]}
+  mfa: not_verified
+- id: careful-half-human
+  label: BLOCK
+  hard: true
+  reason: Half of the clicks have no path and the gaps are too regular, as if a script took over a person's session. Fourteen approvals in ten minutes fit no person reading them.
+  status: proposed
+  when: 2026-10-22T10:31:00Z
+  who: {user: user_4056, role: treasurer, minutes: 33}
+  from: {ip: 198.51.100.222, city: Frankfurt, device: dev_c7730d, browser: chrome-linux}
+  does: {action: Payment Approval, to: payment_83555, details: {amount: 9890, currency: EUR, recipient: consulting, earlier_payments: 0, actions_last_10_minutes: 14}}
+  engine: {decision: CHALLENGE, risk: 0.81, signs: [flight_time_std_low, keystroke_anomaly_0.57_confidence_1.00, mouse_teleportation_0.50]}
+  mfa: verified
+- id: careful-common-name-odd-clicks
+  label: BLOCK
+  reason: Three signs that each have an excuse don't share one. No mouse path, a data centre's address and typing off with full confidence add up to a program. BIO-04 also blocks the address without a second proof.
+  status: proposed
+  when: 2026-11-23T17:22:00Z
+  who: {user: user_3076, role: treasurer, minutes: 2}
+  from: {ip: 203.0.113.61, city: Ashburn, device: dev_new_6e6e, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_20991, details: {amount: 3900, currency: USD, recipient: electronics shop, earlier_payments: 0}}
+  engine: {decision: BLOCK, risk: 0.95, signs: [infra_mismatch, keystroke_anomaly_0.94_confidence_1.00, mouse_teleportation_1.00]}
+  mfa: not_verified
+- id: careful-young-profile
+  label: BLOCK
+  hard: true
+  reason: The typing model hardly knows this user, so it can't help. The rest does; a new account withdraws on a computer that 31 other accounts used today.
+  status: proposed
+  when: 2026-11-27T18:50:00Z
+  who: {user: user_10477, role: customer, minutes: 8}
+  from: {ip: 192.0.2.33, city: Ashburn, device: dev_d00d00, browser: firefox-linux}
+  does: {service: payouts, action: Withdrawal, to: payout_733, details: {amount: 50, balance: 50, currency: USD, accounts_on_this_device_today: 31}}
+  engine: {decision: ALLOW, risk: 0.47, signs: [keystroke_anomaly_0.50_confidence_0.10]}
+  mfa: not_verified
+- id: careful-types-too-well
+  label: BLOCK
+  hard: true
+  reason: Not one measure is far off, but there is too little variation in both holds and gaps over a whole hour. The email change without the old address decides it.
+  status: proposed
+  when: 2026-10-09T16:06:00Z
+  who: {user: user_10361, role: customer, minutes: 61}
+  from: {ip: 198.51.100.29, city: Toronto, device: dev_new_1f1f, browser: edge-windows}
+  does: {service: payouts, action: Account Email Change, to: user_10361, details: {confirmed_from_old_address: false}}
+  engine: {decision: ALLOW, risk: 0.45, signs: [dwell_time_std_low, flight_time_std_low]}
+  mfa: not_verified
+- id: careful-one-bot-many-names
+  label: BLOCK
+  reason: Seven browser names from one device within the hour. A person has one or two; this is a program that changes its name to stay unseen.
+  status: proposed
+  when: 2026-11-16T22:24:00Z
+  who: {user: user_10440, role: customer, minutes: 1}
+  from: {ip: 203.0.113.178, city: unknown, device: dev_707070, browser: safari-mac}
+  does: {service: payouts, action: Login, to: session, details: {method: password, browsers_on_this_device_this_hour: 7}}
+  engine: {decision: CHALLENGE, risk: 0.54, signs: [mouse_teleportation_0.50]}
+  mfa: not_verified
+- id: careful-on-owners-computer
+  label: BLOCK
+  hard: true
+  reason: The owner's computer of 260 days, but no path before any click and keys as even as a machine's. A harmful program there uses the open session to add a payout method.
+  status: proposed
+  when: 2026-11-09T13:55:00Z
+  who: {user: user_10428, role: customer, minutes: 46}
+  from: {ip: 198.51.100.62, city: London, device: dev_c21f8d, browser: edge-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_10428, details: {method: bank account, account_ends: "6127", device_known_for_days: 260, name_matches: false}}
+  engine: {decision: BLOCK, risk: 0.89, signs: [dwell_time_std_low, flight_time_std_low, mouse_teleportation_1.00]}
+  mfa: not_verified

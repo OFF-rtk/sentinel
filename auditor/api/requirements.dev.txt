@@ -1,4 +1,5 @@
 # What the tests and the type check need. Install PyTorch first: see README.md, Tests.
 -r requirements.txt
+-r ../../eval/auditor/requirements.txt
 pytest==9.0.2
 mypy==2.5.0

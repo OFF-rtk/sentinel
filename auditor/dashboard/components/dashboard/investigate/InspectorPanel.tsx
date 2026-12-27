@@ -11,6 +11,9 @@ export default function InspectorPanel({ selectedNode, onClose }: { selectedNode
   if (!selectedNode) return null;
 
   const data = selectedNode.data as StepData;
+  // The exact text of the request, stored by the auditor before it is sent (auditor/api/main.py). Shown apart, so that its lines are kept
+  const { for_the_model: sent, ...rest } = (data.fullOutput ?? {}) as { for_the_model?: unknown };
+  const output = typeof sent === "string" ? rest : data.fullOutput;
   
   return (
     <AnimatePresence>
@@ -51,10 +54,19 @@ export default function InspectorPanel({ selectedNode, onClose }: { selectedNode
                     </div>
                     <div className="bg-black/50 rounded-lg border border-zinc-800 p-3 overflow-x-auto">
                         <pre className="text-[10px] font-mono text-zinc-300 leading-relaxed whitespace-pre-wrap">
-                            {JSON.stringify(data.fullOutput, null, 2)}
+                            {JSON.stringify(output, null, 2)}
                         </pre>
                     </div>
                 </div>
+
+                {typeof sent === "string" && (
+                    <div className="space-y-1">
+                        <div className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">What the model gets</div>
+                        <div className="bg-black/50 rounded-lg border border-zinc-800 p-3 overflow-x-auto">
+                            <pre className="text-[10px] font-mono text-zinc-300 leading-relaxed whitespace-pre-wrap break-words">{sent}</pre>
+                        </div>
+                    </div>
+                )}
 
                 {/* Section 3: Metadata */}
                 <div className="grid grid-cols-2 gap-4 pt-4 border-t border-zinc-800">

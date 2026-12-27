@@ -117,7 +117,7 @@ When Sentinel issues a BLOCK:
 1.  **Block**: this session is blocked for an hour, in `engine.blocks`. Other sessions of the user go on; those on the same device are
     strict for 24 hours.
 2.  **Audit log**: The evaluation result is written to Postgres in the same statement, for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
-3.  **Agent review**: The Auditor's LLM pipeline (Triage → Intel → Judge → CISO) reviews the event against the policies and recommends ALLOW or BLOCK. Without a Groq key, or with an answer it can't read, the case waits for a person.
+3.  **Agent review**: The Auditor's pipeline (Triage → Intel → Judge or CISO) reviews the event against the policies and recommends ALLOW or BLOCK. The language model gets listed facts in a marked block, no free text, address, name or email ([what a model gets](../../auditor/api/README.md#what-a-model-gets)). Whether a real model can still be swayed is not measured. Without a Groq key, or with an answer that isn't in the agreed form, the case waits for a person.
 4.  **No effect on the block**: whatever the AI answers, the block stays as the engine set it and ends after an hour.
 
 ## Non-Goals
