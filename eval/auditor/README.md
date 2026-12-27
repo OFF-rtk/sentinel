@@ -14,6 +14,7 @@ P=auditor/api/.venv/bin/python
 $P eval/auditor/measure.py                                   # fixed answers, v2.1 and this folder, about 6 seconds
 $P eval/auditor/measure.py --versions . --only stolen-cash-out --runs 5
 $P -m pytest eval/auditor/tests                              # the tool's own tests
+EMBEDDING_MODEL=all-MiniLM-L6-v2 $P -m pytest -s eval/auditor/tests/test_policy_search.py   # downloads the model once
 ```
 
 **With a key** (this sends the made-up cases to Groq and costs money):
@@ -46,6 +47,7 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
 
 - **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
   review is left out.
+- **The policy search has a test of its own**, the last command above: does it find the policies that decide a case? It needs no key. 24 of 24 on 2026-12-28 (P-057).
 - **Cost** is tokens times the prices in `prices.json`, which says where they come from.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 

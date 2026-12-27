@@ -630,3 +630,25 @@ developer), **Open** (not decided).
 - **A case left to a person agrees with no label**, and is counted by itself. *Rejected*: leaving it out (a review that decides
   only easy cases would look perfect).
 - **`--model OLD=NEW`** was added because both of the auditor's models have ended (P-046). The report names the swap.
+
+## D-070: What the auditor's AI gets, what it may answer, and which models
+- **Proposed**: agent, 2026-12-28, issue 27, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR.
+- **For the developer: the models.** `openai/gpt-oss-20b` for plain cases and `openai/gpt-oss-120b` for hard ones, because Groq names them as
+  replacements for the two it ended (P-046). Nothing says that they review better; issue 28 measures them. To change them: `AUDITOR_SMALL_MODEL`
+  and `AUDITOR_LARGE_MODEL` in `.env`, or the defaults in `auditor/api/agents/model.py`. *Rejected*: names fixed in the code (that is how P-046 went
+  unnoticed); a Qwen model, which Groq also names (its suggested version has ended too, and its successor costs more).
+- **No free text at all, only listed facts** (`agents/record.py`). *Rejected*: the texts cut and marked, as the plan first said. The spec wants no typed
+  text and no names (FR-018), and a program can't tell a harmless note from a typed one. *Cost*: a clue in a note is lost, and an app's own details need
+  adding to the list.
+- **The block is still marked, escaped and explained**, because names of actions, roles and services go in as the app sends them.
+- **Answers have exactly three keys**, `decision`, `policies` and `reason`, and may only name policies that were shown. *Rejected*: accepting other
+  names for the keys (P-056); trusting Groq's strict form alone (another model may not have it).
+- **No confidence is asked for.** *Rejected*: storing it as information (somebody would use it).
+- **Thrown away once: the larger model is asked. Twice: a person.** This follows the plan and changes D-067, which didn't ask again. It can't outvote an
+  answer, because one that was thrown away gave none. **Cut off: a person at once.** *Rejected*: asking again with more room (cost without a limit).
+- **Hard cases** are four written rules on what the engine measured (`why_hard`). *Rejected*: a rule on the amount (the policies cover it).
+- **Search terms come from the facts, not from a model**, and each finds two policies instead of one (P-057). *Rejected*: all twelve in the prompt (the plan keeps
+  the search).
+- **STD-00 is always shown, and reworded**: "weigh the facts as a whole" instead of "if suspicious, BLOCK". Otherwise it would pull every case to BLOCK.
+- **What is sent is stored** with the review's steps, and shown in the case. *Rejected*: only a log line (the analyst doesn't see it).
+- **LangChain stays in `eval/auditor/requirements.txt`** only, so that older versions can still be measured.

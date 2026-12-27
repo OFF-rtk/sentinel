@@ -23,6 +23,7 @@ Lines as on `f0b568c`, before issue 24 moved them.
 - **The new review**: LangChain goes. One small module talks to the provider, asks for the fixed form, checks it and tries once more. Triage,
   policy search and verdict become one call for a plain case, a second one with the larger model for a hard case.
 - **Text from outside** is cut to a length, escaped, and put in one marked block. Fields the model doesn't need are left out before that.
+  **Built stricter (issue 27, D-070)**: no free text goes in at all, only listed facts, because the spec wants no typed text and no names.
 - **Hard case** = signs that contradict each other, a block with few signs, or an answer thrown away once.
 - **Policy search stays** on our own small model. A dozen policies would fit into the prompt, but the search is part of what the project shows.
 

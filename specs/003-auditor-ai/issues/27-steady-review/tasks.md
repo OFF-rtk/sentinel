@@ -13,16 +13,16 @@
 - [X] T007 The measuring tool runs the new review next to the old one, in `eval/auditor/tests/test_measure.py`
 
 ## Phase 2: Implementation
-- [ ] T008 `agents/record.py`: the facts a model gets, and the marked block
-- [ ] T009 `agents/model.py`: the only place that talks to Groq; the models as settings (P-046)
-- [ ] T010 `agents/judge.py`: instructions, hard cases, the checked form
-- [ ] T011 Search terms from facts, policies in a fixed order (P-047), LangChain out
-- [ ] T012 The case page; the adapter in `eval/auditor/worker.py`; the stand-ins in `attacks/security/`
-- [ ] T013 Docs and records
+- [X] T008 `agents/record.py`: the facts a model gets, and the marked block
+- [X] T009 `agents/model.py`: the only place that talks to Groq; the models as settings (P-046)
+- [X] T010 `agents/judge.py`: instructions, hard cases, the checked form
+- [X] T011 Search terms from facts, policies in a fixed order (P-047), LangChain out
+- [X] T012 The case page; the adapter in `eval/auditor/worker.py`; the stand-ins in `attacks/security/`
+- [X] T013 Docs and records
 
 ## Phase 3: Checks
-- [ ] T014 All tests, lint, types; the stack by hand, the case page in Firefox and Chromium
-- [ ] T015 The diff searched for secrets, emails and home folders
+- [X] T014 All tests, lint, types; the stack by hand, the case page in Firefox and Chromium
+- [X] T015 The diff searched for secrets, emails and home folders
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |
