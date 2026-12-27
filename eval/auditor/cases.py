@@ -3,13 +3,14 @@
 import copy
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
 
 FOLDER = Path(__file__).parent / "cases"
+HELD_OUT = Path(__file__).parent / "held-out"  # never look at these while changing the review (README, Held-out cases)
 
 # Where the engine's location file would place an address: country, latitude, longitude
 CITIES = {
@@ -60,6 +61,7 @@ class Case:
     where: str = ""
     how: str = ""
     wants: str = ""
+    held_out: bool = False
 
 
 def load(folder: Path = FOLDER) -> dict[str, Case]:
@@ -74,6 +76,15 @@ def load(folder: Path = FOLDER) -> dict[str, Case]:
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise BadCase(f"{kind}.yaml, {name}: {type(e).__name__} {e}") from e
     return found
+
+
+def load_all() -> dict[str, Case]:
+    """The cases that the review was built with, then the held-out ones."""
+    known, held_out = load(), load(HELD_OUT)
+    twice = sorted(known.keys() & held_out.keys())
+    if twice:
+        raise BadCase(f"ids used twice, in both folders: {', '.join(twice)}")
+    return known | {name: replace(case, held_out=True) for name, case in held_out.items()}
 
 
 def check(condition: bool, words: str) -> None:

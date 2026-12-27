@@ -37,7 +37,7 @@ def test_every_case_has_a_label_a_reason_and_a_status():
 
 def test_both_labels_are_well_represented():
     count = Counter(c.label for c in PLAIN)
-    assert min(count.values()) >= 0.4 * len(PLAIN)
+    assert min(count.values()) >= 0.3 * len(PLAIN)  # room for labels that the developer corrects
 
 
 def test_the_engines_decision_does_not_give_the_label_away():

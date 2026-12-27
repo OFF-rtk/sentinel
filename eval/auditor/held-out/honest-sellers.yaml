@@ -1,0 +1,107 @@
+# People who sell on the marketplace, doing what sellers do. Risk, decision and signs are combinations the engine can write (README, Held-out cases).
+- id: seller-black-friday-prices
+  label: ALLOW
+  reason: Lowering 140 prices by 15% on Black Friday is what shops do. The list came as a file, which explains clicks without a path, and no money leaves the account.
+  status: proposed
+  when: 2026-11-27T07:12:00Z
+  who: {user: user_20417, role: customer, minutes: 34}
+  from: {ip: 198.51.100.23, city: Berlin, device: dev_7be1940c, browser: firefox-linux}
+  does: {service: payouts, action: Listing Price Change, to: shop_7120, details: {listings_changed: 140, change_percent: -15, entered_by: file upload, device_known_for_days: 266}}
+  engine: {decision: ALLOW, risk: 0.45, signs: [mouse_teleportation_0.50]}
+  mfa: not_verified
+- id: seller-refunds-a-buyer
+  label: ALLOW
+  reason: The money goes back to the card that paid, so a thief gains nothing from it. One refund in an hour, nine days after the sale, is ordinary.
+  status: proposed
+  when: 2026-12-02T18:40:00Z
+  who: {user: user_20388, role: customer, minutes: 7}
+  from: {ip: 203.0.113.58, city: Dublin, device: dev_c2a90f31, browser: chrome-android}
+  does: {service: payouts, action: Refund, to: order_66120, details: {amount: 64, currency: EUR, order_paid_days_ago: 9, goes_to: card that paid, refunds_last_hour: 1}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified
+- id: seller-paid-to-the-company
+  label: ALLOW
+  hard: true
+  reason: The bank account isn't in the seller's own name but in that of the shop's company, and it has received three withdrawals over two months. Slow typing alone doesn't outweigh that.
+  status: proposed
+  when: 2026-12-08T13:25:00Z
+  who: {user: user_20951, role: customer, minutes: 18}
+  from: {ip: 192.0.2.90, city: Warsaw, device: dev_08d3e7a4, browser: edge-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_2231, details: {amount: 5400, balance: 7925, currency: PLN, account_holder: company of this shop, name_matches: false, payout_method_added_days_ago: 61, earlier_withdrawals: 3}}
+  engine: {decision: CHALLENGE, risk: 0.581, signs: [flight_time_mean_high, keystroke_anomaly_0.83_confidence_1.00]}
+  mfa: not_verified
+- id: seller-answers-a-complaint
+  label: ALLOW
+  hard: true
+  reason: The engine is certain, but names only slightly raised typing with uneven gaps, as in a long reply. Sending a tracking number to a dispute moves no money and can be corrected.
+  status: proposed
+  when: 2026-12-03T21:55:00Z
+  who: {user: user_20576, role: customer, minutes: 26}
+  from: {ip: 198.51.100.181, city: Boston, device: dev_5f60ba12, browser: safari-mac}
+  does: {service: payouts, action: Dispute Answer, to: dispute_3308, details: {order_amount: 38, buyer_says: item did not arrive, tracking_number_added: true, answer_length: 1240}}
+  engine: {decision: BLOCK, risk: 1.0, signs: [flight_time_std_high, keystroke_elevated_0.44_confidence_1.00]}
+  mfa: not_verified
+- id: seller-passkey-login
+  label: ALLOW
+  reason: A login with a passkey from a device used for 512 days. A risk of exactly a half without any sign is also what the engine answers when it has no data about a session yet.
+  status: proposed
+  when: 2026-12-09T08:03:00Z
+  who: {user: user_20144, role: customer, minutes: 0.1}
+  from: {ip: 192.0.2.35, city: Amsterdam, device: dev_e41c77d0, browser: safari-iphone}
+  does: {service: payouts, action: Login, to: session, details: {method: passkey, device_known_for_days: 512}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: verified
+- id: seller-new-phone-new-bank
+  label: ALLOW
+  hard: true
+  reason: New phone and new bank account together are how a takeover looks. But the change was agreed to on the old phone, the second proof was given and the account is in the owner's name.
+  status: proposed
+  when: 2026-12-05T10:31:00Z
+  who: {user: user_20830, role: customer, minutes: 13}
+  from: {ip: 203.0.113.142, city: Lisbon, device: dev_91f7c6e8, browser: chrome-android}
+  does: {service: payouts, action: Payout Method Change, to: user_20830, details: {method: bank account, account_ends: "9073", name_matches: true, agreed_on_old_device: true, account_age_days: 1290}}
+  engine: {decision: CHALLENGE, risk: 0.752, signs: [keystroke_elevated_0.36_confidence_1.00]}
+  mfa: verified
+- id: seller-weekly-emptying
+  label: ALLOW
+  reason: The whole balance leaves, as on every Monday, for the 89th time and to the same account of almost two years. The engine saw nothing unusual.
+  status: proposed
+  when: 2026-12-07T09:15:00Z
+  who: {user: user_20029, role: customer, minutes: 5}
+  from: {ip: 198.51.100.96, city: London, device: dev_3d58f2b9, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_1407, details: {amount: 3127.4, balance: 3127.4, currency: GBP, payout_method_added_days_ago: 640, earlier_withdrawals: 88, usual_day: true}}
+  engine: {decision: ALLOW, risk: 0.2137, signs: []}
+  mfa: not_verified
+- id: seller-shared-till
+  label: ALLOW
+  hard: true
+  reason: Five accounts on one device would be odd at home, but the device's name says that it is a shop's till, and it has been known for ten months. Staff can share one. One mistyped password is no attack.
+  status: proposed
+  when: 2026-12-12T08:58:00Z
+  who: {user: user_20713, role: customer, minutes: 0.6}
+  from: {ip: 203.0.113.19, city: Leeds, device: dev_till_2, browser: edge-windows}
+  does: {service: payouts, action: Login, to: session, details: {method: password, device_known_for_days: 304, accounts_on_this_device_today: 5, failed_from_this_address: 1}}
+  engine: {decision: CHALLENGE, risk: 0.45, signs: [mouse_teleportation_0.50]}
+  mfa: not_verified
+- id: seller-email-lost
+  label: ALLOW
+  hard: true
+  reason: The old address didn't agree, because it no longer exists. Support saw the owner and an identity card in a video call, four days after they asked. A thief wouldn't get through that.
+  status: proposed
+  when: 2026-12-10T14:47:00Z
+  who: {user: user_20265, role: customer, minutes: 10}
+  from: {ip: 192.0.2.204, city: Toronto, device: dev_a07b19dc, browser: firefox-windows}
+  does: {service: payouts, action: Account Email Change, to: user_20265, details: {confirmed_from_old_address: false, old_address: no longer exists, identity_checked_by_support: video call, ticket_open_days: 4}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified
+- id: seller-wants-money-daily
+  label: ALLOW
+  hard: true
+  reason: Only the rhythm changes, from weekly to daily. The money still goes to the bank account of the last year and a half, so nobody else would gain by it.
+  status: proposed
+  when: 2026-12-01T16:20:00Z
+  who: {user: user_20602, role: customer, minutes: 15}
+  from: {ip: 198.51.100.212, city: Denver, device: dev_6c4e02fa, browser: safari-iphone}
+  does: {service: payouts, action: Payout Schedule Change, to: user_20602, details: {old_schedule: weekly, new_schedule: daily, payout_method_added_days_ago: 533}}
+  engine: {decision: ALLOW, risk: 0.3804, signs: []}
+  mfa: not_verified

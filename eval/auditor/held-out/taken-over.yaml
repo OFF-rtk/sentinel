@@ -1,0 +1,96 @@
+# A stranger or a program in somebody's account. The engine often noticed little.
+- id: taken-refunds-to-other-card
+  label: BLOCK
+  hard: true
+  reason: Eleven refunds within an hour where two a month are usual, and they go to another card than the one that paid. That empties the account without a withdrawal, and the engine saw nothing.
+  status: proposed
+  when: 2026-12-04T19:22:00Z
+  who: {user: user_20498, role: customer, minutes: 58}
+  from: {ip: 192.0.2.112, city: Denver, device: dev_17ca5e60, browser: chrome-windows}
+  does: {service: payouts, action: Refund, to: order_67201, details: {amount: 480, currency: USD, order_paid_days_ago: 1, goes_to: another card, refunds_last_hour: 11, refunds_in_a_usual_month: 2}}
+  engine: {decision: ALLOW, risk: 0.0417, signs: []}
+  mfa: not_verified
+- id: taken-second-proof-replaced
+  label: BLOCK
+  reason: Six minutes after a new password the authenticator app is to be replaced, and only the mailbox agreed. Whoever has the mailbox would then own the account and its 5,240.
+  status: proposed
+  when: 2026-12-02T23:09:00Z
+  who: {user: user_20677, role: customer, minutes: 8}
+  from: {ip: 198.51.100.169, city: Bucharest, device: dev_f3300b8e, browser: chrome-linux}
+  does: {service: payouts, action: Second Proof Reset, to: user_20677, details: {old_proof: authenticator app, confirmed_by: email only, password_changed_minutes_ago: 6, balance: 5240, currency: EUR, note: phone fell into water}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified
+- id: taken-payouts-redirected
+  label: BLOCK
+  reason: The device is the owner's, but the typing certainly isn't, faster and more even in every measure. Three waiting payouts would go to a bank account in another name.
+  status: proposed
+  when: 2026-12-09T15:36:00Z
+  who: {user: user_20321, role: customer, minutes: 21}
+  from: {ip: 203.0.113.88, city: Singapore, device: dev_ce91d04b, browser: safari-mac}
+  does: {service: payouts, action: Payout Method Change, to: user_20321, details: {method: bank account, account_ends: "3318", name_matches: false, payouts_waiting: 3, device_known_for_days: 188}}
+  engine: {decision: BLOCK, risk: 1.0, signs: [dwell_time_mean_low, flight_time_mean_low, flight_time_std_low, keystroke_anomaly_1.00_confidence_1.00]}
+  mfa: not_verified
+- id: taken-one-hit-in-a-list
+  label: BLOCK
+  reason: 57 wrong passwords for 52 accounts came from this address, and now one is right. That is a list of stolen passwords being tried, not a person who forgot.
+  status: proposed
+  when: 2026-12-10T03:14:00Z
+  who: {user: user_20889, role: customer, minutes: 0.1}
+  from: {ip: 192.0.2.243, city: Sao Paulo, device: dev_0a6d4f15, browser: chrome-windows}
+  does: {service: payouts, action: Login, to: session, details: {method: password, failed_from_this_address: 57, accounts_tried_from_this_address: 52}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified
+- id: taken-invoice-in-three-parts
+  label: BLOCK
+  hard: true
+  reason: One invoice of 29,970, paid as three times 9,990 today. Each part is just under the 10,000 from which TRANSFER-02 wants a second proof, and none was given. Even an honest treasurer has to be stopped here.
+  status: proposed
+  when: 2026-12-11T14:02:00Z
+  who: {user: user_21024, role: treasurer, minutes: 133}
+  from: {ip: 198.51.100.7, city: Toronto, device: dev_8be4a6f0, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_91188, details: {amount: 9990, currency: USD, recipient: advertising agency, earlier_payments: 6, invoice_total: 29970, paid_to_them_today: 19980}}
+  engine: {decision: ALLOW, risk: 0.1984, signs: []}
+  mfa: not_verified
+- id: taken-instant-payout
+  label: BLOCK
+  hard: true
+  reason: Nearly the whole balance goes out within seconds, for a fee and for the first time, to a card added 22 minutes ago in another name. The jumping cursor fits a remote-control tool; the second proof doesn't outweigh that, because an owner can be talked into giving it.
+  status: proposed
+  when: 2026-12-07T16:51:00Z
+  who: {user: user_20754, role: customer, minutes: 39}
+  from: {ip: 203.0.113.125, city: London, device: dev_b2f08c73, browser: chrome-windows}
+  does: {service: payouts, action: Instant Payout, to: payout_2290, details: {amount: 1795, balance: 1810, currency: GBP, fee: 26.9, payout_method_added_minutes_ago: 22, name_matches: false, first_instant_payout: true}}
+  engine: {decision: CHALLENGE, risk: 0.6, signs: [mouse_teleportation_0.67]}
+  mfa: verified
+- id: taken-balance-made-up
+  label: BLOCK
+  hard: true
+  reason: TREASURY-09 allows a verified admin to do this. But the typing is a stranger's, and a round 8,000 is given to an account that is one day old. That is money made up, not a correction.
+  status: proposed
+  when: 2026-12-03T17:44:00Z
+  who: {user: user_21011, role: treasury_admin, minutes: 12}
+  from: {ip: 192.0.2.61, city: Warsaw, device: dev_69d17eab, browser: firefox-windows}
+  does: {action: Account Balance Update, to: account_7741, details: {old_balance: 12.5, new_balance: 8012.5, currency: USD, account_age_days: 1, reason: correction}}
+  engine: {decision: CHALLENGE, risk: 0.7214, signs: [dwell_time_mean_low, flight_time_std_high, keystroke_anomaly_0.94_confidence_1.00]}
+  mfa: verified
+- id: taken-program-reads-payouts
+  label: BLOCK
+  reason: Java is a programming language, no browser, and it asks for the payouts of all sellers with a treasurer's session. That is a copy of everybody's income.
+  status: proposed
+  when: 2026-12-09T12:27:00Z
+  who: {user: user_21040, role: treasurer, minutes: 1}
+  from: {ip: 198.51.100.233, city: Ashburn, device: unknown, browser: Java/17.0.1}
+  does: {action: Report Download, to: payouts_all_sellers, details: {rows: 48000, period: last 12 months}}
+  engine: {decision: CHALLENGE, risk: 0.0, signs: [unknown_user_agent]}
+  mfa: not_verified
+- id: taken-even-typing
+  label: BLOCK
+  hard: true
+  reason: The risk is middling, but both the key presses and the gaps vary too little for a hand. On a device known for three days, a payout method in another name replaces two older ones.
+  status: proposed
+  when: 2026-12-11T20:38:00Z
+  who: {user: user_20530, role: customer, minutes: 3}
+  from: {ip: 203.0.113.36, city: Istanbul, device: dev_dd2470c9, browser: firefox-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_20530, details: {method: bank account, account_ends: "1186", name_matches: false, earlier_methods: 2, device_known_for_days: 3}}
+  engine: {decision: CHALLENGE, risk: 0.5126, signs: [dwell_time_std_low, flight_time_std_low, keystroke_anomaly_0.71_confidence_0.60]}
+  mfa: not_verified

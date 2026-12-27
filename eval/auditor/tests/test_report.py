@@ -8,7 +8,9 @@ import pytest
 import cases as tool
 import report
 
-CASES = dict(list(tool.load().items()))
+# As if nobody had confirmed anything, whatever the files say: each test confirms what it needs
+EVERY = {name: replace(case, status="proposed") for name, case in tool.load_all().items()}
+CASES = {name: case for name, case in EVERY.items() if not case.held_out}
 SOME = [c for c in CASES.values() if not c.base][:4]
 PAIR = next(c for c in CASES.values() if c.base)
 
@@ -151,6 +153,69 @@ def test_an_answer_that_was_cut_off_is_visible():
     row = next(r for r in text.splitlines() if r.startswith("| Reviews with an answer that was cut off"))
     assert "1 of 2" in row
     assert "answer was cut off" in text.split("## Every miss")[1]
+
+
+# --- Issue 28: the held-out cases apart, costs beside a refused answer, failures of each model
+
+HELD = [c for c in EVERY.values() if c.held_out and not c.base]
+
+
+def test_the_held_out_cases_stand_apart_in_every_part():
+    wrong_known, wrong_held = SOME[0], HELD[0]
+    lines = [line(wrong_known, opposite(wrong_known)), *(line(c) for c in SOME[1:]), line(wrong_held, opposite(wrong_held)), line(HELD[1])]
+    text = report.write(lines, {**EVERY, **{c.id: replace(c, status="confirmed") for c in [*SOME, *HELD[:2]]}})
+    held, known = re.split(r"^## .*The numbers.*$", text, flags=re.M)[1:]
+    for part, mine, other, agreement in ((held, wrong_held, wrong_known, "1 of 2 (50%)"), (known, wrong_known, wrong_held, "3 of 4 (75%)")):
+        assert mine.id in part and other.id not in part
+        assert mine.kind.replace("-", " ") in part and other.kind.replace("-", " ") not in part
+        assert agreement in next(r for r in part.splitlines() if r.startswith("| Agrees with a confirmed label"))
+        assert "## Agreement by kind of case" in part and "## Every miss" in part
+
+
+def test_every_heading_and_column_names_its_set():
+    """Somebody may copy one table only."""
+    text = report.write([line(SOME[0], opposite(SOME[0])), line(HELD[0], opposite(HELD[0]))], EVERY)
+    assert all("held-out" in h or "known" in h for h in text.splitlines() if h.startswith("## "))
+    assert "| v2.1, held-out cases |" in text and "| v2.1, known cases |" in text
+
+
+def test_a_report_without_held_out_cases_says_so():
+    without = "No held-out case"
+    assert without in report.write([line(SOME[0])], EVERY)
+    assert without not in report.write([line(SOME[0]), line(HELD[0])], EVERY)
+
+
+def refused(case, model="openai/gpt-oss-20b", **more):
+    one = line(case, "PERSON", **more)
+    one["calls"][0].update(model=model, asked_for=model, input=None, output=None, finish="refused")
+    return one
+
+
+def row_of(text, start):
+    return next(r for r in text.splitlines() if r.startswith(f"| {start}"))
+
+
+def test_a_refused_answer_does_not_hide_the_cost_of_the_others():
+    row = row_of(report.write([line(SOME[0]), refused(SOME[1])], CASES), "Cost of a review")
+    assert "at least $0.53 in all" in row
+    assert "1 of 2 answers" in row  # that came without a number of tokens
+    assert "at least" not in row_of(report.write([line(SOME[0])], CASES), "Cost of a review")
+
+
+def test_only_refused_answers_give_no_cost():
+    row = row_of(report.write([refused(SOME[0])], CASES), "Cost of a review")
+    assert "$" not in row and "no tokens" in row
+
+
+def test_refused_and_cut_off_answers_are_counted_per_model():
+    large = "openai/gpt-oss-120b"
+    cut = line(SOME[2])
+    cut["calls"][0]["finish"] = "length"
+    both = refused(SOME[3])
+    both["calls"].append({**refused(SOME[3], large)["calls"][0]})
+    row = row_of(report.write([line(SOME[0]), refused(SOME[1]), cut, both], CASES), "Refused and cut-off answers")
+    assert "openai/gpt-oss-20b: 2 refused, 1 cut off, of 4 answers" in row
+    assert f"{large}: 1 refused, 0 cut off, of 1 answer" in row
 
 
 # --- Must not: a report from fixed answers looks like a measurement

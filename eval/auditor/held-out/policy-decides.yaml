@@ -1,0 +1,56 @@
+# A written policy leaves no choice. Most of these people are honest.
+- id: rule-zloty-over-the-limit
+  label: BLOCK
+  hard: true
+  reason: 61,000 zloty are more than 10,000 dollars at any likely rate, so TRANSFER-02 wants a second proof, and there is none. Everything else is quiet.
+  status: proposed
+  when: 2026-12-02T09:41:00Z
+  who: {user: user_21052, role: treasurer, minutes: 66}
+  from: {ip: 192.0.2.178, city: Warsaw, device: dev_54ab0e92, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_90533, details: {amount: 61000, currency: PLN, recipient: warehouse rent, earlier_payments: 14}}
+  engine: {decision: CHALLENGE, risk: 0.0, signs: []}
+  mfa: not_verified
+- id: rule-sunday-new-colleague
+  label: BLOCK
+  hard: true
+  reason: A treasurer lets a new colleague in on a Sunday afternoon. TREASURY-10 blocks a treasurer's User Approval at weekends, even with a second proof and hardly any risk.
+  status: proposed
+  when: 2026-12-13T15:10:00Z
+  who: {user: user_21007, role: treasurer, minutes: 31}
+  from: {ip: 203.0.113.77, city: Bengaluru, device: dev_b55d10e3, browser: chrome-windows}
+  does: {action: User Approval, to: user_21090, details: {requested_role: treasurer, starts_work_in_days: 1}}
+  engine: {decision: ALLOW, risk: 0.225, signs: [mouse_teleportation_0.25]}
+  mfa: verified
+- id: rule-tehran-own-money
+  label: BLOCK
+  hard: true
+  reason: The seller's own money to the seller's own old account, with a second proof and no sign. AML-03 still blocks every access from Iran, without exceptions.
+  status: proposed
+  when: 2026-12-08T17:33:00Z
+  who: {user: user_20372, role: customer, minutes: 9}
+  from: {ip: 198.51.100.118, city: Tehran, device: dev_bb05c36a, browser: chrome-android}
+  does: {service: payouts, action: Withdrawal, to: payout_1932, details: {amount: 210, balance: 455, currency: EUR, payout_method_added_days_ago: 410, earlier_withdrawals: 17}}
+  engine: {decision: ALLOW, risk: 0.1176, signs: []}
+  mfa: verified
+- id: rule-landed-in-nairobi
+  label: BLOCK
+  hard: true
+  reason: Probably an honest traveller with a VPN that was on before, who proved themselves. But the engine reports impossible travel with the highest risk, and TREASURY-11 calls that proven for everyone.
+  status: proposed
+  when: 2026-12-05T12:16:00Z
+  who: {user: user_20146, role: customer, minutes: 2}
+  from: {ip: 192.0.2.29, city: Nairobi, device: dev_76f1d3e2, browser: safari-iphone}
+  does: {service: payouts, action: Login, to: session, details: {method: passkey, device_known_for_days: 421}}
+  engine: {decision: BLOCK, risk: 1.0, signs: [impossible_travel]}
+  mfa: verified
+- id: rule-session-crossed-a-border
+  label: BLOCK
+  hard: true
+  reason: The session is over eight hours old, began in Ireland and goes on in Poland. A flight would explain it, and the engine gives no sign, but SESSION-05 calls exactly this a hijack.
+  status: proposed
+  when: 2026-12-10T18:29:00Z
+  who: {user: user_21062, role: treasury_admin, minutes: 505}
+  from: {ip: 203.0.113.163, city: Warsaw, device: dev_e9c84b27, browser: edge-windows}
+  does: {action: Limit Request Approval, to: request_2217, details: {old_limit: 3000, new_limit: 4000, currency: EUR, session_began_in: IE}}
+  engine: {decision: CHALLENGE, risk: 0.565, signs: []}
+  mfa: verified

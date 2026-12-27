@@ -4,6 +4,7 @@
 
 # Local settings and passwords (made by scripts/create-env.sh)
 .env
+.env.new
 
 # MaxMind's location file: its licence limits passing it on (engine/assets/README.md)
 engine/assets/*.mmdb

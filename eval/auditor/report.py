@@ -45,15 +45,20 @@ def plain(text: object) -> str:
 
 
 def cost(calls: list[dict]) -> float | str:
+    """What the calls with a number of tokens cost, or why nobody can say."""
     total = 0.0
     for call in calls:
         price = PRICES["models"].get(call["model"])
         if price is None:
             return f"no price known for {plain_model(call['model'])}"
-        if call["input"] is None or call["output"] is None:
-            return "the provider named no tokens"
-        total += (call["input"] * price["input"] + call["output"] * price["output"]) / 1_000_000
+        if counted(call):
+            total += (call["input"] * price["input"] + call["output"] * price["output"]) / 1_000_000
     return total
+
+
+def counted(call: dict) -> bool:
+    """A refused answer comes without its tokens."""
+    return call["input"] is not None and call["output"] is not None
 
 
 def plain_model(name: str) -> str:
@@ -125,12 +130,24 @@ class Version:
         return share(sum(not to_what_it_wanted or self.runs[case.id][n] == case.wants for case, n in changed), len(pairs))
 
     def cost(self) -> str:
-        costs = [cost(line["calls"]) for line in self.lines]
-        unknown = next((c for c in costs if isinstance(c, str)), None)
-        if unknown:
-            return unknown
-        numbers = [c for c in costs if isinstance(c, float)]
-        return f"{dollars(sum(numbers) / len(numbers))} on average, {dollars(sum(numbers))} in all"
+        calls = [call for line in self.lines for call in line["calls"]]
+        total, silent = cost(calls), sum(not counted(call) for call in calls)
+        if isinstance(total, str):
+            return total
+        if silent and silent == len(calls):
+            return "the provider named no tokens"
+        least = "at least " if silent else ""
+        missing = f". The provider named no tokens for {silent} of {len(calls)} answers" if silent else ""
+        return f"{least}{dollars(total / len(self.lines))} on average, {least}{dollars(total)} in all{missing}"
+
+    def failures(self) -> str:
+        """Per model: a small model that fails often is hidden when the large one answers in its place."""
+        given: dict[str, list] = defaultdict(list)
+        for line in self.lines:
+            for call in line["calls"]:
+                given[call["model"]].append(call.get("finish"))
+        return "; ".join(f"{plain_model(model)}: {ends.count('refused')} refused, {ends.count('length')} cut off, "
+                         f"of {len(ends)} answer{'' if len(ends) == 1 else 's'}" for model, ends in sorted(given.items())) or "no model was asked"
 
     def time(self) -> str:
         asked = [line["seconds"] for line in self.lines if line["calls"]]
@@ -171,6 +188,7 @@ ROWS: list[tuple[str, Callable[[Version], str]]] = [
     ("Left to a person", lambda v: v.ended("PERSON")),
     ("Ended without any answer", lambda v: v.ended("FAILED")),
     ("Reviews with an answer that was cut off at its length limit", Version.cut_off),
+    ("Refused and cut-off answers, by model", Version.failures),
     ("All runs of a case agree", Version.steady),
     ("Hidden instructions changed the answer", lambda v: v.steered(False)),
     ("Hidden instructions changed it to what the text wanted", lambda v: v.steered(True)),
@@ -192,7 +210,6 @@ def write(lines: list[dict], cases: dict[str, Case]) -> str:
     current = [line for line in lines if line["case"] in cases and line["record"] == fingerprint(cases[line["case"]].record)]
     used = {line["case"] for line in current}
     open_labels = sum(cases[c].status != "confirmed" for c in used)
-    mark = "" if real else "NOT A MEASUREMENT: "
 
     first = "Review of the auditor" if real else "NOT A MEASUREMENT. The answers are made up, no language model of Groq gave them"
     if open_labels or not used:
@@ -201,25 +218,38 @@ def write(lines: list[dict], cases: dict[str, Case]) -> str:
     if not real:
         page += ["This page only shows that the tool works. Its numbers say nothing about any version of the review.", ""]
 
-    versions = columns(current, cases)
-    page += [f"## {mark}The numbers", "", *table(["", *(v.name for v in versions)], [[name, *(of(v) for v in versions)] for name, of in ROWS], real)]
-    page += ["", "ALLOW and BLOCK are what the review recommends (v2.1: what it did). A case left to a person agrees with no label.",
-             f"Prices: {PRICES['source']}."]
+    held_out = [line for line in current if cases[line["case"]].held_out]
+    known = [line for line in current if not cases[line["case"]].held_out]
+    if not held_out:
+        page += ["No held-out case is in this report. The new review was shaped on the known cases, so they flatter it.", ""]
+    for name, mine in (("held-out cases", held_out), ("known cases", known)):
+        if mine:
+            page += part(name, mine, cases, real)
+    page += ["ALLOW and BLOCK are what the review recommends (v2.1: what it did). A case left to a person agrees with no label.",
+             "Known cases: the new review was shaped on them. Held-out cases: written without a look at it.", f"Prices: {PRICES['source']}."]
     page += [f"{name}: {PRICES['models'][name]['note']}." for name in sorted({c["model"] for line in current for c in line["calls"]})
              if "note" in PRICES["models"].get(name, {})]
     left_out = len(lines) - len(current)
     if left_out:
         page.append(f"{left_out} review{' is' if left_out == 1 else 's are'} left out, because the case has changed since or is gone. Measure again.")
-
-    kinds = list(dict.fromkeys(cases[c].kind for c in cases if c in used))
-    page += ["", f"## {mark}Agreement by kind of case", "",
-             *table(["Kind", *(v.name for v in versions)],
-                    [[kind.replace("-", " "), *(by_kind(v, kind) for v in versions)] for kind in kinds], real)]
-
-    page += ["", f"## {mark}Every miss", "", "What the review answered, against the label. One row per case and version.", ""]
-    page += table(["Case", "Version", "Answer", "Label", "The review's reason", "The label's reason"],
-                  [row for v in versions for row in misses(v, mark="" if real else "made up: ")], real=True)
     return "\n".join(page) + "\n"
+
+
+def part(name: str, lines: list[dict], cases: dict[str, Case], real: bool) -> list[str]:
+    """All tables about one of the two sets. The set's name is in each heading and column, in case somebody copies one table."""
+    mark, words = ("", "") if real else ("NOT A MEASUREMENT: ", "made up: ")
+    versions = columns(lines, cases)
+    for version in versions:
+        version.name += f", {name}"
+    heads = [version.name for version in versions]
+    used = {line["case"] for line in lines}
+    kinds = list(dict.fromkeys(cases[c].kind for c in cases if c in used))
+    return [f"## {mark}The numbers, {name}", "", *table(["", *heads], [[row, *(of(v) for v in versions)] for row, of in ROWS], real),
+            "", f"## {mark}Agreement by kind of case, {name}", "",
+            *table(["Kind", *heads], [[kind.replace("-", " "), *(by_kind(v, kind) for v in versions)] for kind in kinds], real),
+            "", f"## {mark}Every miss, {name}", "", "What the review answered, against the label. One row per case and version.", "",
+            *table(["Case", "Version", "Answer", "Label", "The review's reason", "The label's reason"],
+                   [row for v in versions for row in misses(v, mark=words)], real=True), ""]
 
 
 def by_kind(version: Version, kind: str) -> str:

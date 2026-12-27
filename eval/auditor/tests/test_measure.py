@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import threading
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -12,7 +13,7 @@ import cases as tool
 import measure
 from conftest import REPO
 
-ALL = tool.load()
+ALL = tool.load_all()  # the known cases, then the held-out ones
 
 
 def lines_of(folder):
@@ -25,6 +26,8 @@ def both(tmp_path_factory):
     folder = tmp_path_factory.mktemp("both")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("GROQ_API_KEY", "a-key-that-must-not-be-used")
+        # As if nobody had confirmed a label, whatever the files say
+        patch.setattr(tool, "load_all", lambda: {name: replace(case, status="proposed") for name, case in ALL.items()})
         path = measure.main(["--versions", "v2.1", ".", "--out", str(folder)])
     return lines_of(folder), path
 
