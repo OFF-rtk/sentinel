@@ -184,19 +184,19 @@ class SentinelOrchestrator:
         else:
             hst_model = KeyboardAnomalyModel()
         
-        # Process new events
-        last_event_ts = keyboard_state.last_event_ts
+        # Process new events. The engine's clock says when the batch came; the client's only how long before its
+        # last event another one was (FR-015).
         now = time.time() * 1000.0  # Milliseconds
+        last_event_ts = max((event.timestamp for event in payload.events), default=0.0)
         
         for event in payload.events:
-            last_event_ts = max(last_event_ts, event.timestamp)
             features = processor.process_event(event)
             
             if features is not None:
-                features_list.append((features, event.timestamp))
+                features_list.append((features, now - (last_event_ts - event.timestamp)))
         
         # Score each feature window
-        for features, event_ts in features_list:
+        for features, typed_at in features_list:
             score, vectors = hst_model.score_one(features)
             
             # Apply decay (frozen during suspension)
@@ -206,15 +206,15 @@ class SentinelOrchestrator:
             else:
                 decayed_score = self._apply_decay(
                     prev_score,
-                    keyboard_state.last_event_ts,
-                    event_ts
+                    keyboard_state.last_batch_at,
+                    typed_at
                 )
             
             keyboard_state.last_score = max(decayed_score, score)
             keyboard_state.completed_windows.append({
                 "features": features,
                 "score": score,
-                "event_ts": event_ts,
+                "event_ts": typed_at,
                 "vectors": vectors,
             })
             
@@ -224,7 +224,7 @@ class SentinelOrchestrator:
             session.keyboard_window_count += 1
         
         keyboard_state.processor = processor.state()
-        keyboard_state.last_event_ts = last_event_ts
+        keyboard_state.last_batch_at = now
         
         def update_session(s: SessionState) -> SessionState:
             s.last_keyboard_batch_id = payload.batch_id
@@ -665,7 +665,7 @@ class SentinelOrchestrator:
         prev_event_ts: float,
         current_event_ts: float
     ) -> float:
-        """Apply event-timestamp decay."""
+        """Let a score fade with the time between two events, both by the engine's clock."""
         if prev_event_ts <= 0:
             return prev_score
         

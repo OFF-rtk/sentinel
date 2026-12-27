@@ -6,7 +6,10 @@ Extracts dwell time, flight time, and error rate from raw key events.
 Implements a sliding window with configurable stride for continuous streaming.
 """
 
+import hashlib
+import hmac
 import math
+import secrets
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -32,8 +35,12 @@ ERROR_RATE_EVENTS = WINDOW_SIZE * 2
 # Complete key presses to keep. More than a window, because keys can go up in another order than they went down
 KEPT_PRESSES = WINDOW_SIZE + 10
 
-# Debug flag
-DEBUG = True
+# Of the last WINDOW_SIZE keystrokes, so many must be complete key presses (PRIV-23). Some never are: the last key is still
+# down, and a key up can get lost. In our recording of a person, 44 to 49 are complete.
+MIN_COMPLETE_PRESSES = 40
+
+# Makes the marks of held keys, see KeyDown. New with every start of the engine and never stored
+MARK_SECRET = secrets.token_bytes(32)
 
 
 # =============================================================================
@@ -45,6 +52,7 @@ class KeyPress:
     """Paired key press with down and up timestamps."""
     press_time: float  # DOWN timestamp
     release_time: float  # UP timestamp
+    keystroke: int = 0  # number of its latest DOWN in the session
     
     @property
     def dwell_time(self) -> float:
@@ -54,10 +62,26 @@ class KeyPress:
 
 @dataclass
 class KeyDown:
-    """A key that went down and is not up yet."""
-    key: str
+    """
+    A key that went down and is not up yet.
+    
+    Its key up may come in a later batch, and must find it again. The key itself may not be stored (FR-016), so what is
+    stored is a mark that only this running engine can compare with a key. It differs for every keystroke, so that the
+    marks of a text don't show which letters are the same.
+    """
+    mark: str
     press_time: float
     keystroke: int  # number of its latest DOWN in the session
+    key: Optional[str] = None  # known only while its own batch is worked on
+    
+    def is_key(self, key: str) -> bool:
+        if self.key is not None:
+            return self.key == key
+        return hmac.compare_digest(self.mark, mark_of(key, self.keystroke))
+
+
+def mark_of(key: str, keystroke: int) -> str:
+    return hmac.new(MARK_SECRET, f"{keystroke} {key}".encode(), hashlib.sha256).hexdigest()[:16]
 
 
 # =============================================================================
@@ -98,11 +122,11 @@ class KeyboardProcessor:
         self._recent_events: List[Optional[bool]] = list(state.get("recent_events", []))
     
     def state(self) -> Dict[str, Any]:
-        """What the next batch needs, ready for JSON. Its size is limited, and only keys still held down are named."""
+        """What the next batch needs, ready for JSON. Its size is limited, and it doesn't say which keys were typed."""
         return {
             "keystroke_count": self._keystroke_count,
-            "downs": [[d.key, d.press_time, d.keystroke] for d in self._downs],
-            "presses": [[p.press_time, p.release_time] for p in self._key_presses],
+            "downs": [[d.mark, d.press_time, d.keystroke] for d in self._downs],
+            "presses": [[p.press_time, p.release_time, p.keystroke] for p in self._key_presses],
             "recent_events": self._recent_events,
         }
     
@@ -124,26 +148,20 @@ class KeyboardProcessor:
         if event.event_type == KeyEventType.DOWN:
             self._keystroke_count += 1
             # A held key repeats its DOWN but goes up once, so its first DOWN counts
-            waiting = next((d for d in self._downs if d.key == event.key), None)
+            waiting = next((d for d in self._downs if d.is_key(event.key)), None)
             press_time = waiting.press_time if waiting else event.timestamp
             # A key that has waited for a whole window lost its UP: forget it
             self._downs = [d for d in self._downs
-                           if d.key != event.key and self._keystroke_count - d.keystroke < WINDOW_SIZE]
-            self._downs.append(KeyDown(event.key, press_time, self._keystroke_count))
+                           if d is not waiting and self._keystroke_count - d.keystroke < WINDOW_SIZE]
+            self._downs.append(KeyDown(mark_of(event.key, self._keystroke_count), press_time, self._keystroke_count, event.key))
             self._recent_events.append(event.key in self.ERROR_KEYS)
             
-            if DEBUG:
-                print(f"[PROCESSOR] Keystroke #{self._keystroke_count}: {event.key} DOWN")
-            
         elif event.event_type == KeyEventType.UP:
-            held = next((d for d in self._downs if d.key == event.key), None)
+            held = next((d for d in self._downs if d.is_key(event.key)), None)
             if held is not None:
                 self._downs.remove(held)
-                kp = KeyPress(press_time=held.press_time, release_time=event.timestamp)
+                kp = KeyPress(held.press_time, event.timestamp, held.keystroke)
                 self._key_presses = (self._key_presses + [kp])[-KEPT_PRESSES:]
-                
-                if DEBUG:
-                    print(f"[PROCESSOR] Paired {event.key}: dwell={kp.dwell_time:.1f}ms")
             self._recent_events.append(None)
         
         self._recent_events = self._recent_events[-ERROR_RATE_EVENTS:]
@@ -159,14 +177,16 @@ class KeyboardProcessor:
             (self._keystroke_count - WINDOW_SIZE) % WINDOW_STRIDE == 0
         )
         
-        if should_emit and event.event_type == KeyEventType.DOWN:
-            if DEBUG:
-                window_num = 1 + (self._keystroke_count - WINDOW_SIZE) // WINDOW_STRIDE
-                print(f"[PROCESSOR] 📊 Emitting window #{window_num} at keystroke {self._keystroke_count}")
-            
+        if should_emit and event.event_type == KeyEventType.DOWN and self._enough_complete_presses():
             return self._extract_features_from_window()
         
         return None
+    
+    def _enough_complete_presses(self) -> bool:
+        """Are the last WINDOW_SIZE keystrokes really typing, not only keys that went down?"""
+        oldest = self._keystroke_count - WINDOW_SIZE
+        complete = sum(p.keystroke > oldest and p.dwell_time >= 0 for p in self._key_presses)
+        return complete >= MIN_COMPLETE_PRESSES
     
     def _extract_features_from_window(self) -> Dict[str, float]:
         """Extract features from the last WINDOW_SIZE keypresses."""
@@ -175,9 +195,6 @@ class KeyboardProcessor:
         
         # Take the last WINDOW_SIZE keypresses
         window_presses = sorted_presses[-WINDOW_SIZE:]
-        
-        if len(window_presses) < 2:
-            return self._empty_features()
         
         # Extract dwell times
         dwell_times = [kp.dwell_time for kp in window_presses if kp.dwell_time >= 0]
@@ -188,20 +205,13 @@ class KeyboardProcessor:
         # Calculate error rate from recent events
         error_rate = self._calculate_error_rate()
         
-        features = {
+        return {
             "dwell_time_mean": self._mean(dwell_times),
             "dwell_time_std": self._std(dwell_times),
             "flight_time_mean": self._mean(flight_times),
             "flight_time_std": self._std(flight_times),
             "error_rate": error_rate,
         }
-        
-        if DEBUG:
-            print("[PROCESSOR] Features extracted:")
-            for k, v in features.items():
-                print(f"[PROCESSOR]   {k}: {v:.4f}")
-        
-        return features
     
     # extract_features removed (legacy batch API)
     # _pair_events removed (legacy helper)
@@ -212,7 +222,6 @@ class KeyboardProcessor:
         Applies the "coffee break" rule to filter pauses.
         """
         flight_times: List[float] = []
-        filtered_count = 0
         
         for i in range(len(key_presses) - 1):
             current = key_presses[i]
@@ -224,11 +233,6 @@ class KeyboardProcessor:
             # Coffee break rule: skip long pauses
             if flight <= MAX_FLIGHT_TIME_MS:
                 flight_times.append(flight)
-            else:
-                filtered_count += 1
-        
-        if DEBUG and filtered_count > 0:
-            print(f"[PROCESSOR] _extract_flight_times: Filtered out {filtered_count} pauses > {MAX_FLIGHT_TIME_MS}ms")
         
         return flight_times
     
@@ -251,16 +255,6 @@ class KeyboardProcessor:
         mean = self._mean(values)
         variance = sum((x - mean) ** 2 for x in values) / len(values)
         return math.sqrt(variance)
-    
-    def _empty_features(self) -> Dict[str, float]:
-        """Return empty feature set when no valid data."""
-        return {
-            "dwell_time_mean": 0.0,
-            "dwell_time_std": 0.0,
-            "flight_time_mean": 0.0,
-            "flight_time_std": 0.0,
-            "error_rate": 0.0,
-        }
     
     def reset(self) -> None:
         """Reset processor state for a new session."""

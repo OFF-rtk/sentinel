@@ -310,7 +310,7 @@ class TestOnlyCompleteKeyPresses:
             assert keyboard_processor.process_event(make_event("a", KeyEventType.DOWN, i * 30.0)) is None
 
     def test_keys_that_come_up_before_they_go_down_give_no_window(self, keyboard_processor):
-        assert not any(tap(keyboard_processor, "a", i * 100.0, hold=-50.0) for i in range(100))
+        assert not any(tap(keyboard_processor, "a", 1000.0 + i * 100.0, hold=-50.0) for i in range(100))
 
     def test_control_ten_lost_key_ups_in_a_window_are_fine(self, keyboard_processor):
         """In our recording of a person, 44 to 49 of the last 50 key presses are complete at every window."""
