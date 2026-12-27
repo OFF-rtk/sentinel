@@ -8,7 +8,7 @@ SCRIPT = pathlib.Path(__file__).with_name("auditor_queue_inside.py").read_text()
 
 def review_queue(watch, answers, seconds=0):
     case = json.dumps({"watch": watch, "answers": answers, "seconds": seconds})
-    out = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
+    out = subprocess.run(["docker", "compose", "-p", PROJECT, "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
                          cwd=STACK, input=SCRIPT, capture_output=True, text=True, timeout=400)
     if "RESULT" not in out.stdout:
         raise RuntimeError(out.stderr[-800:])
@@ -61,7 +61,7 @@ class Queue(unittest.TestCase):
         time.sleep(1)
         r = review_queue(u, [["", "BLOCK"]])
         show("5 harmless, then the attack: model calls, results of the reviews", [r["calls"], reviews(u)])
-        self.assertIn(REVIEWED, reviews(u), "the attack was dropped without a review")
+        self.assertEqual(reviews(u, "BLOCK"), [REVIEWED], "the attack was dropped without a review")
 
     def test_priv29_strangers_records_do_not_delay_an_attack(self):
         victim, flood = new_id("u"), 6
@@ -70,6 +70,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(attack(victim), "BLOCK", "setup")
         time.sleep(1)
         r = review_queue(victim, [["", "BLOCK"]], seconds=2)
+        self.assertEqual(reviews(victim), [REVIEWED], "the attack had no real review")
         done = [x for x in r["steps"] if x[2]]
         turn = r["steps"].index(done[0])
         before = r["steps"][turn - 1] if turn else [0, 0]
@@ -87,10 +88,10 @@ class Queue(unittest.TestCase):
         show("their records", rows[1:])
         # The AI finds the first block wrong, and takes the retries for real attacks. Neither may change the ban.
         before = ban(u)
-        r = review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
+        review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
         show("results of the reviews", reviews(u))
         show("ban before and after them", [before, ban(u)])
-        self.assertEqual(len(r["steps"]), 3, "setup: three reviews")
+        self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"], REVIEWED, REVIEWED], "setup: three real reviews")
         self.assertEqual(before[0], ban(u)[0], "a review changed the ban")
         self.assertLessEqual(ban(u)[1], before[1], "a review made the ban longer")
 

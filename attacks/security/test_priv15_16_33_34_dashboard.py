@@ -3,7 +3,7 @@ import pathlib, re, shutil, socket, tempfile, unittest
 from datetime import datetime
 from common import *
 
-DASH = f"http://127.0.0.1:{3100 + PORTS}"
+DASH = address("dashboard", 3000, 3100)
 ANALYST = "analyst@example.com"  # invented, from the example data
 
 

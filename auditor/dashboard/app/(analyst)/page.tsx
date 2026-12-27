@@ -18,7 +18,7 @@ const HoloGlobe = dynamic(() => import("@/components/dashboard/HoloGlobe"), {
 
 /** Two lists that look the same on the page. The globe starts over with every new list. */
 const same = (a: LogEntry[], b: LogEntry[]) =>
-  a.length === b.length && a.every((log, i) => log.id === b[i].id && log.review?.outcome === b[i].review?.outcome);
+  a.length === b.length && a[0]?.total === b[0]?.total && a.every((log, i) => log.id === b[i].id && log.review?.outcome === b[i].review?.outcome);
 
 export default function Home() {
   const router = useRouter();

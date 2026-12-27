@@ -91,7 +91,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
-| `db/`, `compose.yaml`, `scripts/`, `.github/workflows/` (top of the repo) | `tests/stack/` |
+| `db/`, `compose.yaml`, `scripts/`, `.github/workflows/`, the guards of `attacks/security/` (top of the repo) | `tests/stack/` |
 | Everything together, against tag `v2.1` | `tests/test_same_decisions.py` |
 
 ### Naming Conventions

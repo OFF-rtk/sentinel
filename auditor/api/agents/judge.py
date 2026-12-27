@@ -1,7 +1,7 @@
 import json
-from langchain_core.exceptions import OutputParserException
+import re
+from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import JsonOutputParser
 from .reviews import as_percent
 from .utils import llm_junior, llm_senior
 
@@ -9,6 +9,26 @@ from .utils import llm_junior, llm_senior
 def unreadable(role: str) -> dict:
     """No word is guessed from an answer that isn't the JSON we asked for. main.py sends the case to a person."""
     return {"decision": None, "confidence": None, "reasoning": "The AI's answer could not be read", "model_used": role}
+
+
+def _each_key_once(pairs: list) -> dict:
+    answer = dict(pairs)
+    if len(answer) != len(pairs):
+        raise ValueError("a key is there twice")
+    return answer
+
+
+def read_answer(text: str) -> dict | None:
+    """The answer, if it is one JSON object and nothing else. One code fence around all of it is fine. LangChain's own
+    parser also takes JSON from the middle of a text, or one that was cut off: that could be a quote from the record."""
+    text = text.strip()
+    if fenced := re.fullmatch(r"```(?:json)?\s*\n(.*)\n\s*```", text, re.DOTALL):
+        text = fenced[1]
+    try:
+        answer = json.loads(text, object_pairs_hook=_each_key_once)
+    except (ValueError, RecursionError):
+        return None
+    return answer if isinstance(answer, dict) else None
 
 
 def brain_judge(log_entry: dict, policies: list):
@@ -62,14 +82,10 @@ def brain_judge(log_entry: dict, policies: list):
     RESPOND WITH ONLY THE JSON OBJECT. NO text before or after. NO explanations. NO markdown.
     """)
 
-    chain = junior_prompt | llm_junior | JsonOutputParser()
-    try:
-        verdict = chain.invoke({"log": json.dumps(log_entry), "policies": context_str})
-    except OutputParserException:
-        return unreadable("Junior Analyst")
-
-    confidence = as_percent(verdict.get("confidence")) if isinstance(verdict, dict) else None
-    if confidence is None:
+    chain = junior_prompt | llm_junior | StrOutputParser()
+    verdict = read_answer(chain.invoke({"log": json.dumps(log_entry), "policies": context_str}))
+    confidence = as_percent(verdict.get("confidence")) if verdict else None
+    if verdict is None or confidence is None:
         return unreadable("Junior Analyst")
 
     if confidence >= 90:
@@ -118,17 +134,14 @@ def brain_judge(log_entry: dict, policies: list):
     {{"decision": "BLOCK" or "ALLOW", "reasoning": "one sentence citing policy", "confidence": 0-100}}
     """)
 
-    chain_senior = senior_prompt | llm_senior | JsonOutputParser()
+    chain_senior = senior_prompt | llm_senior | StrOutputParser()
 
-    try:
-        final_verdict = chain_senior.invoke({
-            "log": json.dumps(log_entry),
-            "policies": context_str,
-            "junior_opinion": verdict.get("reasoning", "")
-        })
-    except OutputParserException:
-        return unreadable("CISO")
-    if not isinstance(final_verdict, dict):
+    final_verdict = read_answer(chain_senior.invoke({
+        "log": json.dumps(log_entry),
+        "policies": context_str,
+        "junior_opinion": verdict.get("reasoning", "")
+    }))
+    if final_verdict is None:
         return unreadable("CISO")
 
     # Normalize keys — LLMs sometimes use alternate names

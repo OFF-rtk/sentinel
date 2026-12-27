@@ -31,6 +31,8 @@ export type LogEntry = {
   payload: LogPayload;
   /** The feed only */
   review?: Pick<Review, "outcome" | "recommendation"> | null;
+  /** The list of waiting cases only: how many wait in all */
+  total?: number | null;
   /** One case only: set when the record is too large to send whole */
   cut?: { characters: number; start: string } | null;
 };

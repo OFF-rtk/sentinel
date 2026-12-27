@@ -40,5 +40,28 @@ test("a known browser has a limit of its own", async () => {
 test("the mark of a browser is no login", async () => {
   const { getAnalyst } = await import("@/lib/access");
   const { newBrowserCookie } = await import("@/lib/browser");
-  expect(await getAnalyst(new Headers({ cookie: newBrowserCookie().split(";")[0] }))).toBeNull();
+  expect(await getAnalyst(new Headers({ cookie: newBrowserCookie(EMAIL).split(";")[0] }))).toBeNull();
+});
+
+test("a mark only counts for the account that logged in with it", async () => {
+  const { newBrowserCookie } = await import("@/lib/browser");
+  const marks = () => newBrowserCookie("someone-else@example.com").split(";")[0];
+  for (let i = 0; i < 3; i++) await attempt("wrong"); // strangers use up the shared limit
+
+  // Many marks of another account bring no more guesses at this one (review of PR 31)
+  for (let i = 0; i < 4; i++) expect((await attempt(password, marks())).status).toBe(429);
+
+  // The login also accepts forms. A body that names one account as JSON and another as a form doesn't help either.
+  const both = JSON.stringify({ email: "someone-else@example.com", x: `&email=${EMAIL}&password=${password}&` });
+  for (const type of ["application/x-www-form-urlencoded", "application/x-www-form-urlencoded; application/json"]) {
+    const init = request("/api/auth/sign-in/email", marks(), { method: "POST", body: both });
+    init.headers.set("content-type", type);
+    expect((await signIn(init)).status, type).toBe(429);
+  }
+
+  // However the owner writes the address, their own mark works
+  const own = newBrowserCookie(EMAIL).split(";")[0];
+  const answer = await signIn(request("/api/auth/sign-in/email", own, {
+    method: "POST", body: JSON.stringify({ email: EMAIL.toUpperCase(), password }) }));
+  expect(answer.status).toBe(200);
 });

@@ -117,6 +117,7 @@ class Priv27HugeStartTime(unittest.TestCase):
         stream("mouse", s, u, clicks(3, 0))
         r = evaluate(s, u, start=start)
         time.sleep(1)
+        self.decision = r.json().get("decision") if r.ok else None
         return r.status_code, session(s)["strikes"], bool(ban(u)), records(u)[0]
 
     def test_control_same_session_is_blocked(self):
@@ -125,8 +126,11 @@ class Priv27HugeStartTime(unittest.TestCase):
     def test_huge_start_time_does_not_avoid_the_block(self):
         got = self.ask(1e20)
         show("HTTP, strikes, banned, records", got)
-        self.assertTrue(got[0] == 422 or got[2])
-        self.assertGreater(got[3], 0, "no record of the attempt")
+        if got[0] == 422:  # refused before anything is stored (FR-012)
+            self.assertEqual(got[1:], (0.0, False, 0))
+        else:  # answered: a decision that isn't ALLOW, with exactly one record (FR-013)
+            self.assertIn(self.decision, ("CHALLENGE", "BLOCK"))
+            self.assertEqual(got[3], 1)
 
 
 class Priv28FutureTime(unittest.TestCase):

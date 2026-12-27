@@ -89,3 +89,8 @@ test("the error page says what to do", async () => {
   expect(text()).not.toContain("private detail");
   expect(document.querySelector("a[href='/']")).not.toBeNull();
 });
+
+test("the waiting list says how many cases it leaves out", async () => {
+  await act(async () => root.render(<LogFeed logs={[{ ...strange, total: 32 }]} waiting={true} onWaiting={() => {}} />));
+  expect(document.body.textContent).toContain("1 of 32, blocks first");
+});

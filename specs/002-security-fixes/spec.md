@@ -1,7 +1,7 @@
 # Feature Specification: M1 Security fixes
 
 **Milestone**: M1 Security fixes | **Feature Branch**: `m1-security-fixes` | **Base commit**: `f0b568c`
-**Created**: 2026-12-27 | **Status**: Draft
+**Created**: 2026-12-27 | **Status**: its plan was approved by the developer, 2026-12-27
 **Input**: the milestone the developer approved in chat, 2026-12-27
 
 > This file is public and may name problems that are still open (D-053). They get fixed in this milestone, and the documentation

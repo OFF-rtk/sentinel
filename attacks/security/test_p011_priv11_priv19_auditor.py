@@ -11,7 +11,7 @@ SCRIPT = pathlib.Path(__file__).with_name("auditor_inside.py").read_text()
 
 def review(user, engine, **answer):
     case = json.dumps({"event": new_id("evt"), "user": user, "engine": engine, **answer})
-    out = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
+    out = subprocess.run(["docker", "compose", "-p", PROJECT, "run", "--rm", "--no-deps", "-T", "auditor", "python", "-", case],
                          cwd=STACK, input=SCRIPT, capture_output=True, text=True, timeout=180)
     if out.returncode:
         raise RuntimeError(out.stderr[-600:])

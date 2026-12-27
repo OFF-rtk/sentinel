@@ -109,7 +109,7 @@ flowchart LR
 | | |
 |---|---|
 | **Tech** | Polling: the page asks `/api/logs` every 2 seconds |
-| **Function** | Summaries of the newest 25 audit records, or of the newest 25 that wait for a person. |
+| **Function** | Summaries of the newest 25 audit records, or of 25 that wait for a person, blocks first. |
 | **UX** | New logs appear in the stack; clicking one opens its investigation. |
 
 ## Core Features
@@ -119,18 +119,18 @@ flowchart LR
   hashes (scrypt) are in the `dashboard` schema. Nobody can sign up.
 - **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`) and the role `admin`. `app/(analyst)/layout.tsx` checks both, from the cookie and the
-  database only. **Data routes** check both themselves.
+- **Pages** need a session (`proxy.ts`) and the role `admin`. `app/(analyst)/layout.tsx` shows "Access denied" to
+  other roles; a viewer can get around that, but then sees an empty page. **Data routes** check both themselves: they protect the data.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
   tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts
-  of its own, so strangers can't use them up. **Limit**: an analyst on a new browser still shares the attempts with strangers.
+  of its own at that account, so strangers can't use them up. At any other account it counts as a stranger. **Limit**: an analyst on a new browser still shares the attempts with strangers.
 - The only login addresses open to the outside are `sign-in/email` and `sign-out`.
 
 ### Live feed
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
   (`sentinel_dashboard`: audit records and traces are read-only).
-- `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, of those that wait for
-  a person. `GET /api/logs/<event id>`: one record, the steps of its review and its result. A record over 100,000 characters
+- `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that
+  wait for a person, the engine's blocks first and then the newest, with the total. `GET /api/logs/<event id>`: one record, the steps of its review and its result. A record over 100,000 characters
   is sent as its summary and its first 20,000 characters.
 - **Any value can be shown**: one that isn't a text appears as JSON. If a page still fails, an error page takes its place.
 - **Risk**: from 0 to 1. Above 0.5 a record is marked in red.
