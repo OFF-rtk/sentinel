@@ -10,12 +10,12 @@ Traceback (most recent call last):
 AssertionError: 'ALLOW' == 'ALLOW'
 
 ----------------------------------------------------------------------
-Ran 1 test in 5.884s
+Ran 1 test in 7.723s
 
 FAILED (failures=1)
     windows learned by the owner's model: 120
     control: owner asks: ALLOW
-    control: stranger asks for a withdrawal straight away: ["CHALLENGE", 0.5176194964459121]
+    control: stranger asks for a withdrawal straight away: ["CHALLENGE", 0.5227650628766253]
     15 page views without a device ID: {"ALLOW": 15}
-    then the stranger asks for a withdrawal, own device: ["ALLOW", 0.013638695418304278]
+    then the stranger asks for a withdrawal, own device: ["ALLOW", 0.018994351372833278]
     devices now known for the owner: ["owners_device"]

@@ -659,7 +659,7 @@ developer), **Open** (not decided).
 - **What follows a device** (user and device together): CHALLENGE instead of ALLOW, for 24 hours after a block and until the strikes of earlier
   sessions have faded. **Never a block**: only a session's own strikes block it. *Rejected*: following the user (the lockout again); following the
   device for all users (a shared computer); starting a new session with the old strikes, as this PR first did (its review showed the owner
-  blocked by two sessions that named their device, P-062); starting it just below 3 (one accident of the owner's own would block).
+  blocked by two sessions that named their device, P-062); starting it just below 3 (one more accident of the owner's own would block).
   *The price*: someone who starts new sessions is asked for proof each time, but blocked only for what the new one does.
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
 - **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis

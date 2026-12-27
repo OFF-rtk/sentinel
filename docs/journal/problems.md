@@ -197,7 +197,7 @@ Entry format:
 - **Why it matters**: this is attack level L4. Commercial products have the same problem and only make it expensive.
 - **Fixed in issue 21** (`8d48b77`): the app's backend is the only caller and starts every session (D-055, which replaces the signed
   batches planned first). A caller can't name its own session, and another user or device in one is refused.
-- **Fixed in issue 22** (`ca94817`): a new session on the same device starts with the strikes, and is strict for 24 hours after a block.
+- **Fixed in issue 22** (`ca94817`): a new session on the same device is strict: for 24 hours after a block, and until earlier strikes fade.
 - **Still open**: good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
   periods regardless.
 
@@ -295,9 +295,25 @@ Entry format:
   ask without limit, and each try wrote a BLOCK record for review (PRIV-26). A repeated question got its old answer and a second record.
 - **Cause**: the ban was a Redis key with the user's ID. The half strike was added to a copy of the session that nobody saved. The mouse processor
   dropped every step over 8 px/ms, and the rule looked for more than 9.
-- **Fix**: a block belongs to a session and is saved with its record; strikes follow the user's device (D-057, D-065).
+- **Fix**: a block belongs to a session and is saved with its record; what follows the user's device asks for proof (D-057, D-065, P-062).
 - **Limit**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours.
 - **Lesson**: before punishing, ask who could have caused this, and who pays for it.
+
+## P-062: The first fix of the lockout still let others block the owner
+- **Status**: Fixed in PR 38 (`f68afc1`; verified by `test_sessions_that_name_the_owners_device_never_get_the_owner_blocked` and the attack test for PRIV-8)
+- **Found**: 2026-12-28, by the review of PR 38, by running it. The last two ways below: by the agent, looking for more after the review.
+- **What we saw**: the owner's next three logins were BLOCK after two sessions got blocked that named the owner's device, and after one that only
+  skipped batch numbers 20 times (`9822a91`). Now: CHALLENGE.
+- **Cause**: a new session started with the strikes of earlier ones on its device, and 3 strikes block. One of the PR's own tests even asked for that BLOCK,
+  while the decision said "never a block". Two more ways to the same end: batches refused for the limit per user, which a stranger can use up, counted as
+  skipped (4 strikes in the test, with the refusals forced; a real flood that refused 267 of 400 batches gave none); and Redis keeps 20 known devices and
+  drops any of them, after which strange typing on the owner's own device could block.
+- **Fix**: only a session's own strikes block it; those of earlier sessions ask for proof until they fade. Refused batches are no skipped ones. A device
+  missing in Redis is looked up in Postgres. The guide's client no longer uses up a batch number without an answer (three short outages gave strikes).
+- **Still open**: with Redis away a blocked session gets CHALLENGE instead of BLOCK (issue 25). On a device the owner never used, typing can block, and
+  the typing model learns from everyone's sessions (issue 23). When issue 23 saves the last location, another session can set it: impossible travel
+  must then stay too weak to block together with one other sign.
+- **Lesson**: write the rule ("nothing in another session blocks the owner") as a test, not only the cases one thought of.
 
 ## P-061: The new rule for cursor jumps took a real person for a robot
 - **Status**: Fixed before the PR (verified by `test_the_recorded_person_never_jumps`)
