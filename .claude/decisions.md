@@ -666,7 +666,7 @@ developer), **Open** (not decided).
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
 - **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis
   dropped is looked up in Postgres. A strict device only turns ALLOW into CHALLENGE; the session's mode and trust stay, because they also set the limit
-  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop). What a session may still do to others is in D-066.
+  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop; since D-066 no risk alone blocks). What a session may still do to others is in D-066.
 - **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
   rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
 - **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could
@@ -702,8 +702,17 @@ developer), **Open** (not decided).
   waits; what was typed before a proof is dropped. *Rejected*: learning from challenged typing "to know the user sooner" (PRIV-24).
   *Known limit*: at the owner's proven device, a model under 100 windows learns from anyone (P-072).
 - **The last place is kept per device for 25 hours, in Redis.** *Rejected*: per user (two devices in two places are no travel); Postgres (it is only a hint).
-  From a place that a session without its own proof saved, travel only asks for proof: a copied device number must not get the owner blocked at home. *Rejected*: saving
-  the place only with a proof (then nobody with a copied number would seem to travel once the owner's last proof is a day old).
+  *Rejected*: saving the place only with a proof (then nobody with a copied number would seem to travel once the owner's last proof is a day old).
+- **Impossible travel asks for proof and never counts towards a BLOCK** (P-077). Replaces in D-065: it was one of the signs of which two block. An owner on a touch screen whose
+  address moved has both signs in every login and could never type a code. *Rejected*: counting only a place that a proven session saved, as this PR did for a while (the
+  owner's own place locks them out just the same). *The price*: a far-away stranger with a copied number who clicks without movement gets CHALLENGE, no BLOCK.
+- **On a strict device, one code is enough for a login.** *Chosen for the developer by the coordinator, 2026-12-28; the developer has to confirm it*, because they want one code, typed
+  once. Before: a code every 5 minutes, 10 an hour, for 24 hours. The device stays strict for every other login. *The price*: whoever takes over that login after the code is
+  no longer asked every 5 minutes, but judged as on any known device; and a login proven before the block isn't asked at all. *Rejected*: lifting strict for the whole
+  device after a code (the owner's code would let the stranger in too).
+- **For the developer to choose: may a jump and clicks without movement still block together?** They are the last pair, and a person can cause both (P-078). *The other way*: they only ask
+  for proof. The bot that does it then gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict. The agent recommends that way. The same question, for M3: a cursor pushed
+  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue.
 - **A proof ends a jump of the cursor**, also one in the 5 minutes it covers (P-074). *Rejected*: keeping it (10 codes an hour for one jump); forgetting all mouse evidence (a
   robot's line would be answered too).
 - **Models learned before this version are set aside**, and every user's start again (P-073). *Rejected*: keeping them (a stranger may have taught them, and the owner can't correct

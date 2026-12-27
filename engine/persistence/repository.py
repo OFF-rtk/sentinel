@@ -36,7 +36,6 @@ SAVE_DEVICE = """
 class Place(NamedTuple):
     coords: Tuple[float, float]
     seen_at: float  # seconds, by the engine's clock
-    proven: bool  # Saved by a session with a proof of its own
 
 
 class SentinelStateRepository:
@@ -80,14 +79,14 @@ class SentinelStateRepository:
         data = self.client.get(self._place_key(user_id, device_id))
         if not data:
             return None
-        lat, lon, seen_at, proven = json.loads(data)  # type: ignore[arg-type]
-        return Place((lat, lon), seen_at, proven)
+        lat, lon, seen_at = json.loads(data)  # type: ignore[arg-type]
+        return Place((lat, lon), seen_at)
     
-    def last_place(self, user_id: str, device_id: str, coords: Tuple[float, float], proven: bool) -> Dict[str, Optional[Tuple[int, str]]]:
+    def last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> Dict[str, Optional[Tuple[int, str]]]:
         """What to store for this device's last place: the key, its seconds and its value."""
-        return {self._place_key(user_id, device_id): (self.PLACE_TTL, json.dumps([*coords, time.time(), proven]))}
+        return {self._place_key(user_id, device_id): (self.PLACE_TTL, json.dumps([*coords, time.time()]))}
     
-    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float], proven: bool = False) -> None:
+    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> None:
         """Raises RedisError."""
-        for key, value in self.last_place(user_id, device_id, coords, proven).items():
+        for key, value in self.last_place(user_id, device_id, coords).items():
             self.client.setex(key, *value)  # type: ignore[misc]

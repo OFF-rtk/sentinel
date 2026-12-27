@@ -1,10 +1,11 @@
 """How often are people asked for a code, in the order of the guide: work, ask, and prove when asked? Run by hand, from engine/:
 
-    PYTHONHASHSEED=0 .venv/bin/python tests/replay/visits.py owner <events per batch> <events per question> | others <keys per session> | jump
+    PYTHONHASHSEED=0 .venv/bin/python tests/replay/visits.py owner <events per batch> <events per question> | others <keys per session> | jump | honest
 
 owner    a new account, the recorded person types the same text in 6 visits, the first part of it before the first proof
 others   8 made-up typists at that owner's device, 8 sessions each, one question at the end of a session
 jump     an hour of ordinary mouse use on a known device with a question every 2 minutes, and jumps of the cursor
+honest   what a person can do with a mouse, a keyboard or a touch screen that may end in a BLOCK, on a known device
 
 Storage is in memory and the clock is fixed. One recording and made-up people: examples, no rates.
 """
@@ -131,6 +132,35 @@ def jump(client):
         print(f"  {name}: {person.codes} codes | {seen}")
 
 
+def honest(client):
+    """Enter presses or taps (clicks without movement) with one jump of the cursor, and the cursor pushed along the edge of the screen."""
+    def ask(name, *batches):
+        Visit(client, name).prove()
+        run_engine.Clock.now += 3600
+        person = Visit(client, name)
+        for events in batches:
+            person.send("mouse", events)
+        return person.ask_and_prove()[0]
+
+    print("On a known device, one question. A, C, B: ALLOW, CHALLENGE, BLOCK")
+    for count in range(1, 6):
+        rng = random.Random(count)
+        near = curve(rng, 12)
+        jumps = [*near[:-1], {"x": near[0]["x"] + 1900, "y": near[0]["y"], "event_type": "MOVE", "timestamp": near[-2]["timestamp"] + 5}]
+        presses = [{"x": 200, "y": 200, "event_type": "CLICK", "timestamp": n * 400} for n in range(count)]
+        print(f"  {count} clicks without movement: alone {ask(f'presses{count}', presses)}, with one jump {ask(f'both{count}', presses, jumps)}")
+    for length in (250, 350, 600, 1000):
+        for wobble in (0, 1):
+            got = ""
+            for seed in range(5):
+                rng, y, at, line = random.Random(seed), 0.0, 0, []
+                while y < length:
+                    y, at = y + max(3, rng.gauss(18, 9)), at + rng.choice((15, 16, 17, 18, 24))
+                    line.append({"x": max(0, round(rng.gauss(0, wobble))), "y": round(y), "event_type": "MOVE", "timestamp": at})
+                got += ask(f"edge{length}_{wobble}_{seed}", [*line, {**line[-1], "event_type": "CLICK", "timestamp": at + 120}])
+            print(f"  {length} px down, uneven steps, {'x moves by about a pixel' if wobble else 'x always 0, the edge of the screen'}: {got}")
+
+
 if __name__ == "__main__":
     run_engine.install_fakes("fake", tables)
     run_engine.use_fake_database("fake", tables)
@@ -139,4 +169,4 @@ if __name__ == "__main__":
 
     logging.disable(logging.CRITICAL)
     with TestClient(engine.app, raise_server_exceptions=False, headers=run_engine.KEY) as http:
-        {"owner": owner, "others": others, "jump": jump}[sys.argv[1]](http, *sys.argv[2:])
+        {"owner": owner, "others": others, "jump": jump, "honest": honest}[sys.argv[1]](http, *sys.argv[2:])

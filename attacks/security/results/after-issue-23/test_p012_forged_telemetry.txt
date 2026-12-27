@@ -7,7 +7,7 @@ test_events_made_by_a_script_do_not_get_a_withdrawal_allowed (__main__.ForgedTel
 test_new_session_id_does_not_clear_a_block (__main__.ForgedTelemetry.test_new_session_id_does_not_clear_a_block) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 1.937s
+Ran 6 tests in 1.062s
 
 OK
     events and a question in a session nobody started: [404, 404]

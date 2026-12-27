@@ -37,7 +37,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Files**: `test_p012_forged_telemetry.py`, `results/p012-output.txt`, `p012.md`
 - **After the fix**: **still open** for someone who is logged in to the app. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. A session ID of one's own making gets 404, another user or device in a session 403 (two new tests). Invented events in a session the app started: still 10 of 10 ALLOW. The 4th try in a new session: still CHALLENGE.
 - **After issue 22**: the second part is closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. The test changed: three tries without typing are no longer punished, so it gets a session blocked first, and then types well in a new one on the same device. Before (`before/`, on `2b4f156`): ALLOW. Now: CHALLENGE. Invented events: still 10 of 10 ALLOW.
-- **After issue 23**: Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. Invented events: 0 of 10 ALLOW, all CHALLENGE, because a new account's device has no proof. **Only moved**: someone logged in on a proven device can still send invented events, and the engine can't tell.
+- **After issue 23**: Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. Invented events: 0 of 10 ALLOW, all CHALLENGE, because a new account's device has no proof. **Only moved**: someone logged in on a proven device can still send invented events, and the engine can't tell.
 
 ### PRIV-17: skipping batch numbers costs nothing
 - **What we did**: sent batch 1, then batch 15.
@@ -60,7 +60,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: treat a missing device ID as an unknown device, and never save a device without a passed extra check.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
 - **After the fix**: closed for the device, open for the action. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. A session started without a device still got 15 ALLOW and trust 0.9 without one. The unknown device is then refused (403) and not saved as known. But the takeover test (PRIV-35) goes on without a device and is allowed: issue 23.
-- **After issue 23**: closed. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. 15 questions without a device ID: 15 CHALLENGE, trust 0.0. Only the owner's device is known.
+- **After issue 23**: closed. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. 15 questions without a device ID: 15 CHALLENGE, trust 0.0. Only the owner's device is known.
 
 ### PRIV-35: asking right after typing gets past the typing check
 - **What we did**: on 10 accounts, a stranger and a bot typed and asked at once, with the owner's device ID.
@@ -71,7 +71,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: with too little evidence, challenge instead of allowing, and don't learn from it.
 - **Files**: `test_trained_by_stranger_priv04_priv05.py`, `results/trained-by-stranger-output.txt`, `trained-by-stranger-priv04-priv05.md`
-- **After the fix**: closed as tested. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. The owners prove their device; the strangers here use that same device. Asking at once: stranger 0 of 10, bot 0 of 10. After 21 seconds: 0 and 0, the owner 10 of 10 (before: 2). 20 rounds of a stranger's typing taught the models nothing. These models have 362 to 399 windows. **Open for a young model**: see "One real recording" below.
+- **After the fix**: closed as tested. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. The owners prove their device; the strangers here use that same device. Asking at once: stranger 0 of 10, bot 0 of 10. After 21 seconds: 0 and 0, the owner 10 of 10 (before: 2). 20 rounds of a stranger's typing taught the models nothing. These models have 362 to 399 windows. **Open for a young model**: see "One real recording" below.
 
 ### PRIV-20 with PRIV-35: taking over an account
 - **What we did**: a stranger with their own device and typing asked for a withdrawal straight away, then in a new session after 15 questions without a device ID. First on 1 account, then on 10 new ones with 10 different made-up strangers.
@@ -83,7 +83,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: the fixes of PRIV-20 and PRIV-35.
 - **Files**: `test_priv20_priv35_takeover.py`, `results/priv20-priv35-takeover-output.txt`, `test_takeover_10_accounts.py`, `results/takeover-10-accounts-output.txt`, the takeover video
 - **After the fix**: **still open** (issue 23). Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. The stranger can no longer name their device in the middle of the session, so it is not saved as known. They just go on without a device: still 10 of 10 allowed.
-- **After issue 23**: closed for a stranger on their own device. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. 0 of 10 allowed after the 15 questions, 0 of 150 pages allowed, no device saved. The controls: the owner 10 of 10, the stranger straight away CHALLENGE 10 of 10. The owners pass the app's proof once, the strangers don't.
+- **After issue 23**: closed for a stranger on their own device. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. 0 of 10 allowed after the 15 questions, 0 of 150 pages allowed, no device saved. The controls: the owner 10 of 10, the stranger straight away CHALLENGE 10 of 10. The owners pass the app's proof once, the strangers don't.
 
 ### PRIV-23: keys pressed but never released count as typing
 - **What we did**: a new user pressed 50 keys without releasing any.
@@ -139,7 +139,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
   sessions.
 - **Expected**: the owner is allowed. The test asks no more than that; what the stranger does is only printed.
 - **Before issue 23** (`results/after-issue-22/`): owner ALLOW, stranger CHALLENGE, bot CHALLENGE. The stranger's typing was learned: 80 → 320 windows, and then they were allowed.
-- **After issue 23**: Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. Owner ALLOW, **stranger ALLOW**, bot CHALLENGE. The stranger's typing is still learned: 80 → 327 windows. **Open** (P-072): typing is judged only from 100
+- **After issue 23**: Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. Owner ALLOW, **stranger ALLOW**, bot CHALLENGE. The stranger's typing is still learned: 80 → 327 windows. **Open** (P-072): typing is judged only from 100
   windows on, and until then the engine trusts whoever uses the proven device.
 
 ### PRIV-4: it never learns who the user is
@@ -151,7 +151,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high: no identity check took part in any result here.
 - **Suggested fix**: create the identity model before the typing windows are cleared.
 - **Files**: `test_trained_by_stranger_priv04_priv05.py`, `results/trained-by-stranger-output.txt`, `trained-by-stranger-priv04-priv05.md`
-- **After the fix**: closed. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. 20 normal questions: 20 ALLOW, 1 identity model stored. Whether it tells people apart is not shown by any test.
+- **After the fix**: closed. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. 20 normal questions: 20 ALLOW, 1 identity model stored. Whether it tells people apart is not shown by any test.
 
 ### PRIV-24: a failed challenge still teaches the engine
 - **What we did**: an unknown device sent one batch of 20 windows and was challenged 3 times.
@@ -162,7 +162,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium to high.
 - **Suggested fix**: learn only after an ALLOW or a passed extra check, and only once.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: closed. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. 3 challenges, 0 windows learned.
+- **After the fix**: closed. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. 3 challenges, 0 windows learned.
 
 ## Locking out the wrong people
 
@@ -221,7 +221,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: save the last place after an ALLOW, under its own key, or remove the signal.
 - **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `p013-priv02-priv18.md`
-- **After the fix**: closed for the saved place. Issue 23, code `ea050d1` and `8d59ab9`, run on `46723e4`, `results/after-issue-23/`. After an ALLOW from an address in London (MaxMind's test file) its place is stored for that device. That the travel then asks for proof is tested in `engine/tests/test_proof.py`.
+- **After the fix**: closed for the saved place. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. After an ALLOW from an address in London (MaxMind's test file) its place is stored for that device. That the travel then asks for proof is tested in `engine/tests/test_proof.py`.
 
 ## Hiding from the log and the review
 

@@ -116,7 +116,8 @@ def ban(user):
 
 def forget_blocks(user):
     """Clears what an earlier step of a test left behind, so that it can't decide the next step."""
-    redis("DEL", f"blacklist:{user}", *("STRIKES:" + hashlib.sha256(json.dumps([user, d]).encode()).hexdigest()
+    redis("DEL", f"blacklist:{user}", *(key + hashlib.sha256(json.dumps([user, d]).encode()).hexdigest()
+                                        for key in ("STRICT:", "STRIKES:")  # its name before the review of PR 38
                                         for d in ("demo_laptop", "owners_device", "strangers_device", "other_device")))
     if _has_blocks():
         sql(f"DELETE FROM engine.blocks WHERE user_id='{user}'")

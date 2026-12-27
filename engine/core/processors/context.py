@@ -70,7 +70,6 @@ class NavigatorContextProcessor:
         
         return {
             "geo_velocity_mph": self._calc_geo_velocity(last, place["coords"], time.time()),
-            "last_place_proven": bool(last and last.proven),
             "policy_violation": self._calc_policy_violation(
                 request.user_session.role,
                 request.business_context.resource_target

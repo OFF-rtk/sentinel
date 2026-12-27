@@ -58,14 +58,14 @@ WEIGHTS = {
     "CHALLENGE": {"keyboard": 0.85, "mouse": 1.00, "navigator": 1.00},
 }
 
-# Base thresholds by mode
+# Base thresholds by mode. A risk from here on asks for proof; no risk alone blocks
 THRESHOLDS = {
-    "NORMAL": {"allow": 0.50, "challenge": 0.85},
-    "CHALLENGE": {"allow": 0.40, "challenge": 0.75},
+    "NORMAL": {"allow": 0.50},
+    "CHALLENGE": {"allow": 0.40},
 }
 
 # Trusted session
-TRUSTED_THRESHOLDS = {"allow": 0.60, "challenge": 0.92}
+TRUSTED_THRESHOLDS = {"allow": 0.60}
 TRUSTED_THRESHOLD = 0.75
 TRUSTED_HYSTERESIS_ALLOWS = 3
 TRUSTED_HYSTERESIS_TIME = 10.0
@@ -393,7 +393,7 @@ class SentinelOrchestrator:
             self.model_store.load_model(payload.request_context.user_id, ModelType.HST)  # raises, unless it was replaced since
             session.damaged_model = False
         fresh_proof = session.proven_at > 0 and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
-        strict = (strict or time.time() * 1000.0 < session.strict_until) and not fresh_proof
+        strict = (strict or time.time() * 1000.0 < session.strict_until) and not session.proven_at
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -529,15 +529,12 @@ class SentinelOrchestrator:
         # ===== Decision =====
         # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session.
         # An unknown device is missing proof and no sign. Neither is strange typing: the owner may have another keyboard or a phone,
-        # and is asked for proof, never blocked (D-066). Nor is travel from a place that a session without its own proof saved:
-        # someone who copied the device's name could move the place, and the owner at home would seem to travel.
+        # and is asked for proof, never blocked (D-066). Nor is impossible travel: on a touch screen every tap is a click without
+        # movement, so an owner whose address moved would be blocked in every login, before they can type a code (P-077).
         normal = WEIGHTS["NORMAL"]
         signs = {
             "clicks_without_movement": teleportation_risk * normal["mouse"],
             "mouse_jump": float(mouse_state.only_jumped) * normal["mouse"],
-            "impossible_travel": nav_metrics["last_place_proven"] * normal["navigator"]
-            * min(nav_metrics["geo_velocity_mph"] / NavigatorPolicyEngine.MAX_VELOCITY, 1.0),
-            "robot_mouse": robot_mouse * normal["mouse"],
         }
         agreeing = sorted(name for name, sign_risk in signs.items() if sign_risk >= THRESHOLDS["NORMAL"]["allow"])
         
@@ -550,8 +547,8 @@ class SentinelOrchestrator:
         if not session.proven_at and self._nothing_came(keyboard_state, mouse_state):
             missing.append("no_input")
         clean = not missing and final_risk < thresholds["allow"]
-        # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because they also set
-        # the limit for a BLOCK, and strict can come from someone else's session (US1/4)
+        # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because
+        # strict can come from someone else's session (US1/4)
         only_strict = strict and clean
         if strict:
             clean = False
@@ -560,9 +557,9 @@ class SentinelOrchestrator:
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
         
-        if len(agreeing) >= 2 or robot_mouse * weights["mouse"] >= thresholds["challenge"]:
+        if len(agreeing) >= 2:
             decision, only_strict = SentinelDecision.BLOCK, False
-            block_reason = ", ".join(agreeing) or "robot_mouse"
+            block_reason = ", ".join(agreeing)
         elif clean or fresh_proof:
             decision = SentinelDecision.ALLOW
         else:
@@ -818,7 +815,7 @@ class SentinelOrchestrator:
             coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
             device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
             if coords and device_id:
-                last_place = self.context_processor.repo.last_place(user_id, device_id, coords, proven=session.proven_at > 0)
+                last_place = self.context_processor.repo.last_place(user_id, device_id, coords)
         
         # Persist audit fields
         session.last_decision = decision.value

@@ -153,13 +153,11 @@ assert 0.0 <= result.risk <= 1.0  # Always bounded
 
 ### Decision Thresholds
 
-Without a fixed rule, a trusted session or a cold start, in NORMAL mode (all limits:
+No risk alone gives a BLOCK. Without a fixed rule, two signs that agree, a trusted session or a cold start, in NORMAL mode (all limits:
 [decision-engine.md](decision-engine.md)):
 
 ```python
-if result.risk >= 0.85:
-    assert result.decision == SentinelDecision.BLOCK
-elif result.risk >= 0.50:
+if result.risk >= 0.50:
     assert result.decision == SentinelDecision.CHALLENGE
 else:
     assert result.decision == SentinelDecision.ALLOW

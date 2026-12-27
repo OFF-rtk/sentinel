@@ -26,13 +26,24 @@ Entry format:
   So the stroke is judged without its first part. `v2.1` did the same.
 - **Fix**: none yet. Adding the kept events changes strokes, scores and possibly decisions, so it needs measuring first.
 
+## P-078: An honest person can still cause a BLOCK with the mouse
+- **Status**: Open. A choice for the developer (D-066); M3 measures how often real people do it.
+- **Found**: 2026-12-28, agent, looking through all reasons for a BLOCK after P-077.
+- **What we saw** (`engine/tests/replay/visits.py honest`, `d5e4bb2`, made-up events, on a known device):
+  - 2 clicks without movement (Enter on a button, or taps) and one jump of the cursor in the same login: BLOCK. Either alone: CHALLENGE. A jump can come from a page that hung, a
+    remote desktop, or Windows moving the cursor to a button.
+  - The cursor pushed 350 pixels or more along the edge of the screen: 15 of 15 BLOCK, because the line is perfectly straight. If it moves sideways by a pixel: 0 of 15.
+- **Cause**: the rules ask "can a hand do this?", and forget what a screen, a keyboard or another program adds. Both rules are older than issue 23 (D-065 and the straight line of `v2.1`).
+- **How bad**: this login ends and the device is strict for 24 hours. The next login gets in with one code, so it is no lockout for good, unless the person does it again.
+- **Fix**: none yet. Possible: let the pair ask for proof, as travel does now; and don't judge a line in which x or y never changes. A bot that jumps and clicks would then get CHALLENGE for ever, no ALLOW.
+
 ## P-072: At the owner's own device, a stranger can still teach a young model
 - **Status**: Open. M3 measures how much typing a model needs; M4 can change the rule.
 - **Found**: 2026-12-28, by the agent of issue 23, in the printed lines of an attack test that passes (`attacks/security/results/after-issue-23/test_real_recording.txt`).
 - **What we saw**: the owner's model had 80 windows. A made-up stranger on the same, proven device got ALLOW, and 10 more sessions of their typing were learned: 80 → 327
   windows. Before issue 23 it was 80 → 320, but the stranger's first question got a CHALLENGE.
 - **Cause**: a model judges only from 100 windows on, because a score needs others to be compared with. Until then the proven device is the only evidence.
-- **How bad**: it needs the owner's own device and login, early on. From any other device nothing is learned. With 362 to 399 windows, 20 rounds of a stranger's typing taught nothing.
+- **How bad**: it needs the password and the owner's own device, or only a copy of its number, early on. From any other device nothing is learned. With 362 to 399 windows, 20 rounds of a stranger's typing taught nothing.
 - **Fix**: none yet. Possible: learn only in a session that has a proof of its own until the model has 100 windows. That asks new users for a code in several sessions. Measured by the reviewer of PR 40
   and written down as a choice for the developer in D-066.
 - **After an update to this version it holds for everybody** until they have typed about 550 keys, because old models are set aside (P-073).
@@ -355,6 +366,16 @@ Entry format:
 - **Fix**: a proof makes the engine forget the jump. Strokes keep their score: a robot's line still blocks after a proof.
 - **Lesson**: "the proof answers it" must also say for how long the question stays.
 
+## P-077: An owner on a touch screen whose address changed was locked out of their own device
+- **Status**: Fixed in PR 40 (`d5e4bb2`), verified by `test_an_owner_who_moved_is_never_blocked`.
+- **Found**: 2026-12-28, by the second review of PR 40, by running it.
+- **What we saw**: the owner proves a phone at home, then only taps from an address 3,000 miles away (mobile data, a VPN): 7 of 7 logins in 8 hours BLOCK. At 300 miles the first
+  hour. Before issue 23 it was a CHALLENGE. Now every login gets a CHALLENGE, and ALLOW after the code.
+- **Cause**: two signs that agree are a BLOCK (D-065). A tap always looks like a click without movement, and issue 23 made "impossible travel" work for the first time. So the owner had
+  both signs in every login. A BLOCK comes before any code, a proof doesn't end one, and the last place moves only after an ALLOW, so nothing could end it.
+- **Fix**: travel asks for proof and never counts towards a BLOCK. *Price*: a far-away stranger with a copied device number who clicks without movement gets CHALLENGE instead of BLOCK. Still no ALLOW.
+- **Lesson**: P-075 asked "can the owner cause this sign?" for typing only. The question belongs to every *pair* of signs, and most of all when a sign that never worked is repaired.
+
 ## P-075: Typing could block the owner on a new device, and a stranger could move their last place
 - **Status**: Fixed in PR 40, verified by `test_an_owner_who_types_strangely_on_a_new_device_is_never_blocked` and `test_a_copied_device_name_does_not_move_the_owner`.
 - **Found**: 2026-12-28, when the rule of P-062 ("nothing in another session blocks the owner") was checked against PR 40.
@@ -363,6 +384,7 @@ Entry format:
   blocked the owner at home.
 - **Cause**: typing was still treated as evidence against the person, although P-039 had shown how weak it is. The last place was saved after every ALLOW on a known device.
 - **Fix**: typing asks for proof and never blocks. Travel counts towards a BLOCK only from a place that a session with its own proof saved; from any other it asks for proof.
+  That was not enough: see P-077.
   *Price*: a typing bot on an unknown device is no longer blocked. It gets CHALLENGE for ever, and nothing it types is learned.
 - **Lesson**: ask of every sign: can the owner cause it, and can someone else cause it for them?
 

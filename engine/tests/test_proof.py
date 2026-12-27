@@ -199,13 +199,28 @@ def test_a_proof_does_not_answer_a_block(client):
     assert session.decision() == "BLOCK"
 
 
-def test_a_strict_device_is_allowed_after_a_proof_and_stays_strict(client, later):
+def test_on_a_strict_device_one_code_is_enough_for_a_login(client, later):
+    """One code per login, not one every 5 minutes. The device itself stays strict: the next login there is asked again."""
     user = new_id("user")
     assert App(client, user).send("mouse", line()).decision() == "BLOCK"
-    session = proven(client, user).like_a_person()
-    assert session.decision() == "ALLOW"
+    for _ in range(2):
+        session = App(client, user).like_a_person()
+        assert session.decision() == "CHALLENGE"
+        assert prove(session).status_code == 204
+        for _ in range(6):
+            assert session.decision() == "ALLOW"
+            later(10 * MINUTE)
+            session.send("mouse", moves())
+    assert App(client, user).like_a_person().decision() == "CHALLENGE"
+
+
+def test_a_session_with_a_proof_goes_on_when_someone_elses_is_blocked_under_the_same_device(client, later):
+    user = new_id("user")
+    home = proven(client, user).like_a_person()
     later(6 * MINUTE)
-    assert session.decision() == "CHALLENGE"
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+    assert home.decision() == "ALLOW"
+    assert App(client, user).like_a_person().decision() == "CHALLENGE"  # the stranger's next login
 
 
 def test_a_proof_makes_a_strict_device_known(client, later):
@@ -223,10 +238,11 @@ def test_a_proof_makes_a_strict_device_known(client, later):
 
 @pytest.mark.parametrize("events", [[], [("mouse", moves())], [("keyboard", typing(150))], [("keyboard", typing(150)), ("mouse", moves())]],
                          ids=["nothing", "mouse", "keyboard", "both"])
-def test_a_strict_device_gets_no_allow_without_a_fresh_proof(client, later, events):
-    """Whatever would have been an ALLOW: ordinary use, a password manager, a session whose own proof is older than 5 minutes."""
+def test_a_strict_device_gets_no_allow_in_a_login_without_a_proof(client, later, events):
+    """Whatever would have been an ALLOW: ordinary use, a password manager. A login that ran before the block is no exception."""
     user = new_id("user")
-    old = proven(client, user).send("mouse", moves())
+    proven(client, user)
+    old = App(client, user).send("mouse", moves())
     assert old.decision() == "ALLOW"
     assert App(client, user).send("mouse", line()).decision() == "BLOCK"
     later(6 * MINUTE)
@@ -495,7 +511,7 @@ def test_a_session_saved_by_the_version_before_goes_on(client):
 # --- After the review of PR 40 ------------------------------------------------------------------------
 
 def test_a_copied_device_name_does_not_move_the_owner(client, later, place):
-    """He may cost the owner a code. But "impossible travel" from a place he set never completes a BLOCK together with another sign."""
+    """They may cost the owner a code, never a BLOCK."""
     user = new_id("user")
     assert proven(client, user).send("mouse", moves()).decision() == "ALLOW"
     place[0] = MILTON
@@ -509,12 +525,32 @@ def test_a_copied_device_name_does_not_move_the_owner(client, later, place):
     assert home.decision() == "ALLOW"
 
 
-def test_travel_from_a_proven_place_and_another_sign_are_a_block(client, later, place):
+@pytest.mark.parametrize("miles", [300, 3000])
+@pytest.mark.parametrize("sign", ["taps", "a jump"])
+def test_an_owner_who_moved_is_never_blocked(client, later, place, miles, sign):
+    """A touch screen: every tap comes without movement. Mobile data or a VPN: the address is somewhere else. Both are the owner."""
     user = new_id("user")
-    assert proven(client, user).send("mouse", moves()).decision() == "ALLOW"
-    place[0] = MILTON
-    later(MINUTE)
-    assert App(client, user).send("mouse", enter_clicks()).decision() == "BLOCK"
+    assert proven(client, user, "phone").send("mouse", moves()).decision() == "ALLOW"
+    place[0] = (LONDON[0], LONDON[1] + miles / 43.0)  # a degree of longitude at London is about 43 miles
+    for login in range(3):
+        later(20 * MINUTE)
+        phone = App(client, user, "phone").send("mouse", enter_clicks() if sign == "taps" else jump())
+        assert phone.decision() == "CHALLENGE"
+        assert phone.strikes() == 0
+        if login:  # the first time the owner gives up
+            assert prove(phone).status_code == 204
+            assert phone.decision() == "ALLOW"
+
+
+def test_a_jump_and_clicks_without_movement_block_one_login_and_not_the_next(client):
+    """The only two signs that still add up to a BLOCK. A person can cause both, so the way back in must stay open (D-066)."""
+    user = new_id("user")
+    proven(client, user)
+    assert App(client, user).send("mouse", jump()).send("mouse", enter_clicks(4)).decision() == "BLOCK"
+    again = App(client, user).send("mouse", enter_clicks(4))
+    assert again.decision() == "CHALLENGE"
+    assert prove(again).status_code == 204
+    assert again.decision() == "ALLOW"
 
 
 @pytest.mark.parametrize("device", ["new_phone", None, ""], ids=["new device", "no device", "empty device"])

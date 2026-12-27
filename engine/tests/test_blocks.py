@@ -645,7 +645,7 @@ def test_refused_requests_do_not_use_up_the_limit(client):
 
 def test_every_reason_is_in_the_docs():
     code = (REPO / "engine" / "core" / "orchestrator.py").read_text()
-    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|mouse_jump|clicks_without_movement|impossible_travel)"', code))
-    assert len(reasons) == 6
+    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|mouse_jump|clicks_without_movement)"', code))
+    assert len(reasons) == 5
     docs = (REPO / "engine" / "docs" / "decision-engine.md").read_text()
     assert not [r for r in reasons if f"`{r}`" not in docs]
