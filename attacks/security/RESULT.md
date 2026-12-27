@@ -90,7 +90,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: count only complete keystrokes as typing.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 50 keys pressed and none released: CHALLENGE, 0 windows learned. Only moved, not closed: typing that gives no window is not judged at all, so a bot can leave out key ups, or send no typing (P-041, issue 23).
 
 ### PRIV-28: a date in the future wipes a bad typing score
 - **What we did**: typing with score 1.0, then a good batch dated 1 hour ahead.
@@ -101,7 +101,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low.
 - **Suggested fix**: use the server's clock.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. For three people, a batch dated an hour ahead leaves the bad score at 1.0, the same as with the right date. The last window alone scores 0.33 to 0.41. This test was replaced in issue 19 (`d422d57`), so it ran again on `d270d26`, with the same product code. The batch is accepted (204), because a clock that is wrong by hours must still work.
 
 ### PRIV-3: with the database down, an unknown device is trusted
 - **What we did**: removed the device list from Redis (as after an empty restart) and stopped Postgres, then an unknown device asked for a withdrawal.
@@ -222,7 +222,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: refuse control characters on input, and don't answer 200 when the record can't be saved.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 422, no record and nothing in the review queue. The action is refused instead of hidden.
 
 ### PRIV-27: a nonsense date avoids the block
 - **What we did**: a session that would be blocked sent `session_start_time` 1e20.
@@ -233,7 +233,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low to medium.
 - **Suggested fix**: check the range on input.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 422 instead of 500: no strike, no ban, no record, because nothing was evaluated.
 
 ### A-2: five harmless requests hide an attack from review
 - **What we did**: 5 harmless questions by a user, then an attack by the same user.
@@ -314,7 +314,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: limit the number of events per batch.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. A batch of 32,000 keystrokes gets 413; `/health` waited 0.08 seconds at most (0.96 just before the fix). The largest batch that is accepted, 1,000 keystrokes, took 0.07 seconds, `/health` 0.02.
 
 ### PRIV-22: long texts fill Redis, and bans stop working
 - **What we did**: filled the copy's Redis (96 MB) with long key names in 400 batches, then ran an attack that is normally blocked.
@@ -325,7 +325,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but Redis sat right at its limit, so a single try could still get through. It took five tries to show, see below.
 - **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions (issue 21).
 
 ### PRIV-30: big records stop the dashboard
 - **What we did**: stored 25 records with 1, 4 and 6 MB of details and refreshed the feed once.
@@ -336,7 +336,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for the analysts.
 - **Suggested fix**: limit the details, and send summaries to the feed.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
-- **After the fix**: 
+- **After the fix**: closed for the engine, open for the dashboard. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The engine refuses records of 1 to 6 MB, so none reached the dashboard, which stayed at 50 MB. What the dashboard does with a large record is still open (issue 24).
 
 ### PRIV-26: a banned user has no speed limit
 - **What we did**: 60 quick calls as a banned user.
@@ -360,7 +360,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for privacy. The old browser code skips password, phone and number fields.
 - **Suggested fix**: remove the per-key debug output, and send key categories instead of characters.
 - **Files**: `test_priv06_typed_text_in_log.py`, `results/priv06-output.txt`, `priv06.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, and none of 10 rare letters is there in any form (added after the review, so run again on `bfceafc`; it fails on `eecc414`). `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
 
 ### PRIV-15: the page check can be skipped
 - **What we did**: without a login, opened `/investigate/x.png` with our own header `x-pathname: /login`.

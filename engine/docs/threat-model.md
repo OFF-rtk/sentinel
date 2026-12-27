@@ -36,6 +36,11 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **What the code does**: `NavigatorPolicyEngine` raises the risk for a new device. For a user without a remembered
     context the first device is trusted (TOFU). An unknown user agent is only noted in the audit log.
 
+### 6. Bad Input
+*   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
+*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: very many small sessions
+    can still fill Redis, until apps need a key (issue 21), and refused requests don't count for the rate limit (issue 22).
+
 ## Enforcement Pipeline
 
 When Sentinel issues a BLOCK:

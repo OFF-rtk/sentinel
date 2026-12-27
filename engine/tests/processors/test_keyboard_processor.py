@@ -8,6 +8,8 @@ and coffee break filtering.
 
 import json
 
+import pytest
+
 from core.processors.keyboard import KeyboardProcessor, WINDOW_SIZE, WINDOW_STRIDE
 from core.schemas.inputs import KeyEventType
 
@@ -287,3 +289,81 @@ class TestGoingOn:
         for i in range(60):
             tap(keyboard_processor, "a", 86_400_000.0 + i * 1000.0, hold=400.0)
         assert last_window(keyboard_processor, 0.0, keys=70)["dwell_time_mean"] == 50.0
+
+
+# =============================================================================
+# Only complete key presses count (PRIV-23), and no key is kept (FR-016)
+# =============================================================================
+
+class TestOnlyCompleteKeyPresses:
+    """A window needs typing, not only keys that went down."""
+
+    def test_keys_that_never_come_up_give_no_window(self, keyboard_processor):
+        for i in range(200):
+            assert keyboard_processor.process_event(make_event(f"key {i}", KeyEventType.DOWN, i * 100.0)) is None
+
+    def test_old_typing_does_not_help_keys_that_never_come_up(self, keyboard_processor):
+        last_window(keyboard_processor, 0.0)
+        late = [keyboard_processor.process_event(make_event(f"key {i}", KeyEventType.DOWN, 9000.0 + i * 100.0)) for i in range(200)]
+        assert not any(late[10:])
+
+    def test_one_held_key_gives_no_window(self, keyboard_processor):
+        for i in range(200):
+            assert keyboard_processor.process_event(make_event("a", KeyEventType.DOWN, i * 30.0)) is None
+
+    def test_keys_that_come_up_before_they_go_down_give_no_window(self, keyboard_processor):
+        assert not any(tap(keyboard_processor, "a", 1000.0 + i * 100.0, hold=-50.0) for i in range(100))
+
+    def test_control_ten_lost_key_ups_in_a_window_are_fine(self, keyboard_processor):
+        """In our recording of a person, 44 to 49 of the last 50 key presses are complete at every window."""
+        for i in range(WINDOW_SIZE - 1):
+            if i % 5 == 0:
+                keyboard_processor.process_event(make_event(f"lost {i}", KeyEventType.DOWN, i * 100.0))
+            else:
+                tap(keyboard_processor, "a", i * 100.0)
+        for i in range(WINDOW_SIZE - 1, WINDOW_SIZE + 5):
+            features = tap(keyboard_processor, "a", i * 100.0)
+            if i == WINDOW_SIZE + 4:
+                assert features is not None
+
+
+class TestNoKeyIsKept:
+    """What waits for the next batch doesn't say which key it is."""
+
+    def test_a_held_key_is_not_named(self, keyboard_processor):
+        for i, key in enumerate("éßa"):
+            keyboard_processor.process_event(make_event(key, KeyEventType.DOWN, i * 100.0))
+        state = json.dumps(keyboard_processor.state(), ensure_ascii=False)
+        assert not any(json.dumps(key, ensure_ascii=False) in state for key in "éßa")
+
+    def test_the_same_key_looks_different_each_time(self, keyboard_processor):
+        """Otherwise the text could be worked out from how often each mark comes."""
+        marks = []
+        for i in range(2):
+            keyboard_processor.process_event(make_event("a", KeyEventType.DOWN, i * 100.0))
+            marks.append(keyboard_processor.state()["downs"][0][0])
+            keyboard_processor.process_event(make_event("a", KeyEventType.UP, i * 100.0 + 50))
+        assert marks[0] != marks[1]
+
+    @pytest.mark.parametrize("cut", [False, True], ids=["one batch", "a batch per event"])
+    @pytest.mark.parametrize("order", ["A+ B+ A- B-", "A+ B+ B- A-", "A+ A- B+ B-", "B+ A+ A- B-", "B+ A+ B- A-", "B+ B- A+ A-"])
+    def test_two_letters_held_at_once_keep_their_own_times(self, keyboard_processor, order, cut):
+        """Both are letters: with only a category stored, the first two orders could not be told apart."""
+        processor, down, expected = keyboard_processor, {}, []
+        for at, (key, what) in zip([1000.0, 1010.0, 1130.0, 1370.0], order.split(), strict=True):  # no two differences are the same
+            if what == "+":
+                down[key] = at
+            else:
+                expected.append((down[key], at))
+            processor.process_event(make_event(key, KeyEventType.DOWN if what == "+" else KeyEventType.UP, at))
+            if cut:
+                processor = KeyboardProcessor(json.loads(json.dumps(processor.state())))
+        state = processor.state()
+        assert [(down_at, up_at) for down_at, up_at, _ in state["presses"]] == expected
+        assert state["downs"] == []
+
+    def test_corrections_still_count_in_the_next_batch(self, keyboard_processor):
+        for i in range(WINDOW_SIZE - 1):
+            tap(keyboard_processor, "Backspace" if i % 5 == 0 else "Delete" if i % 5 == 1 else "a", i * 100.0)
+        after = KeyboardProcessor(json.loads(json.dumps(keyboard_processor.state())))
+        assert tap(after, "a", 9000.0)["error_rate"] == 20 / 50

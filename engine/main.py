@@ -12,9 +12,13 @@ All endpoints implement rate limiting via Redis.
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, HTTPException, status, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Request, status, BackgroundTasks
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.orchestrator import (
     SentinelOrchestrator,
@@ -79,6 +83,77 @@ app = FastAPI(
     version=ENGINE_VERSION,
     lifespan=lifespan,
 )
+
+
+# =============================================================================
+# Bad Requests (FR-012): refused before anything is stored
+# =============================================================================
+
+MAX_BODY_BYTES = 1024 * 1024  # the largest allowed batch is about half of this
+MAX_THROWN_AWAY = 16 * 1024 * 1024
+UNREADABLE = "There was an error parsing the body"  # what FastAPI says about a body that json can't read
+
+
+class BodyLimit:
+    """
+    Refuses a body that is too large with 413, before it is read as JSON.
+    
+    It counts what really arrives, because a request need not say its length. The rest of a body that is too large is
+    thrown away as it comes in, so that the sender gets an answer and not a broken connection; after 16 MB it is cut off.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        
+        parts: list[bytes] = []
+        size, more = 0, True
+        while more and size <= MAX_THROWN_AWAY:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            part, more = message.get("body", b""), message.get("more_body", False)
+            size += len(part)
+            if size <= MAX_BODY_BYTES:
+                parts.append(part)
+            else:
+                parts.clear()
+        
+        if size > MAX_BODY_BYTES:
+            refusal = JSONResponse({"detail": f"The body is too large (max {MAX_BODY_BYTES} bytes)"}, status.HTTP_413_CONTENT_TOO_LARGE)
+            return await refusal(scope, receive, send)
+        
+        whole: list[Message] = [{"type": "http.request", "body": b"".join(parts), "more_body": False}]
+        
+        async def read_again() -> Message:
+            return whole.pop() if whole else await receive()
+        
+        await self.app(scope, read_again, send)
+
+
+app.add_middleware(BodyLimit)
+
+
+@app.exception_handler(RequestValidationError)
+async def refuse_bad_values(request: Request, error: RequestValidationError) -> JSONResponse:
+    """
+    FastAPI's answer without the input: it can be what someone typed, it can be long, and a NaN in it can't be written
+    as JSON, which made error 500 out of the refusal.
+    """
+    problems = [{"type": p["type"], "loc": p["loc"], "msg": p["msg"]} for p in error.errors()[:20]]
+    return JSONResponse({"detail": problems}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def refuse_unreadable(request: Request, error: StarletteHTTPException) -> Response:
+    """A body that can't be read gives 422 like every other bad one. For a stream, 400 means an old batch."""
+    if error.status_code == status.HTTP_400_BAD_REQUEST and error.detail == UNREADABLE:
+        error = HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, UNREADABLE)
+    return await http_exception_handler(request, error)
+
 
 # CORS middleware
 app.add_middleware(

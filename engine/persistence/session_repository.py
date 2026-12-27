@@ -75,7 +75,7 @@ class KeyboardState:
     completed_windows: List[Dict[str, Any]] = field(default_factory=list)
     processor: Dict[str, Any] = field(default_factory=dict)  # KeyboardProcessor.state(): what the next batch needs
     last_score: float = 0.0
-    last_event_ts: float = 0.0
+    last_batch_at: float = 0.0  # When the last batch came, by the engine's clock
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

@@ -6,8 +6,8 @@ How an event gets from the user's hand to a decision.
 **File**: `main.py` (FastAPI)
 
 Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
-*   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check the types, and that
-    `batch_id` is 1 or more.
+*   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
+    characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
     A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far.
 *   **State**: the Orchestrator processes each batch against the state in Redis. What the next typing window or mouse stroke
@@ -19,8 +19,13 @@ Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
 *   **Keyboard**: windows of 50 keystrokes. After the first one, a new one follows every 5 keystrokes of the session. The
     size of a batch makes no difference: typing goes on from one batch to the next (P-037). A held key counts from its
     first key down. A key down without its key up is dropped after 50 keystrokes.
+    A window counts only if at least 40 of its 50 keystrokes are complete key presses, down and up again (PRIV-23).
     Per window: mean and standard deviation of the dwell time
     (key down to key up) and of the flight time (key up to the next key down), and the share of corrections.
+*   **What is kept of a key**: its times, and whether it is a correction (Backspace or Delete). While a key is down, a mark
+    stands for it, so that its key up can be found. The mark is made with a random secret of the running engine, and is
+    different in every session (D-063).
+*   **Fading**: a bad typing score fades by the engine's clock. Only the time between two events comes from the client (PRIV-28).
 *   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
     efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
 
