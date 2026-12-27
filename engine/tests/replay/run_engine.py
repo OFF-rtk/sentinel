@@ -8,12 +8,15 @@ The current folder is where the engine looks for `assets/GeoLite2-City.mmdb`.
 """
 
 import argparse
+import contextlib
 import json
 import logging
 import os
 import sys
 import time
 from pathlib import Path
+
+import psycopg
 
 HERE = Path(__file__).resolve().parent
 START = 1_770_400_000.0  # the fixed clock starts here
@@ -60,7 +63,6 @@ def use_fake_database(storage, tables):
 
 def read_postgres(tables):
     """What Postgres really holds. Read with the owner's login: the engine's can't read the audit log."""
-    import psycopg
     from psycopg.rows import dict_row
 
     with psycopg.connect(os.environ["OWNER_DATABASE_URL"], row_factory=dict_row) as conn:
@@ -83,7 +85,8 @@ def start_session(repo, steps):
     body = steps[0]["body"]
     user = body.get("user_id") or body["request_context"]["user_id"]
     if user in HONEST and hasattr(repository, "SAVE_DEVICE"):
-        repository.SentinelStateRepository().save_known_device(user, "laptop")
+        with contextlib.suppress(psycopg.Error):  # in the run without a database nothing is kept
+            repository.SentinelStateRepository().save_known_device(user, "laptop")
     devices = [(s["body"].get("client_fingerprint") or {}).get("device_id") for s in steps if s["path"] == "/evaluate"]
     repo.start_session(body["session_id"], user, (devices or [None])[0])
 
