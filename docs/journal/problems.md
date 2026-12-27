@@ -96,6 +96,26 @@ Entry format:
 
 ---
 
+## Fixed
+
+## P-015: The tooling's own tests missed three bugs
+- **Status**: Fixed (verified by tests in `.claude/skills/sentinel-sdlc/tests/`).
+- **Found**: 2026-12-27, issue 2: (1) and (2) by the agent that built it, (3) by the reviewer session.
+- **What we saw**: (1) the guard judged `git -c x=y -C <folder> commit --amend` by the wrong folder; (2) for a board that
+  does not exist, the board helper showed GitHub's raw error instead of what to do; (3) `curl` writes to GitHub's API
+  were never checked: the filter in front of the guard skipped them.
+- **Cause**: (1) the search for `-C` stopped at the value of the first option; (2) the fake GitHub in the tests answered
+  "nothing found", and the real one answers with an error; (3) a comment said that "gh" also matches "github". It does
+  not (g-i-t-h), and the tests called the guard directly, past the filter.
+- **How we found it**: (1) by reading the new code again after its tests passed; (2) by sending the real queries, read-only,
+  with a board number that does not exist; (3) by sending example commands through the real hook.
+- **Fix**: a failing test for each, then the fix, by the agent that built it (PR 9). Every blocked example now also goes
+  through the filter in a test.
+- **Lesson**: a fake is a guess about the real service, so ask the real one once and copy its answer. And test the whole
+  path, not only the part that holds the logic.
+
+---
+
 ## Before this log (from the project's history)
 
 Recorded from `sentinel-core/bugs.md` and the git history, fixed by the developer before the remaster.

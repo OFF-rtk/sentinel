@@ -55,10 +55,11 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
     number for the engine (P-003).
 
 **The method**
-14. `sentinel-sdlc` tooling adapted from OpsAgent's `opsagent-sdlc`: the skills (milestone, plan, sync, start, run,
+14. ✅ Built in issue 2 (D-028): `sentinel-sdlc` tooling adapted from OpsAgent's `opsagent-sdlc`: the skills (milestone, plan, sync, start, run,
     ask, fix, verify, plus review), the constitution, templates, the guard hook (no merging, no pushing to main, bot
     identity), the board helper and the citation check. Sessions as in D-023.
-15. GitHub setup: labels, PR template, a GitHub Project board with the same Status columns as OpsAgent.
+15. GitHub setup: labels and PR template are done; the GitHub Project board, with the same Status columns as OpsAgent,
+    waits for you to create it (`.claude/sdlc.md`, The board).
     *You add* branch protection and OFF-rtk-bot as a collaborator.
 
 **CI that doesn't need your accounts**
