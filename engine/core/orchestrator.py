@@ -174,7 +174,7 @@ class SentinelOrchestrator:
             )
         
         # Go on where the last batch ended, so the windows don't depend on the size of a batch (P-037)
-        processor = KeyboardProcessor(keyboard_state.processor)
+        processor = KeyboardProcessor(keyboard_state.processor, payload.session_id)
         features_list = []
         
         # Load HST model for scoring (Uses payload.user_id)

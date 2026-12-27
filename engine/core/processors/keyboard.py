@@ -7,6 +7,7 @@ Implements a sliding window with configurable stride for continuous streaming.
 """
 
 import hashlib
+import json
 import math
 import secrets
 from dataclasses import dataclass
@@ -65,22 +66,22 @@ class KeyDown:
     A key that went down and is not up yet.
     
     Its key up may come in a later batch, and must find it again. The key itself may not be stored (FR-016), so what is
-    stored is a mark that only this running engine can compare with a key. It differs for every keystroke, so that the
-    marks of a text don't show which letters are the same.
+    stored is a mark made with this running engine's secret, see `mark_of`. Whoever reads Redis and can also send events
+    into this same session can still find the key, by trying key ups. App keys close that (issue 21).
     """
     mark: str
     press_time: float
     keystroke: int  # number of its latest DOWN in the session
     key: Optional[str] = None  # known only while its own batch is worked on
-    
-    def is_key(self, key: str) -> bool:
-        if self.key is not None:
-            return self.key == key
-        return self.mark == mark_of(key, self.keystroke)
 
 
-def mark_of(key: str, keystroke: int) -> str:
-    return hashlib.blake2b(f"{keystroke} {key}".encode(), key=MARK_SECRET, digest_size=8).hexdigest()
+def mark_of(session_id: str, keystroke: int, key: str) -> str:
+    """
+    A held key's mark. The same key gets another one at every keystroke, so a text's marks don't show which letters are
+    the same, and in every session, so nobody can collect the marks of all letters in a session of their own.
+    """
+    message = json.dumps([session_id, keystroke, key]).encode()
+    return hashlib.blake2b(message, key=MARK_SECRET, digest_size=8).hexdigest()
 
 
 # =============================================================================
@@ -111,8 +112,9 @@ class KeyboardProcessor:
     # Keys that indicate typing errors
     ERROR_KEYS = {"Backspace", "Delete", "backspace", "delete"}
     
-    def __init__(self, state: Optional[Dict[str, Any]] = None) -> None:
-        """Start empty, or go on from the `state()` of an earlier processor."""
+    def __init__(self, state: Optional[Dict[str, Any]] = None, session_id: str = "") -> None:
+        """Start empty, or go on from the `state()` of an earlier processor of the same session."""
+        self._session_id = session_id
         state = state or {}
         self._keystroke_count: int = state.get("keystroke_count", 0)
         self._downs: List[KeyDown] = [KeyDown(*d) for d in state.get("downs", [])]
@@ -147,16 +149,17 @@ class KeyboardProcessor:
         if event.event_type == KeyEventType.DOWN:
             self._keystroke_count += 1
             # A held key repeats its DOWN but goes up once, so its first DOWN counts
-            waiting = next((d for d in self._downs if d.is_key(event.key)), None)
+            waiting = next((d for d in self._downs if self._is_key(d, event.key)), None)
             press_time = waiting.press_time if waiting else event.timestamp
             # A key that has waited for a whole window lost its UP: forget it
             self._downs = [d for d in self._downs
                            if d is not waiting and self._keystroke_count - d.keystroke < WINDOW_SIZE]
-            self._downs.append(KeyDown(mark_of(event.key, self._keystroke_count), press_time, self._keystroke_count, event.key))
+            mark = mark_of(self._session_id, self._keystroke_count, event.key)
+            self._downs.append(KeyDown(mark, press_time, self._keystroke_count, event.key))
             self._recent_events.append(event.key in self.ERROR_KEYS)
             
         elif event.event_type == KeyEventType.UP:
-            held = next((d for d in self._downs if d.is_key(event.key)), None)
+            held = next((d for d in self._downs if self._is_key(d, event.key)), None)
             if held is not None:
                 self._downs.remove(held)
                 kp = KeyPress(held.press_time, event.timestamp, held.keystroke)
@@ -180,6 +183,11 @@ class KeyboardProcessor:
             return self._extract_features_from_window()
         
         return None
+    
+    def _is_key(self, down: KeyDown, key: str) -> bool:
+        if down.key is not None:
+            return down.key == key
+        return down.mark == mark_of(self._session_id, down.keystroke, key)
     
     def _enough_complete_presses(self) -> bool:
         """Are the last WINDOW_SIZE keystrokes really typing, not only keys that went down?"""
@@ -257,4 +265,4 @@ class KeyboardProcessor:
     
     def reset(self) -> None:
         """Reset processor state for a new session."""
-        self.__init__()  # type: ignore[misc]
+        self.__init__(session_id=self._session_id)  # type: ignore[misc]

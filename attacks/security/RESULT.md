@@ -90,7 +90,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: count only complete keystrokes as typing.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 50 keys pressed and none released: CHALLENGE, 0 windows learned.
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 50 keys pressed and none released: CHALLENGE, 0 windows learned. Only moved, not closed: typing that gives no window is not judged at all, so a bot can leave out key ups, or send no typing (P-041, issue 23).
 
 ### PRIV-28: a date in the future wipes a bad typing score
 - **What we did**: typing with score 1.0, then a good batch dated 1 hour ahead.
@@ -360,7 +360,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for privacy. The old browser code skips password, phone and number fields.
 - **Suggested fix**: remove the per-key debug output, and send key categories instead of characters.
 - **Files**: `test_priv06_typed_text_in_log.py`, `results/priv06-output.txt`, `priv06.md`
-- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, nor any key. `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, and none of 10 rare letters is there in any form (added after the review, so run again on @@; it fails on `eecc414`). `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
 
 ### PRIV-15: the page check can be skipped
 - **What we did**: without a login, opened `/investigate/x.png` with our own header `x-pathname: /login`.
