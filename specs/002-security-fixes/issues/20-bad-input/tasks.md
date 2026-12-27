@@ -9,27 +9,27 @@ part 3, `research.md`
 - [X] T001 [US5] Each bad value, broken body and too large body gets 422 or 413 within a second, stores nothing, and a normal request beside it
   works, in `engine/tests/test_bad_input.py` (US5/1, FR-012)
 - [X] T002 [US5] What a normal client of `v2.1` sends is still accepted, in `engine/tests/test_bad_input.py` (D-008)
-- [ ] T003 [US5] Limits in `engine/core/schemas/inputs.py`; the size of the body and the answers in `engine/main.py`
+- [X] T003 [US5] Limits in `engine/core/schemas/inputs.py`; the size of the body and the answers in `engine/main.py`
 
 ## Phase 2: The engine's clock, and complete key presses (US5)
 
 - [X] T004 [US5] A bad typing score fades by the engine's clock; a client clock that is wrong by hours changes nothing, in
   `engine/tests/test_bad_input.py` (FR-015)
 - [X] T005 [US5] Keys that never come up give no window, in `engine/tests/processors/test_keyboard_processor.py`
-- [ ] T006 [US5] Both, in `engine/core/orchestrator.py` and `engine/core/processors/keyboard.py`
+- [X] T006 [US5] Both, in `engine/core/orchestrator.py` and `engine/core/processors/keyboard.py`
 
 ## Phase 3: Typed text stays private (US6)
 
 - [X] T007 [US6] A typed sentence is not in the log, in Redis (looked at after every batch) or in Postgres, in `engine/tests/test_bad_input.py`
   (US6/1, SC-006)
-- [ ] T008 [US6] No debug output; keys are not kept, in `engine/core/processors/keyboard.py`
+- [X] T008 [US6] No debug output; keys are not kept, in `engine/core/processors/keyboard.py`
 
 ## Phase 4: Records and checks
 
-- [ ] T009 The decisions that change, in `engine/tests/test_same_decisions.py`
-- [ ] T010 The attack tests on a running engine, before and after; `attacks/security/RESULT.md` and `expected-failures.txt`
-- [ ] T011 Engine docs, problems, decision D-063
-- [ ] T012 Engine tests, types, lint, method tests
+- [X] T009 The decisions that change, in `engine/tests/test_same_decisions.py`
+- [X] T010 The attack tests on a running engine, before and after; `attacks/security/RESULT.md` and `expected-failures.txt`
+- [X] T011 Engine docs, problems, decision D-063
+- [X] T012 Engine tests, types, lint, method tests
 
 ## Coverage
 

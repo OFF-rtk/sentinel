@@ -599,3 +599,16 @@ developer), **Open** (not decided).
   batch, against 1. What counts as a complete key press is issue 20.
 - **Cost**: users reach 50 windows sooner, and with them the strict typing model of P-039. Decisions change; the list is in
   `engine/tests/test_same_decisions.py`.
+
+## D-063: What the engine refuses, and what it keeps of a key
+- **Proposed**: agent, 2026-12-27 (issue 20), within the approved plan of M1. **Status**: Proposed; accepted when the PR is merged.
+- **Decision**: limits on every text, list and number and on the whole body, all in `engine/docs/api.md`. Bad input gets 422, a body over 1 MB 413;
+  nothing is stored, and the answer never repeats the input. *Rejected*: cutting texts short or removing characters (the record would then
+  say something that was not sent).
+- **Clock**: a typing score fades by the engine's clock. The client's times are used only as differences between two events.
+- **Keys**: of a key only its times and "is a correction" are kept. While it is down, a keyed hash stands for it, with a random secret that
+  lives only in the running engine. *Rejected*: only a category (two letters held at once can't be told apart, so their times get mixed up); a plain
+  hash (there are so few keys that it can be guessed); a stored secret (whoever reads Redis could read that too).
+- **Complete key presses**: a typing window counts from 40 complete ones of its 50 keystrokes. *Agent assumption*: the one real recording has 44 to 49.
+- **Cost**: a key held down while the engine restarts is not matched, so that one key press is lost. With several engine processes this would
+  happen often; today there is one.

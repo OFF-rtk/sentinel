@@ -43,7 +43,7 @@ a decision here.
 **Responses**:
 *   `204 No Content`: Batch accepted.
 *   `400 Bad Request`: `batch_id` is not higher than the last one of the session.
-*   `422 Unprocessable Entity`: a field is missing or has the wrong type.
+*   `413` and `422`: the request is refused, see [Limits](#3-limits).
 *   `429 Too Many Requests`: more than 20 batches in a second for this session, keyboard and mouse together.
 *   `500 Internal Server Error`: the batch could not be processed.
 
@@ -104,11 +104,37 @@ Used synchronously at decision points (login, payment approval, admin actions).
 - On every call: Writes a structured audit log to the Postgres table `engine.audit_logs`. The anomaly vectors (why
   the risk is what it is) are only there, not in the answer.
 
+---
+
+## 3. Limits
+
+A request outside these limits is refused before anything is stored (D-063). They are far above what a normal client sends.
+
+| What | Limit | Answer |
+|---|---|---|
+| The whole body | 1 MB (1,048,576 bytes) | 413 |
+| Events in a batch | 2,000 for the keyboard, 5,000 for the mouse | 422 |
+| `user_agent`, `endpoint`, `resource_target` | 2,048 characters | 422 |
+| `key` | 64 characters | 422 |
+| Every other text | 256 characters. For a stream, `session_id` and `user_id` may not be empty | 422 |
+| `transaction_details` | 20,000 characters as JSON, 5 levels, numbers up to 10^30 | 422 |
+| `timestamp`, `session_start_time` | 0 to 4,102,444,800,000 ms (the year 2100) | 422 |
+| `batch_id` | 1 to 2^53 - 1 | 422 |
+| `x`, `y` | -100,000 to 100,000 | 422 |
+| Characters | No control characters and no half characters (lone surrogates). In `transaction_details`, tabs and line breaks are fine | 422 |
+
+A 422 lists at most 20 problems, each with `type`, `loc` and `msg`. It never repeats what was sent, because that can be typed text.
+A body that isn't readable JSON gets 422 too.
+
+The client's clock may be wrong: only the time between two events is used.
+
+---
+
 ## Error Handling
 
 For `/evaluate`:
 
-*   `422 Unprocessable Entity`: a field is missing or has the wrong type.
+*   `413` and `422`: the request is refused, see [Limits](#3-limits).
 *   `429 Too Many Requests`: more than 10 evaluations in a second for this session.
 *   `500 Internal Server Error`: the evaluation failed. The app decides what to do then.
 
