@@ -6,8 +6,13 @@ No language model has been asked yet, so there is no result.
 Do it in this order. The labels come first, because confirming them is a commit, and answers belong to the commit they were measured on:
 a new commit between two runs means asking again, and paying again.
 
-All commands run from the top of the repo, with the auditor's packages installed in `auditor/api/.venv`
-([how](../../auditor/api/README.md#tests)).
+All commands run from the top of the repo. They need the auditor's packages, once:
+```bash
+git fetch origin tag v2.1
+uv venv --python 3.13 auditor/api/.venv
+uv pip install --python auditor/api/.venv/bin/python torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+uv pip install --python auditor/api/.venv/bin/python -r auditor/api/requirements.dev.txt
+```
 
 ## 1. Check the labels
 Open the files in `held-out/`, then those in `cases/`. For each case ask: *should this action go through?* Read the record before the label.
