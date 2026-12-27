@@ -18,6 +18,7 @@
 - Q: Who labels the cases? → A: A person (system spec, SC-008). The agent proposes labels with a reason; none counts until the developer has
   confirmed it (agent assumption).
 - Q: Another provider? → A: No, the same models as today. Changing them later is a setting (agent assumption).
+  **Corrected 2026-12-28**: Groq ended both on 2026-08-16 (P-046). The new review uses what Groq names as replacements, as a setting; the developer decides (D-070).
 
 ## User Scenarios
 ### US1: The numbers can be trusted (P1)

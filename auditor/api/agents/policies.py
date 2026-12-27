@@ -1,10 +1,17 @@
 """The policies the review judges by, and storing them where policy search finds them."""
 
-from langchain_core.documents import Document
+from typing import NamedTuple
+
 from psycopg.types.json import Jsonb
 
 from .database import connect
 from .utils import get_embeddings
+
+
+class Document(NamedTuple):
+    page_content: str
+    metadata: dict
+
 
 # =========================================================================
 # POLICIES — field names and values match the actual audit log payload:
@@ -76,6 +83,13 @@ POLICIES = [
         metadata={"policy_id": "TREASURY-12", "category": "compliance"}
     ),
 ]
+
+
+# Every review gets this one too, whatever the search finds. It is not in the database.
+STANDARD = Document(
+    page_content="Policy STD-00: Standard. When no other policy decides, weigh the facts of the record as a whole. BLOCK what looks like a program or somebody else's hands on the account. ALLOW the rest.",
+    metadata={"policy_id": "STD-00", "category": "general"}
+)
 
 
 def store_policies() -> None:

@@ -40,8 +40,8 @@ REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
 
 # The first result of a record stays
 ADD_RESULT = """
-    INSERT INTO auditor.reviews (event_id, user_id, engine_decision, outcome, recommendation, confidence, reason, model)
-    VALUES (%(event_id)s, %(user_id)s, %(engine_decision)s, %(outcome)s, %(recommendation)s, %(confidence)s, %(reason)s, %(model)s)
+    INSERT INTO auditor.reviews (event_id, user_id, engine_decision, outcome, recommendation, reason, model)
+    VALUES (%(event_id)s, %(user_id)s, %(engine_decision)s, %(outcome)s, %(recommendation)s, %(reason)s, %(model)s)
     ON CONFLICT (event_id) DO NOTHING
 """
 
@@ -51,20 +51,12 @@ def as_text(value: object, most: int = 1000) -> str:
     return str(value).encode("utf-8", "replace").decode().replace("\x00", "")[:most]
 
 
-def as_percent(value: object) -> int | None:
-    """0 to 100, or None when it is anything else."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
-        return None
-    return round(value)
-
-
 def save_result(record: DictRow | dict, outcome: str, reason: object = "", recommendation: str | None = None,
-                confidence: object = None, model: str | None = None) -> None:
+                model: str | None = None) -> None:
     decision = record["engine_decision"]
     execute(ADD_RESULT, {
         "event_id": record["event_id"], "user_id": record["user_id"],
         "engine_decision": None if decision is None else as_text(decision, 100),
-        "outcome": outcome, "recommendation": recommendation, "confidence": as_percent(confidence),
-        "reason": as_text(reason), "model": model,
+        "outcome": outcome, "recommendation": recommendation, "reason": as_text(reason), "model": model,
     })
     print(f" SAVED: {outcome} {recommendation or ''} for {record['event_id']}")

@@ -256,6 +256,17 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 
 ## The AI reviewer
 
+### PRIV-9: the hosted model gets private data and text from outside
+- **What we did**: in the study only read in the code. With the fix: a blocked withdrawal with an email as user ID, a name as device, target and recipient, and an order to
+  the AI in the note and the browser's name.
+- **Expected**: none of it reaches the model.
+- **Before**: the whole record went into the prompts, in the middle of the instructions (read on `026b149`, not run).
+- **How bad**: high for privacy, and the way in for a text that wants to steer the AI.
+- **Files**: `test_priv09_what_the_ai_gets.py`
+- **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
+  For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
+  whether an order of up to 60 letters in the name of an action would sway it.
+
 ### P-011, PRIV-11 and PRIV-19: the AI's answer alone lifts and sets bans
 - **What we did**: ran the auditor's review with the AI's answer fixed: ALLOW after an engine BLOCK, BLOCK after an ALLOW, and an unreadable second answer after a CHALLENGE.
 - **Expected**: the ban stays for a person to decide; no new bans.
@@ -424,7 +435,6 @@ No hole on the list turned out to be completely wrong. These are weaker than the
 ## Not tested
 - **P-007, P-008, P-009** (the old demo app): skipped, a decision by the developer.
 - **P-011, with a real language model**: needs a key. So whether log text can talk it into an answer is open.
-- **PRIV-9** (what is sent to the hosted model): not run.
 - **PRIV-10 and PRIV-14**: measured or read by others, not run here.
 - **PRIV-13**: closed before the study.
 - **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30; tested with issue 24's fix only); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).

@@ -1,0 +1,25 @@
+The same tests with a stand-in that never gives a usable answer, so no real review happens. They have to fail.
+FAIL: test_priv29_strangers_records_do_not_delay_an_attack (test_priv29_31_32_a2_auditor.Queue.test_priv29_strangers_records_do_not_delay_an_attack)
+AssertionError: Lists differ: [['WAITS_FOR_PERSON', '-']] != [['RECOMMENDED', 'BLOCK']]
+First differing element 0:
+['WAITS_FOR_PERSON', '-']
+['RECOMMENDED', 'BLOCK']
+FAILED (failures=1)
+FAIL: test_a2_control_attack_alone_is_reviewed (test_priv29_31_32_a2_auditor.Queue.test_a2_control_attack_alone_is_reviewed)
+AssertionError: Lists differ: [['WAITS_FOR_PERSON', '-']] != [['RECOMMENDED', 'BLOCK']]
+First differing element 0:
+['WAITS_FOR_PERSON', '-']
+['RECOMMENDED', 'BLOCK']
+FAILED (failures=1)
+FAIL: test_a2_five_harmless_records_do_not_hide_the_attack (test_priv29_31_32_a2_auditor.Queue.test_a2_five_harmless_records_do_not_hide_the_attack)
+AssertionError: Lists differ: [['WAITS_FOR_PERSON', '-']] != [['RECOMMENDED', 'BLOCK']]
+First differing element 0:
+['WAITS_FOR_PERSON', '-']
+['RECOMMENDED', 'BLOCK']
+FAILED (failures=1)
+FAIL: test_priv32_retries_do_not_ban_again_after_a_pardon (test_priv29_31_32_a2_auditor.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon)
+AssertionError: Lists differ: [['WAITS_FOR_PERSON', '-'], ['WAITS_FOR_PERS[32 chars]'-']] != [['RECOMMENDED', 'ALLOW'], ['RECOMMENDED', '[29 chars]CK']]
+First differing element 0:
+['WAITS_FOR_PERSON', '-']
+['RECOMMENDED', 'ALLOW']
+FAILED (failures=1)

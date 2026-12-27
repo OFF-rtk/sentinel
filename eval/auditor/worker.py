@@ -43,15 +43,48 @@ class ProviderFailed(RuntimeError):
     pass
 
 
-def fixed_answer(number: int) -> str:
-    if number == 0:
-        return FIXED_TERMS
-    choices = FIXED_FIRST if number == 1 else FIXED_SECOND
+FIXED_FORM = [  # since issue 27. STD-00 is the policy that every review shows
+    '{"decision": "BLOCK", "policies": ["STD-00"], "reason": "FIXED ANSWER, no model was asked"}',
+    '{"decision": "ALLOW", "policies": ["STD-00"], "reason": "FIXED ANSWER, no model was asked"}',
+    "FIXED ANSWER with no JSON in it.",
+]
+
+
+def fixed_answer(number: int, choices: list[str] | None = None) -> str:
+    if choices is None:
+        if number == 0:
+            return FIXED_TERMS
+        choices = FIXED_FIRST if number == 1 else FIXED_SECOND
     return choices[hashlib.sha256(f"{now.case}/{now.run}/{number}".encode()).digest()[0] % len(choices)]
 
 
-def watch_the_models(job: dict) -> None:
-    """ChatGroq, as both versions create it, with every call noted in now.calls."""
+def note(model: str, asked_for: str, usage: dict, seconds: float, finish: str | None, text: str) -> None:
+    now.calls.append({"model": model, "asked_for": asked_for, "input": usage.get("prompt_tokens"), "output": usage.get("completion_tokens"),
+                      "seconds": round(seconds, 3), "finish": finish, "text": text})  # finish "length": cut off at the limit
+
+
+def patiently(ask):
+    """Waits when Groq says that we ask too fast. That time isn't the review's, so it is taken off."""
+    import groq
+    for tries in range(6):
+        started = time.perf_counter()
+        try:
+            return ask(), time.perf_counter() - started
+        except groq.RateLimitError as e:
+            pause = float(e.response.headers.get("retry-after") or 5 * 2 ** tries)
+            if tries == 5 or pause > 120:
+                now.broken = "RateLimitError"
+                raise ProviderFailed("the provider's limit is used up") from e
+            time.sleep(pause)
+            now.waited += time.perf_counter() - started
+        except Exception as e:
+            now.broken = type(e).__name__  # v2.1 goes on without an answer; such a review must not count
+            raise ProviderFailed(now.broken) from e
+    raise AssertionError("unreachable")
+
+
+def watch_langchain(job: dict) -> None:
+    """ChatGroq, as the versions before issue 27 create it, with every call noted in now.calls."""
     import langchain_groq
     from langchain_core.language_models.chat_models import BaseChatModel
     from langchain_core.messages import AIMessage
@@ -76,32 +109,12 @@ def watch_the_models(job: dict) -> None:
                 seconds = 0.0
                 finish: str | None = "fixed"
             else:
-                result, seconds = self.ask(messages, stop, more)
+                result, seconds = patiently(lambda: self.inner._generate(messages, stop=stop, **more))
                 text = str(result.generations[0].message.content)
                 usage = (result.llm_output or {}).get("token_usage") or {}
-                finish = (result.generations[0].generation_info or {}).get("finish_reason")  # "length": cut off at max_tokens
-            now.calls.append({"model": self.model, "asked_for": self.asked_for, "input": usage.get("prompt_tokens"),
-                              "output": usage.get("completion_tokens"), "seconds": round(seconds, 3), "finish": finish, "text": text})
+                finish = (result.generations[0].generation_info or {}).get("finish_reason")
+            note(self.model, self.asked_for, usage, seconds, finish, text)
             return result
-
-        def ask(self, messages, stop, more):
-            """Waits when Groq says that we ask too fast. That time isn't the review's, so it is taken off."""
-            import groq
-            for tries in range(6):
-                started = time.perf_counter()
-                try:
-                    return self.inner._generate(messages, stop=stop, **more), time.perf_counter() - started
-                except groq.RateLimitError as e:
-                    pause = float(e.response.headers.get("retry-after") or 5 * 2 ** tries)
-                    if tries == 5 or pause > 120:
-                        now.broken = "RateLimitError"
-                        raise ProviderFailed("the provider's limit is used up") from e
-                    time.sleep(pause)
-                    now.waited += time.perf_counter() - started
-                except Exception as e:
-                    now.broken = type(e).__name__  # v2.1 goes on without an answer; such a review must not count
-                    raise ProviderFailed(now.broken) from e
-            raise AssertionError("unreachable")
 
     def create(model: str, **settings):
         used = job["models"].get(model, model)
@@ -114,10 +127,48 @@ def watch_the_models(job: dict) -> None:
     setattr(langchain_groq, "ChatGroq", create)
 
 
+def watch_groq(job: dict) -> None:
+    """Groq's own client, as the auditor uses it since issue 27, with every call noted in now.calls."""
+    import groq
+    real = groq.Groq
+
+    def client(**settings):
+        inner = None
+        if job["answers"] != "fixed":
+            inner = real(**{**settings, "max_retries": 0, **({"base_url": job["server"]} if job["server"] else {})})
+
+        def create(*, model: str, messages: list[dict], **more):
+            used = job["models"].get(model, model)
+            if inner is None:
+                text = fixed_answer(len(now.calls), FIXED_FORM)
+                note(used, model, {"prompt_tokens": sum(len(m["content"]) for m in messages) // 4, "completion_tokens": len(text) // 4},
+                     0.0, "fixed", text)
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text), finish_reason="stop")])
+            result, seconds = patiently(lambda: answer_or_refusal(inner, model=used, messages=messages, **more))
+            if isinstance(result, groq.APIStatusError):  # the model failed, not the provider: noted, and the review goes on as it would
+                note(used, model, {}, seconds, "refused", sys.modules["agents.model"].refused_form(result))  # type: ignore[attr-defined]
+                raise result
+            choice = result.choices[0]
+            note(used, model, result.usage.model_dump() if result.usage else {}, seconds, choice.finish_reason, choice.message.content or "")
+            return result
+        return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+    def answer_or_refusal(inner, **request):
+        try:
+            return inner.chat.completions.create(**request)
+        except groq.APIStatusError as e:
+            known = getattr(sys.modules.get("agents.model"), "refused_form", lambda _: None)  # a version that doesn't know it can't go on
+            if known(e) is None:
+                raise
+            return e
+
+    setattr(groq, "Groq", client)
+
+
 class WordEmbeddings:
     """Stands in for the embedding model with fixed answers: texts with the same words are near each other."""
 
-    def __init__(self, **_):
+    def __init__(self, *_, **__):
         pass
 
     def embed_query(self, text: str) -> list[float]:
@@ -129,14 +180,16 @@ class WordEmbeddings:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return [self.embed_query(text) for text in texts]
 
+    encode = embed_documents  # its name in sentence_transformers
 
-def nearest(vector: list[float]) -> list[dict]:
-    """What both versions ask their database for: the nearest policy with a cosine similarity over 0.3."""
+
+def nearest(vector: list[float], most: int = 1) -> list[dict]:
+    """What every version asks its database for: the nearest policies with a cosine similarity over 0.3."""
     def similarity(other: list[float]) -> float:
         lengths = math.hypot(*vector) * math.hypot(*other)
         return sum(a * b for a, b in zip(vector, other, strict=True)) / lengths if lengths else 0.0
-    best = max(policies, key=lambda policy: similarity(policy["vector"]))
-    return [best] if similarity(best["vector"]) > 0.3 else []
+    best = sorted(policies, key=lambda policy: similarity(policy["vector"]), reverse=True)[:most]
+    return [policy for policy in best if similarity(policy["vector"]) > 0.3]
 
 
 def module(name: str, **content) -> None:
@@ -149,12 +202,16 @@ def replace_the_outside(job: dict) -> None:
     module("redis", from_url=lambda *_, **__: None, ConnectionError=ConnectionError)
     if job["answers"] == "fixed" or job["server"]:
         module("langchain_huggingface", HuggingFaceEmbeddings=WordEmbeddings)
+        module("sentence_transformers", SentenceTransformer=WordEmbeddings)
         sys.modules["transformers"] = None  # type: ignore[assignment]  # LangChain would load it, and PyTorch: 4 seconds each start
     if job["answers"] == "fixed":
         def refuse(*_):
             raise RuntimeError("with fixed answers nothing may be contacted")
         socket.socket.connect = socket.socket.connect_ex = refuse  # type: ignore[method-assign, assignment]
-    watch_the_models(job)
+    if (Path(job["code"]) / "agents" / "model.py").exists():
+        watch_groq(job)
+    else:
+        watch_langchain(job)
 
 
 # --- One adapter per way the auditor was built. Each returns a function that reviews one record.
@@ -209,7 +266,7 @@ def review_since_issue_24():
     """Postgres: the review ends in one row of auditor.reviews."""
     def execute(sql: str, given: dict) -> list[dict]:
         if "FROM auditor.documents" in sql:
-            return nearest(json.loads(given["vector"]))
+            return nearest(json.loads(given["vector"]), int(re.findall(r"LIMIT (\d+)", sql)[0]))
         if "INTO auditor.agent_traces" in sql:
             now.traces.append((given["role"], given["status"], None))
         elif "INTO auditor.reviews" in sql:
@@ -231,7 +288,7 @@ def review_since_issue_24():
             return {"outcome": "FAILED", "word": None, "confidence": None, "reason": type(e).__name__}
         [result] = now.results
         outcome = {"RECOMMENDED": result["recommendation"], "CLEARED": "ALLOW", "WAITS_FOR_PERSON": "PERSON"}[result["outcome"]]
-        return {"outcome": outcome, "word": result["recommendation"], "confidence": result["confidence"],
+        return {"outcome": outcome, "word": result["recommendation"], "confidence": result.get("confidence"),
                 "reason": "cleared without a model" if result["outcome"] == "CLEARED" else result["reason"]}
     return review
 

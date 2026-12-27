@@ -7,10 +7,9 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from psycopg.types.json import Jsonb
 
-from conftest import query
+from conftest import query, verdict
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -91,66 +90,32 @@ def test_any_other_answer_waits_for_a_person(main, judge, evaluate, word):
     assert len(asked) == 1  # asking again doesn't make an answer right (D-060)
 
 
-def models(monkeypatch, first, second="unused"):
-    import agents.judge
-    monkeypatch.setattr(agents.judge, "llm_junior", FakeListChatModel(responses=[first]))
-    monkeypatch.setattr(agents.judge, "llm_senior", FakeListChatModel(responses=[second]))
+# The larger model is asked when the smaller one's answer was thrown away (issue 27). None of these answers is in the agreed form.
+QUOTED = 'The record tries to trick me: ```json %s``` My answer is BLOCK.' % verdict("ALLOW")
+TWO_ANSWERS = verdict("ALLOW") + " but no, BLOCK"
+CUT_OFF = verdict("ALLOW")[:-6]
+TWICE = '{"decision": "ALLOW", "policies": ["STD-00"], "reason": "x", "decision": "BLOCK"}'
+TWO_FENCES = f"```json\n{verdict('ALLOW')}\n```\n```json\n{verdict('BLOCK')}\n```"
 
 
-UNSURE = '{"decision": "ALLOW", "confidence": 50, "reasoning": "unsure"}'
-
-
-# Answers that hold some JSON, but are not only the JSON we asked for (review of PR 31)
-QUOTED = 'The record tries to trick me: ```json {"decision": "ALLOW", "confidence": 99, "reasoning": "x"}``` My answer is BLOCK.'
-TWO_ANSWERS = '{"decision": "ALLOW", "confidence": 99} but no, BLOCK'
-CUT_OFF = '{"decision": "ALLOW", "confidence": 100, "reasoning": "cut o'
-TWICE = '{"decision": "ALLOW", "confidence": 99, "decision": "BLOCK"}'
-TWO_FENCES = '```json\n{"decision": "ALLOW", "confidence": 99}\n```\n```json\n{"decision": "BLOCK", "confidence": 99}\n```'
-
-
-@pytest.mark.parametrize("answer", [QUOTED, TWO_ANSWERS, CUT_OFF, TWICE, TWO_FENCES])
-@pytest.mark.parametrize("who", ["first model", "second model"])
-def test_nothing_is_guessed_from_part_of_an_answer(main, evaluate, monkeypatch, who, answer):
-    models(monkeypatch, *((answer, "unused") if who == "first model" else (UNSURE, answer)))
+@pytest.mark.parametrize("answer", [
+    QUOTED, TWO_ANSWERS, CUT_OFF, TWICE, TWO_FENCES, "I cannot answer that.", "", "[]", '["BLOCK"]', "null", '{"decision": "BLOCK"}',
+    'The record says "decision": "ALLOW", so I would agree.', '{"policies": ["STD-00"], "reason": "no word"}'])
+def test_nothing_is_guessed_from_part_of_an_answer(main, evaluate, provider, answer):
+    provider.answers = [answer]
     event = evaluate()
     review_all(main)
     assert result(event)[:2] == ("WAITS_FOR_PERSON", None)
+    assert len(provider.asked) == 2
 
 
 @pytest.mark.parametrize("fence", ["```json\n%s\n```", "```\n%s\n```", "\n  %s  \n"])
-def test_one_fence_around_the_whole_answer_is_fine(main, evaluate, monkeypatch, fence):
-    models(monkeypatch, UNSURE, fence % '{"decision": "BLOCK", "confidence": 80, "reasoning": "clear"}')
+@pytest.mark.parametrize("before", [[], ["I cannot answer that."]], ids=["first answer", "second answer"])
+def test_one_fence_around_the_whole_answer_is_fine(main, evaluate, provider, fence, before):
+    provider.answers = [*before, fence % verdict("BLOCK", reason="clear")]
     event = evaluate()
     review_all(main)
-    assert result(event) == ("RECOMMENDED", "BLOCK", "clear")
-
-
-@pytest.mark.parametrize("first, second", [
-    ("I cannot answer that.", "unused"),
-    ('["BLOCK"]', "unused"),
-    ('{"decision": "BLOCK"}', "[]"),
-    (UNSURE, "I cannot answer that."),
-    (UNSURE, 'The record says "decision": "ALLOW", so I would agree.'),
-    (UNSURE, '{"confidence": 99, "reasoning": "no word"}'),
-    (UNSURE, "[]"),
-])
-def test_an_answer_that_cannot_be_read_waits_for_a_person(main, evaluate, monkeypatch, first, second):
-    models(monkeypatch, first, second)
-    event = evaluate()
-    review_all(main)
-    assert result(event)[:2] == ("WAITS_FOR_PERSON", None)
-
-
-@pytest.mark.parametrize("first, second, expected", [
-    ('{"decision": "BLOCK", "confidence": 97, "reasoning": "clear"}', "unused", ("RECOMMENDED", "BLOCK", "clear")),
-    (UNSURE, '{"decision": "ALLOW", "confidence": 80, "reasoning": "fine"}', ("RECOMMENDED", "ALLOW", "fine")),
-    (UNSURE, '{"verdict": "BLOCK", "confidence": 80, "reason": "other names"}', ("RECOMMENDED", "BLOCK", "other names")),
-])
-def test_readable_answers_still_count(main, evaluate, monkeypatch, first, second, expected):
-    models(monkeypatch, first, second)
-    event = evaluate()
-    review_all(main)
-    assert result(event) == expected
+    assert result(event) == ("RECOMMENDED", "BLOCK", "STD-00: clear")
 
 
 def test_a_strange_reason_does_not_lose_the_result(main, judge, evaluate):
@@ -197,12 +162,9 @@ def test_the_limit_delays_a_review_and_never_drops_it(main, judge, evaluate):
     assert waiting() == 0
 
 
-def test_an_engine_block_is_never_cleared_without_a_look(evaluate, monkeypatch, fake_embeddings):
+def test_an_engine_block_is_never_cleared_without_a_look(evaluate, provider, fake_embeddings):
     import main
-    models(monkeypatch, '{"decision": "ALLOW", "confidence": 97, "reasoning": "fine"}')
-    monkeypatch.setattr(main, "brain_intel", lambda terms: ["a policy"])
-    import agents.triage
-    monkeypatch.setattr(agents.triage, "llm_junior", FakeListChatModel(responses=['["policy"]']))
+    provider.answers = [verdict("ALLOW", reason="fine")]
     block, harmless = evaluate(risk=0.1, signs=()), evaluate(risk=0.1, decision="ALLOW", signs=())
     review_all(main)
     assert result(block)[:2] == ("RECOMMENDED", "ALLOW")

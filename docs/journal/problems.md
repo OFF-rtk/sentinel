@@ -19,6 +19,47 @@ Entry format:
 
 ## Open
 
+## P-059: The text of an error could reach the analyst as the reason
+- **Status**: Fixed (verified by `test_a_form_that_groq_refuses_is_an_answer_thrown_away` and `test_the_text_of_an_error_stays_out_of_the_case`). Never seen from Groq itself: no key.
+- **Found**: 2026-12-28, by the reviewer session of PR 35, with a small local server that answers 400.
+- **What we saw**: when Groq refuses what the model wrote, the review failed 3 times with the same model, and the error's text, which can quote the model, became the
+  reason the analyst reads. The measuring tool didn't save such a review, so it would have looked missing instead of wrong.
+- **Cause**: every error was taken for a failure of the service.
+- **Fix**: agent, issue 27: a refused form counts as an answer thrown away, so the larger model is asked, then a person. The measuring tool saves it as `refused`. For any other
+  error, the case shows only its kind, such as `BadRequestError (400)`.
+- **Limit**: Groq doesn't document all fields of this error. It is recognised by its message or by `failed_generation`; one in another form is still tried 3 times, then a person.
+- **Lesson**: an error's text is outside text too.
+
+## P-058: The rule "BLOCK, no exceptions" was never shown for a lone impossible journey
+- **Status**: Fixed (verified by `test_every_policy_that_decides_another_record_is_found`, run by hand with the real embedding model on 2026-12-28 on `b9b4a2d`).
+- **Found**: 2026-12-28, by the reviewer session of PR 35, with 2,112 records that aren't the cases.
+- **What we saw**: TREASURY-11 blocks a risk over 0.85 with `impossible_travel`. The search for that sign found BIO-04 and EXEC-01 first, and the limit of 2 cut TREASURY-11 off.
+  In our own 145,800 combinations, 258,870 of 269,190 deciding policies were found; all 10,320 misses were this one.
+- **Cause**: no search term said that the risk is high. The two cases with this rule and `impossible_travel` also have a typing sign, whose term finds it, so "24 of 24" hid the gap (P-057).
+- **Fix**: agent, issue 27: a risk over 0.7 with one of the three signs that policies name gets a search term of its own. The limit stays 2. Now 269,190 of 269,190, with 7.6 of 12
+  policies shown on average.
+- **Limit**: the combinations use the names of actions that the policies use, and check only policies that forbid. Whether a policy that permits is found isn't checked. GitHub skips the test.
+- **Lesson**: measure a search on other records than those it was built on.
+
+## P-057: The policy search missed the rule about sanctioned countries
+- **Status**: Fixed for sanctioned countries; a second gap was found in the review, P-058 (verified by `eval/auditor/tests/test_policy_search.py`, run by hand with the real embedding model on 2026-12-28).
+- **Found**: 2026-12-28, agent, while replacing the model's search terms by facts in issue 27.
+- **What we saw**: the search takes the nearest policy per term. For "access from country SY" that is EXEC-01 about travelling, and AML-03, which blocks Syria, comes second.
+  In the cases of `eval/auditor/`, a policy decides 24 times (nine different policies). With terms made from facts, the search found it 16 times.
+- **Cause**: one policy per term, unchanged since `v2.1`. How often it missed one with a model's search terms was never measured.
+- **Fix**: agent, issue 27: two per term. Then it was found all 24 times, with 6.4 of 12 policies shown on average instead of 3.3.
+- **Limit**: the 24 of 24 proves little, because the limit of 2 was chosen on the same cases. The list of details and the prompt's rules were shaped on them too
+  (D-070). The test needs the embedding model, so GitHub skips it.
+- **Lesson**: a search in front of a model needs a test of its own. A wrong answer would have looked like the model's fault.
+
+## P-056: An answer that contradicts itself was read as ALLOW
+- **Status**: Fixed (verified by `test_an_answer_in_another_form_is_thrown_away`).
+- **Found**: 2026-12-28, in the review of issue 24's code.
+- **What we saw**: `{"decision": "ALLOW", "verdict": "BLOCK"}` counted as ALLOW.
+- **Cause**: `verdict` was accepted as another name for `decision`, but only when `decision` was missing, and unknown keys were ignored.
+- **Fix**: agent, issue 27: exactly the three agreed keys, or the answer is thrown away.
+- **Lesson**: being generous about the form of an answer means choosing between its parts.
+
 ## P-050: One simple rule was right in 81% of the auditor's cases
 - **Status**: Fixed (verified by `eval/auditor/tests/test_cases.py::test_no_simple_rule_gives_the_labels_away`).
 - **Found**: 2026-12-27, by the reviewer session of PR 32.
@@ -40,33 +81,35 @@ Entry format:
 - **Lesson**: a saved answer needs everything that produced it in its key.
 
 ## P-048: The policies ask for answers that a review can't give
-- **Status**: Open, for issue 27 and the developer. The labels follow the rules in `eval/auditor/README.md`.
+- **Status**: Open, for the developer. The labels follow the rules in `eval/auditor/README.md`.
 - **Found**: 2026-12-27, agent, while labelling the cases of issue 26.
 - **What we saw**: five of the twelve policies ask for a CHALLENGE in some case (EXEC-01, BIO-04, TREASURY-07, 09 and 10), but a review recommends only ALLOW or BLOCK. TREASURY-10 also blocks treasurers from 00:00 to 06:00 UTC, which is
   05:30 to 11:30 in India, and says both "CHALLENGE" and "BLOCKED" for them. TREASURY-07 counts payments in 10 minutes, which one record doesn't show.
 - **Cause**: the policies were written for the old demo app, before the review had fixed words for its answer.
-- **Fix**: none yet. They have to be rewritten with the payouts app in any case.
+- **Fix**: none in the policies yet. They have to be rewritten with the payouts app in any case. Since issue 27 the model is told to weigh all the facts where a policy asks
+  for a CHALLENGE, as the labels do.
 - **Lesson**: labelling cases by hand tests the rules as much as the model.
 
 ## P-047: The same record gives the model a different prompt after a restart
-- **Status**: Open, for issue 27.
+- **Status**: Fixed (verified by `test_the_same_record_gives_the_same_request_after_a_restart`).
 - **Found**: 2026-12-27, agent, while making runs repeatable for issue 26.
 - **What we saw**: the policies found are put through a Python `set` (`auditor/api/agents/intel.py:29`), whose order for texts changes at every
   start. Three starts gave three orders of the same three policies. Whether that changes an answer is not measured.
-- **Fix**: none in the auditor yet. The measuring tool fixes the order per run, so that five runs see different orders and can be repeated.
+- **Fix**: agent, issue 27: the policies are always shown in the order of their numbers. For older versions the measuring tool fixes the order per run, so that five runs see different orders and can be repeated.
 - **Lesson**: "the same input" has to be checked where the model gets it.
 
 ## P-046: Both of the auditor's language models have ended
-- **Status**: Open. The developer chooses new ones; issue 27 changes them.
+- **Status**: Open until a real answer was seen (issue 28, needs a key). The auditor no longer asks for the ended models (issue 27), and the developer can still choose others
+  (D-070).
 - **Found**: 2026-12-27, agent, looking up prices for issue 26.
 - **What we saw**: Groq's [list of ended models](https://console.groq.com/docs/deprecations) says that `llama-3.1-8b-instant` and
   `llama-3.3-70b-versatile` stopped on 2026-08-16 for free and developer keys. Only companies with a contract still have them. The auditor asks
   for exactly these two (`auditor/api/agents/utils.py:43`, `:49`).
 - **What follows** (not tried, there is no key): with a normal key every flagged record would fail 3 times and wait for a person. `v2.1` can no longer
   be measured with the models it was built with, and the plan of M1b, "the same models as today", can't be kept.
-- **Fix**: none in the auditor yet. The measuring tool can ask another model instead and names it in the report. Groq suggests
+- **Fix**: agent, issue 27: the models are settings, with Groq's suggestions as defaults. The measuring tool can ask another model instead and names it in the report. Groq suggests
   `openai/gpt-oss-20b` for the small one, and `openai/gpt-oss-120b` or a Qwen model for the large one.
-- **To watch**: the suggested models think before they answer. If that counts towards the 1,024 tokens an answer may have, answers could be cut off, which `v2.1`
+- **Cut-off answers**: since issue 27 an answer has room for 4,096 tokens, and one that was cut off waits for a person. The suggested models think before they answer. If that counts towards the 1,024 tokens an answer may have, answers could be cut off, which `v2.1`
   can turn into a BLOCK. Not tested. The measuring tool saves and shows it.
 - **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
 
@@ -195,8 +238,8 @@ Entry format:
   test and 17.7 in an earlier review. Fix: 25, together with ML-1.
 - **PRIV-8 (real, high)**: a ban is stored by user ID (`engine/core/orchestrator.py:969`). Someone who gets blocked while using a
   victim's ID locks the victim out. Fix: 22 (D-033, D-057).
-- **PRIV-9 (read in the code)**: the auditor sends the whole record to the hosted language model, with the network address, user ID and
-  browser text (`auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`). Fix: M1b.
+- **PRIV-9 (fixed in issue 27, `attacks/security/test_priv09_what_the_ai_gets.py`; before that read in the code)**: the auditor sent the whole record to the hosted language model, with the network address, user ID and
+  browser text (on `f0b568c`: `auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`).
 - **PRIV-10 (read in the code)**: until 50 typing windows are learned, every action without fresh typing is challenged. New users
   are therefore challenged by design, which will probably break the 5% limit (D-027). Measured in M3.
 - **PRIV-12 (real, high)**: the caller supplies the user ID, and a repeated `eval_id` returns the answer stored for the session, not for
