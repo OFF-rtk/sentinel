@@ -28,7 +28,7 @@ each user types.
 
 ### Core Components
 - **Orchestrator (FastAPI):** takes in events, combines the signals, computes the risk
-- **State (Redis):** sessions, typing and mouse state, bans. A session is updated in one Redis transaction
+- **State (Redis):** sessions, typing and mouse state, strikes. A session is updated in one Redis transaction
 - **Storage (Postgres):** learned models, known devices, the audit log
 - **Auditor** (its own service, [auditor/](../auditor/README.md)): reviews flagged sessions against the policies
 
@@ -79,7 +79,7 @@ The same behaviour is judged differently at second 1 than at minute 10.
 - **Language**: Python 3.11
 - **Web**: FastAPI (async)
 - **ML**: River 0.23 (online learning), NumPy (physics)
-- **Storage**: Redis (sessions and bans), Postgres (models, devices, audit log)
+- **Storage**: Redis (sessions), Postgres (blocks, models, devices, audit log)
 - **Run and check**: Docker, GitHub Actions
 
 ## Quick Start

@@ -4,6 +4,7 @@ The Python client in docs/sentinel_middleware.md does what the guide says: the c
 A refusal by the engine must never become an ALLOW. Only when there is no answer, the app's own rule counts (D-034).
 """
 
+import json
 import re
 
 import httpx
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from conftest import APP_KEY, REPO
 from main import app, state
 from tests.test_bad_input import new_id, typing
+from tests.test_blocks import line
 
 pytestmark = pytest.mark.integration
 
@@ -59,6 +61,20 @@ def away(error):
 def test_without_an_answer_the_apps_own_rule_counts(guide, answer, action, rule):
     assert guide["decide"](with_engine_that(guide, answer), **question(action)) == rule
     assert guide["decide"](with_engine_that(guide, answer, sessions=answer), **question(action)) == rule
+
+
+@pytest.mark.parametrize("later", [404, 429, 500, 503])
+def test_a_blocked_login_stays_blocked(guide, later):
+    """Also when the session ends before the block does: no new session, and no rule of the app's own that says ALLOW."""
+    answers, started = [httpx.Response(200, json={"decision": "BLOCK"})], []
+
+    def sessions():
+        started.append(1)
+        return httpx.Response(201, json={"session_id": "ses_x"})
+    client = with_engine_that(guide, lambda: answers.pop() if answers else httpx.Response(later), sessions)
+    assert [guide["decide"](client, **question()) for _ in range(3)] == ["BLOCK"] * 3
+    client.stream("keyboard", [])
+    assert len(started) == 1
 
 
 BROKEN = {"empty": b"", "a web page": b"<html>Welcome</html>", "nothing in it": b"{}", "a list": b"[]", "null": b"null", "a text": b'"ALLOW"',
@@ -125,3 +141,41 @@ def test_another_device_in_the_session_is_not_allowed(guide, client):
     client.stream("keyboard", typing(3))
     client.device_id = "phone"
     assert guide["decide"](client, **question()) == "HOLD"
+
+
+def test_after_a_block_the_client_starts_no_new_session(guide, client):
+    """The session ends 30 minutes after its last use, the block after an hour."""
+    assert client.stream("mouse", line())
+    assert guide["decide"](client, **question()) == "BLOCK"
+    blocked = client.session_id
+    end(blocked)
+    assert not client.stream("keyboard", typing(3))
+    assert guide["decide"](client, **question()) == "BLOCK"
+    assert client.session_id == blocked
+
+
+def test_an_outage_leaves_no_hole_in_the_batch_numbers(guide):
+    """More than 10 missing numbers are half a strike, so a batch without an answer must not use one up."""
+    client, accepted, away = guide["SentinelClient"]("http://engine", "user", "laptop"), [], []
+
+    def engine(request):
+        if request.url.path == "/sessions":
+            return httpx.Response(201, json={"session_id": "ses_x"})
+        number = json.loads(request.content)["batch_id"]
+        if away and away[0] == "before":
+            raise httpx.ConnectError("away")
+        if number <= max(accepted, default=0):
+            return httpx.Response(400, json={"detail": "Duplicate/old batch"})
+        accepted.append(number)
+        if away:  # the batch was taken, only its answer got lost
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(204)
+
+    client._http = httpx.Client(transport=httpx.MockTransport(engine))
+    assert client.stream("mouse", []) is True
+    for kind_of_outage in ("before", "after"):
+        away[:] = [kind_of_outage]
+        assert [client.stream("mouse", []) for _ in range(15)] == [False] * 15
+        away.clear()
+        assert client.stream("mouse", []) is True
+    assert all(b - a == 1 for a, b in zip(accepted, accepted[1:]))

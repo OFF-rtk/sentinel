@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 const PAUSE = 2000; // milliseconds between an answer and the next question
 
 /** Asks our own server for `url` again and again while the page is open. Logged out: goes to the login page. */
-export function usePolling<T>(url: string, onData: (data: T) => void) {
+export function usePolling<T>(url: string, onData: (data: T) => void, onMissing?: () => void) {
   const router = useRouter();
   const deliver = useEffectEvent(onData);
+  const missing = useEffectEvent(() => onMissing?.());
 
   useEffect(() => {
     const stop = new AbortController();
@@ -18,6 +19,7 @@ export function usePolling<T>(url: string, onData: (data: T) => void) {
       try {
         const response = await fetch(url, { signal: stop.signal });
         if (response.status === 401) return router.replace("/login");
+        if (response.status === 404) missing();
         if (response.ok) deliver(await response.json());
       } catch {
         // The server is away for a moment, or the page was closed.

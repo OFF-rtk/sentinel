@@ -11,7 +11,8 @@ The app's backend starts a session with `POST /sessions`. Data then enters via `
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
     characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
-    A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far.
+    A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far, and costs half a strike. Batches refused for the rate limit
+    are not part of a gap.
 *   **State**: the Orchestrator processes each batch against the state in Redis. What the next typing window or mouse stroke
     needs waits there.
 
@@ -70,7 +71,7 @@ The `SentinelOrchestrator` class manages the lifecycle:
 ## 6. Decision Output
 
 When `POST /evaluate` is called:
-1.  Check the key, whose session it is, and the limit per second. A banned user then gets BLOCK at once. A question already answered
+1.  Check the key, whose session it is, and the limit per second. A blocked session then gets BLOCK at once. A question already answered
     under its `eval_id` gets the same answer; another question with that `eval_id` gets a 409. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.
@@ -78,7 +79,7 @@ When `POST /evaluate` is called:
 5.  Apply keyboard confidence gating (geometric mean).
 6.  Check hard-block priority chain.
 7.  Apply Weighted SUM Fusion across all four components.
-8.  Compare **final risk** against mode-specific thresholds:
+8.  Compare **final risk** against mode-specific thresholds. A BLOCK also needs [the right signs](decision-engine.md#what-it-takes-to-block); without them a higher risk is a CHALLENGE:
 
     | Mode      | ALLOW         | CHALLENGE           | BLOCK        |
     |-----------|---------------|---------------------|--------------|
@@ -91,7 +92,7 @@ When `POST /evaluate` is called:
 9.  Apply HST cold start override (force CHALLENGE if <50 windows and no fresh typing data).
 10. Update trust score, strikes, and mode.
 11. Trigger selective learning (HST and identity) if conditions are met.
-12. Write structured audit log to the Postgres table `engine.audit_logs`.
-13. On BLOCK: set provisional 5-minute ban in Redis.
+12. Save the audit record in the Postgres table `engine.audit_logs`. If that fails: 503, and no answer.
+13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour.
 14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
     The anomaly vectors are only in the audit log.

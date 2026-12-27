@@ -62,7 +62,7 @@ class WhoIsAccepted(unittest.TestCase):
             row = {"windows": windows_learned(old)}
             with ThreadPoolExecutor(3) as p:
                 row.update(zip(("owner", "stranger", "bot"), p.map(lambda a: ask(old, *a), [(OWNER, 7000 + i), (STRANGER, 8000 + i), (BOT, 9000 + i)])))
-            redis("DEL", f"blacklist:{old}")
+            forget_blocks(old)
             row["stranger at once"], row["bot at once"] = at_once(old, STRANGER, 500 + i), at_once(old, BOT, 600 + i)
             quick(old, STRANGER, 20, 20000 + 100 * i)
             row["windows after"] = windows_learned(old)

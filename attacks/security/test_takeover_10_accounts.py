@@ -29,7 +29,7 @@ class TenAccounts(unittest.TestCase):
             stream("keyboard", s, u, EV[1200:])
             owner = evaluate(s, u, device="owners_device").json()["decision"]
             straight = withdraw(u, make, 100 + i, False)
-            redis("DEL", f"blacklist:{u}")
+            forget_blocks(u)
             after = withdraw(u, make, 200 + i, True)
             known = "strangers_device" in redis("SMEMBERS", f"PROFILE:{u}:devices").split()
             rows.append((owner, straight[0], after[0]))

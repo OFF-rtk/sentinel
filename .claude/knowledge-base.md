@@ -1,6 +1,6 @@
 # Knowledge base: Sentinel
 
-Last updated: 2026-12-27. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). The review is unchanged from `v2.1`. Detection differs where M1 changed it: `engine/tests/test_same_decisions.py` lists every decision that changed.
+Last updated: 2026-12-28. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). Detection differs from `v2.1` where M1 changed it: `engine/tests/test_same_decisions.py` lists every decision that changed. A BLOCK stops one session for an hour, never the user (issue 22). The auditor only recommends and changes no block (issue 24); its prompts, policies and models are unchanged.
 The bar is production grade (D-012): Sentinel must do what it claims, and the app around it must be secure. The
 2026-12-16 audit is the bug list (D-013, `docs/journal/problems.md`).
 If code and this file disagree, the code wins: fix this file in the same PR.

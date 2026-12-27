@@ -7,10 +7,13 @@ Rows go through JSON on the way in and out, as they do with a real database.
 """
 
 import json
+import math
 import types
 
+import psycopg
 
-class StorageDown(Exception):
+
+class StorageDown(psycopg.OperationalError):
     """What a fake raises when it plays a database that can't be reached."""
 
 
@@ -96,6 +99,7 @@ class FakeDatabase:
         self._contexts = tables.setdefault("user_context", [])
         self._models = tables.setdefault("user_behavior_models", [])
         self._logs = tables.setdefault("audit_logs", [])
+        self._blocks = []
         self._down = down
         self._answers = {
             repository.SELECT_CONTEXT: self._select_context,
@@ -106,12 +110,36 @@ class FakeDatabase:
             model_store.UPDATE_MODEL: self._update_model,
             model_store.DELETE_MODEL: self._delete_model,
             audit_logger.INSERT_LOG: self._insert_log,
+            audit_logger.INSERT_LOG_AND_BLOCK: self._insert_log_and_block,
+            audit_logger.SELECT_BLOCK: self._select_block,
+            audit_logger.INSERT_BLOCKED_TRY: self._insert_blocked_try,
         }
 
     def execute(self, sql, params):
         if self._down:
             raise StorageDown("database is down")
         return _copy(self._answers[sql](params))
+
+    # Blocks keep real datetimes, so they are held apart from the rows that go through JSON
+    def _insert_log_and_block(self, p):
+        self._insert_log({"event_id": p["event_id"], "payload": p["payload"]})
+        self._blocks.append({**p, "created_at": p["now"], "id": len(self._blocks) + 1, "last_answer_at": None})
+        return []
+
+    def _select_block(self, p):
+        found = [{"id": b["id"], "stops": (b["session_id"], b["user_id"]) == (p["session_id"], p["user_id"]) and b["ends_at"] > p["now"],
+                  "seconds_left": math.ceil((b["ends_at"] - p["now"]).total_seconds())} for b in self._blocks
+                 if (b["session_id"] == p["session_id"] or (p["device_id"] and (b["user_id"], b["device_id"]) == (p["user_id"], p["device_id"])))
+                 and b["created_at"] > p["strict_since"]]
+        return sorted(found, key=lambda b: (b["stops"], b["seconds_left"]), reverse=True)[:1]
+
+    def _insert_blocked_try(self, p):
+        block = self._blocks[p["block_id"] - 1]
+        if block["last_answer_at"] and block["last_answer_at"] > p["answered_before"]:
+            return []
+        block["last_answer_at"] = p["now"]
+        self._insert_log({"event_id": p["event_id"], "payload": p["payload"]})
+        return [{"saved": True}]
 
     def _select_context(self, p):
         return [r for r in self._contexts if r["user_id"] == p["user_id"]]

@@ -1,13 +1,13 @@
 # Storage & State Management
 
-Sentinel separates "Hot State" (sessions and bans, in **Redis**) from "Cold State" (what must outlive a session, in
+Sentinel separates "Hot State" (sessions, in **Redis**) from "Cold State" (blocks, records and what else must outlive a session, in
 **Postgres**). Both are reached through one address each, so a different host is only a different setting. The engine's settings:
 
 | Setting | Example | Without it |
 |---|---|---|
 | `REDIS_URL` | `redis://:password@127.0.0.1:6380/0` | The engine doesn't start |
 | `SENTINEL_APP_KEY` | made by `scripts/create-env.sh` | The engine doesn't start. It keeps only a hash of the key in memory, and stores it nowhere |
-| `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts, warns, and keeps no devices, models or audit log |
+| `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts and warns. It keeps no devices or models, and answers every question with a 503 |
 
 On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at the top of the repo (D-017, D-018).
 
@@ -18,26 +18,21 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision. A session without a user can't be used |
 | `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and a mark for each key that is not up yet. Never which key it was (D-063). Only the session's own app and user can send the key up that fits a mark |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
-| `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests per second: 20 stream batches and 10 evaluations a second |
+| `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
+| `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
+| `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
+| `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
-| `blacklist:{user_id}` | Engine (provisional) / Auditor (confirmed) | 5 min / 1 h / 24 h | Why the user is banned |
-| `global_strikes:{user_id}` | Auditor | 7 days | Strike counter |
-| `auditor:rate_limit:{user_id}` | Auditor | 60 s | Reviews of this user in a 60-second window |
+| `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing. Over 20, any of them is dropped; before an answer the engine looks up a missing one in Postgres |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
 
-### Ban Lifecycle
-1. **Provisional ban** (engine): on a BLOCK decision the engine sets `blacklist:{user_id}` for 5 minutes, unless a ban
-   is already there.
-2. **Audit log**: the result is written to `engine.audit_logs`. A trigger puts a copy in
-   `auditor.review_queue`. It leaves the queue when the Auditor's review has ended.
-3. **Confirmed ban** (Auditor): replaces the key with one of 1 hour or 24 hours, by strike count.
-4. **Pardon** (Auditor): deletes the key.
+`blacklist:{user_id}`, the ban on a whole account of older versions, is no longer read or written. One that exists when this version
+starts has no effect and expires by itself.
 
 ### Persistence
-The local container writes every change to its volume (`--appendonly yes`), so bans and sessions survive a restart. It
-may use 96 MB. When that is full it refuses new writes; it never drops a ban to make room.
+The local container writes every change to its volume (`--appendonly yes`), so sessions survive a restart. It
+may use 96 MB. When that is full it refuses new writes; it never drops anything to make room.
 
 ## 2. Cold State: Postgres
 
@@ -45,9 +40,9 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
-| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only) | |
-| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`) | |
-| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces` |
+| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer) | |
+| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | |
+| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
 
 What the auditor and the dashboard do with theirs: [the auditor](../../auditor/api/README.md),
 [the dashboard](../../auditor/dashboard/README.md).
@@ -58,6 +53,19 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 | `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
+| `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record | `persistence/audit_logger.py` |
+
+### A block, from start to end
+1. **Start**: on a BLOCK decision one statement adds the record to `engine.audit_logs` and the block to `engine.blocks`. Neither can
+   exist without the other, and the answer is given only after both are saved.
+2. **One hour**: this session gets BLOCK. Other sessions of the user go on. A try is answered and recorded once per 10 seconds, with
+   `needs_review = false`, so it is no new case for the auditor. Tries in between get a 429 and no record.
+3. **24 hours**: sessions of the same user on the same device are strict ([decision-engine.md](decision-engine.md#modes)).
+4. **Review** (Auditor): recommends, and can't change a block. The engine's login can't lengthen or delete one either. It ends by itself.
+
+A new record goes to `auditor.review_queue` by a trigger, unless its `needs_review` is false. It leaves the queue when it has a result in
+`auditor.reviews`.
+
 ### When models are read and written
 - **Read**: on every keyboard batch and every evaluation. They are not cached in Redis or in memory.
 - **Written**: after an evaluation that is allowed to learn ([learning-safety.md](learning-safety.md)). An update only
@@ -67,17 +75,11 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 `persistence/database.py` keeps up to 4 connections open and tests one before using it again, so a restarted Postgres
 is noticed. Each statement is saved on its own.
 
-A storage error never becomes an HTTP error: it is logged, and the class returns "nothing found" or "not saved". An
-unreachable Postgres fails at once, or after 3 seconds when nothing answers. Each evaluation makes several calls, one
-after the other. With the container stopped, looking up its name takes about 2 seconds each time, so how long one
-`/evaluate` takes depends on what it does (measured 2026-12-27, issue 3, three or more tries each):
+**No record, no answer**: when the block can't be read or the record can't be saved, `/evaluate` answers 503. The first failed call
+ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved".
 
-| With Postgres stopped | Failed calls | One `/evaluate` |
-|---|---|---|
-| It doesn't learn (a few keys typed, no full typing window) | 3 | about 6 seconds |
-| It learns (60 keys typed): loading and saving the model is tried 3 times | 11 | about 22 seconds |
-
-A keyboard batch takes about 2 seconds. With Postgres running, the same requests took 0.2 seconds or less.
+An unreachable Postgres fails at once, or after 3 seconds when nothing answers. With the container stopped, looking up its name took
+about 2 seconds for each call, so a keyboard batch took about 2 seconds too (measured 2026-12-27, issue 3).
 
 What each class did before the move, and still does: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 

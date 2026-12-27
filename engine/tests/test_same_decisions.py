@@ -8,8 +8,7 @@ The sessions are in replay/sessions.py. They go through the real API with a fixe
 | old | tag v2.1 | in memory | yes |
 | new | this version | in memory | yes |
 | postgres | this version | Postgres from the local stack | yes |
-| old_down | tag v2.1 | every database call fails | no |
-| new_down | this version | every database call fails | no |
+| down | this version | every database call fails | no |
 
 Compared exactly: every answer (status, decision, full score, mode), every audit record as the engine built it and
 as the storage holds it, the learned models (windows, version, checksum of the model itself) and the stored devices
@@ -29,7 +28,18 @@ Changed by issue 19 (P-037): typing goes on from one batch to the next, so sessi
 Changed by issue 21: the app starts each session, so run_engine.py does that for this version.
 - "nothing-streamed": the session is known from its start, so it is judged like any other. The answer is still CHALLENGE, with
   another risk and mode.
-- "too-fast": a banned user is limited too. On v2.1 all 12 questions within a second are answered, now the last 2 are refused.
+- "too-fast": a blocked session is limited too. On v2.1 all 12 questions within a second are answered, now the last 2 are refused.
+
+Changed by issue 22: a block stops a session, one sign never blocks, and missing proof adds no strike.
+- "mouse-only", a real recording: 16 of 20 answers were BLOCK, only because the person didn't type. Now all are CHALLENGE.
+- "person-*" and "owner": strange typing on a known device is a CHALLENGE. The typing model still judges its own user too strictly.
+- "other-typist-*" and "takeover-bot": the same rule for someone else on the owner's device, which the engine can't tell from the above.
+  They are asked for more proof, no longer blocked. The bot is challenged from its fourth question on.
+- "mouse-jump": clicks without movement alone are a CHALLENGE.
+- "mouse-line": still blocked, now for an hour. Its tries get one answer per 10 seconds.
+- "too-fast": no typing, so 10 times CHALLENGE instead of a ban after the third.
+- "same-eval": the same answer as before, with one record instead of two.
+- Without a database there is no answer (503): it could not be recorded. v2.1 answered, without a record.
 """
 
 import io
@@ -52,28 +62,27 @@ from tests.replay.sessions import all_sessions
 ENGINE = Path(__file__).resolve().parents[1]
 MAXMIND_TEST_FILE = ENGINE / "tests" / "assets" / "location" / "GeoLite2-City-Test.mmdb"
 
-# Session: (decisions on v2.1, decisions now), one letter per question: Allow, Challenge, Block.
+# Session: (decisions on v2.1, decisions now), one letter per question: Allow, Challenge, Block, - for refused (429).
 CHANGED_DECISIONS = {
-    "person-0": ("AAAAAAAAAAAA", "AAAAAABBBBBB"),
-    "person-1": ("CCCBBBBBBBBB", "BBBBBBBBBBBB"),
-    "person-2": ("BBBBBBBBBBBB", "BBBABBBBBBBB"),
-    "owner": ("AAAAAAAABBBB", "AACBBBBBBBBB"),
-    "other-typist-steady": ("CBBBB", "CBBBB"),
-    "other-typist-close": ("CBBBB", "CBBBB"),
-    "other-typist-slow": ("BBBBB", "CBBBB"),
-    "takeover-bot": ("AAAAACCCC", "AAAAAAAAA"),
+    "person-0": ("AAAAAAAAAAAA", "AAAAAACCCCCC"),
+    "person-1": ("CCCBBBBBBBBB", "CCCCCCCCCCCC"),
+    "person-2": ("BBBBBBBBBBBB", "ACCCCCCCCCCC"),
+    "owner": ("AAAAAAAABBBB", "AACCCCCCCCCC"),
+    "other-typist-steady": ("CBBBB", "CCCCC"),
+    "other-typist-close": ("CBBBB", "CCCCC"),
+    "other-typist-slow": ("BBBBB", "CCCCC"),
+    "mouse-only": ("CCCCBBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCCCCCC"),
+    "takeover-bot": ("AAAAACCCC", "AAACCCCCC"),
     **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
     **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},
+    "mouse-jump": ("CBBBBB", "CCCCCC"),
+    "mouse-line": ("BBBBBB", "BB--B-"),
     "nothing-streamed": ("CC", "CC"),
+    "same-eval": ("AA", "AA"),
+    "too-fast": ("CCCBBBBBBBBB", "CCCCCCCCCC--"),
 }
 # Their sessions now end calmly, so the device is saved as known. No other account gets or loses one.
 SAVED_DEVICE_NOW = {f"typist_{n}" for n in range(8)}
-# Without a database no model is stored, so only the sessions that wait for new typing differ.
-CHANGED_WHEN_DOWN = {
-    "owner": ("CACACACBBBBB", "CAAAAAAAAAAA"),
-    **{name: change for name, change in CHANGED_DECISIONS.items() if name.startswith(("travel-", "typing-", "nothing-"))},
-}
-LIMITED_NOW = "too-fast"
 
 
 def old_engine(folder):
@@ -89,7 +98,7 @@ def runs(tmp_path_factory, database):
     base = tmp_path_factory.mktemp("replay")
     old = old_engine(base / "v2.1")
     with psycopg.connect(database["owner"], autocommit=True) as conn:  # other tests use this database too
-        conn.execute("TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs")
+        conn.execute("TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs, engine.blocks")
 
     def run(name, engine, storage, location):
         work = base / name
@@ -107,7 +116,7 @@ def runs(tmp_path_factory, database):
         return name, json.loads((work / "out.json").read_text())
 
     plan = [("old", old, "fake", True), ("new", ENGINE, "fake", True), ("postgres", ENGINE, "postgres", True),
-            ("old_down", old, "down", False), ("new_down", ENGINE, "down", False)]
+            ("down", ENGINE, "down", False)]
     with ThreadPoolExecutor(3) as pool:  # each run needs about 250 MB of memory
         return dict(pool.map(lambda p: run(*p), plan))
 
@@ -129,8 +138,6 @@ def test_the_sessions_cover_what_matters(runs):
 
 def unchanged(part, entries, changed):
     """The entries of a part that have nothing to do with the changed sessions."""
-    if changed:  # a comparison with v2.1
-        changed = {*changed, LIMITED_NOW}
     names = {s: steps[0]["body"] for s, steps in all_sessions().items() if s in changed}
     users = {body.get("user_id") or body["request_context"]["user_id"] for body in names.values()}
     session_of = {"answers": lambda e: e[0], "logs": lambda e: e["actor"]["session_id"],
@@ -141,8 +148,7 @@ def unchanged(part, entries, changed):
 
 
 @pytest.mark.parametrize("before, after, changed", [
-    ("old", "new", CHANGED_DECISIONS), ("new", "postgres", {}), ("old_down", "new_down", CHANGED_WHEN_DOWN)],
-    ids=["old-new", "new-postgres", "old_down-new_down"])
+    ("old", "new", CHANGED_DECISIONS), ("new", "postgres", {})], ids=["old-new", "new-postgres"])
 @pytest.mark.parametrize("part", ["answers", "limits", "logs", "stored_logs", "models", "contexts"])
 def test_identical(runs, before, after, changed, part):
     old, new = (unchanged(part, runs[run][part], changed) for run in (before, after))
@@ -155,26 +161,34 @@ def test_identical(runs, before, after, changed, part):
     assert not different, different[:3]
 
 
-@pytest.mark.parametrize("before, after, changed", [
-    ("old", "new", CHANGED_DECISIONS), ("old_down", "new_down", CHANGED_WHEN_DOWN)], ids=["old-new", "old_down-new_down"])
-def test_only_the_listed_decisions_change(runs, before, after, changed):
-    def decisions(run):
-        found = {name: "" for name in changed}
-        for name, path, status, body in runs[run]["answers"]:
-            if name in changed:
-                assert status == (200 if path == "/evaluate" else 204), (name, path, status)
-                found[name] += body["decision"][0] if path == "/evaluate" else ""
-        return found
-
-    old, new = decisions(before), decisions(after)
-    assert {name: (old[name], new[name]) for name in changed} == changed
+def answers_of(runs, run, name):
+    return [a for a in runs[run]["answers"] if a[0] == name]
 
 
-@pytest.mark.parametrize("before, after", [("old", "new"), ("old_down", "new_down")])
-def test_a_banned_user_is_limited_and_nothing_else_changes_for_them(runs, before, after):
-    old, new = ([a for a in runs[run]["answers"] if a[0] == LIMITED_NOW] for run in (before, after))
-    assert new[:-2] == old[:-2]
-    assert [a[3]["mode"] for a in old[-2:]] == ["BANNED"] * 2 and [a[2] for a in new[-2:]] == [429] * 2
+def test_only_the_listed_decisions_change(runs):
+    def decisions(run, name):
+        return "".join("-" if status == 429 else body["decision"][0] for _, path, status, body in answers_of(runs, run, name)
+                       if path == "/evaluate")
+
+    def batches(run, name):
+        return [(path, status) for _, path, status, _ in answers_of(runs, run, name) if path != "/evaluate"]
+
+    assert {name: (decisions("old", name), decisions("new", name)) for name in CHANGED_DECISIONS} == CHANGED_DECISIONS
+    for name in CHANGED_DECISIONS:
+        assert batches("old", name) == batches("new", name), name
+
+
+def test_the_same_question_has_one_answer_and_now_one_record(runs):
+    assert answers_of(runs, "old", "same-eval") == answers_of(runs, "new", "same-eval")
+    old, new = ([log for _, log in runs[run]["stored_logs"] if log["actor"]["session_id"] == "same-eval"] for run in ("old", "new"))
+    assert old == new * 2
+
+
+def test_without_a_database_nobody_gets_an_answer(runs):
+    statuses = Counter((path, status) for _, path, status, _ in runs["down"]["answers"])
+    assert {status for path, status in statuses if path == "/evaluate"} == {429, 503}
+    assert [a[:3] for a in runs["down"]["answers"] if a[1] != "/evaluate"] == [a[:3] for a in runs["new"]["answers"] if a[1] != "/evaluate"]
+    assert not runs["down"]["contexts"] and not runs["down"]["models"]
 
 
 def test_only_the_listed_accounts_get_a_known_device(runs):

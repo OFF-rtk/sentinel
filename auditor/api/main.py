@@ -1,167 +1,124 @@
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from psycopg.rows import DictRow
 
-from agents import (
-    brain_triage, brain_intel, brain_judge,
-    check_rate_limit, is_user_blacklisted, get_ban_reason,
-    confirm_block, unblock_user, send_pardon_email,
-)
+from agents import brain_intel, brain_judge, brain_triage
 from agents.database import connect
 from agents.policies import store_policies
-from agents.utils import log_trace
+from agents.reviews import CLAIM, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, as_text, save_result
+from agents.triage import is_harmless
+from agents.utils import NoLanguageModel, log_trace
 
 load_dotenv()
 
 PAUSE_WHEN_EMPTY = 1  # seconds
 PAUSE_AFTER_ERROR = 5
+PAUSE_BEFORE_RETRY = 30  # times the number of tries so far
 
-# A trigger puts every new audit record in the queue (db/migrations/0005_review_queue.sql).
-# SKIP LOCKED: a second auditor takes the next record instead of the same one.
-LOCK_NEXT = "SELECT id, payload FROM auditor.review_queue ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
-REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
+WAITS = "WAITS_FOR_PERSON"
 
 
-def process_audit_log(log_entry: dict):
-    """
-    The Orchestrator function. It runs the 3-Brain Loop in the background.
-    """
-
-    event_id = log_entry.get("event_id", "unknown_event")
-    user_id = log_entry.get("actor", {}).get("user_id", "unknown")
-    print(f"\n [New Record] Analyzing {event_id} / {user_id}...")
-
-    if not check_rate_limit(user_id, limit=5, window=60):
-        log_trace(event_id, "ENFORCER", "BLOCKED", {"reason": "Rate Limit Exceeded"})
-        print(f" RATE LIMITER: Traffic throttled for {user_id}.")
-        return
-
-    if is_user_blacklisted(user_id):
-        # Only short-circuit on CONFIRMED bans (auditor-set).
-        # Provisional bans (sentinel-ml 5-min) must still go through
-        # the full pipeline so confirm_block() can escalate to a real ban.
-        ban_reason = get_ban_reason(user_id)
-        if ban_reason and not ban_reason.startswith("provisional_"):
-            log_trace(event_id, "ENFORCER", "BLOCKED", {"reason": "User Blacklisted (confirmed)"})
-            print(f" SHIELD: User {user_id} is blacklisted (confirmed ban). Request dropped.")
-            return
-        else:
-            print(f" SHIELD: User {user_id} has provisional ban — processing for escalation...")
-
-    log_trace(event_id, "TRIAGE", "THINKING", {"msg": "Analyzing intent..."})
-
+@contextmanager
+def step(event_id: str, role: str, msg: str):
+    """One step of a review. An error leaves a trace, and ends this try of the review."""
+    log_trace(event_id, role, "THINKING", {"msg": msg})
     try:
+        yield
+    except Exception as e:
+        log_trace(event_id, role, "FAILED", {"error": as_text(e)})
+        print(f" {role}: failed. {type(e).__name__}")
+        raise
+
+
+def process_audit_log(log_entry: dict) -> None:
+    """
+    One review: triage, policies, judge. It ends in a result for a person to read, and changes nobody's access (D-060).
+    """
+    event_id = log_entry.get("event_id", "unknown_event")
+    record = {
+        "event_id": event_id,
+        "user_id": as_text((log_entry.get("actor") or {}).get("user_id", ""), 10_000),
+        "engine_decision": log_entry.get("sentinel_analysis", {}).get("decision"),
+    }
+    print(f"\n [New Record] Analyzing {event_id}...")
+
+    with step(event_id, "TRIAGE", "Analyzing intent..."):
         plan = brain_triage(log_entry)
 
-        if plan["status"] == "SAFE":
-            log_trace(event_id, "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": plan.get("reason")})
-            print(f" {user_id} is SAFE. (Architect cleared it)")
-            return
-
- 
-        log_trace(event_id, "TRIAGE", "COMPLETED", {
-            "risk": "HIGH",
-            "search_vectors": plan.get("search_terms")
-        })
-
-    except Exception as e:
-        log_trace(event_id, "TRIAGE", "FAILED", {"error": str(e)})
-        print(f" TRAIGE: Failed to analyze intent. Error: {e}")
+    if plan["status"] == "SAFE":
+        log_trace(event_id, "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": plan.get("reason")})
+        save_result(record, "CLEARED", plan.get("reason", ""))
         return
+    log_trace(event_id, "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": plan.get("search_terms")})
 
-    log_trace(event_id, "INTEL", "THINKING", {"msg": "Searching Vector DB..."})
-
-    try:
+    with step(event_id, "INTEL", "Searching Vector DB..."):
         policies = brain_intel(plan["search_terms"])
+    log_trace(event_id, "INTEL", "COMPLETED", {"found_docs": len(policies), "top_policy": policies[0][:50] + "..."})
 
-        log_trace(event_id, "INTEL", "COMPLETED", {
-            "found_docs": len(policies),
-            "top_policy": policies[0][:50] + "..."
-        })
+    with step(event_id, "JUDGE", "Deliberating..."):
+        verdict = brain_judge(log_entry, policies)
 
-    except Exception as e:
-        log_trace(event_id, "INTEL", "FAILED", {"error": str(e)})
-        print(f" INTEL: Failed to search vector DB. Error: {e}")
-        return
+    word, reason, model = verdict.get("decision"), as_text(verdict.get("reasoning", "")), verdict.get("model_used", "Junior Analyst")
+    log_trace(event_id, "CISO" if model == "CISO" else "JUDGE", "COMPLETED", {
+        "verdict": None if word is None else as_text(word, 100),
+        "confidence": verdict.get("confidence"),
+        "reason": reason,
+    })
 
-    log_trace(event_id, "JUDGE", "THINKING", {"msg": "Deliberating..."})
-
-    try:
-        decision = brain_judge(log_entry, policies)
-    
-        model_tag = decision.get("model_used", "Junior Analyst")
-
-        role_label = "CISO" if model_tag == "CISO" else "JUDGE"
-
-        log_trace(event_id, role_label, "COMPLETED", {
-            "verdict": decision["decision"],
-            "confidence": decision.get("confidence", 100),
-            "reason": decision.get("reasoning")
-        })
-
-        print(f" FINAL DECISION: {decision['decision']}")
-        print(f" REASON: {decision.get('reasoning', 'No Reasoning Provided')}")
-
-    except Exception as e:
-        log_trace(event_id, "JUDGE", "FAILED", {"error": str(e)})
-        print(f" JUDGE: Failed to deliberate. Error: {e}")
-        return
-
-    if decision["decision"] == "BLOCK":
-        log_trace(event_id, "ENFORCER", "THINKING", {"msg": "Confirming block — escalating strikes..."})
-
-        success = confirm_block(user_id, decision.get('reasoning', 'Blocked by Sentinel'))
-
-        if success:
-            log_trace(event_id, "ENFORCER", "BLOCK_CONFIRMED", {
-                "action": "STRIKE_ESCALATED",
-                "redis_key": f"blacklist:{user_id}",
-                "reasoning": decision.get("reasoning"),
-            })
-        else:
-            log_trace(event_id, "ENFORCER", "FAILED", {"error": "Redis unavailable"})
+    # The fixed rule: exactly these two words are a recommendation. Anything else is for a person.
+    if word in ("ALLOW", "BLOCK"):
+        save_result(record, "RECOMMENDED", reason, word, verdict.get("confidence"), model)
+    elif word is None:
+        save_result(record, WAITS, reason or "The AI gave no answer", model=model)
     else:
-        # Check if the original sentinel-ml decision was BLOCK
-        # If so, the judge is overriding a BLOCK → false positive pardon
-        sentinel_decision = log_entry.get("sentinel_analysis", {}).get("decision")
+        save_result(record, WAITS, f"The AI answered {as_text(word, 100)!r}, which is neither ALLOW nor BLOCK", model=model)
 
-        if sentinel_decision == "BLOCK":
-            log_trace(event_id, "ENFORCER", "FALSE_POSITIVE_PARDONED", {
-                "msg": f"Judge overrode sentinel BLOCK → ALLOW for {user_id}",
-                "reasoning": decision.get("reasoning"),
-            })
-            unblock_user(user_id)
 
-            # Attempt pardon email (best-effort, needs user email)
-            user_email = log_entry.get("actor", {}).get("email")
-            if user_email:
-                send_pardon_email(user_email, decision.get("reasoning", "False positive"))
-
-            print(f" PARDONED: User {user_id} unblocked (false positive).")
+def review(record: DictRow) -> None:
+    """The review of one record from the queue, or the reason why the AI doesn't get to see it."""
+    if record["size"] > MAX_FOR_MODELS:
+        if is_harmless({"sentinel_analysis": record["analysis"]}):
+            save_result(record, "CLEARED", "Low risk score and no anomalies.")
         else:
-            log_trace(event_id, "ENFORCER", "IDLE", {"msg": "User Allowed. No action taken."})
-            print(f" ALLOWING User {user_id}. No enforcement needed.")
+            save_result(record, WAITS, f"The record is too large for the AI: {record['size']:,} characters")
+    elif not isinstance(record["payload"], dict):
+        save_result(record, WAITS, "The record doesn't have the form of an audit record")
+    else:
+        process_audit_log({**record["payload"], "event_id": record["event_id"]})
 
 
 def review_next_record() -> bool:
     """
-    Review the oldest record that waits. False when there is none.
+    Review the next record that waits, blocks first. False when none can be reviewed now.
 
     The record stays in the queue, locked, until its review has ended. If the auditor stops before that, its connection
-    closes, Postgres drops the lock, and the next start finds the record again.
+    closes, Postgres drops the lock, and the next start finds the record again. A record that has its result already is
+    only taken out of the queue. After an error it is tried again later, 3 times in all; then it waits for a person.
     """
-    with connect() as conn, conn.transaction():
-        record = conn.execute(LOCK_NEXT).fetchone()
-        if record is None:
+    with connect() as conn:
+        claimed = conn.execute(CLAIM).fetchone()
+        if claimed is None:
             return False
-        try:
-            process_audit_log(record["payload"])
-        except Exception as e:  # an error ends a review too: it is not tried again
-            print(f" REVIEW: {type(e).__name__}: {e}")
-        conn.execute(REMOVE, {"id": record["id"]})
+        with conn.transaction():
+            record = conn.execute(LOCK, claimed).fetchone()
+            if record is None:  # another auditor has finished it
+                return True
+            if record["tries"] > MAX_TRIES and not record["has_result"]:
+                save_result(record, WAITS, f"The review was cut off {MAX_TRIES} times")
+            elif not record["has_result"]:
+                try:
+                    review(record)
+                except Exception as e:
+                    print(f" REVIEW: {type(e).__name__}, try {record['tries']} of {MAX_TRIES}")
+                    if record["tries"] < MAX_TRIES and not isinstance(e, NoLanguageModel):
+                        conn.execute(LATER, {"id": record["id"], "seconds": PAUSE_BEFORE_RETRY * record["tries"]})
+                        return True
+                    save_result(record, WAITS, f"The review failed: {as_text(e, 300)}")
+            conn.execute(REMOVE, claimed)
     return True
 
 

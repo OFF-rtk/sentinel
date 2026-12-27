@@ -96,10 +96,9 @@ class Priv24ChallengeTeaches(unittest.TestCase):
 class Priv26BannedUserHasNoLimit(unittest.TestCase):
     def burst(self, banned):
         u = new_id("u")
-        s = start_session(u)  # no events sent
+        s = block(u) if banned else start_session(u)  # else no events sent
+        time.sleep(1)
         before = records(u)[0]
-        if banned:
-            redis("SET", f"blacklist:{u}", "test", "EX", 120)
         start = time.time()
         codes = [evaluate(s, u).status_code for _ in range(60)]
         took = time.time() - start
@@ -121,7 +120,7 @@ class Priv27HugeStartTime(unittest.TestCase):
     def ask(self, start):
         u = new_id("u")
         s = start_session(u)
-        stream("mouse", s, u, clicks(3, 0))
+        stream("mouse", s, u, robot_line())
         r = evaluate(s, u, start=start)
         time.sleep(1)
         self.decision = r.json().get("decision") if r.ok else None
