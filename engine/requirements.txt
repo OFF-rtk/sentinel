@@ -48,8 +48,10 @@ yarl==1.22.0
 fastapi==0.168.5
 uvicorn==0.58.0
 psycopg[binary]==3.3.11
-# Tests
+# Tests and checks. ruff has its version in ruff.toml, at the top of the repo
 fakeredis==2.42.0
 httpx==0.29.0
 pytest-cov==7.1.0
 python-dotenv==1.2.5
+mypy==2.5.0
+PyYAML==6.0.5
