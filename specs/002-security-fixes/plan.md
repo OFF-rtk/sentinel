@@ -1,6 +1,6 @@
 # Implementation Plan: M1 Security fixes
 
-**Status**: draft
+**Status**: approved by the developer, 2026-12-27
 **Branch**: `m1-security-fixes` | **Base commit**: `f0b568c` | **Date**: 2026-12-27
 **Spec**: `spec.md` | **Trace brief**: `research.md`
 
@@ -102,7 +102,7 @@ change, and why.
 ## Issues (one PR each)
 | # | Issue | Serves | Needs |
 |---|---|---|---|
-| 1 | **Spec, plan and attack tests on `main`** | SC-007 | - |
+| 1 | **Spec, plan and the attack study on `main`** | SC-007 | - |
 | 2 | **Learning never gets stuck** | FR-010, SC-004 | 1 |
 | 3 | **Bad input is refused, typed text stays private** | FR-012, 015, 016, SC-006 | 2 |
 | 4 | **Only known apps ask, and each session has one owner** | FR-001, 002, 004 | 3 |
@@ -111,36 +111,41 @@ change, and why.
 | 7 | **The AI recommends, fixed rules decide** (auditor and dashboard) | FR-019 to 021 | 1 |
 | 8 | **A part that is down is not a way in** | FR-017, 018, SC-005 | 6 |
 
-FR-023 and SC-001 belong to every issue. Issues 2 to 6 and 8 change the same engine files, so they run one after the other. Issue 7 runs beside
+FR-023 and SC-001 belong to every issue. Every fix adds its result after the fix, its commit and its PR to `RESULT.md`. Issues 2 to 6 and 8 change the same engine files, so they run one after the other. Issue 7 runs beside
 them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 
-### 1. Spec, plan and attack tests on `main`
-- **What**: this branch; the skills and rules follow D-053 (open holes may be named); texts held back under D-026 return, without working
-  passwords or private details; the attack tests and their results, without the developer's recording.
-- **Acceptance**: the tests run with one command on an own copy of the stack and give the saved results; checks are green; no secret or private
-  detail in the diff.
-- **You check**: run two attacks yourself with that command.
+### 1. Spec, plan and the attack study on `main`
+- **What**: the local branch `m1-security-fixes` (spec, plan, decisions). The skills and rules follow D-053 (open holes may be named), and
+  texts held back under D-026 return, without working passwords or private details. **The whole attack study goes to `attacks/security/`
+  (D-061)**: every script, helper, setup step, seeder, note, result file, the recording kit and both videos, with
+  - `README.md`: what was tested and why, the setup from nothing to a running copy, every script with its command, how to add one, the limits;
+  - `RESULT.md`: every hole with what was done, expected and found, the control, the commit, how bad, the result file, and its fix (empty for
+    now); also what was not real and what was not tested.
+- **Acceptance**: a person with only the repo can set up the copy and repeat every attack that needs no private data; the results match the saved
+  ones; every file of the study is in the repo or listed in `README.md` with the reason it is not; checks are green; must not: a secret, a home
+  folder or anything made from the developer's typing beyond the engine's answers is in the diff.
+- **You check**: follow the `README.md` and run two attacks yourself.
 - **Labels**: `type:docs`, `area:method`
 
 ### 2. Learning never gets stuck
 - **What**: PRIV-1 in its own commit, so M3 can measure `v2.1` with only this fix; then the same samples for any batch size.
 - **Acceptance**: 5 of 5 users pass 50 samples; a stuck model from before works again; must not: a decision outside the listed ones changes.
 - **You check**: the test for small batches, before and after.
-- **Labels**: `type:bug`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ### 3. Bad input is refused, typed text stays private
 - **What**: limits, no control characters, the engine's clock, complete key presses, no typed text in logs or storage.
 - **Acceptance**: every bad request gets 422 or 413 within a second and stores nothing; the normal one beside it works; must not: the typed
   sentence is found in a log, Redis or Postgres.
 - **You check**: type a sentence, then search the logs for it.
-- **Labels**: `type:security`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ### 4. Only known apps ask, and each session has one owner
 - **What**: app key, `POST /sessions`, answers bound to their question, CORS rule gone.
 - **Acceptance**: without a key 401 and nothing stored; another user or device in a session 403; another question with an old `eval_id` 409;
   must not: the key is in a log or in the repo.
 - **You check**: ask with and without the key.
-- **Labels**: `type:security`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ### 5. A block stops the attacker, not the owner
 - **What**: blocks per session in Postgres, saved with the record; strict for that device for 24 hours; one sign never blocks a keyboard user;
@@ -148,7 +153,7 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 - **Acceptance**: the owner is allowed while the other session is blocked; a keyboard user is never blocked for clicks; a new session on the
   same device keeps the record; every answer has exactly one record; must not: any ban on a user ID remains.
 - **You check**: the lockout from the video. The owner keeps access.
-- **Labels**: `type:security`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ### 6. A stranger does not become the owner
 - **What**: device known only after the app's proof, no trust from missing information, learning only in proven sessions, the identity model works,
@@ -156,7 +161,7 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 - **Acceptance**: 0 of 10 strangers allowed; the owner in the recording allowed; the identity model exists after normal use; must not: a stranger's
   samples reach the owner's models.
 - **You check**: the takeover from the video, and your own recording.
-- **Labels**: `type:security`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ### 7. The AI recommends, fixed rules decide
 - **What**: the auditor's ban and email code goes; results in `auditor.reviews`; blocks first, nothing dropped; the dashboard shows "waits for a
@@ -164,14 +169,14 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 - **Acceptance**: no AI answer changes a block; an unreadable one waits for a person; a block behind 100 harmless records is reviewed first; must not:
   the auditor can still write to Redis.
 - **You check**: a case with an unreadable answer in the dashboard, in Firefox too.
-- **Labels**: `type:security`, `area:auditor`
+- **Labels**: `type:fix`, `area:auditor`
 
 ### 8. A part that is down is not a way in
 - **What**: failed reads are errors, requests run beside each other, one lock per session.
 - **Acceptance**: Redis stopped: CHALLENGE, never ALLOW; Postgres stopped: 503; others answered within 1 second while one waits; two requests at once
   lose nothing; must not: a stopped part gives an ALLOW.
 - **You check**: stop Redis, ask, start it again.
-- **Labels**: `type:security`, `area:engine`
+- **Labels**: `type:fix`, `area:engine`
 
 ## Risks
 - **More challenges for real people** until M3 has numbers. Each PR lists what it changes.

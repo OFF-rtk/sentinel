@@ -56,12 +56,13 @@ developer), **Open** (not decided).
 | D-052 | The engine's version number is 2.1.0, written once | Accepted |
 | D-053 | Unfixed holes may be named in the public repo | Accepted |
 | D-054 | M1, then M1b (the auditor's AI), M2a, M2b, a first public version, then the security post | Accepted |
-| D-055 | Only the app's backend calls the engine, with a key, and it starts every session | Proposed |
-| D-056 | A device is known only after the app's own proof | Proposed |
-| D-057 | Blocks are kept per session in Postgres, saved with their record | Proposed |
-| D-058 | One sign that a genuine person can cause asks for proof, it never blocks | Proposed |
-| D-059 | Not sure means CHALLENGE; no record means no answer | Proposed |
-| D-060 | Until analysts can act (M2a), the auditor only recommends | Proposed |
+| D-055 | Only the app's backend calls the engine, with a key, and it starts every session | Accepted |
+| D-056 | A device is known only after the app's own proof | Accepted |
+| D-057 | Blocks are kept per session in Postgres, saved with their record | Accepted |
+| D-058 | One sign that a genuine person can cause asks for proof, it never blocks | Accepted |
+| D-059 | Not sure means CHALLENGE; no record means no answer | Accepted |
+| D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
+| D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 
 ---
 
@@ -554,7 +555,8 @@ developer), **Open** (not decided).
 - **Rejected**: posting first with three holes fixed.
 
 ## D-055 to D-060: How M1 fixes the holes
-- **Proposed**: agent, 2026-12-27, with the plan in `specs/002-security-fixes/plan.md`. **Status**: Proposed, until the developer approves it.
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/002-security-fixes/plan.md`. **Decided**:
+  developer, 2026-12-27, by approving the plan. **Status**: Accepted.
 - **D-055**: *Rejected*: browsers calling the engine with signed batches (a signature shows where events come from, not that a person made
   them; it comes with the browser package in M2a if needed); a login service in front (one more thing to run).
 - **D-056**: *Rejected*: trust earned by using the account (that is the takeover); Sentinel's typing challenge (a stranger can type too); the
@@ -567,3 +569,11 @@ developer), **Open** (not decided).
   out when a part is down).
 - **D-060**: *Rejected*: the AI confirming blocks but not lifting them (a wrong answer still locks someone out); asking the AI several times
   (it can be wrong several times).
+
+## D-061: The attack study is kept in the public repo
+- **Decided**: developer, 2026-12-27, in chat: every step, script and seeder the attack session used "must be committed or recorded somewhere on
+  the repo with their setup and results in a README.md and a RESULT.md so that we don't lose this valuable research point on the project that
+  can be shown publically". **Status**: Accepted.
+- **Decision**: it lives in `attacks/security/`. Each fix adds its result after the fix to `RESULT.md`.
+- **Exception**: the developer's typing recording and models made from it stay on the laptop (D-036). The README says how to use your own.
+- **Rejected**: only a summary (nobody could repeat it); a private folder (it can be lost, and can't be shown).
