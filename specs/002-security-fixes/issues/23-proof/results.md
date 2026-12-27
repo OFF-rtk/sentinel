@@ -63,7 +63,9 @@ One proof answers each of them for 5 minutes; the fixed sessions send none.
 | Every 4th key up left out, with mouse moves (P-041) | `AAAAAA` | C, one proof per session |
 | No event at all, known device | C | C, one proof per session |
 
-## What got worse
+## What got worse, or stays open
+- **At the owner's own device, a stranger can teach a model of fewer than 100 windows** (P-072): in `attacks/security/test_real_recording.py` it went from 80 to 327 windows, before from 80 to 320. The stranger's
+  first question there was CHALLENGE and is ALLOW now. From any other device nothing is learned.
 - **Someone at the owner's own device who types like people in general is allowed**, and learned. Before, the typing model stopped them, and the owner too.
 - **A bot there gets 2 ALLOWs** before 145 keys came. On a model of fewer than 100 windows, typing isn't judged at all.
 - **Every user proves once per device**: also the first device, and also devices that were known before this version.

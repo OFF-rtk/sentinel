@@ -36,8 +36,8 @@ learned anything (PRIV-4). The effect of the identity model is not proven: no te
 The risk of a window is its place among the scores learned before. The first 50 windows have no scores that count (PRIV-1), and a model judges
 only from 100 on.
 
-**What stays open**: someone at the owner's own known device who types like people in general is allowed and learned, and so is a bot there for its first
-145 keys or so ([threat-model.md](threat-model.md)).
+**What stays open**: a model with fewer than 100 windows judges nobody, so whoever uses the owner's proven device teaches it (P-072). Someone at the owner's own known device who types like people in general is allowed and learned too, and a bot there gets 2 answers
+before it is noticed ([threat-model.md](threat-model.md)).
 
 ### 3. Concurrent Safety
 Model updates use a version check and retries (`learn_with_retry`):
