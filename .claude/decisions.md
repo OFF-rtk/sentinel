@@ -1,0 +1,316 @@
+# Decisions log: Sentinel
+
+Every decision that shapes the remaster, with what was rejected and why. IDs are permanent; a replaced decision is marked
+**Superseded by D-0xx**. Status: **Accepted** (decided by the developer), **Proposed** (recommended, waiting for the
+developer), **Open** (not decided).
+
+| ID | Decision | Status |
+|---|---|---|
+| D-001 | Remaster Sentinel into a portfolio piece built on measured evidence | Accepted |
+| D-002 | The 2022 DraftKings account takeover is the flagship case study | Accepted |
+| D-003 | Replace vault-treasury with a fictional marketplace payouts dashboard | Accepted |
+| D-004 | Record every decision, and every problem with how it was fixed | Accepted |
+| D-005 | Keep a record of how the developer works, for the portfolio | Accepted |
+| D-006 | Build in public: a LinkedIn and X draft for each milestone and notable problem | Accepted |
+| D-007 | Spec-driven, GitHub-driven SDLC adapted from OpsAgent | Accepted |
+| D-008 | Evolve the existing code, measured; rework the cores behind frozen contracts, no blank-page rewrite | Accepted |
+| D-009 | Move into one new monorepo, keeping each repo's git history | Accepted |
+| D-010 | Agents write to GitHub as OFF-rtk-bot, as in OpsAgent | Accepted |
+| D-011 | Measure first: the evaluation harness comes before any change to detection | Superseded by D-024 |
+| D-012 | Production grade: Sentinel must do what it claims, and the host app must be secure around it | Accepted |
+| D-013 | The 2026-12-16 audit's findings are the remaster's bug list | Accepted |
+| D-014 | Carry forward the 2026-12-16/17 planning decisions | Accepted |
+| D-015 | The 2026-12-16 "rebuild from scratch" direction | Superseded by D-008 |
+| D-016 | Sentinel is a product any app can connect to; the payouts demo is its first customer | Accepted |
+| D-017 | The database is a local Postgres container now; deployed separately later | Accepted |
+| D-018 | Redis also runs as a local container | Accepted |
+| D-019 | Login handled inside our own apps on our Postgres, not a hosted auth service | Accepted |
+| D-020 | Agents review the code; the developer QAs and tests; one PR per feature-sized issue | Accepted |
+| D-021 | The new repo is `OFF-rtk/sentinel` (public); an older private repo was renamed | Accepted |
+| D-022 | How the repos were imported, and the one bootstrap push to `main` | Accepted |
+| D-023 | Sessions: a coordinator, one developer session per issue, a reviewer session, a posts session | Accepted |
+| D-024 | Measure on the real app: security fixes, then the payouts app and DraftKings attack, then the baseline; `v2.1` kept for comparison | Accepted |
+| D-025 | Show each security hole with a failing test on `v2.1`, after M0 and before the M1 fixes | Accepted |
+| D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
+| D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
+
+---
+
+## D-001: Remaster for measured evidence
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: improve sentinel-core, sentinel-auditor and the demo app so the project shows real numbers from an
+  evaluation harness, not only a demo video.
+- **Why**: a review on 2026-12-27 found no measured detection, false-alarm or speed numbers in any repo; the only
+  evidence is a demo against a bot with constant 50 ms typing (P-001).
+
+## D-002: DraftKings 2022 as the flagship case study
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: rebuild the November 2022 DraftKings credential-stuffing and cash-out attack against Sentinel and report
+  what it caught and missed. Doc: `docs/case-study-draftkings-2022.md`.
+- **Rejected**: Twitter 2020 (internal admin tool; needs a different demo app); Coinbase 2021 and FBI payroll
+  diversion as the main case (kept as supporting cases: less detail about the attack steps).
+- **Why**: every login used a correct password, the cash-out steps are documented (add payment method, small deposit,
+  withdraw everything), and it maps directly onto a payouts dashboard.
+
+## D-003: A marketplace payouts dashboard replaces vault-treasury
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: a fictional dashboard where sellers or creators manage earnings: log in, add or change the payout
+  method, verify it with a small deposit, withdraw, change the account email. Each sensitive action is checked by Sentinel.
+- **Rejected**: keeping vault-treasury (corporate treasury isn't something startups build); an internal admin and
+  support tool; a developer platform console (both credible, but neither fits the flagship case).
+- **Constraint**: never uses a real company's name, branding or look.
+
+## D-004: Decisions and problems are recorded as they happen
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: this file for decisions; `docs/journal/problems.md` for everything that goes wrong and how it was fixed.
+- **Why**: the developer wants the story of the project, including mistakes, for the portfolio and interviews.
+
+## D-005: Record how the developer works
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: `docs/journal/how-i-work.md` holds dated observations; the developer confirms each before it is used
+  in the portfolio's "how I work" philosophy.
+
+## D-006: Build in public
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: each milestone and each notable problem gets a LinkedIn draft and an X draft in `docs/journal/posts/`.
+  Agents draft; the developer edits and posts.
+- **Rule**: posts make no claim without a measured number.
+
+## D-007: Spec-driven SDLC adapted from OpsAgent
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: milestone → spec → clarify → checklist → plan → issues → one PR per issue, reviewed and merged by the
+  developer (`.claude/sdlc.md`). Ideas come from GitHub Spec Kit through OpsAgent's `opsagent-sdlc`.
+- **Added for Sentinel**: an evaluation gate on every detection change, and the records in D-004 to D-006.
+
+## D-008: Evolve the existing code, measured (no blank-page rewrite)
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: keep the existing engine and build the evaluation harness around it first. Measure version 2.1 as the
+  baseline, then change parts one at a time, each with before → after numbers. Only the demo app is built new (D-003).
+- **Clarified with D-012** (same day): "in place" is not "small patches". The parts the 2026-12-16 audit judged
+  unsound are **reworked**, behind frozen contracts (the `/stream/*` and `/evaluate` request and response formats,
+  the audit log format), so the demo, the bots and the dashboard keep working while the insides change:
+  - sentinel-core's decision logic and learning (`core/orchestrator.py`, fusion, online learning): rework.
+  - sentinel-core's shell (API, schemas, feature processors, physics model, storage): improve.
+  - the auditor's agent pipeline: rework. Details held back until fixed (D-026).
+  - the auditor's dashboard, webhook and tracing: improve.
+  Each rework lands only after its baseline is measured.
+- **Rejected**: a full rewrite. It would throw away ~8,000 working, tested lines and the live demo, take weeks before
+  anything works again, and leave no "before" number, so no improvement could be shown.
+- **Why**: "v2.1 caught X%, after these changes Y%" is the strongest portfolio story, and it only exists if the old
+  version is measured before it changes.
+
+## D-009: One monorepo, history kept
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Confirmed** 2026-12-27: `OFF-rtk/sentinel`, public (D-021).
+- **Decision**: a new repo `sentinel` with `engine/` (from sentinel-core), `auditor/`, `sdk/` (the browser code as a
+  package), `demo/` (payouts dashboard), `eval/` (harness, datasets, attack ladder, from sentinel-bot) and `docs/`
+  (specs, decisions, journal, case study). Existing repos are imported with their git history, then archived with a
+  pointer to the new repo.
+- **Rejected**: keeping 4 separate repos (records, specs and the case study would be split across them, and one change
+  often touches the engine, SDK and demo together); a fresh repo without history (loses the record of earlier work).
+- **Why**: one link for reviewers, one CI, one place for the records.
+
+## D-010: Bot account for agent writes
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: agents write to GitHub as OFF-rtk-bot, as in OpsAgent (its `sdlc.md` → Identities), so the developer
+  can approve and merge their PRs as OFF-rtk. The bot needs write access to the new repo; the developer adds it.
+
+## D-011: Measure first
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Superseded by D-024 (same day).
+- **Decision**: milestone 1 is the offline evaluation harness and the baseline numbers for version 2.1. No detection
+  code changes before it, except fixes the harness itself needs.
+- **Why**: without a baseline, no later change can be shown to be an improvement.
+
+## D-012: Production grade
+- **Decided**: developer, 2026-12-27 ("make this production level… I want it to be able to do what it sets out to
+  do"). **Status**: Accepted.
+- **Decision**: a claim is made only when Sentinel does it, measured.
+  Concretely, "production grade" means:
+  1. **Claims match evidence**: every README and case-study claim is backed by a result from the harness (D-011).
+  2. Details held back until fixed (D-026).
+  3. Details held back until fixed (D-026).
+  4. Details held back until fixed (D-026).
+  5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
+  6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
+     traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
+- **Why**: Sentinel should do what it sets out to do.
+
+## D-013: The audit's findings are the bug list
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: the 2026-12-16 audit (31 defects plus 8 doc/code mismatches) is
+  imported into `docs/journal/problems.md`. Each finding is re-checked against the code before it becomes an issue.
+- **Resolved 2026-12-27**: the full audit was recovered. It is not in this public repo yet (D-026).
+  Every finding is tracked; the public part of the table is at the end of `docs/journal/problems.md`.
+
+## D-014: Earlier planning decisions carried forward
+- **Decided**: developer, 2026-12-16 and 2026-12-17, in the session that planned a Sentinel v2. **Status**: Accepted,
+  to be re-confirmed in the system spec where marked.
+- **Carried forward**:
+  - **Demo domain**: a payments-in, payouts-out marketplace (decided 2026-12-16; the same direction as D-003).
+    Test mode only; bots attack our own app with a mocked payment provider; a double-entry ledger is the source
+    of truth for balances.
+  - **Identity**: run our own OIDC provider rather than Supabase Auth (2026-12-16). *Re-confirm*: it adds a lot of
+    work to a now measurement-first plan.
+  - **Deployment**: portable, on free tiers, built so hosts can be swapped (2026-12-16).
+  - **One PR per issue** (2026-12-16; same as D-007).
+  - **Stack**: keep Python/FastAPI for ML, NestJS and Next.js for the app; drop LangChain in the auditor for a thin
+    layer with validated structured output (proposed 2026-12-16).
+  - **Detection direction** (2026-12-17, the developer: "I like what you're saying"): layered signals (automation
+    integrity, input physics, interaction behaviour, telemetry integrity with signed numbered batches, replay
+    resistance with randomised challenges, population signals for credential stuffing, per-user identity);
+    hard blocks only from integrity failures; calibrated fusion; thresholds per action tuned to a friction budget
+    (≤ 5% of genuine users challenged, ≤ 0.5% blocked); held-out bot families in evaluation. *Each piece is kept only
+    if the harness shows it helps* (D-011).
+- **Recovered 2026-12-27** and copied to `docs/history/v2-planning/`:
+  the v2 decisions log (28 entries), the system spec (8 user stories), the system design diagram
+  (`docs/architecture/system-overview.mmd` in that folder) and `sources.md`.
+- **Also carried forward from the v2 log**, to re-confirm when the system spec is rewritten in M0:
+  - Sentinel is a multi-tenant platform; the demo app is tenant #1 (v2 D-002).
+  - Threat scope: five attacker levels in, three threats out (v2 D-004).
+  - Engine decides, AI recommends, only humans lift bans (v2 D-005).
+  - Three paths separated by latency: decision, telemetry, review (v2 D-006).
+  - The app's backend creates every Sentinel session (v2 D-007).
+  - Review is a deterministic policy engine plus an LLM explainer (v2 D-008).
+  - Models trained offline, versioned, loaded by version (v2 D-009).
+  - A database schema and role per service (v2 D-011).
+  - Timing-only telemetry, 30-day retention, deletion on request (v2 D-013; same as D-012 point 5).
+  - 250 concurrent sessions on the free tier, with a scaling plan (v2 D-014).
+  - Prevent, Detect, Contain, Recover, Learn as the security measure (v2 D-015).
+  - Still open there: step-up options, cross-tenant data sharing, analyst roles, stream technology, model registry,
+    gateway, identity provider product (v2 D-022 to D-028).
+- **Not carried forward**: v2 D-001 "rebuild from scratch" (see D-015). v2 D-018 monorepo is settled by D-009.
+
+## D-015: "Rebuild from scratch" (2026-12-16)
+- **Status**: Superseded by D-008 (developer, 2026-12-27).
+- **Was**: rebuild every service from zero in a new `Sentinel_v2` repo, with v1 frozen as the baseline.
+- **Why replaced**: measuring v1 first and then reworking its weak cores behind frozen contracts keeps a working
+  system throughout and still gives the v1 → v2 comparison. The v2 planning documents stay useful as inputs (D-014).
+
+## D-016: Sentinel is a product any app can connect to
+- **Decided**: developer, 2026-12-27 ("the v2 decision for making Sentinel an actual product… where anyone can connect
+  to it"); first decided 2026-12-16 as v2 D-002. **Status**: Accepted.
+- **Decision**: Sentinel is a platform. Each connecting app (a "tenant") gets its own API keys, its own settings
+  (which actions are sensitive, how strict each one is) and its own data, kept apart from every other app's. It
+  integrates through a browser SDK and a server SDK. The payouts dashboard (D-003) is the first tenant; a second tiny
+  page proves a different app can connect too.
+- **Rejected**: a detector built only for one demo app (that is what vault-treasury was: tangled into the app).
+  Details held back until fixed (D-026).
+- **Why**: a clean integration contract, tenant isolation and per-app settings are what make it a real product, and
+  they are exactly the questions interviewers and founders ask.
+
+## D-017: A local Postgres container, deployed later
+- **Decided**: developer, 2026-12-27 ("switch out the database to a local container which I'll deploy later
+  separately maybe to Supabase itself or some other place"). **Status**: Accepted.
+- **Decision**: development, tests and CI use a Postgres container with the `pgvector` extension. Nothing depends on
+  Supabase-only features, so deploying later to Supabase, Neon or any Postgres host only changes `DATABASE_URL`.
+- **What changes**: the Supabase client libraries are replaced by plain Postgres drivers in
+  `sentinel-core/persistence/` (`repository.py`, `model_store.py`, `audit_logger.py`), the auditor's API (`main.py`,
+  `agents/intel.py`, `agents/utils.py`; policy search moves from Supabase's `match_documents` RPC to a pgvector query)
+  and its dashboard (Supabase Auth and the Realtime live feed, `app/page.tsx:113`, are replaced). The schema lives in
+  migrations in the repo, one schema and role per service (v2 D-011).
+- **Rejected**: keeping hosted Supabase for development (tests depend on your account and the network; the free
+  project pauses when idle); SQLite (behaves differently from Postgres and has no pgvector).
+- **Memory**: one Postgres container uses roughly 100–200 MB, which fits the 16 GB machine.
+
+## D-018: Redis as a local container too
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: Redis (session state, bans, rate limits) also runs as a local container instead of Upstash, for the
+  same reasons as D-017; deployed later wherever the rest goes.
+
+## D-019: Login inside our own apps
+- **Proposed**: agent, 2026-12-27. **Decided**: developer, 2026-12-27. **Status**: Accepted. Passkeys come later.
+- **Decision**: with no hosted Supabase, Supabase Auth goes too. The payouts app and the dashboard handle login
+  themselves with a well-known auth library, storing users in our Postgres, with passkeys as the phishing-resistant
+  option. Kept compatible with OIDC so a provider can be added later.
+- **Rejected**: a self-hosted OIDC provider now (v2 D-012: Keycloak or Authentik). It is another heavy container
+  (Keycloak alone can take around 1 GB of memory) and a lot of setup that doesn't help the measure-first story.
+- **Re-confirm**: in the M0 system spec.
+
+## D-020: Who reviews, and how big a PR is
+- **Decided**: developer, 2026-12-27. **Status**: Accepted. Changes D-007's review step.
+- **Decision**: agents write and review the code. The developer reads each PR's explanation, QAs and tests the change,
+  then approves and merges. One PR per issue, but issues are whole features, about 4–8 per milestone, not
+  30-minute pieces. PR descriptions still explain what changed, why, what was rejected and how to QA it.
+- **Rejected**: one PR per milestone (a week of work landing at once, thousands of lines per review, one problem
+  holding back everything); OpsAgent's small issues (more QA work than the developer needs, now that agents review).
+
+## D-021: Repo name
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: the new repo is `OFF-rtk/sentinel`, created public on 2026-12-27. An older private repo was renamed.
+- **Rejected**: a different name for the new repo; deleting the old repo (can't be undone).
+
+## D-022: The import
+- **Decided**: agent, 2026-12-27, under the developer's green light for M0. **Status**: Accepted.
+- **What was done**:
+  - sentinel-core → `engine/`, sentinel-auditor → `auditor/`, vault-treasury → `legacy/vault-treasury/`, each with its
+    full history, rewritten into its folder with `git-filter-repo` on copies (the original repos are untouched).
+  - The 63 MB GeoLite2 database was removed from every imported commit (P-005).
+  - sentinel-bot → `attacks/`, imported as current files.
+  - Before pushing, every history was scanned for keys, tokens, and connection strings: only
+    placeholders were found.
+  - These 5 commits were pushed straight to `main` as OFF-rtk, once, while the repo was empty and unprotected.
+    Everything after this goes through branches and PRs.
+
+## D-023: How the sessions are organised
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**:
+  - **Coordinator** ("Sentinel Remaster and Measurement"): plans milestones, specs and issues; starts the other
+    sessions; sends PRs to the reviewer; tells the developer what is ready to QA. Writes no product code.
+  - **Developer sessions**: one per issue, started by the coordinator as a background session in the app's hub
+    (`claude --bg -w <issue>-<slug> -n "#<issue> <title>" "<brief>"`), each in its own worktree and branch, working
+    as OFF-rtk-bot, ending when its PR is ready for review.
+  - **Reviewer session**: started by the coordinator for each ready PR, named "Review #<pr> …". It reviews the diff
+    against the issue, spec, plan, the architecture-docs rule and the records, posts its review on the PR as the
+    bot, and reports back. The developer session fixes what it finds.
+  - **Posts session**: opened by the developer, for deciding what to post and editing drafts. It only edits
+    `docs/journal/posts/`.
+  - The developer reads the PR explanation and the review, QAs and tests, then approves and merges (D-020).
+- **Limits**: at most 2 developer sessions and 1 reviewer at once, so memory stays low on the 16 GB machine.
+- **Rejected**: subagents inside the coordinator (they don't show up in the hub as sessions the developer can open).
+
+## D-024: Measure on the real app, with `v2.1` kept for comparison
+- **Proposed**: developer, 2026-12-27 ("if we are going to compare it should be based on the same thing"), refined
+  with the agent. **Decided**: developer, 2026-12-27. **Status**: Accepted. Supersedes D-011.
+- **Decision**: the order becomes M0 foundation → M1 security fixes → M2 platform and payouts app → **M3 baseline** →
+  M4 detection improvements → M5 production run. The baseline is measured on the payouts app under the DraftKings
+  attack, not on lab data, so every later version is compared on the same thing.
+- **How the comparison stays fair**:
+  1. **Tag `v2.1`** at the import, before anything in `engine/` or `auditor/` changes.
+  2. **Record once, replay many times**: the attack runs and the genuine sessions on the payouts app are recorded,
+     then replayed offline into each engine version. Same input every time, repeatable, runs in CI. The replay
+     feeds the engine directly, so `v2.1` can be measured even though its request formats are older.
+  3. **Three versions on the same recordings**: `v2.1` as it was, `v2.1` with the M1 security fixes (some fixes change
+     what the engine sees), and the M4 improvements.
+  4. **Real people**: the developer and a few consenting volunteers use the payouts app normally, so genuine users
+     wrongly challenged can be measured. Public datasets (CMU keystrokes, Balabit mouse) stay as a second benchmark.
+  5. **The auditor's baseline** is taken at the start of M1, before its rework, because it reads logs, not live
+     sessions.
+- **Rejected**: measuring first on public datasets and the old bot (D-011). Quicker numbers, but not on the system
+  being improved, so the before and after wouldn't be on the same thing.
+- **Cost**: the first detection numbers arrive after M2 instead of after about a week.
+- **Why**: "I ran the 2022 DraftKings attack against my engine: here's what held" is the strongest baseline story,
+  and a fair three-way comparison is only possible on fixed recordings.
+
+## D-025: Show the hole before fixing it
+- **Decided**: developer, 2026-12-27 ("see it exploited and then we would fix it"). **Status**: Accepted.
+- **Decision**: between M0 and M1, a separate session started by the developer writes security tests that state what a
+  secure system must do (P-007 to P-011). They run on `v2.1`, on this laptop only, with made-up data. A failure shows
+  the hole is real; the same test passing after the M1 or M2 fix shows it is closed. The tests then stay in CI.
+- **The developer writes the attack scripts themselves** (2026-12-27) and runs them locally in the same step; the
+  results are recorded next to the test results. Agents write the tests and the fixes, not the scripts.
+- **If a test passes on `v2.1`**: the finding may be wrong, and that is recorded too.
+- **Not pushed until fixed**: the repo is public, so the failing tests stay local until their fix is ready.
+- **Limit**: these are tests, not attack tools. Exploits are not written here.
+
+## D-026: What stays local for now
+- **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: Accepted.
+- **Decision**: the audit, P-007 to P-013, post 002 and any other text describing an unfixed hole stay out of the
+  public repo for now; such text is replaced by "Details held back until fixed (D-026)".
+  It returns when it is fixed or no longer applies. `how-i-work.md` stays local until the developer confirms it.
+- **Why**: publishing an unfixed hole helps an attacker before it helps a reader.
+
+## D-027: Limits for genuine users
+- **Decided**: developer, 2026-12-27. **Status**: Accepted.
+- **Decision**: at most 5% of genuine users may be challenged and at most 0.5% blocked. This replaces the 1% in the
+  first draft of the case study and matches D-014. Revisited once M3 has real numbers.
+- **Why**: a challenge is an extra check; a block locks out a real user, so blocking has the stricter limit.

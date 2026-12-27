@@ -1,0 +1,189 @@
+# Sentinel remaster: the full list of planned changes
+
+**Status**: Green light from the developer (2026-12-27). Reordered the same day by D-024: the security fixes come
+first, then the payouts app and the DraftKings attack, and the baseline is measured on those.
+Each milestone still goes through spec → clarify → plan → issues before any code (`.claude/sdlc.md`), so details
+can change there. Numbers in brackets are problem entries (`docs/journal/problems.md`), audit IDs
+(`docs/journal/audit-2026-12-16.md`, not published yet: D-026) or decisions (`.claude/decisions.md`).
+
+**Rules for every milestone**
+- Today's engine is tagged `v2.1` before anything in `engine/` changes, so it can be measured later on the same
+  recordings as every newer version (D-024).
+- Detection is compared only on the same recorded sessions. After M3 has a baseline, no change to detection merges
+  without before → after numbers (D-024, replacing D-011).
+- Every PR that makes an architecture doc wrong updates it (`docs/architecture-docs.md`).
+- Every milestone ends with the records updated and a post drafted (D-004 to D-006).
+
+| # | Milestone | The post it gives |
+|---|---|---|
+| M0 | Foundation | "One repo, full history, a method" |
+| M1 | Security fixes | "Fixing the holes my audit found" |
+| M2 | The platform and the payouts app | "Sentinel is now a product: here's a marketplace using it" |
+| M3 | **Baseline on the real attack** | **"I ran the 2022 DraftKings attack against my security engine. Here's what held."** |
+| M4 | Detection improvements | "v2.1 vs v3 on the same attack" |
+| M5 | Production run | "Deployed, load-tested, traced" |
+
+---
+
+## M0: Foundation (one repo, the method, a clean base)
+
+**Repo and history**
+1. ✅ Done 2026-12-27: created `OFF-rtk/sentinel` (public); an older private repo was renamed (D-021).
+2. ✅ Done 2026-12-27 (D-022): imported the four repos with their git history: `engine/` ← sentinel-core, `auditor/` ← sentinel-auditor,
+   `attacks/` ← sentinel-bot, `legacy/vault-treasury/` ← vault-treasury (kept only until M2 replaces it).
+3. ✅ Done 2026-12-27 (PR 8): **tagged the import as `v2.1`**, before any change to `engine/` or `auditor/` (D-024).
+4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
+   `docs/journal/` (problems, posts), the case study, the plan, and the recovered v2 spec and design (now
+   `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out for now (D-026).
+5. One compose file for the whole system (fixes the clashing container names, X-1).
+
+**Local database (D-017, D-018)**
+6. Postgres (with `pgvector`) and Redis run as local containers in that compose file; nothing in development or
+   CI touches Supabase or Upstash.
+7. Database schema as migrations in the repo, one schema and role per service; seed data for the demo.
+8. Replace the Supabase client libraries with plain Postgres drivers: the engine's storage (`persistence/`), the
+   auditor's API, and the auditor's policy search (Supabase RPC → pgvector query).
+9. The dashboard's Supabase login and live feed are replaced (login per D-019; the live feed by server-sent events
+   or polling).
+10. Everything reads `DATABASE_URL` and `REDIS_URL`, so deploying later is a configuration change.
+
+**Clean-up that can't wait**
+11. ✅ Done in the import (D-022): bot settings come from the environment.
+12. ✅ Removed from history in the import (D-022); still to do: download the GeoLite2 database at build time with your
+    own MaxMind key (P-005).
+13. Fix the doc drift (D-1 to D-8): risk fusion described correctly, bug statuses, one Python version, one version
+    number for the engine (P-003).
+
+**The method**
+14. `sentinel-sdlc` tooling adapted from OpsAgent's `opsagent-sdlc`: the skills (milestone, plan, sync, start, run,
+    ask, fix, verify, plus review), the constitution, templates, the guard hook (no merging, no pushing to main, bot
+    identity), the board helper and the citation check. Sessions as in D-023.
+15. GitHub setup: labels, PR template, a GitHub Project board with the same Status columns as OpsAgent.
+    *You add* branch protection and OFF-rtk-bot as a collaborator.
+
+**CI that doesn't need your accounts**
+16. Unit tests plus integration tests against Redis and Postgres containers, instead of your live Upstash and
+    Supabase. Lint and type checks. Required to pass before merge.
+
+**The system spec and design**
+17. Rewrite `specs/000-system/spec.md` from the recovered v2 spec, updated for: Sentinel as a product any app
+    connects to (D-016), the payouts dashboard (D-003), the DraftKings case (D-002), the measurement order (D-024),
+    production grade (D-012).
+18. A new system design diagram for your approval (rewritten from the recovered v2 diagram into
+    `docs/architecture/`), then the decisions it needs.
+19. `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
+20. Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
+
+---
+
+## Between M0 and M1: show the holes (D-025)
+
+A separate session, started by the developer, runs security tests on the `v2.1` tag for P-007 to P-011. They are
+expected to fail there. The results are the "before" half of the M1 post.
+
+---
+
+## M1: Security fixes (engine and auditor)
+
+Fixes that change what the engine sees (21, 23, 24, 28) are marked in their PRs, so M3 can show what they did to
+detection by comparing `v2.1` with the fixed version.
+
+**Engine**
+21–28. Details held back until fixed (D-026).
+29. Every decision's audit entry records the model, policy and engine versions used.
+30. Details held back until fixed (D-026).
+
+**Auditor**
+31. **First, the auditor's own baseline, on `v2.1`**: a hand-labelled set of 150–300 cases including hard ones;
+    accuracy, cost, latency, the same verdict across 5 runs. Details held back until fixed (D-026).
+    The auditor reads logs, not live sessions, so it can be measured before the payouts app exists.
+32. Drop LangChain for a thin layer with validated structured output.
+33–36. Details held back until fixed (D-026).
+
+---
+
+## M2: The platform and the payouts app
+
+**Sentinel as a product (D-016)**
+37. Tenants: each connecting app has API keys, its own data kept apart, and its own settings (sensitive actions,
+    strictness per action, fail-open or closed).
+38. A browser SDK published as an npm package, and a server SDK for the app's backend.
+39. Developer docs and a quickstart: "protect your first action in 15 minutes".
+40. A second tiny demo page as tenant #2, to prove another app can connect.
+
+**The payouts app (D-003), tenant #1**
+41. A fictional marketplace: buyers pay in, sellers withdraw. Payment provider in test mode or mocked; bots only ever
+    attack our own app with the provider mocked (D-014).
+42. Details held back until fixed (D-026).
+43. The DraftKings flow, each step checked by Sentinel: log in, add or change payout method, small verification
+    deposit, withdraw, change account email.
+44. Payout protections: a cooling-off period for new payout destinations, a review threshold for large withdrawals.
+45. Details held back until fixed (D-026).
+46. **Session recording built in**: with consent, every session's timing-only telemetry and the decisions taken are
+    saved in a replayable format, for M3.
+47. Retire `legacy/vault-treasury/`; archive the old repos with a link to the new one (*you* archive them).
+
+---
+
+## M3: Baseline on the real attack
+
+48. **Offline replay harness**: feeds recorded sessions straight into an engine version (fake Redis, in-memory model
+    store, controllable clock), so `v2.1` and newer versions see exactly the same input, repeatably, in CI.
+49. **Attack scenario `dk-2022`** against the payouts app (`docs/case-study-draftkings-2022.md`):
+    - phase A: credential-stuffing bots at L0 (today's bot), L1 (random timing) and L2 (timing tuned to human averages);
+    - phase D: a different real human cashing out a victim's account (add payout method, small deposit, withdraw).
+    Phases B (evasive bots, L3) and C (replays, L4) come in M4.
+50. **Genuine sessions**: you and a few consenting volunteers use the payouts app normally; their sessions are the
+    human side of every measurement. Plus the CMU Keystroke Benchmark and Balabit mouse data (licences checked) for
+    numbers comparable with published research.
+51. **Report, for `v2.1` and for `v2.1` with the M1 fixes**: genuine users wrongly challenged or blocked; attacks
+    caught per phase and level at a fixed false-alarm rate; cash-outs stopped before the withdrawal completes;
+    simulated balance protected; time and steps until an attacker is stopped; time for a new user to be trusted;
+    error rate on the CMU benchmark.
+52. **Ablation**: each signal switched off in turn. Settles whether the typing score works (P-003), and more.
+    Details held back until fixed (D-026).
+53. **Speed**: a k6 load test of `/evaluate` through the payouts app.
+54. Results saved in `eval/results/` with the commit and engine version; the case study's Results table gets its
+    first numbers; README gets its first real numbers. **Baseline post.**
+
+---
+
+## M4: Detection improvements (each change kept only if the numbers improve on the same recordings)
+
+55. Calibrated scoring: each signal turned into evidence on one scale and fused by a small model fitted on the
+    recordings, replacing the hand-set weights.
+56. Thresholds per action, chosen to hit the friction budget: ≤ 5% of genuine users challenged, ≤ 0.5% blocked.
+57. Details held back until fixed (D-026).
+58. Bot detection and identity split: one population "is this human?" model that works from the first session, and
+    per-user identity only after enrolment.
+59. Step-up challenges with random sentences and target positions, compared key pair by key pair with the user's profile.
+60. Replay resistance: near-duplicate search across recorded sessions.
+61. Population signals for credential stuffing: failed logins across many accounts, one behaviour across many
+    sessions (DraftKings phase A).
+62. Learning only from verified sessions; models trained offline, versioned, with rollback.
+63. `dk-2022` phases B (L3: human-like mouse curves with tools like `ghost-cursor`) and C (L4: replays), L5, and
+    held-out bot families; 2–3 rounds of building a bot to beat the current detector.
+64. **Rerun `dk-2022` in full: `v2.1` → fixed → improved, on the same recordings.** Case study Results completed.
+
+---
+
+## M5: Production run
+
+65. Deploy on a free tier, portable between hosts (Postgres to Supabase or another host, D-017): containers,
+    infrastructure as code, database migrations.
+66. Traces across all services (browser action → app → engine → queue → auditor), metrics dashboard, alerts.
+67. Load test at 250 concurrent sessions; the decision speed target proven, not assumed.
+68. Security in CI: dependency, code, secret and container scanning.
+69. Runbooks: rotating every secret, restoring backups, each one drilled once.
+70. README rewritten around the results table, a short card for each model, an honest limitations section; the
+    portfolio's Sentinel page updated.
+
+---
+
+## Decisions still needed (asked in the milestone where they matter)
+
+| When | Question | Recommendation |
+|---|---|---|
+| M2 plan | Payment provider: Stripe test mode or a full mock | Stripe test mode for the real integration, a mock for bot runs |
+| M3 plan | How many volunteers, and consent wording for recording | At least 5 people, timing-only data, a clear consent screen |
+| M5 plan | Hosting provider | Decided by current free-tier limits, checked at the time |

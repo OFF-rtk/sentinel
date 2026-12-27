@@ -1,0 +1,111 @@
+flowchart LR
+  %% Sentinel v2 — system overview (draft v2 for review, 2026-12-17: layered detection)
+
+  subgraph people["People"]
+    EU["Buyer / Seller<br/>(web browser)"]
+    OP["Marketplace operator"]
+    AN["Security analyst /<br/>Platform admin"]
+  end
+
+  subgraph mkt["Demo Marketplace (tenant #1)"]
+    MW["Marketplace Web<br/>Next.js + Sentinel SDK"]
+    MA["Marketplace API<br/>NestJS"]
+    MDB[("Marketplace DB<br/>ledger · payouts · outbox")]
+  end
+
+  subgraph idp["Identity"]
+    KC["Identity Provider<br/>self-hosted OIDC"]
+  end
+
+  subgraph sen["Sentinel Platform"]
+    GW["Platform gateway<br/>TLS · tenant auth · rate limits"]
+    ING["Ingest API<br/>verify signature · nonce · sequence"]
+    TS[["Telemetry stream"]]
+    FW["Feature workers<br/>physics · interaction · integrity"]
+    RPL[("Replay index<br/>near-duplicate search")]
+    POP["Population aggregator<br/>campaigns · device reuse"]
+    RS[("Session state<br/>features · flags · ban cache")]
+    DEC["Decision API<br/>integrity rules → classifiers →<br/>calibrated fusion → per-action thresholds"]
+    CHAL["Challenge service<br/>random sentence · random layout"]
+    REG[("Model registry<br/>versioned models")]
+    BUS[["Decision event stream"]]
+    REV["Review service<br/>policy engine + LLM explainer"]
+    CASE["Cases & bans service<br/>audit log · human-only lifts"]
+    SDB[("Sentinel DB<br/>schema per service")]
+    CON["Sentinel Console<br/>cases · campaigns · admin"]
+  end
+
+  subgraph offline["Offline / CI"]
+    RED["Red-team bot generator<br/>L0–L4 · adaptive rounds"]
+    DATA[("Training data<br/>public datasets · consented collection<br/>· verified labels · bot sessions")]
+    TRAIN["Training pipeline<br/>boosted trees · anomaly ·<br/>sequence challenger"]
+    EVAL["Evaluation gate<br/>held-out bot families ·<br/>friction budget"]
+  end
+
+  subgraph ext["External (free tier / test mode)"]
+    PSP["Payment provider<br/>test mode"]
+    LLM["LLM API"]
+    OBS["Observability<br/>traces · metrics · logs"]
+  end
+
+  %% People
+  EU --> MW
+  OP --> MW
+  AN --> CON
+
+  %% Identity
+  MW -. "OIDC login" .-> KC
+  CON -. "OIDC login" .-> KC
+  GW -. "verify tenant<br/>client-credential tokens" .-> KC
+
+  %% Marketplace
+  MW -- "1 pages & actions" --> MA
+  MA --> MDB
+  MA -- "charges · payouts" --> PSP
+  PSP -- "webhooks" --> MA
+
+  %% Session + signed telemetry (async path)
+  MA -- "2 create session →<br/>token + signing key" --> GW
+  MW -- "3 signed, numbered<br/>timing-only batches" --> GW
+  GW --> ING
+  ING -- "integrity flags" --> RS
+  ING -- "append" --> TS
+  TS --> FW
+  FW -- "features · replay flag" --> RS
+  FW -- "store & search<br/>timing vectors" --> RPL
+  FW -- "session summaries" --> POP
+  POP -- "campaign scores" --> RS
+
+  %% Decision (sync path, p95 ≤ 100 ms)
+  MA -- "4 decide(action)" --> GW
+  GW --> DEC
+  DEC -- "read state" --> RS
+  DEC -- "cached models" --> REG
+  DEC -- "challenge →<br/>issue step-up" --> CHAL
+  MW -- "challenge attempt" --> GW
+  GW --> CHAL
+  CHAL -- "challenge result" --> RS
+  DEC -- "5 decision event" --> BUS
+
+  %% Review (async path)
+  BUS -- "all decisions" --> CASE
+  BUS -- "flagged only" --> REV
+  REV -- "explain (structured output)" --> LLM
+  REV -- "6 recommendation" --> CASE
+  CASE --> SDB
+  CASE -- "ban state" --> RS
+  CON -- "7 verdicts · ban lifts" --> CASE
+
+  %% Offline learning loop
+  SDB -- "verified labels" --> DATA
+  RED -- "labelled bot sessions" --> DATA
+  DATA --> TRAIN
+  TRAIN -- "candidate model" --> EVAL
+  EVAL -- "publish only if better" --> REG
+  EVAL -- "weak spots →<br/>next bot round" --> RED
+  RED -- "attack L0–L3" --> MW
+  RED -- "forged telemetry L4" --> GW
+
+  %% Observability
+  sen -. "OpenTelemetry" .-> OBS
+  mkt -. "OpenTelemetry" .-> OBS
