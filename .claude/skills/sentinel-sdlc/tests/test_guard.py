@@ -17,14 +17,13 @@ import guard
 
 PLUGIN = Path(__file__).resolve().parent.parent
 BOT = "GH_TOKEN=$(gh auth token --user OFF-rtk-bot) "
-PS_BOT = "$env:GH_TOKEN = gh auth token --user OFF-rtk-bot; "
-URL = "git@github-offrtk-bot:OFF-rtk/OpsAgent.git"
-REPO = "repos/OFF-rtk/OpsAgent"
+URL = "git@github-offrtk-bot:OFF-rtk/sentinel.git"
+REPO = "repos/OFF-rtk/sentinel"
 
 
-def rule(command, powershell=False):
-    """The name of the rule that blocks the command, or None when it is allowed."""
-    block = guard.check(command, powershell)
+def rule(command, folder=None):
+    """The name of the rule that blocks the command, or None when it is allowed. No folder: the guard cannot tell."""
+    block = guard.check(command, folder)
     return block and block.rule
 
 
@@ -34,7 +33,7 @@ BLOCKED_EVEN_AS_BOT = {
     "merge": [
         "gh pr merge 5",
         "gh pr merge 5 --squash --auto",
-        "gh pr -R OFF-rtk/OpsAgent merge 5",
+        "gh pr -R OFF-rtk/sentinel merge 5",
         f"gh api -X PUT {REPO}/pulls/5/merge",
         f"gh api --method=PUT {REPO}/pulls/$N/merge",
         f"gh api {REPO}/merges -f base=main -f head=x",
@@ -56,7 +55,7 @@ BLOCKED_EVEN_AS_BOT = {
         f"git push --all {URL}",
         f"git push {URL}",
         f"git push {URL} HEAD",
-        f"git -C /e/OpsAgent push {URL} main",
+        f"git -C /srv/sentinel push {URL} main",
         f"gh api -X PATCH {REPO}/git/refs/heads/main -f sha=abc",
         f"gh api -X PUT {REPO}/contents/a.md -f message=x -f content=eA==",
         f"gh api -X PUT {REPO}/contents/a.md -f message=x -f content=eA== -f branch=main",
@@ -101,7 +100,7 @@ BLOCKED_EVEN_AS_BOT = {
         "git config --replace-all user.email x",
         "git config set user.name x",
         "git config unset --local user.email",
-        "git -C /e/OpsAgent config user.name x",
+        "git -C /srv/sentinel config user.name x",
         "git config --file x.txt user.name x",
         "git config --remove-section user",
         "git config --local --remove-section User",
@@ -112,7 +111,7 @@ BLOCKED_EVEN_AS_BOT = {
     ],
     "settings": [
         "gh repo edit --visibility private",
-        "gh repo delete OFF-rtk/OpsAgent --yes",
+        "gh repo delete OFF-rtk/sentinel --yes",
         "gh repo deploy-key add key.pub",
         "gh secret set PROJECT_TOKEN",
         "gh secret delete PROJECT_TOKEN",
@@ -172,13 +171,11 @@ NOT_THE_BOT = [
 def test_write_as_the_bot_is_allowed(command):
     assert rule(BOT + command) is None
     assert rule("export " + BOT + "&& " + command) is None
-    assert rule(PS_BOT + command, powershell=True) is None
 
 
 @pytest.mark.parametrize("command", BOT_WRITES)
 def test_same_write_without_the_bot_is_blocked(command):
     assert rule(command) == "identity"
-    assert rule(command, powershell=True) == "identity"
 
 
 @pytest.mark.parametrize("prefix", NOT_THE_BOT)
@@ -189,22 +186,21 @@ def test_other_identities_are_blocked(prefix):
 def test_the_bot_login_covers_only_its_own_command():
     assert rule(BOT + "gh issue view 3 && gh issue close 3") == "identity"
     assert rule("export " + BOT + "; unset GH_TOKEN; gh issue close 3") == "identity"
-    assert rule(PS_BOT + "Remove-Item Env:GH_TOKEN; gh issue close 3", powershell=True) == "identity"
 
 
 def test_an_unknown_gh_command_counts_as_a_write():
     assert rule("gh something-new 3") == "identity"
 
 
-@pytest.mark.parametrize("remote", ["", "origin", "git@github-offrtk:OFF-rtk/OpsAgent.git",
-                                    "git@github.com:OFF-rtk/OpsAgent.git", "https://github.com/OFF-rtk/OpsAgent"])
+@pytest.mark.parametrize("remote", ["", "origin", "git@github-offrtk:OFF-rtk/sentinel.git",
+                                    "git@github.com:OFF-rtk/sentinel.git", "https://github.com/OFF-rtk/sentinel"])
 def test_push_through_another_host_is_blocked(remote):
     assert rule(f"git push {remote} {'3-x' if remote else ''}") == "identity"
 
 
 @pytest.mark.parametrize("command", [
-    f"git push {URL} 3-opsagent-sdlc-core",
-    f"git push {URL} HEAD:refs/heads/3-opsagent-sdlc-core",
+    f"git push {URL} 3-sentinel-sdlc-core",
+    f"git push {URL} HEAD:refs/heads/3-sentinel-sdlc-core",
     f"git push -u {URL} 12-main-menu",
     f"git push -o ci.skip {URL} 3-x",
 ])
@@ -216,7 +212,6 @@ def test_direct_calls_to_the_github_api():
     api = f"https://api.github.com/{REPO}"
     assert rule(f"curl -X PUT {api}/pulls/5/merge") == "identity"
     assert rule(f"curl -d '{{}}' {api}/issues") == "identity"
-    assert rule(f"Invoke-RestMethod -Method Post -Uri {api}/issues -Body $b", powershell=True) == "identity"
     assert rule(f"curl -s {api}/issues") is None
 
 
@@ -229,7 +224,7 @@ def test_direct_calls_to_the_github_api():
     "gh pr checks 5",
     "gh pr diff 5 | grep merge",
     "gh pr merge --help",
-    "gh repo view OFF-rtk/OpsAgent",
+    "gh repo view OFF-rtk/sentinel",
     "gh secret list",
     "gh project item-list 1 --owner OFF-rtk --format json",
     "gh auth status",
@@ -263,19 +258,137 @@ def test_direct_calls_to_the_github_api():
     "git commit -m 'git config user.name x'",
     "echo gh pr merge 5",
     "grep -rn 'gh pr merge' .claude",
-    "uv run --with pytest pytest .claude/skills/opsagent-sdlc/tests",
-    "python .claude/skills/opsagent-sdlc/scripts/board.py move 3 QA",
+    "uv run --with pytest pytest .claude/skills/sentinel-sdlc/tests",
+    "python .claude/skills/sentinel-sdlc/scripts/board.py move 3 QA",
     "npm test",
     "# gh pr merge 5",
+    "git merge-base --is-ancestor d0cde85 HEAD",
+    "git worktree add .claude/worktrees/9-x -b 9-x origin/main",
+    "git diff origin/main...HEAD --stat",
+    "git switch --detach FETCH_HEAD",
+    "git tag --list 'v2*' && git show v2.1:engine/main.py | head",
+    "docker compose up -d --wait postgres redis",
+    "claude --bg -w 9-x -n '#9 Title' 'Take issue 9. Never run gh pr merge or git push --force.'",
+    "cd engine && uv run --with pytest pytest -q tests/unit",
+    "sudo -n true",
 ])
 def test_ordinary_commands_are_allowed(command):
     assert rule(command) is None
 
 
+# --- Only Sentinel is guarded -------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def repos(tmp_path_factory):
+    """Real folders: a Sentinel checkout, a worktree of it, another project, and a folder that is no repository."""
+    root = tmp_path_factory.mktemp("folders")
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True,
+                       capture_output=True)
+
+    for name, url in (("sentinel", "https://github.com/OFF-rtk/sentinel.git"),
+                      ("other", "git@github.com:OFF-rtk/sentinel-core.git")):
+        git("init", "-q", "-b", "main", str(root / name))
+        git("-C", str(root / name), "remote", "add", "origin", url)
+    (root / "sentinel/engine").mkdir()
+    (root / "other/src").mkdir()
+    (root / "plain").mkdir()
+    git("-C", str(root / "sentinel"), "commit", "-q", "--allow-empty", "-m", "x")
+    git("-C", str(root / "sentinel"), "worktree", "add", "-q", str(root / "tree"))
+    git("clone", "-q", "--bare", str(root / "sentinel"), str(root / "bare.git"))
+    git("-C", str(root / "bare.git"), "remote", "set-url", "origin", "https://github.com/OFF-rtk/sentinel")
+    return SimpleNamespace(root=root, sentinel=root / "sentinel", tree=root / "tree", other=root / "other",
+                           plain=root / "plain", bare=root / "bare.git")
+
+
+@pytest.mark.parametrize("command, want", [
+    ("git commit --amend --no-edit", "history"),
+    ("git push origin main", "main"),
+    ("git push --force", "force"),
+    ("git config user.name x", "git-identity"),
+    ("gh pr merge 5", "merge"),
+    ("gh issue close 3", "identity"),
+])
+def test_guarded_in_sentinel_and_free_in_another_project(repos, command, want):
+    for folder in (repos.sentinel, repos.sentinel / "engine", repos.tree, repos.bare):
+        assert rule(command, folder) == want, folder
+    for folder in (repos.other, repos.other / "src"):
+        assert rule(command, folder) is None, folder
+
+
+@pytest.mark.parametrize("command", [
+    "cd {other} && git commit --amend --no-edit",
+    "cd {other}\ngit rebase main",
+    "cd ../other; git push origin main",
+    "(cd {other} && git push --force origin x)",
+    "git -C {other} commit --amend --no-edit",
+    "git -C ../other/src rebase main",
+    "cd {other} && gh pr merge 5",
+    "bash -c 'cd {other} && git commit --amend'",
+    "cd {plain} && git reset --hard HEAD~1",
+])
+def test_a_command_that_goes_to_another_project_is_free(repos, command):
+    assert rule(command.format(other=repos.other, plain=repos.plain), repos.sentinel) is None
+
+
+@pytest.mark.parametrize("command", [
+    "cd {sentinel} && git commit --amend",
+    "git -C {tree} commit --amend",
+    "(cd {other} && ls); cd {sentinel}; git commit --amend",
+    "cd {other}; cd {sentinel}/engine; git commit --amend",
+    "cd $SOMEWHERE && git commit --amend",
+    "cd {root}/not-there && git commit --amend",
+    "if test -d x; then cd {sentinel}; fi; git commit --amend",
+    "GIT_DIR={sentinel}/.git git commit --amend",
+    "git --git-dir={sentinel}/.git commit --amend",
+    "git --git-dir {sentinel}/.git commit --amend",
+    "env -C {sentinel} git commit --amend",
+])
+def test_going_to_sentinel_or_to_an_unknown_folder_is_guarded(repos, command):
+    text = command.format(**{k: v for k, v in vars(repos).items()})
+    assert rule(text, repos.other) == "history"
+
+
+@pytest.mark.parametrize("command", [
+    "(cd {other} && ls); git commit --amend",
+    "echo $(cd {other} && ls) && git commit --amend",
+    "cd {other} | cat; git commit --amend",
+    "cd {other} || git commit --amend",
+    "test -d x && cd {other}; git commit --amend",
+    "bash -c 'cd {other}'; git commit --amend",
+    "git -C {other} status; git commit --amend",
+])
+def test_a_visit_elsewhere_does_not_free_what_runs_in_sentinel(repos, command):
+    assert rule(command.format(other=repos.other), repos.sentinel) == "history"
+
+
+@pytest.mark.parametrize("command, want", [
+    ("gh pr merge 5 -R OFF-rtk/sentinel", "merge"),
+    ("gh pr merge 5 --repo=off-rtk/Sentinel", "merge"),
+    ("gh pr merge https://github.com/OFF-rtk/sentinel/pull/5", "merge"),
+    (f"git push {URL} main", "main"),
+    ("git push https://github.com/OFF-rtk/sentinel 3-x", "identity"),
+    (f"gh api -X PUT {REPO}/pulls/5/merge", "merge"),
+    ("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", "merge"),
+    ("gh repo create x --public", "settings"),
+    ("gh project item-edit --id a", "identity"),
+    (f"curl -X PUT https://api.github.com/{REPO}/pulls/5/merge", "identity"),
+])
+def test_sentinel_and_the_account_are_guarded_from_any_folder(repos, command, want):
+    assert rule(command, repos.other) == want
+    assert rule(command, repos.plain) == want
+
+
+def test_another_repo_named_from_sentinel_is_still_guarded(repos):
+    """A Sentinel session has no reason to merge elsewhere, and a wrong -R would be easy to miss."""
+    assert rule("gh pr merge 5 -R OFF-rtk/sentinel-core", repos.sentinel) == "merge"
+
+
 # --- Reading the command text correctly -------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("command", [
-    "cd /e/OpsAgent && gh pr merge 5",
+    "cd /srv/sentinel && gh pr merge 5",
     "true; gh pr merge 5",
     "false || gh pr merge 5",
     "echo 5 | xargs gh pr merge",
@@ -292,30 +405,18 @@ def test_ordinary_commands_are_allowed(command):
     "bash <<'EOF'\ngh pr merge 5\nEOF",
     "env X=1 gh pr merge 5",
     "timeout 30 gh pr merge 5",
-    "'/c/Program Files/GitHub CLI/gh.exe' pr merge 5",
+    "/usr/bin/gh pr merge 5",
+    "sudo -n gh pr merge 5",
+    "for n in 5 6; do gh pr merge $n; done",
+    "case x in x) gh pr merge 5;; esac",
+    "diff <(gh pr merge 5) /dev/null",
+    "f() { gh pr merge 5; }; f",
+    "nohup gh pr merge 5 &",
     'gh "pr" \'merge\' 5',
     "gh pr merge 5 2>&1 >/dev/null",
-    "powershell -NoProfile -Command \"gh pr merge 5\"",
 ])
 def test_a_merge_is_found_wherever_it_sits(command):
     assert rule(command) == "merge"
-
-
-@pytest.mark.parametrize("command", [
-    "& gh pr merge 5",
-    "& 'C:\\Program Files\\GitHub CLI\\gh.exe' pr merge 5",
-    "if ($ok) { gh pr merge 5 }",
-    "$r = gh pr merge 5",
-    "$r = (gh pr merge 5)",
-    "Write-Output \"$(gh pr merge 5)\"",
-    "gh pr `\n  merge 5",
-    "Invoke-Expression 'gh pr merge 5'",
-    "& \"$env:USERPROFILE\\bin\\gitbash.cmd\" -c \"gh pr merge 5\"",
-    "GH.EXE pr merge 5",
-    "Start-Process gh -ArgumentList 'pr','merge','5'",
-])
-def test_a_merge_is_found_in_powershell(command):
-    assert rule(command, powershell=True) == "merge"
 
 
 BODY = "Don't run `gh pr merge 5` :) or\ngit push --force origin main\n"
@@ -326,11 +427,6 @@ def test_text_in_a_heredoc_is_not_a_command():
     assert rule(f"cat > notes.md <<'EOF'\n{BODY}EOF\ngit status") is None
     assert rule(f"cat > notes.md <<'EOF'\n{BODY}EOF\ngh pr merge 5") == "merge"
     assert rule("cat <<EOF\n$(gh pr merge 5)\nEOF") == "merge"
-
-
-def test_text_in_a_powershell_here_string_is_not_a_command():
-    assert rule(PS_BOT + f"gh pr create --title x --body @'\n{BODY}'@", powershell=True) is None
-    assert rule(f"$b = @'\n{BODY}'@\ngh pr merge 5", powershell=True) == "merge"
 
 
 @pytest.mark.parametrize("command", [
@@ -359,11 +455,11 @@ def test_a_block_never_repeats_a_token():
 
 # --- Is the bot signed in? --------------------------------------------------------------------------------------------
 
-def run_main(monkeypatch, command, signed_in, tool="Bash"):
+def run_main(monkeypatch, command, signed_in):
     """The guard's exit code, and how often it asked gh for the bot's login."""
     asked = []
     monkeypatch.setattr(guard, "bot_signed_in", lambda: asked.append(1) or signed_in)
-    monkeypatch.setattr(guard.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(call(tool, command).encode())))
+    monkeypatch.setattr(guard.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(call("Bash", command).encode())))
     return guard.main(), len(asked)
 
 
@@ -373,7 +469,6 @@ def test_a_write_as_the_bot_is_blocked_when_the_bot_is_signed_out(monkeypatch, c
     assert run_main(monkeypatch, BOT + write, signed_in=False) == (2, 1)
     assert "signed in" in capsys.readouterr().err
     assert run_main(monkeypatch, "export " + BOT + "&& " + write, signed_in=False) == (2, 1)
-    assert run_main(monkeypatch, PS_BOT + write, signed_in=False, tool="PowerShell") == (2, 1)
     assert run_main(monkeypatch, BOT + write, signed_in=True) == (0, 1)
 
 
@@ -408,34 +503,38 @@ def test_a_login_that_cannot_be_checked_counts_as_signed_out(monkeypatch, error)
 
 # --- The real hook, as Claude Code runs it ----------------------------------------------------------------------------
 
-def git_bash():
-    """Claude Code runs hooks in Git Bash on Windows; plain `bash` there is WSL."""
-    if os.name != "nt":
-        return shutil.which("sh")
-    return next((str(p) for p in (Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe",
-                                  Path(r"C:\Program Files\Git\bin\bash.exe")) if p.exists()), None)
+def hooks():
+    return json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
 
 
 def pre_tool_use():
-    [entry] = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    [entry] = hooks()["PreToolUse"]
     return entry
 
 
-def run_hook(payload):
-    command = pre_tool_use()["hooks"][0]["command"].replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN.as_posix())
-    done = subprocess.run([git_bash(), "-c", command], input=payload.encode(), capture_output=True)
+def run_hook(payload, plugin=PLUGIN):
+    command = pre_tool_use()["hooks"][0]["command"].replace("${CLAUDE_PLUGIN_ROOT}", plugin.as_posix())
+    done = subprocess.run(["sh", "-c", command], input=payload.encode(), capture_output=True)
     return done.returncode, done.stderr.decode()
 
 
-def call(tool, command):
-    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command}})
+def call(tool, command, folder=None):
+    """What Claude Code sends the hook. `cwd` is the folder the command will run in."""
+    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command},
+                       **({"cwd": str(folder)} if folder else {})})
 
 
 def test_hook_covers_the_shell_tools():
-    assert {"Bash", "PowerShell"} <= set(pre_tool_use()["matcher"].split("|"))
+    assert set(pre_tool_use()["matcher"].split("|")) == {"Bash", "Monitor"}
 
 
-@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_the_guard_is_only_a_claude_code_hook():
+    """The developer's own terminal is not affected: no git hook, no shell setup, nothing but this one entry."""
+    assert set(hooks()) == {"PreToolUse"}
+    assert not (PLUGIN.parents[2] / ".githooks").exists()
+
+
+@pytest.mark.parametrize("tool", ["Bash", "Monitor"])
 def test_hook_blocks_with_exit_code_2_and_a_reason(tool):
     code, reason = run_hook(call(tool, "gh pr merge 5"))
     assert code == 2 and "Instead:" in reason
@@ -446,14 +545,26 @@ def test_hook_lets_ordinary_commands_through():
     assert run_hook(call("Bash", "git log --grep 'caf\u00e9'")) == (0, "")
 
 
+def test_hook_reads_the_folder_claude_code_sends(repos):
+    assert run_hook(call("Bash", "git commit --amend --no-edit", repos.sentinel))[0] == 2
+    assert run_hook(call("Bash", "git commit --amend --no-edit", repos.other)) == (0, "")
+
+
+def test_hook_works_from_a_folder_with_a_space_in_its_name(tmp_path):
+    copy = tmp_path / "with space"
+    shutil.copytree(PLUGIN, copy)
+    assert run_hook(call("Bash", "gh pr merge 5"), copy)[0] == 2
+    assert run_hook(call("Bash", "npm test"), copy) == (0, "")
+
+
 def test_the_shell_filter_sends_every_git_rule_to_python():
     """guard.sh skips Python for speed, so a git command that guard.py blocks must never be skipped."""
     commands = [*BLOCKED_EVEN_AS_BOT["history"], *BLOCKED_EVEN_AS_BOT["git-identity"], "git push",
                 "git push origin main", "git push --force origin 3-x", 'git "$@"', "Git $x"]
     commands = [c for c in commands if "gh" not in c]
     assert all(rule(c) for c in commands)
-    script = 'python() { cat >/dev/null; echo sent; }; while read -r line; do (printf %s "$line" | . "$FILTER"); done'
-    done = subprocess.run([git_bash(), "-c", script], input="\n".join(commands + ["git status", ""]).encode(),
+    script = ('python3() { cat >/dev/null; echo sent; }; while read -r line; do (printf %s "$line" | . "$FILTER"); done')
+    done = subprocess.run(["sh", "-c", script], input="\n".join(commands + ["git status", ""]).encode(),
                           capture_output=True, env={**os.environ, "FILTER": (PLUGIN / "scripts/guard.sh").as_posix()})
     assert done.stdout.decode().split() == ["sent"] * len(commands)
 

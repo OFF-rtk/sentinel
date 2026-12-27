@@ -25,7 +25,8 @@ none
 def repo(tmp_path_factory):
     root = tmp_path_factory.mktemp("repo")
     files = {"src/app.js": "1\n2\n3\n", ".github/workflows/ci.yml": "a\nb\n", "README.md": "x\n",
-             "docs/README.md": "y\n", "a/same.py": "x\n", "b/same.py": "x\n", "Dockerfile": "FROM x\nRUN y\n"}
+             "docs/README.md": "y\n", "docs/system.mmd": "a\n", "db/001_init.sql": "a\nb\n",
+             "engine/.coveragerc": "a\n", "compose.yaml": "a\nb\n", "auditor/dashboard/app/investigate/[id]/page.tsx": "a\nb\n", "a/same.py": "x\n", "b/same.py": "x\n", "Dockerfile": "FROM x\nRUN y\n"}
     for name, body in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(body)
@@ -59,3 +60,13 @@ def test_each_kind_of_problem_is_reported(repo, capsys, old, new, problem):
 
 def test_a_missing_brief_is_not_a_pass(repo):
     assert check_citations.main([str(repo / "nope.md"), "--repo", str(repo)]) == 2
+
+
+@pytest.mark.parametrize("citation", ["docs/system.mmd:1", "db/001_init.sql:2", "engine/.coveragerc:1", "compose.yaml:1-2",
+                                      "auditor/dashboard/app/investigate/[id]/page.tsx:2", "[id]/page.tsx:1"])
+def test_the_kinds_of_file_this_repo_has_can_be_cited(repo, capsys, citation):
+    """Checked twice: a citation the script does not recognise would pass a wrong line without a word."""
+    assert check(repo, GOOD.replace("src/app.js:2-3", citation)) == 0
+    wrong = citation.rpartition(":")[0] + ":99"
+    assert check(repo, GOOD.replace("src/app.js:2-3", f"{wrong}, and src/app.js:1")) == 1
+    assert "out of range" in capsys.readouterr().out

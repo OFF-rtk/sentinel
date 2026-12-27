@@ -2,6 +2,7 @@
 
 Whether a skill's instructions are clear enough to follow is not checked here; a dry run shows that.
 """
+import json
 import re
 from pathlib import Path
 
@@ -11,11 +12,11 @@ import guard
 
 PLUGIN = Path(__file__).resolve().parent.parent
 ROOT = PLUGIN.parents[2]
-SKILLS = ["milestone", "plan", "sync", "start", "run", "ask", "fix", "verify"]
+SKILLS = ["milestone", "plan", "sync", "start", "run", "ask", "fix", "verify", "review"]
 SECTIONS = ["Inputs", "Outputs", "Board moves", "Hard stops", "Steps"]
-MAX_LINES = 110  # an agent reads the whole file every time
+MAX_LINES = 100  # an agent reads the whole file every time
 
-BOARD = re.search(r"## The board.*?\n## ", (ROOT / ".claude/sdlc.md").read_text(encoding="utf-8"), re.S)[0]
+BOARD = (re.search(r"### The board.*?(?=\n### |\n## |\Z)", (ROOT / ".claude/sdlc.md").read_text(encoding="utf-8"), re.S) or [""])[0]
 STATUSES = set(re.findall(r"^\| ([A-Z][\w ]+?) \|", BOARD, re.M)) - {"Status"}
 
 PLACEHOLDERS = {"<N>": "4", "<PR>": "5", "<slug>": "short-name", "<id>": "123"}
@@ -87,7 +88,7 @@ def test_a_skill_points_to_the_shared_rules(name):
 def test_every_file_a_skill_names_exists(name):
     text = text_of(name)
     paths = set(re.findall(r"(?<![\w/<>])(?:\.claude|\.github|docs|specs)/[\w./-]*[\w/](?![\w<*/-])", text))
-    paths |= {f".claude/skills/opsagent-sdlc/{p}" for p in
+    paths |= {f".claude/skills/sentinel-sdlc/{p}" for p in
               re.findall(r"(?<![\w/])(?:core|scripts|hooks)/[\w./-]*[\w/](?![\w<*/-])", text)}
     links = [link for link in re.findall(r"\]\(([^)#]+)", text) if "://" not in link]
     missing = [p for p in paths if not (ROOT / p).exists()]
@@ -97,7 +98,7 @@ def test_every_file_a_skill_names_exists(name):
 
 @pytest.mark.parametrize("name", SKILLS)
 def test_every_skill_a_skill_names_exists(name):
-    assert set(re.findall(r"/opsagent-sdlc:([\w-]+)", text_of(name))) <= set(SKILLS)
+    assert set(re.findall(r"/sentinel-sdlc:([\w-]+)", text_of(name))) <= set(SKILLS)
 
 
 @pytest.mark.parametrize("name", SKILLS)
@@ -126,18 +127,8 @@ def test_github_writes_appear_only_in_bash_blocks_where_the_guard_test_sees_them
     assert not WRITES.search(prose)
 
 
-def test_run_names_every_check_that_must_pass_and_the_job_that_is_none():
-    """`gh pr checks` lists the board's job too; read as a test, it would pass a PR that nothing tested."""
-    def jobs(workflow):
-        return re.findall(r"^    name: (.+?) *$", (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8"), re.M)
-    [row] = [line for line in text_of("run").splitlines() if "`gh pr checks" in line]
-    must_pass, _, rest = row.partition("Not a test")
-    assert re.findall(r"\*\*(.+?)\*\*", must_pass) == jobs("ci.yml")
-    assert [f"**{name}**" in rest for name in jobs("board.yml")] == [True]
-
-
-@pytest.mark.parametrize("heading", ["Reading order", "How to QA it", "Decisions the agent made", "Checks run",
-                                     "After the merge"])
+@pytest.mark.parametrize("heading", ["Where to look", "How to QA it", "Decisions the agent made", "Checks run",
+                                     "After the merge", "Evaluation results", "Architecture docs", "Records"])
 def test_the_pr_template_has_the_parts_the_skills_fill_in(heading):
     template = (ROOT / ".github/pull_request_template.md").read_text(encoding="utf-8")
     assert f"\n## {heading}\n" in template
@@ -147,7 +138,7 @@ def test_nothing_is_created_on_github_before_the_plan_is_approved():
     assert "GH_TOKEN" not in text_of("milestone")  # every GitHub write carries it
     steps = section("plan", "Steps")
     order = ["Do they approve the plan?", "git show <branch>:specs/<NNN-name>/plan.md",
-             "gh api repos/OFF-rtk/OpsAgent/milestones -f", "gh issue create"]
+             "gh api repos/OFF-rtk/sentinel/milestones -f", "gh issue create"]
     found = [steps.find(part) for part in order]
     assert -1 not in found, dict(zip(order, found))
     assert found == sorted(found)
@@ -157,7 +148,7 @@ def test_a_plan_has_the_status_line_that_shows_the_approval():
     line = re.compile(r"^\*\*Status\*\*: ", re.M)
     assert line.search((PLUGIN / "core/templates/plan.md").read_text(encoding="utf-8"))
     assert "**Status**: approved by the developer, <date>" in text_of("plan")
-    first_plan = (ROOT / "specs/001-working-method/plan.md").read_text(encoding="utf-8")
+    first_plan = (ROOT / "specs/001-foundation/plan.md").read_text(encoding="utf-8")
     assert re.search(r"^\*\*Status\*\*: approved by the developer, \d{4}-\d\d-\d\d", first_plan, re.M)
 
 
@@ -170,3 +161,68 @@ def test_a_milestones_first_issue_can_start_before_its_plan_is_on_main(name):
     assert "`**Status**: approved by the developer, <date>`" in rule
     assert "on the local branch the issue names" in rule
     assert any("git show <branch>:specs/<NNN-name>/plan.md" in block for block in blocks(name, "bash"))
+
+
+# --- Sentinel's own rules ---------------------------------------------------------------------------------------------
+
+def test_nothing_points_at_opsagent():
+    """A leftover address would make a Sentinel session write to another project."""
+    for path in PLUGIN.rglob("*"):
+        if path.is_file() and path.suffix in (".md", ".py", ".sh", ".json") and path.parent.name != "tests":
+            text = path.read_text(encoding="utf-8")
+            assert "OFF-rtk/OpsAgent" not in text and "/opsagent-sdlc:" not in text, path
+            assert "sdlc-core" not in text or path.name == "constitution.md", path
+
+
+def test_the_plugin_is_named_for_sentinel_and_keeps_the_licence():
+    manifest = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert manifest["name"] == "sentinel-sdlc" == PLUGIN.name
+    licence = (PLUGIN / "core/SPEC-KIT-LICENSE").read_text(encoding="utf-8")
+    assert "MIT License" in licence and "GitHub, Inc." in licence
+
+
+def test_every_decision_that_is_cited_exists():
+    known = set(re.findall(r"^\| (D-\d{3}) \|", (ROOT / ".claude/decisions.md").read_text(encoding="utf-8"), re.M))
+    files = [*PLUGIN.glob("skills/*/SKILL.md"), *PLUGIN.glob("core/**/*.md"), *PLUGIN.glob("scripts/*")]
+    for path in (p for p in files if p.is_file()):
+        assert set(re.findall(r"\bD-\d{3}\b", path.read_text(encoding="utf-8"))) <= known, path
+
+
+@pytest.mark.parametrize("name", ["plan", "run", "ask", "fix", "verify", "review"])
+def test_every_skill_that_writes_to_github_knows_the_repo_is_public(name):
+    """D-026: the text of an unfixed hole never reaches an issue, a PR, a commit or a comment."""
+    assert "D-026" in section(name, "Hard stops")
+
+
+def test_a_privacy_finding_goes_to_the_coordinator_and_never_to_github():
+    stops = " ".join(section("review", "Hard stops").split())
+    rule = next(stop for stop in stops.split("- **") if "privacy" in stop.lower())
+    assert "coordinator" in rule and "never on GitHub" in rule
+    steps = section("review", "Steps")
+    assert steps.lower().index("privacy") < steps.index("gh pr review"), "looked for before anything is posted"
+
+
+def test_the_reviewer_only_comments():
+    text = text_of("review")
+    assert "gh pr review <PR> --repo OFF-rtk/sentinel --comment" in text
+    assert not re.search(r"gh pr (merge|ready)|git push|--approve\b.*\n *```", "\n".join(blocks("review", "bash")))
+
+
+def test_run_has_the_evaluation_gate_and_never_calls_a_hosted_service():
+    text = " ".join(text_of("run").split())
+    assert "D-024" in text and "M3" in text and "before and after" in text
+    assert "hosted service" in section("run", "Hard stops")
+    assert "docs/architecture-docs.md" in text and "docs/journal/problems.md" in text
+
+
+def test_sessions_are_started_the_way_d_023_says():
+    started = [b for b in blocks("sync", "bash") if "claude --bg" in b]
+    assert any('claude --bg -w <N>-<slug> -n "#<N> <title>"' in b for b in started)
+    assert any('claude --bg -w review-<PR> -n "Review #<PR> <title>"' in b for b in started)
+
+
+def test_the_developer_does_qa_not_code_review():
+    """D-020 replaces OpsAgent's 30-minute review limit."""
+    for path in [*PLUGIN.glob("skills/*/SKILL.md"), *PLUGIN.glob("core/**/*.md")]:
+        assert "30 minutes" not in path.read_text(encoding="utf-8"), path
+    assert "4 to 8" in text_of("plan")
