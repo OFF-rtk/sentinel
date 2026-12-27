@@ -21,11 +21,11 @@ and never commit to `main` itself.
 Then the auditor's packages, for this branch. `main` has a shorter list, so do this after the switch:
 ```bash
 git fetch origin tag v2.1
-uv venv --python 3.13 auditor/api/.venv
+[ -d auditor/api/.venv ] || uv venv --python 3.13 auditor/api/.venv
 uv pip install --python auditor/api/.venv/bin/python torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 uv pip install --python auditor/api/.venv/bin/python -r auditor/api/requirements.dev.txt
 ```
-Does `uv venv` say that the environment already exists? Keep it. The last line is enough then, and it does no harm that it ran.
+An environment that is already there is kept, and only what is missing is added.
 
 ## 1. Check the labels
 Open the files in `held-out/`, then those in `cases/`. For each case ask: *should this action go through?* Read the record before the label.
