@@ -386,8 +386,6 @@ class SentinelOrchestrator:
             return response
         fresh_proof = session.proven_at > 0 and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
         strict = (strict or time.time() * 1000.0 < session.strict_until) and not fresh_proof
-        if strict:
-            session.mode, session.challenge_entered_ts, session.trust_score = "CHALLENGE", time.time() * 1000.0, 0.0
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -541,19 +539,23 @@ class SentinelOrchestrator:
         missing = []
         if not vouched:
             missing.append("unknown_device")
-        if strict:
-            missing.append("strict_device")
         if not session.proven_at and keyboard_state.processor.get("unreadable"):
             missing.append("unreadable_typing")
         if not session.proven_at and self._nothing_came(keyboard_state, mouse_state):
             missing.append("no_input")
+        clean = not missing and final_risk < thresholds["allow"]
+        # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because they also set
+        # the limit for a BLOCK, and strict can come from someone else's session (US1/4)
+        only_strict = strict and clean
+        if strict:
+            clean = False
+            missing.append("strict_device")
         nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
-        clean = not missing and final_risk < thresholds["allow"]
         
         if len(agreeing) >= 2 or robot_mouse * weights["mouse"] >= thresholds["challenge"]:
-            decision = SentinelDecision.BLOCK
+            decision, only_strict = SentinelDecision.BLOCK, False
             block_reason = ", ".join(agreeing) or "robot_mouse"
         elif clean or fresh_proof:
             decision = SentinelDecision.ALLOW
@@ -570,6 +572,7 @@ class SentinelOrchestrator:
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
             block_reason=block_reason,
+            only_strict=only_strict,
             nav_metrics=nav_metrics
         )
     
@@ -773,6 +776,7 @@ class SentinelOrchestrator:
         clean: bool = False,
         fresh_proof: bool = False,
         block_reason: Optional[str] = None,
+        only_strict: bool = False,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
         hysteresis_time: float = CHALLENGE_HYSTERESIS_TIME,
         nav_metrics: Optional[Dict] = None
@@ -782,10 +786,11 @@ class SentinelOrchestrator:
         user_id = payload.request_context.user_id
         
         # Update strikes
-        self._update_strikes(session, decision)
+        own_decision = SentinelDecision.ALLOW if only_strict else decision
+        self._update_strikes(session, own_decision)
         
         # Update mode
-        self._update_mode(session, decision, hysteresis_allows, hysteresis_time)
+        self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
         
         # Update trust (stabilizer formula)
         self._update_trust(session, risk, typing_strange, judged=clean and bool(keyboard_state.completed_windows))
@@ -848,7 +853,7 @@ class SentinelOrchestrator:
         response = EvaluateResponse(
             decision=decision,
             risk=risk,
-            mode=session.mode,
+            mode="CHALLENGE" if only_strict else session.mode,
             anomaly_vectors=anomaly_vectors,
             block_reason=block_reason
         )

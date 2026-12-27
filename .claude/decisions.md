@@ -663,7 +663,8 @@ developer), **Open** (not decided).
   *The price*: someone who starts new sessions is asked for proof each time, but blocked only for what the new one does.
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
 - **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis
-  dropped is looked up in Postgres. What a session may still do to others is in D-066.
+  dropped is looked up in Postgres. A strict device only turns ALLOW into CHALLENGE; the session's mode and trust stay, because they also set the limit
+  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop). What a session may still do to others is in D-066.
 - **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
   rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
 - **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could

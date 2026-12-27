@@ -20,8 +20,9 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 
 `/evaluate` answers `BANNED` as mode for a try in a blocked session.
 
-**A strict device**: for 24 hours after a block, every session of the same user on the same device is in mode `CHALLENGE` with trust
-zero, and what would be an ALLOW is a CHALLENGE. A fresh proof answers it.
+**A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
+ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because both also set the limit for a
+BLOCK, and the block may come from someone else's session. A fresh proof answers it.
 
 ### Trusted sessions
 From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
