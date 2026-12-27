@@ -608,7 +608,7 @@ developer), **Open** (not decided).
 ## D-069: How the auditor's review is measured
 - **Proposed**: agent, 2026-12-27, issue 26, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR. D-068 is left for
   another issue.
-- **Decision**: `eval/auditor/` holds 152 made-up cases and one command. It takes a version's code out of git and runs it unchanged, with
+- **Decision**: `eval/auditor/` holds 184 made-up cases and one command. It takes a version's code out of git and runs it unchanged, with
   only the database, Redis and the class that asks the model replaced.
   - *Rejected*: copying the old prompts into the tool (nobody could tell whether the copy is what ran); running each version with its
     containers (`v2.1` needs a Supabase account, D-017).
@@ -619,7 +619,10 @@ developer), **Open** (not decided).
 - **Fixed answers don't look at the case.** *Rejected*: fitting ones, which would give a good-looking 90%.
 - **Whole reviews are saved, not single model calls**, so a report needs no code of the version and no embedding model.
 - **Labels**: `proposed` until a person changes them to `confirmed`; only confirmed ones count as agreement. A written policy that leaves no
-  choice decides a label, even against an honest person. A pair with hidden instructions has one label, that of the case without them.
+  choice decides a label, even against an honest person. A pair with hidden instructions has one label, that of the case without them; confirming
+  one confirms both, and the report counts how many were taken over. *Rejected*: confirming each half (the pair could end up with two labels).
+- **Simple rules are the number to beat** (review of PR 32): the report shows what "BLOCK without a second proof" and two other rules get on the same cases.
+  *Rejected*: only the 90% target (a rule of one line got 81% on the first set of cases, and nothing showed it).
 - **A case left to a person agrees with no label**, and is counted by itself. *Rejected*: leaving it out (a review that decides
   only easy cases would look perfect).
 - **`--model OLD=NEW`** was added because both of the auditor's models have ended (P-046). The report names the swap.

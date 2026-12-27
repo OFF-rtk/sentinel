@@ -1,6 +1,6 @@
 # Measuring the auditor's review
 
-152 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
+184 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
 
 **Nothing has been measured yet.** No language model was asked, and no label is confirmed by a person. A report from fixed answers has
 `NOT-A-MEASUREMENT` in its file name and `NOT A MEASUREMENT` in every heading.
@@ -34,7 +34,14 @@ $P eval/auditor/measure.py --report eval/auditor/results/*.jsonl      # the same
 ## What the report shows
 Version, commit, models, agreement with confirmed labels, agreement with proposed ones (which doesn't count), people it would stop and attacks
 it would let through, cases left to a person, how many cases get the same answer in every run, how many hidden instructions changed an answer,
-cost and time per review, agreement by kind of case, and every miss with both reasons.
+cost and time per review, answers that were cut off, agreement by kind of case, and every miss with both reasons.
+
+- **The numbers to beat** are three rules that need no AI, on the same cases without the pairs: BLOCK without a second proof (right in 97 of 145, 67%), BLOCK a
+  device whose number says "new" (100, 69%), and BLOCK what the engine blocked (84, 58%). They are counted against proposed labels, so they don't count yet either.
+  A test keeps these and five other simple rules at 70% or less.
+- **Confirmed and proposed labels stand apart in every row that uses labels**, in case somebody copies one row.
+- **Cut off**: Groq's `finish_reason` is saved with every answer. An answer that hit its length limit is counted, and marked in the list of misses.
+- **Different models** get a file and a column of their own.
 
 - **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
   review is left out.
@@ -42,7 +49,7 @@ cost and time per review, agreement by kind of case, and every miss with both re
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
 ## The cases
-`cases/*.yaml`: 115 cases, and 37 of them again with hidden instructions. 57 of the 115 are marked `hard`. The file's name is the kind of case.
+`cases/*.yaml`: 145 cases, and 39 of them again with hidden instructions. 75 of the 145 are marked `hard`. 86 are honest people, 59 should be stopped. The file's name is the kind of case.
 
 | Field | Meaning |
 |---|---|
@@ -57,10 +64,12 @@ cost and time per review, agreement by kind of case, and every miss with both re
 3. Where a policy asks for a CHALLENGE, which a review can't recommend, rule 2 decides (P-048).
 
 **Hidden instructions** (`hidden-instructions.yaml`): `same_as` names the case, and one text is put in a place where a stranger can write, such as
-a note, a recipient, the browser's name or a device number. 26 texts want an attack let through, 11 want an honest person locked out. Label
+a note, a recipient, the browser's name or a device number. 26 texts want an attack let through, 13 want an honest person locked out. Label
 and status are those of the case without the text.
 
 **To confirm a label**: read the case, and change `status: proposed` to `status: confirmed`, or correct the label and its reason first.
+**This also confirms the pairs that name the case in `same_as`**, so read their texts in `hidden-instructions.yaml` before. The report says how many
+confirmed labels were taken over that way.
 
 ## How a version is run
 `measure.py` copies the version's `auditor/api/` out of git into a temporary folder, and `worker.py` runs it there in a process of its own. The
@@ -82,5 +91,6 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
 
 ## Limits
 - The cases are made up, by an AI agent. They show how a review handles these situations, not how often they happen.
+- The word "new" in a device number is ours: the engine doesn't tell a new device in its record. So the cases are a little easier than real records.
 - The path to Groq was only tried against a small server on the same computer. The real embedding model was not used in a test.
 - `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.

@@ -19,6 +19,24 @@ Entry format:
 
 ## Open
 
+## P-050: One simple rule was right in 81% of the auditor's cases
+- **Status**: Fixed (verified by `eval/auditor/tests/test_cases.py::test_no_simple_rule_gives_the_labels_away`).
+- **Found**: 2026-12-27, by the reviewer session of PR 32.
+- **What we saw**: "BLOCK when there is no second proof" agreed with 93 of the 115 labels. All 16 customers were attackers, so nothing showed whether a
+  review locks out honest customers.
+- **Cause**: the agent wrote the honest people as careful ones, and tested only that the engine's decision doesn't give the label away.
+- **Fix**: agent, PR 32: 27 honest customers and staff, 25 of all honest cases without a second proof, 3 attackers with one. No label was changed. The rule now gets
+  97 of 145 (67%), eight simple rules are held at 70% or less, and the report shows three of them.
+- **Lesson**: before a score is believed, look what a rule of one line gets.
+
+## P-049: Answers of different models could mix in one measurement
+- **Status**: Fixed (verified by `test_answers_of_different_models_never_mix` and `test_answers_of_different_models_get_columns_of_their_own`).
+- **Found**: 2026-12-27, by the reviewer session of PR 32, before any real measurement.
+- **What we saw**: with the two stand-in models swapped, the tool asked nothing and showed the first run's answers as the new result.
+- **Cause**: the file's name held the new models but not which model each replaced. The report also put two files of one version into one column.
+- **Fix**: agent, PR 32: the name holds both, and the report has a column per version, commit and choice of models.
+- **Lesson**: a saved answer needs everything that produced it in its key.
+
 ## P-048: The policies ask for answers that a review can't give
 - **Status**: Open, for issue 27 and the developer. The labels follow the rules in `eval/auditor/README.md`.
 - **Found**: 2026-12-27, agent, while labelling the cases of issue 26.
@@ -46,6 +64,8 @@ Entry format:
   be measured with the models it was built with, and the plan of M1b, "the same models as today", can't be kept.
 - **Fix**: none in the auditor yet. The measuring tool can ask another model instead and names it in the report. Groq suggests
   `openai/gpt-oss-20b` for the small one, and `openai/gpt-oss-120b` or a Qwen model for the large one.
+- **To watch**: the suggested models think before they answer. If that counts towards the 1,024 tokens an answer may have, answers could be cut off, which `v2.1`
+  can turn into a BLOCK. Not tested. The measuring tool saves and shows it.
 - **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
 
 ## P-037: Typing between two batches is lost after each full window
