@@ -1,8 +1,9 @@
 "use client";
 
 import { User, MapPin, Globe, CreditCard, ShieldAlert, Clock, Fingerprint, Activity } from "lucide-react";
+import type { LogEntry } from "@/app/page";
 
-export default function MetadataPanel({ log }: { log: any }) {
+export default function MetadataPanel({ log }: { log: LogEntry | null }) {
     if (!log) return null;
 
     // Destructure safely based on your provided JSON
