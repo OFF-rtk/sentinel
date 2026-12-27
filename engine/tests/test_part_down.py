@@ -378,7 +378,7 @@ def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted):
     assert device_keys() == devices
     assert not blocks(owner, user)
     assert session.decision(body) == wanted
-    assert session.strikes() == {"ALLOW": 0, "CHALLENGE": 1, "BLOCK": 1}[wanted]
+    assert session.strikes() == {"ALLOW": 0, "CHALLENGE": 1, "BLOCK": 2}[wanted]  # as after one question
 
 
 # --- A damaged model (review of PR 41) ----------------------------------------------------------

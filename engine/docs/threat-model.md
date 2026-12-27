@@ -61,8 +61,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
-*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). One user keeps at most 20
-    sessions, so one account can't fill Redis. Very many accounts still can. Then nobody is allowed, but nobody gets in either. Refused requests don't count for the rate limit: it belongs to a
+*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). A user has at most 20
+    sessions at a time. `POST /sessions` itself has no limit until M2a, so an app that passes on every login attempt, or very many accounts, can still fill Redis. Then
+    nobody gets an ALLOW, attackers and owners alike. Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
 
 ### 6a. A part that is down

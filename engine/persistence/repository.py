@@ -11,9 +11,8 @@ import hashlib
 import json
 import logging
 import time
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
-import redis
 
 from .connection import get_redis_client
 from .database import get_database
@@ -83,6 +82,11 @@ class SentinelStateRepository:
         lat, lon, seen_at = json.loads(data)  # type: ignore[arg-type]
         return Place((lat, lon), seen_at)
     
-    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float], to: Optional[redis.Redis] = None) -> None:
-        """`to`: a transaction that it is part of. Raises RedisError."""
-        (to or self.client).setex(self._place_key(user_id, device_id), self.PLACE_TTL, json.dumps([*coords, time.time()]))
+    def last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> Dict[str, Optional[Tuple[int, str]]]:
+        """What to store for this device's last place: the key, its seconds and its value."""
+        return {self._place_key(user_id, device_id): (self.PLACE_TTL, json.dumps([*coords, time.time()]))}
+    
+    def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> None:
+        """Raises RedisError."""
+        for key, value in self.last_place(user_id, device_id, coords).items():
+            self.client.setex(key, *value)  # type: ignore[misc]

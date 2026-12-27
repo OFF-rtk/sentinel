@@ -20,7 +20,6 @@ import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import psycopg
-from redis import Redis
 from redis.exceptions import RedisError
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
@@ -38,7 +37,7 @@ from persistence.session_repository import (
     KeyboardState,
     MouseState,
 )
-from persistence.model_store import ModelStore, ModelType
+from persistence.model_store import DamagedModel, ModelStore, ModelType
 
 if TYPE_CHECKING:  # audit_logger imports core.version, and with it this file
     from persistence.audit_logger import AuditLogger
@@ -189,7 +188,12 @@ class SentinelOrchestrator:
         features_list = []
         
         # Load HST model for scoring (Uses payload.user_id)
-        stored_hst = self.model_store.load_model(payload.user_id, ModelType.HST)
+        try:
+            stored_hst = self.model_store.load_model(payload.user_id, ModelType.HST)
+        except DamagedModel:
+            session.damaged_model = True  # nothing else of this batch is kept, but the next question must know
+            self.repo.save(payload.session_id, session)
+            raise
         if stored_hst:
             hst_model = stored_hst.model
         else:
@@ -379,6 +383,9 @@ class SentinelOrchestrator:
             )
             self._save_record(payload, response)
             return response
+        if session.damaged_model:
+            self.model_store.load_model(payload.request_context.user_id, ModelType.HST)  # raises, unless it was replaced since
+            session.damaged_model = False
         fresh_proof = session.proven_at > 0 and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
         strict = strict and not fresh_proof
         if strict:
@@ -778,7 +785,7 @@ class SentinelOrchestrator:
         
         1. The session in Redis. If that fails, nobody is allowed: there is no answer from here, and the caller asks for more proof.
            Only a BLOCK goes on, because the block itself is in Postgres.
-        2. The record in Postgres, with the block. If that fails there is no answer (503).
+        2. The record in Postgres, with the block. If that fails there is no answer (503), and step 1 is taken back.
         3. What may fail without making the answer wrong: keeping it for the same question, and learning.
         """
         now = time.time() * 1000.0
@@ -794,7 +801,7 @@ class SentinelOrchestrator:
         self._update_trust(session, risk, typing_strange, judged=clean and bool(keyboard_state.completed_windows))
         
         to_learn: List[Dict[str, Any]] = []
-        save_place = None
+        last_place = None
         if decision == SentinelDecision.ALLOW:
             if clean:
                 to_learn = self._take_what_to_learn(user_id, session, keyboard_state)
@@ -802,8 +809,7 @@ class SentinelOrchestrator:
             coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
             device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
             if coords and device_id:
-                def save_place(pipe: Redis) -> None:
-                    self.context_processor.repo.save_last_place(user_id, device_id, coords, pipe)
+                last_place = self.context_processor.repo.last_place(user_id, device_id, coords)
         
         # Persist audit fields
         session.last_decision = decision.value
@@ -856,16 +862,22 @@ class SentinelOrchestrator:
             anomaly_vectors=anomaly_vectors,
             block_reason=block_reason
         )
+        take_back = None
         try:
-            self.repo.save(payload.session_id, session, keyboard=keyboard_state if to_learn else None,
-                           new_strikes=decision == SentinelDecision.BLOCK or adds_strike, also=save_place)
+            take_back = self.repo.save(payload.session_id, session, keyboard=keyboard_state if to_learn else None,
+                                       new_strikes=decision == SentinelDecision.BLOCK or adds_strike, also=last_place)
         except RedisError as e:
             if decision != SentinelDecision.BLOCK:
                 raise
             logger.error(f"A blocked session could not be saved, its block can: {e}")
-        self._save_record(payload, response)
+        try:
+            self._save_record(payload, response)
+        except Exception:
+            if take_back:
+                take_back()  # nobody gets this answer, so it changes nothing: strikes would add up until the owner is blocked
+            raise
         if payload.eval_id:
             self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"))
         if to_learn:
-            self._learn(user_id, to_learn)
+            self.repo.after_unlock(lambda: self._learn(user_id, to_learn))  # it is slow, and the next batch waits for the lock
         return response

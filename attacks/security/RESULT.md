@@ -318,7 +318,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: run the handlers in threads, after ML-1 is fixed.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. `/health` 0.0 seconds, test unchanged. With 1 or 20 questions waiting for a stopped or frozen Postgres, the slowest of 20 other calls of each kind took 0.04 seconds; just before the fix 3.96 with a stopped one, and more than 60 with a frozen one. Measured on a laptop that was busy with other work (load 12 to 17).
+- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. `/health` 0.0 seconds, test unchanged. With 1 or 20 questions waiting for a stopped or frozen Postgres, the slowest of 20 other calls of each kind took 0.02 seconds; just before the fix 3.96 with a stopped one, and more than 60 with a frozen one (`before/`, run on `c9d135f`). Measured on `f543cdb`, on a laptop that was busy with other work (load 17). A Postgres that is slow but within its 2 seconds still holds up others when more than 40 ask at once.
 
 ### PRIV-25: one big batch holds up everyone
 - **What we did**: sent one batch with more and more keystrokes and asked `/health` meanwhile.

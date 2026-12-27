@@ -36,7 +36,7 @@ A session belongs to that user and that device. Every batch and question in it i
     also counts as another one, when the session has one.
 *   `503 Service Unavailable`: the storage can't be reached, or another request of this session takes too long. Nothing was kept. For batches and `POST /sessions` only.
 
-A user has at most 20 sessions. A new one ends the oldest, which then gets a 404 like any session that ended.
+A user has at most 20 sessions. One more ends the one that wasn't used for the longest time; it then gets a 404 like any session that ended.
 
 ## Report the app's own proof
 `POST /sessions/{session_id}/proof`, right after the user passed your app's own second proof, such as a one-time code:

@@ -17,7 +17,7 @@ import pytest
 from persistence import model_store, repository
 from persistence.audit_logger import AuditLogger, RecordError
 from persistence.database import Database
-from persistence.model_store import ModelStore, ModelType
+from persistence.model_store import DamagedModel, ModelStore, ModelType
 from persistence.repository import SentinelStateRepository
 
 NOBODY_HOME = "postgresql://sentinel_engine:x@127.0.0.1:1/sentinel"
@@ -153,16 +153,21 @@ class TestModels:
                       (base64.b64encode(blob).decode(), hashlib.sha256(blob).hexdigest()))
         assert ModelStore().load_model("u1", ModelType.HST).model == "old"
 
-    @pytest.mark.parametrize("damage, row_stays", [
-        ("model_blob = model_blob || 'x'", False),
-        ("checksum = 'wrong'", True),
-        ("model_blob = 'bm90IGEgcGlja2xl', checksum = NULL", False),
+    @pytest.mark.parametrize("damage", [
+        "model_blob = model_blob || 'x'", "checksum = 'wrong'", "model_blob = 'bm90IGEgcGlja2xl', checksum = NULL",
     ])
-    def test_damaged_model(self, on, owner, damage, row_stays):
+    def test_damaged_model(self, on, owner, damage):
+        """It is no "nothing there" (until issue 25 it was), and only replace_damaged() deletes it."""
         ModelStore().save_model("u1", "x", 1, ModelType.HST)
         owner.execute(f"UPDATE engine.user_behavior_models SET {damage}")
-        assert ModelStore().load_model("u1", ModelType.HST) is None
-        assert owner.execute("SELECT count(*) FROM engine.user_behavior_models").fetchone()[0] == row_stays
+        left = lambda: owner.execute("SELECT count(*) FROM engine.user_behavior_models").fetchone()[0]
+        for work in (lambda: ModelStore().load_model("u1", ModelType.HST),
+                     lambda: ModelStore().learn_with_retry("u1", ModelType.HST, lambda m: None, list)):
+            with pytest.raises(DamagedModel):
+                work()
+        assert left() == 1
+        ModelStore().replace_damaged("u1")
+        assert left() == 0
 
     def test_many_threads_at_once(self, on, owner):
         """Readers and writers together: no damaged blob, and few connections left open."""

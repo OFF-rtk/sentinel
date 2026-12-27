@@ -22,10 +22,16 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Optional
 
+import psycopg
+
 from .database import get_database
 
 
 logger = logging.getLogger(__name__)
+
+
+class DamagedModel(psycopg.DataError):
+    """The stored model can't be read, and trying again doesn't help. An error as any other: it is not "no model"."""
 
 
 SELECT_MODEL = """
@@ -118,7 +124,12 @@ class ModelStore:
         user_id: str,
         model_type: ModelType = ModelType.IDENTITY
     ) -> Optional[StoredModel]:
-        """The model, or None when this user has none. Raises psycopg.Error: "could not read" is not "none" (FR-017)."""
+        """
+        The model, or None when this user has none. Raises psycopg.Error: "could not read" is not "none" (FR-017).
+        
+        DamagedModel: it stays as it is until the app reports a proof (replace_damaged), so nobody gets a model of their own
+        silently, and the owner isn't asked for ever (H-001).
+        """
         if self.db is None:
             return None
         
@@ -129,8 +140,7 @@ class ModelStore:
             return None
         row = rows[0]
         
-        # A damaged model can never be read again, so it is deleted and learning starts anew. A failed read is something else, and
-        # raises above. BaseException: river's Rust part can panic on damaged data, which is no Exception
+        # BaseException: river's Rust part can panic on damaged data, which is no Exception
         try:
             if len(row["model_blob"]) % 4 != 0:
                 raise ValueError("its length can't be right")
@@ -140,15 +150,12 @@ class ModelStore:
             except zlib.error:
                 pass  # an old one, not compressed
             if row["checksum"] and hashlib.sha256(blob).hexdigest() != row["checksum"]:
-                logger.error(f"Checksum mismatch for {user_id}/{model_type.value}")
-                return None
+                raise ValueError("its checksum is wrong")
             model = pickle.loads(blob)
         except (MemoryError, KeyboardInterrupt, SystemExit):
             raise  # says nothing about the model
         except BaseException as e:
-            logger.error(f"Damaged model {user_id}/{model_type.value}: {e}. Deleting it, so that it is built again")
-            self._delete_corrupted(which)
-            return None
+            raise DamagedModel(f"The {model_type.value} model of {user_id} is damaged: {e}") from None
         
         return StoredModel(
             model=model,
@@ -158,13 +165,14 @@ class ModelStore:
             model_type=model_type
         )
     
-    def _delete_corrupted(self, which: dict[str, str]) -> None:
-        """Delete a corrupted row, so the next save creates a clean one."""
-        try:
-            self.db.execute(DELETE_MODEL, which)  # type: ignore[union-attr]  # only called after a read
-            logger.info(f"Deleted corrupted {which['model_type']} row for {which['user_id']}")
-        except Exception as del_err:
-            logger.error(f"Failed to delete corrupted row: {del_err}")
+    def replace_damaged(self, user_id: str) -> None:
+        """After a proof: delete the user's models that are damaged, so that learning starts again. Raises psycopg.Error."""
+        for model_type in ModelType:
+            try:
+                self.load_model(user_id, model_type)
+            except DamagedModel as e:
+                logger.error(f"{e}. The user passed a proof, so it is deleted and learning starts again")
+                self.db.execute(DELETE_MODEL, {"user_id": user_id, "model_type": model_type.value})  # type: ignore[union-attr]
     
     def save_model(
         self,

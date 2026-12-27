@@ -92,12 +92,14 @@ A part that is stopped, hangs, refuses writes or fails once is never a way in (D
 |---|---|---|
 | Any call to Redis | CHALLENGE, risk 0.5, sign `storage_unreachable`, recorded. BLOCK if this session is blocked: blocks are in Postgres | 503, nothing was kept |
 | Reading a device or a model in Postgres, while the record can be saved | The same CHALLENGE | 503 |
+| A stored model is damaged | The same CHALLENGE with the sign `damaged_model`, until the app reports a proof | 503 for typing. A proof replaces the model |
 | Reading the block, or saving the record | 503, no answer | 503. A mouse batch needs no Postgres |
 | Keeping the answer for a repeated question, or learning | Nothing: the answer is already decided and recorded | - |
 
 What is written first decides what is true when a part goes away in the middle:
 
 1. **A question**: the session in Redis, then the record with its block in Postgres, then the kept answer and the learning. So no ALLOW exists that isn't recorded.
+   If the record can't be saved, the session and its strikes are put back as they were: a question that ends in a 503 changes nothing.
 2. **A proof**: the typing from before it is dropped, then the device is saved in Postgres, then the session counts as proven. Only then comes the 204.
 
 Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. The time limits are in

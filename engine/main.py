@@ -43,8 +43,9 @@ from core.schemas.inputs import (
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
-from persistence.session_repository import SessionRepository, SessionState
+from persistence.session_repository import SessionEnded, SessionRepository, SessionState
 from persistence.audit_logger import AuditLogger, Block, RecordError
+from persistence.model_store import DamagedModel
 
 
 # Configure logging
@@ -269,8 +270,11 @@ def prove_session(session_id: Id, payload: ProofPayload):
             state.repo.drop_typing(session_id)
             if session.device_id:
                 state.orchestrator.context_processor.repo.save_known_device(payload.user_id, session.device_id)
+            state.orchestrator.model_store.replace_damaged(payload.user_id)
             if not state.repo.prove_session(session_id):
                 raise SESSION_ENDED
+    except SessionEnded:
+        raise SESSION_ENDED
     except SessionIsBlocked:  # it ended, its block didn't
         raise ALREADY_BLOCKED
     except (RedisError, RecordError, psycopg.Error) as e:
@@ -321,6 +325,13 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
         )
 
 
+def not_kept(payload: KeyboardStreamPayload | MouseStreamPayload, error: Exception) -> HTTPException:
+    logger.error(f"Batch not kept: {error}")
+    if isinstance(error, SessionEnded):
+        check_stream(payload)  # says it as for every session that has ended, also when it is blocked
+    return STORAGE_AWAY
+
+
 # =============================================================================
 # Stream Endpoints (HTTP 204)
 # =============================================================================
@@ -345,8 +356,7 @@ def stream_keyboard(payload: KeyboardStreamPayload):
             detail=str(e)
         )
     except (RedisError, psycopg.Error) as e:
-        logger.error(f"Keyboard batch not kept: {e}")
-        raise STORAGE_AWAY
+        raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Keyboard stream error: {e}")
         raise HTTPException(
@@ -377,8 +387,7 @@ def stream_mouse(payload: MouseStreamPayload):
             detail=str(e)
         )
     except (RedisError, psycopg.Error) as e:
-        logger.error(f"Mouse batch not kept: {e}")
-        raise STORAGE_AWAY
+        raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Mouse stream error: {e}")
         raise HTTPException(
@@ -427,13 +436,14 @@ def answer(payload: EvaluatePayload) -> EvaluateResponse:
     try:
         return judge(payload)
     except (RedisError, psycopg.Error) as e:  # nothing is recorded yet
-        logger.error(f"Not sure, because a part can't be reached: {e}")
+        logger.error(f"Not sure, because something can't be read or saved: {e}")
+        sign = "damaged_model" if isinstance(e, DamagedModel) else "storage_unreachable"
     block = state.audit_logger.find_block(payload.session_id, payload.request_context.user_id, device_of(payload))
     if block and block.stops:
         return answer_blocked(payload, block)
     result = EvaluateResponse(
         decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None, block_reason=None,
-        anomaly_vectors=["storage_unreachable"])
+        anomaly_vectors=[sign])
     state.audit_logger.save(payload, result)
     return result
 

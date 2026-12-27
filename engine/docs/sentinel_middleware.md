@@ -550,7 +550,7 @@ An action nobody thought of is held. So a new money action is never allowed by a
 
 ### When a session ends while someone is working
 
-A session ends 30 minutes after its last use, for example during a long phone call, or when the same user starts 20 newer ones. The next batch or question then gets a 404. The client in 9.2:
+A session ends 30 minutes after its last use, for example during a long phone call, or when the same user has 20 others that were used later. The next batch or question then gets a 404. The client in 9.2:
 
 1. starts a new session for the same login,
 2. counts its batches from 1 again. The old numbers would look like a gap, which clears the typing collected so far,

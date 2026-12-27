@@ -12,7 +12,7 @@ Key Schemas:
     STRIKES:{hash}               → Strikes of a user on one device, for their next session there
     EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
     LOCK:{session_id}            → Which request works on this session now
-    USER_SESSIONS:{user_id}      → The user's newest sessions, and when each began
+    USER_SESSIONS:{user_id}      → The user's sessions, at most 20
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
@@ -28,7 +28,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-import redis
 from redis.exceptions import RedisError, WatchError
 from .connection import get_redis_client
 
@@ -38,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 class SessionBusy(RedisError):
     """The session's lock didn't come free in time, or it was lost. Handled like a Redis that is away: nothing is certain."""
+
+
+class SessionEnded(RedisError):
+    """The session ended while a request worked on it. It must not come back."""
 
 
 # =============================================================================
@@ -67,6 +70,7 @@ class SessionState:
     
     # Trust system fields
     trust_score: float = 0.0
+    damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     
     keyboard_window_count: int = 0
@@ -137,7 +141,7 @@ class SessionRepository:
     MAX_RETRIES: int = 5
     LOCK_WAIT: float = 1.0  # seconds a request waits for the one before it in the same session
     LOCK_LASTS: float = 10.0  # seconds until the lock of a request that died ends by itself
-    SESSIONS_PER_USER: int = 20  # a new one ends the oldest
+    SESSIONS_PER_USER: int = 20  # one more ends the one that was not used for the longest time
     STREAM_RATE_LIMIT: int = 20  # per second
     EVAL_RATE_LIMIT: int = 10   # per second
     USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
@@ -149,6 +153,7 @@ class SessionRepository:
     def __init__(self) -> None:
         self.client = get_redis_client()
         self._mine = threading.local()  # the locks that this thread has: session ID -> token
+        self._work = threading.local()  # what this thread does after it let go of its lock
     
     # -------------------------------------------------------------------------
     # Key Builders
@@ -191,11 +196,15 @@ class SessionRepository:
                 raise SessionBusy("Another request of this session takes too long")
             time.sleep(0.01)
         mine[session_id] = token
+        later: List[Callable[[], None]] = []
+        self._work.later = later
         try:
             yield
         finally:
             del mine[session_id]
             self._unlock(key, token)
+        for work in later:  # not after an error
+            work()
     
     def _unlock(self, key: str, token: str) -> None:
         """Ends the lock if it is still ours. Never raises: the work is done, and the lock ends by itself too."""
@@ -209,6 +218,10 @@ class SessionRepository:
         except RedisError as e:
             logger.warning(f"A lock was not ended, it ends by itself: {e}")
     
+    def after_unlock(self, work: Callable[[], None]) -> None:
+        """Do this when this thread has let go of the session's lock: slow work that doesn't touch the session."""
+        self._work.later.append(work)
+    
     def save(
         self,
         session_id: str,
@@ -216,42 +229,70 @@ class SessionRepository:
         keyboard: Optional[KeyboardState] = None,
         mouse: Optional[MouseState] = None,
         new_strikes: bool = False,
-        also: Optional[Callable[[redis.Redis], Any]] = None
-    ) -> None:
+        also: Optional[Dict[str, Optional[Tuple[int, str]]]] = None
+    ) -> Callable[[], None]:
         """
-        Write what a request changed: all of it or nothing, and only while it still has the lock. Raises RedisError.
+        Write what a request changed: all of it or nothing, only while it still has the lock, and only if the session hasn't
+        ended. Raises RedisError. Returns a function that takes it all back.
         
         new_strikes: the session got a strike, so it is kept for the next session on this device too.
-        also: writes something else in the same transaction.
+        also: other keys of the same transaction, each with its seconds and value, or None to delete it.
         """
         lock, strikes_key = self._lock_key(session_id), None
         if new_strikes and session.user_id and session.device_id:
             strikes_key = self._strikes_key(session.user_id, session.device_id)
+        writes: Dict[str, Optional[Tuple[int, str]]] = {
+            self._session_key(session_id): (self.SESSION_TTL, json.dumps(session.to_dict())), **(also or {})}
+        if keyboard:
+            keyboard.completed_windows = keyboard.completed_windows[-self.MAX_COMPLETED_ITEMS:]
+            writes[self._keyboard_key(session_id)] = (self.SESSION_TTL, json.dumps(keyboard.to_dict()))
+        if mouse:
+            mouse.completed_strokes = mouse.completed_strokes[-self.MAX_COMPLETED_ITEMS:]
+            mouse.pending_events = mouse.pending_events[-self.MAX_PENDING_EVENTS:]
+            writes[self._mouse_key(session_id)] = (self.SESSION_TTL, json.dumps(mouse.to_dict()))
         for _ in range(self.MAX_RETRIES):
             with self.client.pipeline() as pipe:
-                pipe.watch(lock, *([strikes_key] if strikes_key else []))
+                keys = [*writes, *([strikes_key] if strikes_key else [])]
+                pipe.watch(lock, *keys)
                 if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
                     raise SessionBusy("The lock of this session was lost")
-                before = pipe.get(strikes_key) if strikes_key else None
+                before = {key: (pipe.get(key), pipe.pttl(key)) for key in keys}
+                if session.user_id is not None and before[self._session_key(session_id)][0] is None:
+                    raise SessionEnded("The session ended meanwhile")
+                now = dict(writes)
+                if strikes_key and self._is_more(session, before[strikes_key][0]):
+                    now[strikes_key] = (self.STRIKES_TTL, json.dumps([session.strikes, session.last_strike_decay_ts]))
                 pipe.multi()
-                self._save_session(session_id, session, pipe)
-                if keyboard:
-                    keyboard.completed_windows = keyboard.completed_windows[-self.MAX_COMPLETED_ITEMS:]
-                    self._save_keyboard_state(session_id, keyboard, pipe)
-                if mouse:
-                    mouse.completed_strokes = mouse.completed_strokes[-self.MAX_COMPLETED_ITEMS:]
-                    mouse.pending_events = mouse.pending_events[-self.MAX_PENDING_EVENTS:]
-                    pipe.setex(self._mouse_key(session_id), self.SESSION_TTL, json.dumps(mouse.to_dict()))
-                if strikes_key and self._is_more(session, before):
-                    pipe.setex(strikes_key, self.STRIKES_TTL, json.dumps([session.strikes, session.last_strike_decay_ts]))
-                if also:
-                    also(pipe)
+                for key, value in now.items():
+                    if value:
+                        pipe.setex(key, *value)
+                    else:
+                        pipe.delete(key)
                 try:
                     pipe.execute()
-                    return
-                except WatchError:  # another session changed the strikes of this device, or the lock is lost
+                    return lambda: self._take_back(lock, session_id, now, before)
+                except WatchError:  # another session changed the strikes of this device, or the session or its lock is gone
                     continue
         raise SessionBusy("The strikes of this device change all the time")
+    
+    def _take_back(self, lock: str, session_id: str, written: Dict[str, Optional[Tuple[int, str]]], before: Dict[str, Any]) -> None:
+        """After save(): as if it had not been. What someone else has changed since then stays. Never raises."""
+        try:
+            with self.client.pipeline() as pipe:
+                pipe.watch(lock, *written)
+                if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
+                    raise SessionBusy("The lock of this session was lost")
+                ours = [key for key, value in written.items() if pipe.get(key) == (value[1] if value else None)]
+                pipe.multi()
+                for key in ours:
+                    value, lasts = before[key]
+                    if value is None:
+                        pipe.delete(key)
+                    else:
+                        pipe.psetex(key, max(int(lasts), 1), value)
+                pipe.execute()
+        except RedisError as e:
+            logger.error(f"What an unanswered question changed could not be taken back: {e}")
     
     # -------------------------------------------------------------------------
     # Session Operations
@@ -271,25 +312,28 @@ class SessionRepository:
         """
         Store a new session for one user and one device.
         
-        Each user keeps the newest 20, so one account can't fill Redis. A new one is never refused: a stranger who starts many
-        could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
+        Each user has at most 20, and the one that wasn't used for the longest time ends. A new one is never refused: a stranger who
+        starts many could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
         """
         now = time.time() * 1000.0
         strikes, since = self._device_strikes(user_id, device_id) or (0.0, now)
         session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, strikes=strikes, last_strike_decay_ts=since)
         list_key = f"USER_SESSIONS:{user_id}"
         with self.client.pipeline() as pipe:
-            pipe.hset(list_key, session_id, str(now))
-            pipe.expire(list_key, self.STRIKES_TTL)
-            self._save_session(session_id, session, pipe)
-            pipe.hgetall(list_key)
-            sessions = pipe.execute()[-1]
-        oldest = sorted(sessions, key=lambda s: float(sessions[s]))[:-self.SESSIONS_PER_USER]
-        if oldest:
-            keys = [key(s) for s in oldest for key in (self._session_key, self._keyboard_key, self._mouse_key)]
-            with self.client.pipeline() as pipe:
-                pipe.delete(*keys)
-                pipe.hdel(list_key, *oldest)
+            pipe.sadd(list_key, session_id)
+            pipe.expire(list_key, self.SESSION_TTL)
+            pipe.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+            pipe.smembers(list_key)
+            others = sorted(pipe.execute()[-1] - {session_id})
+            for other in others:
+                pipe.pttl(self._session_key(other))
+            left = dict(zip(others, pipe.execute())) if others else {}  # every use sets it to 30 minutes again
+            ended = [other for other in others if left[other] < 0]
+            unused = sorted((other for other in others if left[other] >= 0), key=lambda other: left[other])
+            ended += unused[:max(len(unused) - self.SESSIONS_PER_USER + 1, 0)]
+            if ended:
+                pipe.delete(*(key(other) for other in ended for key in (self._session_key, self._keyboard_key, self._mouse_key)))
+                pipe.srem(list_key, *ended)
                 pipe.execute()
     
     # Strikes follow the device, never the user (FR-003). A running session keeps its own count: whoever learned the name of
@@ -319,7 +363,7 @@ class SessionRepository:
             return False
         session.proven_at = time.time() * 1000.0
         session.mode, session.strikes, session.consecutive_allows = "NORMAL", 0.0, 0
-        self.save(session_id, session, also=lambda pipe: pipe.delete(self._strikes_key(session.user_id or "", session.device_id or "")))
+        self.save(session_id, session, also={self._strikes_key(session.user_id or "", session.device_id or ""): None})
         return True
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
@@ -332,9 +376,8 @@ class SessionRepository:
         now = time.time() * 1000.0
         return self.get_session(session_id) or SessionState(last_activity_ts=now, last_strike_decay_ts=now)
     
-    def _save_session(self, session_id: str, session: SessionState, to: Optional[redis.Redis] = None) -> None:
-        """`to`: a transaction that it is part of. It then lasts 30 minutes from now."""
-        (to or self.client).setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+    def _save_session(self, session_id: str, session: SessionState) -> None:
+        self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
     
     # -------------------------------------------------------------------------
     # Keyboard and Mouse State
@@ -344,8 +387,8 @@ class SessionRepository:
         """What was typed in this session. Empty when nothing was."""
         return KeyboardState.from_dict(self._read(self._keyboard_key(session_id)) or {})
     
-    def _save_keyboard_state(self, session_id: str, keyboard_state: KeyboardState, to: Optional[redis.Redis] = None) -> None:
-        (to or self.client).setex(self._keyboard_key(session_id), self.SESSION_TTL, json.dumps(keyboard_state.to_dict()))
+    def _save_keyboard_state(self, session_id: str, keyboard_state: KeyboardState) -> None:
+        self.client.setex(self._keyboard_key(session_id), self.SESSION_TTL, json.dumps(keyboard_state.to_dict()))
     
     def get_mouse_state(self, session_id: str) -> MouseState:
         """What the mouse did in this session. Empty when nothing came."""

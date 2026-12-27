@@ -25,15 +25,18 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
-| `USER_SESSIONS:{user_id}` | Engine | 24 h | The user's newest 20 sessions, and when each began. A new one ends the oldest |
+| `USER_SESSIONS:{user_id}` | Engine | 30 min after the last start | The IDs of the user's sessions, at most 20 |
 
 ### One request at a time for each session
 A batch, a question and a proof take the session's lock first and read everything after that, so none works with an old state.
 Another request of the same session waits up to 1 second, then it counts as "Redis can't be reached". The lock of a request that died ends
-after 10 seconds. What a request changed is written in one transaction (`MULTI/EXEC`), and only while it still has the lock: all of it or nothing.
+after 10 seconds. What a request changed is written in one transaction (`MULTI/EXEC`), only while it still has the lock and the session hasn't ended: all of it
+or nothing. If the record of an answer can't be saved, that transaction is taken back, so an answer nobody got costs no strike. Learning is slow
+and doesn't touch the session, so it starts after the lock is released.
 
-Each user keeps the newest 20 sessions, so one account can't fill Redis. A new session is never refused, because then a stranger who starts many
-could lock the owner out. Many accounts together can still fill it (below).
+A user has at most 20 sessions. One more ends the one that wasn't used for the longest time. A new session is never refused, because then a stranger who starts many
+could lock the owner out. This limits what the sessions of one account take, not everything: `POST /sessions` has no limit per second until M2a, a session
+can leave an entry for its device, and many accounts together can still fill Redis (below).
 
 `PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
@@ -82,13 +85,15 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 - **Written**: after an evaluation that is allowed to learn ([learning-safety.md](learning-safety.md)). An update only
   succeeds if the version is still the one that was read; otherwise it is tried again, up to 3 times.
 - **Can't be read**: the question gets a CHALLENGE or 503, and the learned model stays as it is.
+- **Damaged** (wrong checksum, or not a model): typing gets a 503 and the next question a CHALLENGE with the sign `damaged_model`, until the app reports a
+  proof. Only then is the model deleted, and learning starts again.
 
 ### Connections, and when Postgres is down
 `persistence/database.py` keeps up to 4 connections open and tests one before using it again, so a restarted Postgres
 is noticed. Each statement is saved on its own.
 
 **An error is never "nothing found".** Every read and write that fails raises, in Postgres and in Redis. What the caller then gets is in
-[architecture.md](architecture.md#when-redis-or-postgres-is-away). The one exception is a damaged model: it is made anew.
+[architecture.md](architecture.md#when-redis-or-postgres-is-away).
 
 | Time limit | Value | Where |
 |---|---|---|
@@ -100,6 +105,9 @@ is noticed. Each statement is saved on its own.
 **Why these limits**: they are far above what a healthy part needs, also on a busy computer, and short enough for an app that waits. On our laptop at a load of 16 to 19
 (2026-12-28, 40 seconds, 4 callers) the slowest of 52,040 Redis answers took 15 ms, of 2,602 new Postgres connections 53 ms, of 13,010 small statements 20 ms.
 If a part is slower than its limit because the computer is overloaded, users get CHALLENGE or 503, never ALLOW.
+
+**Slow, but within its limit**: then nothing pauses, and with more than 40 requests at once the others wait too, again and again. In the review of PR 41, 45 people asked
+while Postgres took 1.6 seconds for each block read; someone else's mouse batches took up to 1.59 seconds.
 
 What each class did before the move to Postgres: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 

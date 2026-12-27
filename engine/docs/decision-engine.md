@@ -47,6 +47,7 @@ record's anomaly vectors:
 | `strict_device` | The device had a block in the last 24 hours |
 | `unreadable_typing` | 50 keys or more came since the last usable window, but too few were complete presses for one (P-041) |
 | `no_input` | Not one key or mouse event of this session arrived: there is no page, or its script is blocked |
+| `damaged_model` | The user's stored model is damaged, and the app hasn't reported a proof since |
 | `storage_unreachable` | Something the decision rests on couldn't be read or saved ([what then](architecture.md#when-redis-or-postgres-is-away)) |
 
 Mouse events without typing on a known device are fine: a password manager looks like that. They earn no trust and teach nothing.

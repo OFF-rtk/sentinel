@@ -270,6 +270,22 @@ Entry format:
 - **Fix**: those tests change the class too.
 - **Lesson**: P-053 again, only the whole run shows it. And read the traceback before blaming the load.
 
+## P-088: Smaller faults the review of PR 41 found
+- **Status**: Fixed in issue 25 (`engine/tests/test_part_down.py`).
+- **Learning held the session's lock**: on a busy laptop a batch waited too long and got a 503. Learning now starts after the lock is released.
+- **The limit of 20 sessions ended the one that began first**, also when it was the only one in use. Now the one unused for the longest time.
+- **A session that was ended came back**, when a batch was just working on it. Now it gets a 404.
+- **A damaged model was replaced silently**, and the typing wasn't judged. Now it asks for a proof first.
+- **Lesson**: a new rule ("at most 20") needs a test for the person it must not hit, not only for the one it stops.
+
+## P-087: Questions that got no answer blocked the owner
+- **Status**: Fixed in issue 25 (`test_a_question_that_ends_in_a_503_changes_nothing`).
+- **Found**: 2026-12-28, by the review of PR 41: records could be read but not saved, as with a full disk. The same question six times gave six 503 and 9 strikes.
+  When records worked again, the owner was blocked for an hour, and a proof was refused.
+- **Cause**: the session with its strikes is saved before the record. When the record failed, the strikes stayed.
+- **Fix**: they are put back. **Limit**: if Redis goes away at that same moment too, one strike can stay.
+- **Lesson**: "no answer" must also mean "nothing happened". The tests looked only at the answers and the records, not at what stayed in the session.
+
 ## P-086: A test blamed Postgres for the time the processor needed
 - **Status**: Fixed in issue 25.
 - **Found**: 2026-12-28, agent: the test with 60 questions at once failed once on a busy laptop. Repeated with half a core: 2.4 seconds instead of under 1.
