@@ -27,7 +27,7 @@
 ## Phase 3: Checks
 
 - [X] T012 The whole stack from an empty database, used by hand in a browser: login, live feed, investigation; memory
-- [ ] T013 All tests of `auditor/api`, `auditor/dashboard`, `engine/tests/stack` and the method
+- [X] T013 All tests of `auditor/api`, `auditor/dashboard`, `engine/tests/stack` and the method
 
 ## Coverage
 
