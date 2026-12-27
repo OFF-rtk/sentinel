@@ -69,6 +69,11 @@ developer), **Open** (not decided).
 | D-066 | How a device becomes known, what strange typing is, and what a proof answers | Proposed |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
 | D-068 | What the engine answers when a part is away, in what order it saves, and one request at a time per session | Proposed |
+| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
+| D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
+| D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
+| D-083 | What of the platform waits until after the first public version | Proposed |
+| D-084 to D-090 | M2a's smaller choices: contract, settings, lifting a block, models, keys, deletion, ready-made code | Proposed |
 
 ---
 
@@ -832,3 +837,31 @@ developer), **Open** (not decided).
   - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
   - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
     still gets around it. Stopping the action itself would be the engine's work, not the auditor's.
+
+## D-080 to D-090: How M2a builds the platform
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
+  D-080 and D-081 differ from the approved system design, and D-083 from the system spec, so each needs the developer's word.
+- **D-080** (big): keeps the way of D-055 for M2a. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
+  section 3). It opens Sentinel to the internet and needs tokens, a list of allowed addresses and limits for a public door. *Cost*: the app's server carries the
+  requests, and every app adds one route. *Changes if* a speed test shows that this is too much for apps.
+- **D-081** (big): D-059 stays: no record, no answer. *Rejected*: going on for up to an hour with records that wait in Redis (system design, sections
+  4 and 6); it rewrites what M1 builds, and an outage would become a time without a safe trace. *Cost*: every answer waits for one write. M3 measures it.
+- **D-082** (big): carries out what the system design, section 3, already says. *Rejected*: a database per app (one more to run and update for each);
+  only our own code checking (one forgotten filter mixes two apps up).
+- **D-083**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). *Agent's proposal*: so do
+  the screen for apps and settings and each app's own analysts. The typing challenge is built last and can be cut. *Unproven until then*: that an app we didn't
+  build Sentinel for can connect, that the code installs outside this repo, and the 15 minutes for a person new to it.
+- **D-084**: the contract `/v1` may change until an app that isn't ours uses it; a check compares it with a saved copy. *Rejected*: freezing it before
+  the payouts app has tried it.
+- **D-085**: the admin adds apps, keys and settings with a command, as the database's owner; settings are one file per app; the three levels are the limits the code
+  has already. *Rejected*: a second port on the engine; new limits nobody has measured.
+- **D-086**: a person lifts a block through one database function that checks their open login and records who, when and why. Nothing makes a block longer. The AI
+  goes on only recommending. *Rejected*: signed logins between dashboard and engine (more parts, same limit); the auditor lengthening blocks.
+- **D-087**: models keep their form and get a signature that is checked before they are opened (ML-7). *Rejected*: a new format now, because M4 replaces
+  the models. M1's plan expected one in M2a.
+- **D-088**: a key press is sent as a number, its kind and two times; from password fields without the kind. *Rejected*: the key itself (D-012); leaving out
+  password fields. It changes what the engine sees, for M3 to measure.
+- **D-089**: deleting a user removes models, devices and live data; records stay for their 90 days without the person; blocks stay until they end. A
+  daily job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
+- **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
+  *Rejected*: more languages now; a number made by the page.
