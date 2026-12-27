@@ -16,7 +16,7 @@ Traceback (most recent call last):
 AssertionError: 'ALLOW' unexpectedly found in ['ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW']
 
 ----------------------------------------------------------------------
-Ran 6 tests in 2.256s
+Ran 6 tests in 3.201s
 
 FAILED (failures=1)
     events and a question in a session nobody started: [404, 404]

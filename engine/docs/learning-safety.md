@@ -36,8 +36,13 @@ learned anything (PRIV-4). The effect of the identity model is not proven: no te
 The risk of a window is its place among the scores learned before. The first 50 windows have no scores that count (PRIV-1), and a model judges
 only from 100 on.
 
-**What stays open**: a model with fewer than 100 windows judges nobody, so whoever uses the owner's proven device teaches it (P-072). Someone at the owner's own known device who types like people in general is allowed and learned too, and a bot there gets 2 answers
-before it is noticed ([threat-model.md](threat-model.md)).
+**Models from before these rules don't count.** Migration `0010` moved them to `engine.user_behavior_models_before_proof`, because some of them were taught by a
+stranger, and then the owner looks strange and can't correct it (P-073). Every user's models start again with their first proven session.
+
+**What stays open**: a model with fewer than 100 windows judges nobody, so whoever uses the owner's proven device, or a copy of its number, teaches it (P-072).
+**After the update that is every user**, until they have typed about 550 keys. Someone there who types like people in general is allowed and learned
+too. A bot there gets 2 answers per session before it is noticed, and is never noticed when it logs in again before about 145 keys; in our test it taught
+the model nothing then ([threat-model.md](threat-model.md)).
 
 ### 3. Concurrent Safety
 Model updates use a version check and retries (`learn_with_retry`):

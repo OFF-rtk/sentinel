@@ -20,9 +20,10 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
-| `STRIKES:{hash of user and device}` | Engine | 24 h | The strikes a new session of this user on this device starts with, and since when they fade |
+| `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
+| `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
+| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
 | `USER_SESSIONS:{user_id}` | Engine | 30 min after the last start | The IDs of the user's sessions, at most 20 |
@@ -35,8 +36,10 @@ or nothing. If the record of an answer can't be saved, that transaction is taken
 and doesn't touch the session, so it starts after the lock is released.
 
 A user has at most 20 sessions. One more ends the one that wasn't used for the longest time. A new session is never refused, because then a stranger who starts many
-could lock the owner out. This limits what the sessions of one account take, not everything: `POST /sessions` has no limit per second until M2a, a session
-can leave an entry for its device, and many accounts together can still fill Redis (below).
+could lock the owner out. This limits what the sessions of one account take, not everything: `POST /sessions` has no limit per second until M2a, and many accounts together can still fill Redis (below).
+
+Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: one account that used 2,300 new device names in 25 seconds
+never had more than about 1,030 of them, and Redis grew by 0.26 of its 96 MB (measured on 2026-12-28 on one laptop, 8 callers). Until issue 22 changed them they lasted 24 hours.
 
 `PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
@@ -65,6 +68,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 |---|---|---|---|
 | `user_context` | user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
 | `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
+| `user_behavior_models_before_proof` | user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record | `persistence/audit_logger.py` |

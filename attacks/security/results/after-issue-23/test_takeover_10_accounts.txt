@@ -1,7 +1,7 @@
 test_no_stranger_gets_in (__main__.TenAccounts.test_no_stranger_gets_in) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 59.023s
+Ran 1 test in 42.682s
 
 OK
     stranger holds keys 77 ms, gaps 191 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False

@@ -25,7 +25,7 @@ Traceback (most recent call last):
 AssertionError: 40 != 0
 
 ----------------------------------------------------------------------
-Ran 16 tests in 31.632s
+Ran 16 tests in 42.535s
 
 FAILED (failures=1)
     15 calls without a device: {"ALLOW": 15}
@@ -33,8 +33,8 @@ FAILED (failures=1)
     HTTP, [audit records, waiting for review]: [422, [0, 0]]
     50 keys pressed, none released: decision, windows learned: ["CHALLENGE", 0]
     answers, windows learned from one batch of 20: [["CHALLENGE", "CHALLENGE", "CHALLENGE"], 40]
-    banned, 60 calls: refused, records, seconds: [59, 1, 0.2]
-    not banned, 60 calls: refused, records, seconds: [50, 10, 0.3]
+    banned, 60 calls: refused, records, seconds: [59, 1, 0.3]
+    not banned, 60 calls: refused, records, seconds: [50, 10, 0.4]
     HTTP, strikes, banned, records: [422, 0.0, false, 0]
     normal date: stored score, last window alone: [1.0, 0.33]
     three people: stored score with a normal date, an hour ahead, last window alone: [[1.0, 1.0, 0.33], [1.0, 1.0, 0.41], [1.0, 1.0, 0.41]]

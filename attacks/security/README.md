@@ -130,7 +130,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Changed with the fix of issue 22**, because a block belongs to a session now and clicks without movement alone are no block:
   - `robot_line()` in `common.py` (a perfectly straight mouse line) gets a session blocked where a test needs a block. It is a BLOCK on every version.
   - `ban()` reads `engine.blocks` where that table exists, else the old key in Redis. `forget_blocks()` clears both between two steps of a test.
-  - PRIV-8 has a new test with the video's clicks. P-012's test of the new session starts from a block, not from three unanswered challenges.
+  - PRIV-8 has a new test with the video's clicks, two where other sessions name the owner's device, and one with a flood. P-012's test of the new session starts from a block, not from three unanswered challenges.
   - PRIV-32 asks again in the blocked session, and wants no second case.
   - PRIV-29 has a new test: one blocked session that asks on may leave only one case in the review queue.
   - PRIV-30 (auditor) puts its big records straight into the database, because the engine refuses them since issue 20.
@@ -138,6 +138,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21), and of the two auditor tests on `073e0c2` (issues 21 and 24
     together, just before this fix). The first full run was on `125f734`; the tests touched after it were run again on `ea6c8c0`.
 - **Changed with the fix of issue 23**, because a device is known only after the app's own proof:
+  - PRIV-8: in the tests from the review of PR 38 the owner proves their device first. What they check is the same.
   - The owners in the tests pass that proof once (`own_session()`); strangers, bots and made-up new accounts never do. Without it the owner would be asked for
     more proof, and a test could pass because nobody gets in at all.
   - `known_devices()` reads the proven devices from Postgres, or the old list where a version has that one.

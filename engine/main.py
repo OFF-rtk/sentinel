@@ -314,6 +314,9 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
     try:
         check_owner(payload.session_id, payload.user_id)
         within_limit = state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
+        if not within_limit:
+            kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
+            state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
     except (RedisError, RecordError) as e:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY

@@ -8,15 +8,15 @@ test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_wo
 test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 161.169s
+Ran 7 tests in 89.268s
 
 OK
     5 harmless, then the attack: model calls, results of the reviews: [2, [["RECOMMENDED", "BLOCK"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"], ["CLEARED", "-"]]]
     30 more tries in a blocked session: answered, refused: [1, 29]
     its records that wait for a review, reviews before the attack's turn: [1, 1]
-    6 made-up records, then the attack; 2 s per model call: {"model calls": 14, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 4.2}
+    6 made-up records, then the attack; 2 s per model call: {"model calls": 14, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 4.1}
     AI's word for an engine BLOCK: {"CHALLENGE": "ban kept", "block": "ban kept", "": "ban kept"}
     the 2 tries while blocked: ["BANNED", 429]
     records that wait for a review: 1
     results of the reviews: [["RECOMMENDED", "ALLOW"]]
-    block before and after them: [["robot_mouse", 3599], ["robot_mouse", 3590]]
+    block before and after them: [["robot_mouse", 3599], ["robot_mouse", 3594]]

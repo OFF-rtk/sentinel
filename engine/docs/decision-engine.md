@@ -20,8 +20,9 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 
 `/evaluate` answers `BANNED` as mode for a try in a blocked session.
 
-**A strict device**: for 24 hours after a block, every session of the same user on the same device is in mode `CHALLENGE` with trust
-zero, and what would be an ALLOW is a CHALLENGE. A fresh proof answers it.
+**A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
+ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because both also set the limit for a
+BLOCK, and the block may come from someone else's session. A fresh proof answers it.
 
 ### Trusted sessions
 From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
@@ -32,7 +33,8 @@ The app says that the user passed its own second proof ([api.md](api.md#report-t
 and not being the first one of an account (D-066).
 
 - **For 5 minutes** the proof answers every CHALLENGE of its session (`PROOF_ANSWERS_FOR`), so one code covers several actions. It never
-  answers a BLOCK.
+  answers a BLOCK. A jump of the cursor that it answered is forgotten, else that one jump would ask for a code every 5 minutes (P-074). A robot's
+  stroke is not forgotten.
 - **For the whole session** it answers what comes from the device itself and would only ask again and again: clicks without movement
   (touch, the Enter key), typing that can't be read, and no input at all.
 - **From then on** the device is known. Later sessions there need no proof.
@@ -62,7 +64,11 @@ about one time in four, by definition (P-039). What counts is a run:
 - The same rule holds for the identity model, over the windows that wait to be learned. Its effect is not proven (P-003).
 
 Typing risk is then 1, else 0. In our one recording of a person the longest such run of the owner is 16 windows, so the margin is thin;
-16 of 16 made-up other typists reached 20 ([results](../../specs/002-security-fixes/issues/23-proof/results.md)). That is no rate for real people. M3 measures.
+16 of 16 made-up other typists reached 20 against a model that had learned the whole recording. That is the best case: over 20 models that knew less it was 60%
+([research](../../specs/002-security-fixes/issues/23-proof/research.md)). Neither is a rate for real people. M3 measures.
+
+The run belongs to one session. Whoever logs in again before about 145 keys starts a new one and is never stopped by typing
+([numbers](../../specs/002-security-fixes/issues/23-proof/results.md#logging-in-again-before-the-run-is-long-enough)).
 
 ### Strikes
 With 3 or more strikes the answer is BLOCK. Every 10 seconds take away 0.5, at most 3 per evaluation.
@@ -70,13 +76,14 @@ With 3 or more strikes the answer is BLOCK. Every 10 seconds take away 0.5, at m
 | What | Strikes |
 |---|---|
 | BLOCK | 2 |
-| CHALLENGE with strange typing on an unknown device | 1 |
-| Any other CHALLENGE: missing proof, one sign, or strange typing on a known device | 0 |
+| Any CHALLENGE: missing proof, strange typing, or one sign | 0 |
 | More than 10 batch numbers skipped | 0.5 |
 
-Strikes follow the user on one device: a new session there starts with them, for up to 24 hours. A session that is already running
-keeps its own count, so nobody who learned a device's name can get the owner's running session blocked. Sessions without a device
-share nothing.
+Only a session's own strikes can block it. They follow the user on one device in another way: until they have faded (20 seconds per
+strike, at most 24 hours), a new session there gets CHALLENGE instead of ALLOW. Any session can name the owner's device, so what
+happened in it must not block the owner. Sessions without a device share nothing.
+
+A batch that the engine refused for the rate limit doesn't count as skipped.
 
 ## Logic & Gating
 
@@ -140,13 +147,13 @@ of these, and the first that applies is saved as the reason of the block:
 | `strikes` | Alone, from 3 strikes on |
 | `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. The mouse rules answer only yes or no |
 | `forbidden_action` | Alone: the context rule |
-| `typing` | Only with another sign, and only on an unknown device. Alone it asks for proof: the owner may have another keyboard. On a known device it is no sign for a BLOCK (P-039) |
 | `clicks_without_movement` | Only with another sign |
-| `mouse_jump` | Only with another sign |
-| `impossible_travel` | Only with another sign. A VPN looks the same |
+| `mouse_jump` | Only with another sign. A proof answers a jump: the engine then forgets it |
+| `impossible_travel` | Only with another sign, and only from a place that a session with a proof of its own saved. A VPN looks the same |
 
-Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason, as in `clicks_without_movement, typing`. An
-unknown device is missing proof, no sign. These rules were chosen, not measured; the numbers come with M3.
+Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason, as in `clicks_without_movement, impossible_travel`. An
+unknown device is missing proof, no sign. **Strange typing never blocks**, on any device and with any other sign: the owner may have another keyboard, a phone or
+an injured hand. It asks for proof each time (P-075). These rules were chosen, not measured; the numbers come with M3.
 
 ## Risk Fusion & Decision Lifecycle
 
@@ -167,7 +174,7 @@ flowchart TD
     Proof -- No --> Challenge[CHALLENGE]
 
     Allow --> AllowPost["Both models learn the new ordinary windows<br/>The last place is saved<br/>Audit log"]
-    Challenge --> ChallengePost["Mode CHALLENGE, nothing learned<br/>A strike only for strange typing on an unknown device<br/>Audit log"]
+    Challenge --> ChallengePost["Mode CHALLENGE, nothing learned, no strike<br/>Audit log"]
     Block --> BlockPost["2 strikes, trust to zero<br/>This session is blocked for an hour<br/>Block and audit log, saved together"]
 ```
 
@@ -188,8 +195,7 @@ flowchart TD
 ```
 
 **Limits:**
-The last column is only for a mouse stroke that partly breaks the rules, together with strange typing on an unknown device; else a higher risk is
-a CHALLENGE too.
+The last column is only for a mouse stroke that breaks the rules and whose score has faded a little since; else a higher risk is a CHALLENGE too.
 
 | Mode      | ALLOW         | CHALLENGE        | BLOCK        |
 |-----------|---------------|------------------|--------------|

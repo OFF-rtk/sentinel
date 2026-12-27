@@ -48,9 +48,12 @@ A user has at most 20 sessions. One more ends the one that wasn't used for the l
 **Response**: `204 No Content`. The session's device is known from then on, and for 5 minutes the proof answers every CHALLENGE of this session
 ([what it does](decision-engine.md#proof-how-a-device-becomes-known)). Typing from before it is dropped, so it is never learned.
 
+**Ask again with a new `eval_id`** after a proof. The old one gets its old answer, the CHALLENGE, for 60 seconds.
+
 *   `404` and `403`: as above.
 *   `409 Conflict`: the session is blocked. A proof doesn't end a block.
-*   `503 Service Unavailable`: it could not be saved. Send it again: until you get a 204, don't count on it.
+*   `503 Service Unavailable`: it could not be saved completely. Send it again. Until it worked, don't count on it: the session is not proven, but the device
+    may be known already, when Postgres saved it and Redis then failed. That does no harm, because the user did pass the proof.
 
 **Never report the password as a proof**, or that someone is logged in: whoever stole the password would then be the owner to the engine. The engine can't
 check this.

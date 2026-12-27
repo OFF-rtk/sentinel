@@ -56,7 +56,14 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
         and types like people in general.
     *   Someone who uses the same session within 5 minutes after the owner's proof is answered by it.
-    *   A bot on the owner's own device is allowed until about 145 keys look strange, and always when it only moves the mouse.
+    *   **A copied device number.** With the password and that number, someone is at the owner's device as far as the engine can tell: ALLOW on the first
+        question, and a young model learns from them (P-072). So the number must be random, made by the app's server, and out of reach of scripts in the page
+        ([guide](sentinel_middleware.md#41a-start-a-session)). The engine can't see whether the app does that, nor whether a code was used twice, was
+        made for another login, or came from a second factor that the thief set up a minute ago.
+    *   A bot on the owner's own device is allowed until about 145 keys look strange **in one session**. Whoever logs in again before that is never stopped
+        by typing: 64 of 64 sessions with 100 or 140 keys were allowed, 0 of 64 with 300
+        ([how measured](../../specs/002-security-fixes/issues/23-proof/results.md#logging-in-again-before-the-run-is-long-enough)). A bot that only moves the
+        mouse is always allowed there.
     *   An unknown user agent is only noted in the audit log.
 
 ### 6. Bad Input
@@ -76,8 +83,28 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
-*   **What stays**: whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
-    The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
+    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE; they don't change the limit for a BLOCK. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
+    device, so sessions on other devices can't push out the owner's. Typing never blocks, and neither does travel from a place that a session without its own proof saved.
+*   **What stays**:
+    *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
+        The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
+    *   The same person can move the device's last place. The owner at home may then be asked for a code, never blocked for it.
+    *   With several sessions sending all the time, someone logged in as the owner can use up the limit per user. The owner's app then loses
+        typing data: 188 of 390 batches in the test of the reviewer of PR 38 (`9822a91`). The owner was still allowed.
+
+### 8. Getting around a block
+*   **Attack**: starting a new session after a BLOCK.
+*   **What the code does**: on the same device, CHALLENGE instead of ALLOW for 24 hours. On any other device, a proof as always. After a BLOCK, with
+    good typing (before: reviewer of PR 38, `9822a91`; now: `test_after_a_block_another_device_name_or_none_never_gets_an_allow`):
+
+    | New session | New user, before → now | User with a known device, before → now |
+    |---|---|---|
+    | Same device | CHALLENGE → CHALLENGE | CHALLENGE → CHALLENGE |
+    | Another device name | **ALLOW** → CHALLENGE | CHALLENGE → CHALLENGE |
+    | No device | **ALLOW** → CHALLENGE | **ALLOW** → CHALLENGE |
+
+*   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
+*   **With Redis away** a blocked session gets CHALLENGE instead of BLOCK, because the block in Postgres isn't read then. Issue 25 closes this.
 
 ## Enforcement Pipeline
 

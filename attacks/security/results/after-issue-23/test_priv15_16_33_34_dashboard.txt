@@ -2,7 +2,7 @@ test_priv15_page_check_cannot_be_skipped (__main__.Dashboard.test_priv15_page_ch
 test_priv16_strangers_cannot_keep_a_known_browser_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_a_known_browser_out)
 Since issue 24: a browser that logged in before has a limit of its own. The test above, a new browser, still fails. ... ok
 test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out) ... FAIL
-test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... /usr/lib64/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 51732), raddr=('127.0.0.1', 59015)>
+test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... /usr/lib64/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 49734), raddr=('127.0.0.1', 56573)>
   result = method()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ok
@@ -19,13 +19,13 @@ Traceback (most recent call last):
 AssertionError: 429 != 200
 
 ----------------------------------------------------------------------
-Ran 6 tests in 131.586s
+Ran 6 tests in 125.311s
 
 FAILED (failures=1)
     without a login: {"normal address": "sent to login", "ends in .png": "sent to login", "ends in .png, with header x-pathname": "sent to login"}
     the data behind it: 401
     3 wrong logins by a stranger, then the right one in a new browser, and in the analyst's own: [[401, 401, 401], 429, 200]
     3 wrong logins by a stranger, the analyst's right one, the same after 11 seconds: [[401, 401, 401], 429, 200]
-    page with normal amount shows: INVESTIGATION ID: evt_65c26fc2-a751-4080-a091-81901b7f26e0 RUN SIMULATION TARGET IDENTITY sectest_normal_a4fc772d SELLER NETWORK CONTEXT Geolocation u
-    page with object amount shows: INVESTIGATION ID: evt_6d2b18e6-3a7d-4b8d-94c2-3a07d742df08 RUN SIMULATION TARGET IDENTITY sectest_object_8a99ec39 SELLER NETWORK CONTEXT Geolocation u
+    page with normal amount shows: INVESTIGATION ID: evt_6a85f600-6e17-4019-89ad-37c3f6a94e04 RUN SIMULATION TARGET IDENTITY sectest_normal_229bfa4f SELLER NETWORK CONTEXT Geolocation u
+    page with object amount shows: INVESTIGATION ID: evt_9e3212d3-79bc-4a7b-aa53-4fa3d921ecd2 RUN SIMULATION TARGET IDENTITY sectest_object_2a4b10ac SELLER NETWORK CONTEXT Geolocation u
     login with rememberMe false lasts, hours: 12.0

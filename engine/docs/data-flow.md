@@ -11,7 +11,8 @@ The app's backend starts a session with `POST /sessions`. Data then enters via `
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
     characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
-    A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far.
+    A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far, and costs half a strike. Batches refused for the rate limit
+    are not part of a gap.
 *   **State**: the Orchestrator processes each batch against the state in Redis. What the next typing window or mouse stroke
     needs waits there.
 

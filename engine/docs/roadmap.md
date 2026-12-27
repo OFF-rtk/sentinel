@@ -20,7 +20,7 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 *   **No measured results**: how often it is right or wrong, and how fast it is, come with the baseline (M3).
 *   **Session Handoff**: Cross-device sessions are treated as separate sessions with separate trust scores.
 *   **One proof per device**: every user passes the app's own second proof once on each device. An app without one leaves new devices at CHALLENGE.
-*   **Someone at the owner's own device**: strange typing is noticed after about 145 keys, and only from 100 learned windows on. Someone who types like
+*   **Someone at the owner's own device**: strange typing is noticed after about 145 keys in one session, and only from 100 learned windows on. Someone who types like
     people in general isn't noticed. The numbers rest on one recording (P-039); M3 measures.
 
 ## Older Ideas (not planned)

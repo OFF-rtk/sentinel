@@ -658,9 +658,15 @@ developer), **Open** (not decided).
   the owner's own device gets CHALLENGE where `v2.1` said BLOCK. A block returns when the model can tell them apart (M3, M4).
 - **Strikes**: 2 for a BLOCK, 1 for a CHALLENGE with strange typing on an unknown device, 0.5 for skipped batches. None for missing proof:
   else three tries without typing are a block.
-- **What follows a device** (user and device together): strikes into the next session, and for 24 hours after a block CHALLENGE instead of ALLOW. Never
-  a block. *Rejected*: following the user (the lockout again); following the device for all users (a shared computer).
+- **What follows a device** (user and device together): CHALLENGE instead of ALLOW, for 24 hours after a block and until the strikes of earlier
+  sessions have faded. **Never a block**: only a session's own strikes block it. *Rejected*: following the user (the lockout again); following the
+  device for all users (a shared computer); starting a new session with the old strikes, as this PR first did (its review showed the owner
+  blocked by two sessions that named their device, P-062); starting it just below 3 (one more accident of the owner's own would block).
+  *The price*: someone who starts new sessions is asked for proof each time, but blocked only for what the new one does.
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
+- **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis
+  dropped is looked up in Postgres. A strict device only turns ALLOW into CHALLENGE; the session's mode and trust stay, because they also set the limit
+  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop). What a session may still do to others is in D-066.
 - **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
   rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
 - **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could
@@ -676,7 +682,9 @@ developer), **Open** (not decided).
 
 ## D-066: How a device becomes known, what strange typing is, and what a proof answers
 - **Proposed**: agent, 2026-12-28 (issue 23), within the approved plan of M1 (D-056, D-058). **Status**: Proposed; accepted when the PR is merged.
-  Replaces in D-065: typing alone no longer blocks at once on an unknown device, it asks for proof. The numbers are chosen; M3 can change them.
+  Replaces in D-065: typing never blocks and gives no strike, on any device; it asks for proof. The numbers are chosen; M3 can change them.
+- **Typing never blocks** (P-075): a real owner on a new phone or keyboard types differently. *Rejected*: a strike per strange answer on an unknown device, as this PR first did (a
+  BLOCK at the fourth question). *The price*: a typing bot there gets CHALLENGE for ever and no BLOCK. It gets no ALLOW and teaches nothing.
 - **A device is known only after `POST /sessions/{id}/proof`**, the first one of an account too. *Rejected*: trusting the first device (a thief may be
   first); trust as proof (PRIV-20); copying the devices known so far (remembered without proof, some a thief's). *The price*: everybody proves once per device.
 - **A proof answers every CHALLENGE of its session for 5 minutes**, never a BLOCK: the app sends one code for several actions. *Rejected*: one
@@ -694,6 +702,19 @@ developer), **Open** (not decided).
   waits; what was typed before a proof is dropped. *Rejected*: learning from challenged typing "to know the user sooner" (PRIV-24).
   *Known limit*: at the owner's proven device, a model under 100 windows learns from anyone (P-072).
 - **The last place is kept per device for 25 hours, in Redis.** *Rejected*: per user (two devices in two places are no travel); Postgres (it is only a hint).
+  From a place that a session without its own proof saved, travel only asks for proof: a copied device number must not get the owner blocked at home. *Rejected*: saving
+  the place only with a proof (then nobody with a copied number would seem to travel once the owner's last proof is a day old).
+- **A proof ends a jump of the cursor**, also one in the 5 minutes it covers (P-074). *Rejected*: keeping it (10 codes an hour for one jump); forgetting all mouse evidence (a
+  robot's line would be answered too).
+- **Models learned before this version are set aside**, and every user's start again (P-073). *Rejected*: keeping them (a stranger may have taught them, and the owner can't correct
+  that); deleting them (can't be undone); keeping only some (nothing in them says who typed). *What users notice*: one code per device, which they need anyway. *The
+  price*: nobody's typing is judged until they have typed about 550 keys, so P-072 holds for everybody that long.
+- **For the developer to choose: who may teach a young model.** Today: any clean session on a proven device. *The other way*: under 100 windows, only a session with its own proof. The
+  reviewer of PR 40 measured it: a stranger with the owner's device number taught nothing in 10 sessions (29 → 29 windows). But the owner's model grows only in those sessions
+  too: with 100 keys per visit it stayed at 11, with 200 at 31, with 300 at 51; with the whole recording it went from 142 to 678 in 5 visits. An app that asks for a code at each login pays
+  nothing. Any other either never gets a judging model or asks for a code in about 10 visits of 100 keys. Kept as it is, because the developer wants little friction.
+- **For M4**: a strange run belongs to one session, so logging in again before 145 keys starts it again. Carrying it over per device would close that, but lets a stranger's run
+  meet the owner.
 - **The network-type sign is removed**: nothing ever gave it data.
 
 ## D-067: How a review ends, in what order, and the login limit of a known browser
@@ -726,6 +747,8 @@ developer), **Open** (not decided).
 - **A batch that arrives after a later one still gets a 400.** Nothing that got a 204 is lost. *Rejected*: taking late batches (typing in the wrong order gives wrong times); waiting for the missing one (it may never come).
 - **Time limits**: Redis 1 second; Postgres 2, or 2.5 when it hangs; after a failed try the next requests fail at once for 1 second, then one tries.
   A healthy part needed at most 0.053 seconds on our busy laptop (`engine/docs/storage.md`), so about 20 times less than the shortest limit. Whoever is slower gets CHALLENGE or 503, never ALLOW. *Rejected*: only a time limit (a crowd would use up all 40 threads); asynchronous code (every storage class rewritten for the same result).
+- **No limit on the device names of a user with strikes.** They fade by themselves in seconds (D-065), and one account reached about 1,030 entries, 0.26 MB (`engine/docs/storage.md`).
+  *Rejected*: keeping only the newest (a stranger could push their own out); a user whose unknown devices are all strict (more to explain, for no gain now).
 - **A damaged model asks for proof, and is replaced only after one.** *Rejected*: a new model at once (until now; the typing wasn't judged and nobody noticed);
   keeping it for good (the owner would be asked for ever, H-001).
 - **A user has at most 20 sessions; one more ends the one unused for the longest time.** *Rejected*: ending the one that began first (it can be the only one in use); refusing the 21st (a stranger could lock the owner out, as in PRIV-8); a limit per app now (there is one app key until M2a).

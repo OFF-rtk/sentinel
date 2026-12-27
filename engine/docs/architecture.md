@@ -50,7 +50,7 @@ graph LR
   page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
-- **State Store (Redis):** sessions for 30 minutes after their last use, and strikes per device
+- **State Store (Redis):** sessions for 30 minutes after their last use, and for how long a device is strict
 - **Blocks (Postgres):** one session each, saved together with the record (`engine.blocks`)
 - **Audit Logger:** Writes structured evaluation results to Postgres (`engine.audit_logs`) with the place of the address, if the [location file](../assets/README.md) is there
 - **Auditor (its own service):** Reviews flagged sessions against the policies and recommends. It can't set or lift a block

@@ -257,16 +257,16 @@ def test_strange_typing_on_a_known_device_never_blocks(client, owner):
     assert not blocks(owner, user)
 
 
-def test_strange_typing_on_an_unknown_device_still_ends_in_a_block(client, owner):
+def test_strange_typing_on_an_unknown_device_asks_for_proof_and_never_blocks(client, owner):
+    """The owner on a new device, with another keyboard (D-066). Whoever can't prove it never gets an ALLOW either."""
     user = new_id("user")
     known(user, "another_device")
     session, got = App(client, user), []
     for _ in range(5):
         bad_typing(session)
         got.append(session.decision())
-        if got[-1] == "BLOCK":
-            break
-    assert got[0] == "CHALLENGE" and got[-1] == "BLOCK"
+    assert got == ["CHALLENGE"] * 5
+    assert session.strikes() == 0 and not blocks(owner, user)
 
 
 def test_an_unknown_device_and_ordinary_typing_are_no_block(client):
@@ -344,15 +344,115 @@ def test_sessions_without_a_device_have_no_record_in_common(client, device):
     assert session.strikes() == 0
 
 
-def test_strikes_follow_the_device_into_a_new_session(client):
+def get_blocked(client, user):
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+
+
+def skip_batches(client, user, times=20):
+    session = App(client, user).send("mouse", moves())
+    for _ in range(times):
+        session.send("mouse", moves(), skip=14)
+    assert session.strikes() == times / 2
+
+
+def later(monkeypatch, hours):
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + hours * HOUR)
+
+
+def test_strikes_follow_the_device_into_a_new_session(client, monkeypatch):
+    """They ask for proof there, and never block: a session that names the device may be someone else's (US1/4)."""
     user = new_id("user")
+    known(user)
     known(user, "phone")
-    first = App(client, user).send("mouse", moves())
-    for _ in range(6):
-        first.send("mouse", moves(), skip=14)
-    assert first.strikes() == 3
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+    skip_batches(client, user, times=6)
     assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
-    assert App(client, user).like_a_person().decision() == "BLOCK"
+    again = App(client, user).like_a_person()
+    assert (again.strikes(), again.decision()) == (0, "CHALLENGE")
+    later(monkeypatch, 0.1)
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+@pytest.mark.parametrize("others", [[get_blocked], [get_blocked, get_blocked], [skip_batches], [get_blocked, skip_batches, get_blocked]])
+@pytest.mark.parametrize("hours", [0, 23])
+def test_sessions_that_name_the_owners_device_never_get_the_owner_blocked(client, owner, monkeypatch, others, hours):
+    monkeypatch.setattr(state.repo, "STREAM_RATE_LIMIT", 1000)  # the test sends faster than an app
+    monkeypatch.setattr(state.repo, "USER_STREAM_RATE_LIMIT", 1000)
+    user = new_id("owner")
+    known(user)
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+    for other in others:
+        other(client, user)
+    before = len(blocks(owner, user))
+    if hours:
+        later(monkeypatch, hours)
+    expected = "ALLOW" if hours and get_blocked not in others else "CHALLENGE"
+    for login in range(3):
+        home = App(client, user)
+        assert [home.like_a_person(10 * login + n).decision() for n in range(3)] == [expected] * 3
+    assert len(blocks(owner, user)) == before
+
+
+@pytest.mark.parametrize("others", [[], [get_blocked, get_blocked]], ids=["control", "others were blocked"])
+def test_strict_does_not_lower_the_limit_for_a_block(client, owner, others):
+    """The owner's typing looks strange on a new laptop. That is a CHALLENGE, also when others were blocked under its name."""
+    user = new_id("owner")
+    known(user, "phone")
+    for other in others:
+        other(client, user)
+    home = App(client, user)
+    bad_typing(home)
+    assert home.decision() == "CHALLENGE"
+    assert not [b for b in blocks(owner, user) if b[0] == home.id]
+
+
+def test_strict_changes_nothing_in_the_session_itself(client):
+    """Else it would still count for the questions after it."""
+    user = new_id("owner")
+    known(user)
+    get_blocked(client, user)
+    home = App(client, user).like_a_person()
+    answer = home.ask().json()
+    assert (answer["decision"], answer["mode"]) == ("CHALLENGE", "CHALLENGE")
+    assert state.repo.get_session(home.id).mode == "NORMAL"
+    bad_typing(home)
+    assert home.decision() == "CHALLENGE"
+
+
+def test_batches_the_engine_refused_are_no_skipped_batches(client, monkeypatch):
+    """A stranger's sessions can use up the owner's limit. The owner's app counts on, and must get no strikes for the hole."""
+    user = new_id("owner")
+    known(user)
+    home = App(client, user).like_a_person()
+    assert home.decision() == "ALLOW"
+    for _ in range(4):
+        with monkeypatch.context() as flood:
+            flood.setattr(state.repo, "check_stream_rate_limit", lambda *_: False)
+            for kind, events in (("keyboard", typing(3)), ("mouse", moves(3))):
+                for _ in range(14):
+                    home.batches[kind] += 1
+                    reply = client.post(f"/stream/{kind}", json=batch(home.id, user, events, home.batches[kind]))
+                    assert reply.status_code == 429
+        home.like_a_person()
+    assert home.strikes() == 0
+    assert home.decision() == "ALLOW"
+    assert home.send("mouse", moves(), skip=14).strikes() == 0.5  # numbers that never came still count
+
+
+def test_a_long_list_of_devices_does_not_make_the_owners_device_unknown(client, owner, monkeypatch):
+    """The newest 20 are kept. Only a proof adds one, so sessions on other devices can't push out the owner's own."""
+    monkeypatch.setattr(state.repo, "USER_EVAL_RATE_LIMIT", 1000)  # a fast computer asks all 31 questions in one second
+    user = new_id("owner")
+    known(user)
+    for n in range(25):
+        assert App(client, user, f"device_{n}").send("mouse", moves()).decision() == "CHALLENGE"
+    home = App(client, user).send("mouse", moves())
+    assert home.decision() == "ALLOW"
+    for _ in range(5):
+        bad_typing(home)
+        assert home.decision() == "CHALLENGE"
+    assert home.strikes() == 0 and not blocks(owner, user)
 
 
 def test_an_honest_client_whose_session_ends_collects_no_strikes(client, owner, monkeypatch):
@@ -545,7 +645,7 @@ def test_refused_requests_do_not_use_up_the_limit(client):
 
 def test_every_reason_is_in_the_docs():
     code = (REPO / "engine" / "core" / "orchestrator.py").read_text()
-    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|typing|mouse_jump|clicks_without_movement|impossible_travel)"', code))
-    assert len(reasons) == 7
+    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|mouse_jump|clicks_without_movement|impossible_travel)"', code))
+    assert len(reasons) == 6
     docs = (REPO / "engine" / "docs" / "decision-engine.md").read_text()
     assert not [r for r in reasons if f"`{r}`" not in docs]

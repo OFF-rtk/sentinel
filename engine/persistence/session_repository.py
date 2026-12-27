@@ -9,7 +9,8 @@ Key Schemas:
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
-    STRIKES:{hash}               → Strikes of a user on one device, for their next session there
+    STRICT:{hash}                → Until when a user's next sessions on one device are asked for more proof
+    REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
     EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
     LOCK:{session_id}            → Which request works on this session now
     USER_SESSIONS:{user_id}      → The user's sessions, at most 20
@@ -53,7 +54,8 @@ class SessionState:
     user_id: Optional[str] = None  # Who the app started it for. None: nobody started it, so nobody may use it
     device_id: Optional[str] = None
     mode: str = "NORMAL"
-    strikes: float = 0.0
+    strikes: float = 0.0  # Only this session's own
+    strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
     last_verified_ts: float = 0.0       # Evaluate only (for trust decay)
     last_keyboard_batch_id: int = 0
@@ -114,6 +116,11 @@ class MouseState:
     teleportation_clicks: int = 0
     only_jumped: bool = False  # The score comes from jumps of the cursor alone, not from the shape of a stroke
     
+    def forget_jump(self) -> None:
+        """A proof answered it. What the strokes themselves showed stays: a proof never answers a robot's line."""
+        if self.only_jumped:
+            self.last_score, self.only_jumped = max((s["score"] for s in self.completed_strokes), default=0.0), False
+    
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
     
@@ -146,7 +153,7 @@ class SessionRepository:
     EVAL_RATE_LIMIT: int = 10   # per second
     USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
     USER_EVAL_RATE_LIMIT: int = 30
-    STRIKES_TTL: int = 86400
+    STRICT_TTL: int = 86400
     MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
     
@@ -235,12 +242,12 @@ class SessionRepository:
         Write what a request changed: all of it or nothing, only while it still has the lock, and only if the session hasn't
         ended. Raises RedisError. Returns a function that takes it all back.
         
-        new_strikes: the session got a strike, so it is kept for the next session on this device too.
+        new_strikes: the session got a strike, so the next sessions on this device are strict for a while.
         also: other keys of the same transaction, each with its seconds and value, or None to delete it.
         """
-        lock, strikes_key = self._lock_key(session_id), None
+        lock, strict_key = self._lock_key(session_id), None
         if new_strikes and session.user_id and session.device_id:
-            strikes_key = self._strikes_key(session.user_id, session.device_id)
+            strict_key = self._strict_key(session.user_id, session.device_id)
         writes: Dict[str, Optional[Tuple[int, str]]] = {
             self._session_key(session_id): (self.SESSION_TTL, json.dumps(session.to_dict())), **(also or {})}
         if keyboard:
@@ -252,7 +259,7 @@ class SessionRepository:
             writes[self._mouse_key(session_id)] = (self.SESSION_TTL, json.dumps(mouse.to_dict()))
         for _ in range(self.MAX_RETRIES):
             with self.client.pipeline() as pipe:
-                keys = [*writes, *([strikes_key] if strikes_key else [])]
+                keys = [*writes, *([strict_key] if strict_key else [])]
                 pipe.watch(lock, *keys)
                 if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
                     raise SessionBusy("The lock of this session was lost")
@@ -260,8 +267,9 @@ class SessionRepository:
                 if session.user_id is not None and before[self._session_key(session_id)][0] is None:
                     raise SessionEnded("The session ended meanwhile")
                 now = dict(writes)
-                if strikes_key and self._is_more(session, before[strikes_key][0]):
-                    now[strikes_key] = (self.STRIKES_TTL, json.dumps([session.strikes, session.last_strike_decay_ts]))
+                strict = self._strict_entry(session.strikes, before[strict_key][0]) if strict_key else None
+                if strict_key and strict:
+                    now[strict_key] = strict
                 pipe.multi()
                 for key, value in now.items():
                     if value:
@@ -271,9 +279,9 @@ class SessionRepository:
                 try:
                     pipe.execute()
                     return lambda: self._take_back(lock, session_id, now, before)
-                except WatchError:  # another session changed the strikes of this device, or the session or its lock is gone
+                except WatchError:  # another session made this device strict, or the session or its lock is gone
                     continue
-        raise SessionBusy("The strikes of this device change all the time")
+        raise SessionBusy("This session's keys change all the time")
     
     def _take_back(self, lock: str, session_id: str, written: Dict[str, Optional[Tuple[int, str]]], before: Dict[str, Any]) -> None:
         """After save(): as if it had not been. What someone else has changed since then stays. Never raises."""
@@ -316,8 +324,8 @@ class SessionRepository:
         starts many could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
         """
         now = time.time() * 1000.0
-        strikes, since = self._device_strikes(user_id, device_id) or (0.0, now)
-        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, strikes=strikes, last_strike_decay_ts=since)
+        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
+                               strict_until=self._strict_until(user_id, device_id))
         list_key = f"USER_SESSIONS:{user_id}"
         with self.client.pipeline() as pipe:
             pipe.sadd(list_key, session_id)
@@ -332,38 +340,67 @@ class SessionRepository:
             unused = sorted((other for other in others if left[other] >= 0), key=lambda other: left[other])
             ended += unused[:max(len(unused) - self.SESSIONS_PER_USER + 1, 0)]
             if ended:
-                pipe.delete(*(key(other) for other in ended for key in (self._session_key, self._keyboard_key, self._mouse_key)))
+                pipe.delete(*(key for other in ended for key in self._keys_of(other)))
                 pipe.srem(list_key, *ended)
                 pipe.execute()
     
-    # Strikes follow the device, never the user (FR-003). A running session keeps its own count: whoever learned the name of
-    # someone's device can't get the owner's running session blocked.
+    # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
+    # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
     
-    def _strikes_key(self, user_id: str, device_id: str) -> str:
-        return "STRIKES:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+    def _strict_key(self, user_id: str, device_id: str) -> str:
+        return "STRICT:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
     
-    def _device_strikes(self, user_id: Optional[str], device_id: Optional[str]) -> Optional[Tuple[float, float]]:
-        """The strikes a new session starts with, and since when they fade."""
-        data = self.client.get(self._strikes_key(user_id, device_id)) if user_id and device_id else None
-        return tuple(json.loads(data)) if data else None  # type: ignore[arg-type]
+    def _keys_of(self, session_id: str) -> List[str]:
+        return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
+                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
     
-    def _is_more(self, session: SessionState, before: Any) -> bool:
-        """Another session on this device may have left more strikes. Then those stay."""
-        strikes, since = json.loads(before) if before else (0.0, 0.0)
-        return session.strikes >= strikes - (time.time() * 1000.0 - since) / 20_000  # half a strike per 10 seconds
+    def _strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
+        """Until when a new session on this device is asked for more proof, or 0."""
+        until = self.client.get(self._strict_key(user_id, device_id)) if user_id and device_id else None
+        return float(until) if until else 0.0  # type: ignore[arg-type]
+    
+    def _strict_entry(self, strikes: float, before: Any) -> Optional[Tuple[int, str]]:
+        """
+        After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds.
+        None when an earlier session left more.
+        """
+        lasts = min(int(strikes * 20), self.STRICT_TTL)
+        until = time.time() * 1000.0 + lasts * 1000.0
+        return (lasts, str(until)) if lasts > 0 and until > float(before or 0) else None
+    
+    def remember_refused_batch(self, session_id: str, kind: str, batch_id: int) -> None:
+        """A batch over the limit came, so its number is not a skipped one. Else a flood in another session would give strikes here."""
+        if batch_id > self.last_refused_batch(session_id, kind):
+            self.client.setex(self._refused_key(session_id, kind), self.SESSION_TTL, batch_id)
+    
+    def last_refused_batch(self, session_id: str, kind: str) -> int:
+        """The highest batch number that was over the limit, or 0."""
+        return int(self.client.get(self._refused_key(session_id, kind)) or 0)  # type: ignore[arg-type]
+    
+    def _refused_key(self, session_id: str, kind: str) -> str:
+        return f"REFUSED_BATCH:{session_id}:{kind}"
     
     def drop_typing(self, session_id: str) -> None:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
     def prove_session(self, session_id: str) -> bool:
-        """The user of this session passed a second proof, so the strikes on this device end. False: the session has ended."""
+        """
+        The user of this session passed a second proof. False: the session has ended.
+        
+        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor.
+        """
         session = self.get_session(session_id)
         if session is None:
             return False
         session.proven_at = time.time() * 1000.0
-        session.mode, session.strikes, session.consecutive_allows = "NORMAL", 0.0, 0
-        self.save(session_id, session, also={self._strikes_key(session.user_id or "", session.device_id or ""): None})
+        session.mode, session.strikes, session.strict_until, session.consecutive_allows = "NORMAL", 0.0, 0.0, 0
+        mouse = self.get_mouse_state(session_id)
+        jumped = mouse.only_jumped
+        if jumped:
+            mouse.forget_jump()  # a jump that a proof answered must not ask for the next code too
+        self.save(session_id, session, mouse=mouse if jumped else None,
+                  also={self._strict_key(session.user_id or "", session.device_id or ""): None})
         return True
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
