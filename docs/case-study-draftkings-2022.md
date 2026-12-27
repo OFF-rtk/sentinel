@@ -84,7 +84,8 @@ Victims: accounts with built-up behaviour history from real recorded sessions (v
 The headline claim is only made if the numbers support it:
 
 - Phases A–B: share of bot logins challenged or blocked, with at most 5% of genuine users challenged and 0.5% blocked (D-027).
-- Phases C–D: share of cash-outs stopped **before the withdrawal completes**.
+- Phases C–D: share of cash-outs stopped **before the withdrawal completes**. What the app's own rules stopped (waiting
+  period, staff review) is counted apart, so it is not credited to Sentinel.
 - Money "saved" in the simulation: the balance that never left, out of the balance at risk.
 
 ---
@@ -114,6 +115,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | Measurement order set (D-024): the scenario runs against the payouts app (M2), the baseline is measured in M3 for `v2.1` and `v2.1` with the security fixes, and again after the M4 improvements, all on the same recordings. |
 | 2026-12-27 | Phases aligned with the plan: phase A is L0 to L2, phase B is L3. |
 | 2026-12-27 | Limits for genuine users set: at most 5% challenged and 0.5% blocked (D-027). |
+| 2026-12-27 | Cash-outs stopped by the app's own rules are counted apart from those stopped by Sentinel (system spec, US5). |
 
 ---
 

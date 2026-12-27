@@ -11,13 +11,12 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 | Doc | Describes | Update when |
 |---|---|---|
 | `README.md` | What Sentinel is, how to run it, the folders, the headline results | A component, port or start command changes; new results |
-| `docs/architecture/system-overview.mmd` (+ rendered view) | All components and how they connect | Any component, connection, data store or trust boundary changes |
+| `docs/architecture/system-design.md` (diagrams in the page) | The goal for M1 to M5: parts, contracts, storage, trust, failure, milestones | Any part, connection, data store or trust boundary changes; a milestone's plan decides otherwise |
 | `specs/000-system/spec.md` | What the platform must do and why | What is being built changes (spec first, then code) |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
 
-The system diagram is recovered from the v2 planning (`docs/history/v2-planning/docs/architecture/`) and rewritten
-in M0. When Sentinel becomes a platform in M2 (D-016), this level gains: the tenant model (API keys, per-app
-settings, data isolation), the SDK integration contract, and the developer quickstart.
+The system design says where Sentinel is going; the engine and auditor docs say what runs now. When Sentinel becomes a
+platform in M2 (D-016), this level gains the published contract for connecting apps and the developer quickstart.
 
 ## Engine (`engine/`)
 

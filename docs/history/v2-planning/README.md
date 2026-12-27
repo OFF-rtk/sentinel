@@ -1,7 +1,8 @@
 # Recovered v2 planning (2026-12-16 to 18)
 
 History, kept for reference. These documents planned a rebuild from scratch, which D-008 replaced. What was carried
-forward is in D-014 of [the decisions log](../../../.claude/decisions.md). Issue 7 rewrites the spec and the diagram.
+forward is in D-014 of [the decisions log](../../../.claude/decisions.md). Issue 7 rewrote the spec and the design:
+see [what changed](../../../specs/000-system/changes-from-v2.md).
 
 - [System spec](specs/000-system/spec.md) and its [self-check](specs/000-system/checklists/requirements.md)
 - [System diagram](docs/architecture/system-overview.mmd), a [rendered page](docs/architecture/system-overview.html),
