@@ -14,44 +14,37 @@ starts the session, names the user, asks for the decision and acts on it. Nothin
 
 ```mermaid
 flowchart TB
-  subgraph browser["Browser: not trusted"]
-    page["App's page<br/>+ browser SDK"]
-  end
-
-  subgraph app["Connected app (payouts app, second app, any other)"]
-    back["App's server<br/>+ server SDK"]
-    appdb[("App's own database")]
-  end
+  page["<b>Browser</b>, not trusted<br/>app's page + browser SDK"]
+  back["<b>Connected app's server</b><br/>server SDK, its own database"]
 
   subgraph sentinel["Sentinel"]
-    engine["Engine<br/>sessions · behaviour · decisions · bans"]
-    redis[("Redis<br/>live sessions, bans, waiting records")]
-    pg[("Postgres<br/>one schema and login per service")]
-    auditor["Auditor<br/>fixed rules decide, AI explains"]
-    dash["Dashboard<br/>analysts and admin"]
+    engine["<b>Engine</b><br/>sessions, behaviour, decisions, bans"]
+    redis[("Redis<br/>live state")]
+    pg[("Postgres<br/>records, profiles, cases")]
+    auditor["<b>Auditor</b><br/>fixed rules decide, AI explains"]
+    dash["<b>Dashboard</b>"]
   end
 
   llm["AI provider<br/>outside, optional"]
   person["Analyst / admin"]
-  evalbox["Measurement, offline<br/>recordings · attacks · replay"]
+  evalbox["Measurement, offline<br/>recordings, attacks, replay"]
 
-  page -->|"1 page and actions"| back
-  back -->|"2 start session (app key)"| engine
-  page -->|"3 timing only (session token)"| engine
-  back ==>|"4 may this user do this?"| engine
-  engine ==>|"5 allow · challenge · block"| back
-  back --- appdb
+  page -->|"1 page, actions"| back
+  page -->|"3 timing only"| engine
+  back ==>|"2 start session<br/>4 may this user do this?"| engine
+  engine ==>|"5 allow, challenge, block"| back
   engine --- redis
-  engine -->|"6 record, after answering"| pg
+  engine -->|"6 record"| pg
   pg -->|"7 flagged cases"| auditor
-  auditor -->|"8 explain"| llm
+  auditor -->|"8 summary"| llm
   auditor -->|"9 change a ban"| engine
   person --> dash
-  dash -->|"read decisions"| pg
   dash -->|"verdict"| auditor
   engine -.->|"with consent"| evalbox
-  evalbox -.->|"release a better model"| pg
 ```
+
+Not drawn: the dashboard also reads decisions and cases from Postgres, and a better model goes from the measurement into
+Postgres once it is released.
 
 **Three speeds, kept apart**
 
@@ -123,7 +116,7 @@ sequenceDiagram
   A->>E: decide again, same action
   E-->>A: ALLOW, or BLOCK
   A->>A: pays only on ALLOW for exactly this action
-  E--)R: record; flagged ones are reviewed
+  E--)R: flagged decisions are reviewed later
 ```
 
 | Rule | Why |
