@@ -98,7 +98,7 @@ sequenceDiagram
 | **Sync Evaluation** | Evaluate endpoint returns decision synchronously |
 | **Session Isolation** | Each session belongs to one user and one device; user_id links identity |
 | **Anti-Replay** | batch_id must rise within a session, for keyboard and mouse separately |
-| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session |
+| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session. Also per user: [8.3](#83-rate-limiting) |
 
 ---
 
@@ -473,6 +473,18 @@ after the user has typed something new.
 
 ---
 
+### 6.3 After a BLOCK
+
+The block belongs to this session and lasts an hour. The user's other sessions go on.
+
+- **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
+  for 24 hours.
+- **Never start a new session for the same login.** The session can end before the block does (30 minutes after its last use), and a new one isn't
+  blocked. The client in [9.2](#92-python-backend-middleware) remembers the BLOCK, starts no new session and answers BLOCK from then on.
+- **A client that asks on** gets BLOCK with mode `BANNED` once per 10 seconds, and a 429 with `Retry-After` in between.
+
+---
+
 ## 7. Error Handling
 
 ### HTTP Status Codes
@@ -483,21 +495,21 @@ after the user has typed something new.
 | `200` | Success (evaluate) | Process decision |
 | `401` | No valid app key | Check the setting; nothing was stored |
 | `403` | The session belongs to another user or device | Don't send it again. Find out why your app mixed them up, or who tried |
-| `404` | No such session, or it has ended | Start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
+| `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
 | `409` | This `eval_id` was used for another question | Use a new `eval_id` for each question |
 | `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
-| `429` | Rate Limited | Reduce request frequency |
+| `429` | Rate limited, or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
 | `500` | Server Error | There is no answer, see below |
-| `503` | Session storage is down | There is no answer, see below |
+| `503` | A session can't be stored, or an answer can't be recorded | There is no answer, see below |
 | Nothing | Sentinel is down, or too slow | There is no answer, see below |
 
 ### A refusal is not a missing answer
 
 **A refusal never becomes an ALLOW.** Every 4xx means that the engine works and said no to this request: a wrong key, someone else's session, a
 question that was changed. If your app treated that as "Sentinel is down", an attacker could cause a refusal to get around the check. The
-action is not done, and the refusal goes to your log. The one exception is a 404: start a new session and ask once more. If that is refused too, it stays a no.
+action is not done, and the refusal goes to your log. The one exception is a 404: start a new session and ask once more, but not after a BLOCK. If that is refused too, it stays a no.
 
 **Only when there is no answer** (the connection fails or takes too long, 500, 503), your app decides by its own rule, one per action (D-034):
 
@@ -520,7 +532,7 @@ A session ends 30 minutes after its last use, for example during a long phone ca
 3. sends the refused batch or question once more, so nothing typed is lost.
 
 The page doesn't have to know. The new session starts without the trust of the old one, so the next answer may be a CHALLENGE. Do this only while your own
-login is still valid: if that has ended too, the user logs in again.
+login is still valid, and never after a BLOCK: then the user logs in again.
 
 ### Sending again
 
@@ -540,8 +552,8 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 - Sending `batch_id: 3` after `batch_id: 5` returns `400 Bad Request`
 - Gaps of up to 10 are accepted
-- A larger gap clears the typing or mouse state collected so far
-- A new session counts from 1 again
+- A larger gap clears the typing or mouse state collected so far, and costs half a strike
+- A new session counts from 1 again. That is no gap
 
 ### 8.2 Session Isolation
 
@@ -554,8 +566,8 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 | Endpoint | Limit | Scope |
 |----------|-------|-------|
-| `/stream/keyboard` and `/stream/mouse` together | 20/sec | Per session |
-| `/evaluate` | 10/sec | Per session |
+| `/stream/keyboard` and `/stream/mouse` together | 20/sec, 60/sec | Per session, per user |
+| `/evaluate` | 10/sec, 30/sec | Per session, per user. The first of a session in a second is never refused for the user's limit |
 
 ### 8.4 Data Minimization
 
@@ -613,6 +625,7 @@ class SentinelClient:
     def __init__(self, sentinel_url: str, user_id: str, device_id: str) -> None:
         self.url, self.user_id, self.device_id = sentinel_url, user_id, device_id
         self.session_id = ""  # started with the first request
+        self.blocked = False  # after a BLOCK, until the user logs in again
         self.session_start_time = time.time() * 1000
         self._last_batch = {"keyboard": 0, "mouse": 0}
         self._lock = threading.Lock()  # one request at a time for each login, so the batches stay in order
@@ -643,6 +656,8 @@ class SentinelClient:
             try:
                 return send()
             except SessionEnded:
+                if self.blocked:
+                    raise  # a new session would get around the block
                 self._start_session()
                 return send()  # once more, not in a loop
 
@@ -672,11 +687,15 @@ class SentinelClient:
                 "session_start_time": self.session_start_time,
                 "client_fingerprint": {"device_id": self.device_id},
             })
-        return self._in_session(send).json()
+        answer = self._in_session(send).json()
+        self.blocked = self.blocked or answer["decision"] == "BLOCK"
+        return answer
 
 
 def decide(client: SentinelClient, **question) -> str:
     """ALLOW, CHALLENGE, BLOCK, or HOLD: don't do it now."""
+    if client.blocked:
+        return "BLOCK"
     try:
         return client.evaluate(**question)["decision"]
     except NoAnswer as error:
@@ -755,6 +774,7 @@ curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
 | Your app, when the engine refuses a question (401, 403, 409, 422) | The action is not done |
 | Your app, when the engine is stopped | Its own rule: a withdrawal is held |
 | Your app, after 30 minutes without a request | Goes on in a new session |
+| Your app, after a BLOCK and 30 minutes | Still blocked, no new session |
 | Valid keyboard stream | 204 No Content |
 | Valid mouse stream | 204 No Content |
 | Evaluate a new session without any batch | CHALLENGE, risk near 0 for a new user |
