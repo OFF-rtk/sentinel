@@ -1,0 +1,100 @@
+"""
+Fixed sessions give the same decisions and scores on v2.1 and on this version (FR-013, SC-004).
+
+The sessions are in replay/sessions.py. They go through the real API with a fixed clock:
+
+| Run | Engine | Storage | Location file |
+|---|---|---|---|
+| old | tag v2.1 | in memory | yes |
+| new | this version | in memory | yes |
+| postgres | this version | Postgres from the local stack | yes |
+| old_down | tag v2.1 | every database call fails | no |
+| new_down | this version | every database call fails | no |
+
+Compared exactly: every answer (status, decision, full score, mode), every audit record as the engine built it and
+as the storage holds it, the learned models (windows, version, checksum of the model itself) and the stored devices
+and places. "limits" adds decisions in small steps on both sides of every limit.
+
+This holds for M0. A later change that is meant to alter decisions replaces it with its own comparison (D-024).
+"""
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
+from pathlib import Path
+
+import psycopg
+import pytest
+
+ENGINE = Path(__file__).resolve().parents[1]
+MAXMIND_TEST_FILE = ENGINE / "tests" / "assets" / "location" / "GeoLite2-City-Test.mmdb"
+
+
+def old_engine(folder):
+    """The engine as it was at tag v2.1, unpacked from git."""
+    packed = subprocess.run(["git", "archive", "v2.1", "."], cwd=ENGINE, capture_output=True)
+    assert packed.returncode == 0, "tag v2.1 is missing: git fetch origin tag v2.1"
+    tarfile.open(fileobj=io.BytesIO(packed.stdout)).extractall(folder, filter="data")
+    return folder
+
+
+@pytest.fixture(scope="module")
+def runs(tmp_path_factory, database):
+    base = tmp_path_factory.mktemp("replay")
+    old = old_engine(base / "v2.1")
+    with psycopg.connect(database["owner"], autocommit=True) as conn:  # other tests use this database too
+        conn.execute("TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs")
+
+    def run(name, engine, storage, location):
+        work = base / name
+        (work / "assets").mkdir(parents=True)
+        if location:
+            shutil.copy(MAXMIND_TEST_FILE, work / "assets" / "GeoLite2-City.mmdb")
+        done = subprocess.run(
+            [sys.executable, ENGINE / "tests" / "replay" / "run_engine.py",
+             "--engine", engine, "--storage", storage, "--out", work / "out.json"],
+            cwd=work, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "PYTHONHASHSEED": "0", "DATABASE_URL": database["engine"],
+                 "OWNER_DATABASE_URL": database["owner"]},
+        )
+        assert done.returncode == 0, done.stderr[-3000:]
+        return name, json.loads((work / "out.json").read_text())
+
+    plan = [("old", old, "fake", True), ("new", ENGINE, "fake", True), ("postgres", ENGINE, "postgres", True),
+            ("old_down", old, "down", False), ("new_down", ENGINE, "down", False)]
+    with ThreadPoolExecutor(3) as pool:  # each run needs about 250 MB of memory
+        return dict(pool.map(lambda p: run(*p), plan))
+
+
+def test_the_sessions_cover_what_matters(runs):
+    """A comparison of nothing would pass too: check that every decision and both models are in it."""
+    old = runs["old"]
+    seen = Counter((status, (body or {}).get("decision")) for _, _, status, body in old["answers"])
+    assert {(200, "ALLOW"), (200, "CHALLENGE"), (200, "BLOCK"), (204, None), (400, None), (429, None)} <= set(seen)
+    modes = {(body or {}).get("mode") for *_, body in old["answers"]}
+    assert {"NORMAL", "CHALLENGE", "BANNED"} <= modes
+    assert {m[1] for m in old["models"]} == {"keyboard_hst", "keyboard_identity"}
+    assert max(m[2] for m in old["models"]) > 50
+    assert len(old["stored_logs"]) == len(old["logs"]) > 0
+    for limits in ("normal", "challenge", "trusted"):
+        assert {"ALLOW", "CHALLENGE", "BLOCK"} == {a["decision"] for name, _, a in old["limits"] if name == limits}
+    assert {"GB", "US"} <= {log["network_context"]["geo_location"]["country"] for log in old["logs"]}
+
+
+@pytest.mark.parametrize("before, after", [("old", "new"), ("old", "postgres"), ("old_down", "new_down")])
+@pytest.mark.parametrize("part", ["answers", "limits", "logs", "stored_logs", "models", "contexts"])
+def test_identical(runs, before, after, part):
+    old, new = runs[before][part], runs[after][part]
+    different = [(o, n) for o, n in zip_longest(old, new) if o != n]
+    evaluations = sum(path == "/evaluate" for _, path, *_ in runs[before]["answers"])
+    print(f"\n{before} -> {after}: {len(old)} {part}, {len(different)} different"
+          + (f" ({evaluations} of them decisions)" if part == "answers" else ""))
+    assert len(old) == len(new)
+    assert not different, different[:3]

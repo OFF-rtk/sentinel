@@ -3,6 +3,7 @@ Sentinel State Repository
 
 Data Access Object for User Context and Session State.
 Uses Redis for persistence with proper key schemas and atomic operations.
+Known devices are also kept in Postgres (engine.user_context), so they outlive Redis.
 
 Key Schemas:
     PROFILE:{user_id}           # Redis HASH (home_country, etc.)
@@ -11,17 +12,35 @@ Key Schemas:
 """
 
 import json
-import os
 import time
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from redis.exceptions import RedisError
-from supabase import create_client, Client
 from .connection import get_redis_client
+from .database import get_database
 
 
 logger = logging.getLogger(__name__)
+
+
+SELECT_CONTEXT = """
+    SELECT known_devices, last_ip, last_geo_data FROM engine.user_context WHERE user_id = %(user_id)s
+"""
+
+# A new user starts with this device, or with none if it is empty. A known user gets it added once.
+SAVE_CONTEXT = """
+    INSERT INTO engine.user_context AS saved (user_id, known_devices, last_ip, last_geo_data)
+    VALUES (%(user_id)s, array_remove(ARRAY[%(device_id)s::text], ''), %(ip)s, %(geo)s)
+    ON CONFLICT (user_id) DO UPDATE SET
+        known_devices = CASE
+            WHEN %(device_id)s::text = ANY (saved.known_devices) THEN saved.known_devices
+            ELSE array_append(saved.known_devices, %(device_id)s::text)
+        END,
+        last_ip = excluded.last_ip,
+        last_geo_data = excluded.last_geo_data,
+        updated_at = now()
+"""
 
 
 class SentinelStateRepository:
@@ -39,17 +58,13 @@ class SentinelStateRepository:
     SESSION_TTL: int = 86400
     
     def __init__(self) -> None:
-        """Initialize repository with Redis and Supabase clients."""
+        """Initialize repository with Redis and Postgres."""
         self.client = get_redis_client()
         
-        # Supabase for persistent user_context (TOFU)
-        url = os.environ.get("SUPABASE_URL")
-        key = os.environ.get("SUPABASE_KEY")
-        if url and key:
-            self.supabase: Optional[Client] = create_client(url, key)
-        else:
-            logger.warning("Supabase credentials not configured, TOFU persistence disabled")
-            self.supabase = None
+        # Postgres for persistent user_context (TOFU)
+        self.db = get_database()
+        if self.db is None:
+            logger.warning("DATABASE_URL is not set, TOFU persistence disabled")
     
     # -------------------------------------------------------------------------
     # Trusted Context (TOFU — Read-Through / Write-Behind)
@@ -57,7 +72,7 @@ class SentinelStateRepository:
     
     def get_trusted_context(self, user_id: str) -> Optional[Dict[str, Any]]:
         """
-        Read-through: Redis first, then Supabase fallback.
+        Read-through: Redis first, then Postgres fallback.
         
         Returns None if no history exists (signals TOFU condition).
         Returns dict with known_devices, last_ip, last_geo_data if found.
@@ -75,41 +90,38 @@ class SentinelStateRepository:
         except RedisError as e:
             logger.warning(f"Redis read failed for trusted context {user_id}: {e}")
         
-        # 2. Fallback to Supabase
-        if self.supabase is None:
+        # 2. Fallback to Postgres
+        if self.db is None:
             return None
         
         try:
-            response = self.supabase.table("user_context").select(
-                "known_devices, last_ip, last_geo_data"
-            ).eq("user_id", user_id).execute()
+            rows = self.db.execute(SELECT_CONTEXT, {"user_id": user_id})
             
-            if not response.data:
+            if not rows:
                 return None  # No history → TOFU condition
             
-            row = response.data[0]
-            known_devices = row.get("known_devices") or []
+            row = rows[0]
+            known_devices = row["known_devices"]
             
             if not known_devices:
                 return None  # Empty devices array → still TOFU
             
             # 3. Backfill Redis (cache warming)
             try:
-                if known_devices:
-                    self.client.sadd(devices_key, *known_devices)
-                    logger.info(f"Cache warmed {len(known_devices)} devices for {user_id}")
+                self.client.sadd(devices_key, *known_devices)
+                logger.info(f"Cache warmed {len(known_devices)} devices for {user_id}")
             except RedisError as e:
                 logger.warning(f"Redis backfill failed for {user_id}: {e}")
             
             return {
                 "known_devices": known_devices,
-                "last_ip": row.get("last_ip"),
-                "last_geo_data": row.get("last_geo_data"),
-                "source": "supabase",
+                "last_ip": row["last_ip"],
+                "last_geo_data": row["last_geo_data"],
+                "source": "postgres",
             }
             
         except Exception as e:
-            logger.error(f"Supabase read failed for trusted context {user_id}: {e}")
+            logger.error(f"Postgres read failed for trusted context {user_id}: {e}")
             return None
     
     def save_trusted_context(
@@ -120,41 +132,23 @@ class SentinelStateRepository:
         geo: Optional[Dict[str, Any]] = None
     ) -> None:
         """
-        Write-behind: persist allowed environment to Supabase + Redis.
+        Write-behind: persist allowed environment to Postgres + Redis.
         
         Called after an ALLOW decision to persist the trusted context.
         """
-        # 1. Supabase upsert
-        if self.supabase is not None:
+        # 1. Postgres upsert
+        if self.db is not None:
             try:
-                # Read current row to append device
-                response = self.supabase.table("user_context").select(
-                    "known_devices"
-                ).eq("user_id", user_id).execute()
-                
-                if response.data:
-                    existing_devices = response.data[0].get("known_devices") or []
-                    if device_id not in existing_devices:
-                        existing_devices.append(device_id)
-                    
-                    self.supabase.table("user_context").update({
-                        "known_devices": existing_devices,
-                        "last_ip": ip,
-                        "last_geo_data": geo or {},
-                        "updated_at": "now()",
-                    }).eq("user_id", user_id).execute()
-                else:
-                    self.supabase.table("user_context").insert({
-                        "user_id": user_id,
-                        "known_devices": [device_id] if device_id else [],
-                        "last_ip": ip,
-                        "last_geo_data": geo or {},
-                    }).execute()
-                
+                self.db.execute(SAVE_CONTEXT, {
+                    "user_id": user_id,
+                    "device_id": device_id,
+                    "ip": ip,
+                    "geo": geo or {},
+                })
                 logger.info(f"Persisted trusted context for {user_id}")
                 
             except Exception as e:
-                logger.error(f"Supabase write failed for trusted context {user_id}: {e}")
+                logger.error(f"Postgres write failed for trusted context {user_id}: {e}")
         
         # 2. Redis write (immediate cache update)
         if device_id:

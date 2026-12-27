@@ -1,8 +1,8 @@
 """
 Sentinel Model Store
 
-Supabase-based persistence for behavioral models.
-Uses the user_behavior_models table.
+Postgres persistence for behavioral models.
+Uses the engine.user_behavior_models table.
 
 Supports two model types:
 - keyboard_hst: HST model for session anomaly detection (per-user persistent)
@@ -14,7 +14,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
-import os
 import pickle
 import zlib
 import threading
@@ -23,21 +22,64 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Optional
 
-from supabase import create_client, Client
+from .database import get_database
 
 
 logger = logging.getLogger(__name__)
 
 
+SELECT_MODEL = """
+    SELECT model_blob, feature_window_count, model_version, checksum
+    FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+"""
+
+SELECT_COUNT = """
+    SELECT feature_window_count
+    FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+"""
+
+# A model without a known version replaces whatever is there, and starts again at version 1.
+INSERT_MODEL = """
+    INSERT INTO engine.user_behavior_models
+        (user_id, model_type, model_blob, feature_window_count, checksum, model_version)
+    VALUES (%(user_id)s, %(model_type)s, %(model_blob)s, %(feature_window_count)s, %(checksum)s, 1)
+    ON CONFLICT (user_id, model_type) DO UPDATE SET
+        model_blob = excluded.model_blob,
+        feature_window_count = excluded.feature_window_count,
+        checksum = excluded.checksum,
+        model_version = 1,
+        last_trained_at = now(),
+        created_at = now(),
+        updated_at = now()
+"""
+
+# No row back means that someone else saved first.
+UPDATE_MODEL = """
+    UPDATE engine.user_behavior_models SET
+        model_blob = %(model_blob)s,
+        feature_window_count = %(feature_window_count)s,
+        checksum = %(checksum)s,
+        model_version = model_version + 1,
+        last_trained_at = now(),
+        updated_at = now()
+    WHERE user_id = %(user_id)s AND model_type = %(model_type)s AND model_version = %(expected_version)s
+    RETURNING model_version
+"""
+
+DELETE_MODEL = """
+    DELETE FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+"""
+
+
 class ModelType(str, Enum):
-    """Model types stored in Supabase."""
+    """Model types stored in Postgres."""
     HST = "keyboard_hst"
     IDENTITY = "keyboard_identity"
 
 
 @dataclass
 class StoredModel:
-    """Model data from Supabase."""
+    """Model data from Postgres."""
     model: Any
     feature_window_count: int
     model_version: int
@@ -47,7 +89,7 @@ class StoredModel:
 
 class ModelStore:
     """
-    Supabase-based model persistence with optimistic locking.
+    Postgres model persistence with optimistic locking.
     
     Supports:
     - HST model (per-user persistent anomaly detection)
@@ -56,7 +98,6 @@ class ModelStore:
     - Retry loop for concurrent updates
     """
     
-    TABLE_NAME = "user_behavior_models"
     MAX_RETRIES = 3
     
     # Per-user locks to serialize learn_with_retry calls
@@ -64,57 +105,45 @@ class ModelStore:
     _lock_guard = threading.Lock()  # Protects _learn_locks dict itself
     
     def __init__(self) -> None:
-        """Initialize Supabase client from environment."""
-        url = os.environ.get("SUPABASE_URL")
-        key = os.environ.get("SUPABASE_KEY")
-        
-        if not url or not key:
-            logger.warning("Supabase credentials not configured, model store disabled")
-            self.client: Optional[Client] = None
+        """Use the Postgres in DATABASE_URL."""
+        self.db = get_database()
+        if self.db is None:
+            logger.warning("DATABASE_URL is not set, model store disabled")
         else:
-            self.client = create_client(url, key)
-            logger.info("ModelStore initialized with Supabase")
+            logger.info("ModelStore initialized with Postgres")
     
     def load_model(
         self,
         user_id: str,
         model_type: ModelType = ModelType.IDENTITY
     ) -> Optional[StoredModel]:
-        """Load model from Supabase with checksum verification."""
-        if self.client is None:
+        """Load model from Postgres with checksum verification."""
+        if self.db is None:
             return None
         
+        which = {"user_id": user_id, "model_type": model_type.value}
+        
         try:
-            response = self.client.table(self.TABLE_NAME).select(
-                "model_blob, feature_window_count, model_version, checksum"
-            ).eq("user_id", user_id).eq("model_type", model_type.value).execute()
+            rows = self.db.execute(SELECT_MODEL, which)
             
-            if not response.data:
+            if not rows:
                 logger.debug(f"No {model_type.value} model for user {user_id}")
                 return None
             
-            row = response.data[0]
+            row = rows[0]
             blob = row["model_blob"]
-            stored_checksum = row.get("checksum")
+            stored_checksum = row["checksum"]
             
-            if isinstance(blob, str):
-                # Validate base64 integrity before decoding
-                if len(blob) % 4 != 0:
-                    logger.error(
-                        f"Corrupted blob for {user_id}/{model_type.value}: "
-                        f"base64 length {len(blob)} not divisible by 4. "
-                        f"Deleting corrupted row and rebuilding."
-                    )
-                    # Delete the corrupted row so next save creates a clean one
-                    try:
-                        self.client.table(self.TABLE_NAME).delete().eq(
-                            "user_id", user_id
-                        ).eq("model_type", model_type.value).execute()
-                        logger.info(f"Deleted corrupted {model_type.value} row for {user_id}")
-                    except Exception as del_err:
-                        logger.error(f"Failed to delete corrupted row: {del_err}")
-                    return None
-                blob = base64.b64decode(blob)
+            # Validate base64 integrity before decoding
+            if len(blob) % 4 != 0:
+                logger.error(
+                    f"Corrupted blob for {user_id}/{model_type.value}: "
+                    f"base64 length {len(blob)} not divisible by 4. "
+                    f"Deleting corrupted row and rebuilding."
+                )
+                self._delete_corrupted(which)
+                return None
+            blob = base64.b64decode(blob)
             
             # Decompress if zlib-compressed (backward compat: try/except)
             try:
@@ -138,13 +167,7 @@ class ModelStore:
                     f"Corrupted model blob for {user_id}/{model_type.value}: {deser_err}. "
                     f"Deleting row so model is rebuilt from scratch."
                 )
-                try:
-                    self.client.table(self.TABLE_NAME).delete().eq(
-                        "user_id", user_id
-                    ).eq("model_type", model_type.value).execute()
-                    logger.info(f"Deleted corrupted {model_type.value} row for {user_id}")
-                except Exception as del_err:
-                    logger.error(f"Failed to delete corrupted row: {del_err}")
+                self._delete_corrupted(which)
                 return None
             
             return StoredModel(
@@ -159,6 +182,14 @@ class ModelStore:
             logger.error(f"Failed to load {model_type.value} for {user_id}: {e}")
             return None
     
+    def _delete_corrupted(self, which: dict[str, str]) -> None:
+        """Delete a corrupted row, so the next save creates a clean one."""
+        try:
+            self.db.execute(DELETE_MODEL, which)
+            logger.info(f"Deleted corrupted {which['model_type']} row for {which['user_id']}")
+        except Exception as del_err:
+            logger.error(f"Failed to delete corrupted row: {del_err}")
+    
     def save_model(
         self,
         user_id: str,
@@ -168,7 +199,7 @@ class ModelStore:
         expected_version: Optional[int] = None
     ) -> bool:
         """Save model with optimistic locking."""
-        if self.client is None:
+        if self.db is None:
             return False
         
         try:
@@ -197,28 +228,15 @@ class ModelStore:
                 "model_blob": encoded_blob,
                 "feature_window_count": feature_window_count,
                 "checksum": checksum,
-                "last_trained_at": "now()",
-                "updated_at": "now()"
             }
             
             if expected_version is not None:
-                record["model_version"] = expected_version + 1
-                response = self.client.table(self.TABLE_NAME).update(record).eq(
-                    "user_id", user_id
-                ).eq("model_type", model_type.value).eq(
-                    "model_version", expected_version
-                ).execute()
-                
-                if not response.data:
+                record["expected_version"] = expected_version
+                if not self.db.execute(UPDATE_MODEL, record):
                     logger.warning(f"Version conflict {user_id}/{model_type.value}")
                     return False
             else:
-                record["model_version"] = 1
-                record["created_at"] = "now()"
-                self.client.table(self.TABLE_NAME).upsert(
-                    record,
-                    on_conflict="user_id,model_type"
-                ).execute()
+                self.db.execute(INSERT_MODEL, record)
             
             logger.debug(f"Saved {model_type.value} for {user_id}, windows={feature_window_count}")
             return True
@@ -307,17 +325,12 @@ class ModelStore:
         model_type: ModelType = ModelType.IDENTITY
     ) -> int:
         """Get feature_window_count without loading full model."""
-        if self.client is None:
+        if self.db is None:
             return 0
         
         try:
-            response = self.client.table(self.TABLE_NAME).select(
-                "feature_window_count"
-            ).eq("user_id", user_id).eq("model_type", model_type.value).execute()
-            
-            if response.data:
-                return response.data[0]["feature_window_count"]
-            return 0
+            rows = self.db.execute(SELECT_COUNT, {"user_id": user_id, "model_type": model_type.value})
+            return rows[0]["feature_window_count"] if rows else 0
             
         except Exception as e:
             logger.warning(f"Failed to get sample count: {e}")

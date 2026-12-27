@@ -2,8 +2,7 @@
 Orchestrator Integration Tests
 
 Tests the full flow of the SentinelOrchestrator using:
-- Real Redis persistence (requires docker-compose up in infrastructure/redis)
-- Real Supabase for model storage
+- Real Redis and Postgres from the local stack (docker compose up at the top of the repo)
 - Real human keyboard and mouse data from CSV files
 - Multiple sessions to test identity persistence
 
@@ -20,10 +19,6 @@ import time
 import csv
 import pytest
 from typing import List
-from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
 
 from core.orchestrator import SentinelOrchestrator
 from core.schemas.inputs import (
@@ -41,6 +36,8 @@ from core.schemas.inputs import (
 from core.schemas.outputs import SentinelDecision
 from persistence.session_repository import SessionRepository
 from persistence.model_store import ModelStore
+
+pytestmark = pytest.mark.usefixtures("local_stack")
 
 
 # =============================================================================
@@ -67,7 +64,7 @@ def repo():
 
 @pytest.fixture(scope="module")
 def model_store():
-    """Real Supabase model store."""
+    """Real Postgres model store."""
     return ModelStore()
 
 

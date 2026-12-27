@@ -35,12 +35,12 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
    `docs/journal/` (problems, posts), the case study, the plan, and the recovered v2 spec and design (now
    `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out for now (D-026).
-5. One compose file for the whole system (fixes the clashing container names, X-1).
+5. One compose file for the whole system (fixes the clashing container names, X-1). ✅ Postgres, Redis and the engine: issue 3.
 
 **Local database (D-017, D-018)**
 6. Postgres (with `pgvector`) and Redis run as local containers in that compose file; nothing in development or
    CI touches Supabase or Upstash.
-7. Database schema as migrations in the repo, one schema and role per service; seed data for the demo.
+7. ✅ Issue 3: database schema as migrations in the repo, one schema and role per service; seed data for the demo.
 8. Replace the Supabase client libraries with plain Postgres drivers: the engine's storage (`persistence/`), the
    auditor's API, and the auditor's policy search (Supabase RPC → pgvector query).
 9. The dashboard's Supabase login and live feed are replaced (login per D-019; the live feed by server-sent events
@@ -49,8 +49,8 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 
 **Clean-up that can't wait**
 11. ✅ Done in the import (D-022): bot settings come from the environment.
-12. ✅ Removed from history in the import (D-022); still to do: download the GeoLite2 database at build time with your
-    own MaxMind key (P-005).
+12. ✅ Removed from history in the import (D-022). Issue 3: optional, added by hand with your own MaxMind key (P-005,
+    D-030).
 13. Fix the doc drift (D-1 to D-8): risk fusion described correctly, bug statuses, one Python version, one version
     number for the engine (P-003).
 

@@ -2,15 +2,8 @@
 Sentinel Audit Logger
 
 Fire-and-forget audit log writer that inserts structured
-audit log entries into the Supabase `audit_logs` table
-after every /evaluate call.
-
-Schema:
-    audit_logs (
-        event_id TEXT PRIMARY KEY,
-        payload  JSONB,
-        created_at TIMESTAMPTZ DEFAULT now()
-    )
+audit log entries into the Postgres `engine.audit_logs` table
+after every /evaluate call. The table is in db/migrations/0002_engine.sql.
 """
 
 from __future__ import annotations
@@ -19,17 +12,19 @@ import logging
 import os
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
-import geoip2.database
-from supabase import create_client, Client
+from .database import get_database
+from .location_file import open_location_file
 
 logger = logging.getLogger(__name__)
+
+INSERT_LOG = "INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s)"
 
 
 class AuditLogger:
     """
-    Builds and inserts structured audit log payloads into Supabase.
+    Builds and inserts structured audit log payloads into Postgres.
     
     All writes are best-effort — errors are logged but never raised
     to avoid disrupting the evaluate pipeline.
@@ -38,20 +33,12 @@ class AuditLogger:
     ENGINE_VERSION = "v2.1.0"
 
     def __init__(self) -> None:
-        url = os.getenv("SUPABASE_URL")
-        key = os.getenv("SUPABASE_KEY")
-        if not url or not key:
-            logger.warning("Supabase credentials missing — audit logging disabled")
-            self._client: Optional[Client] = None
-            return
-        self._client = create_client(url, key)
+        self.db = get_database()
+        if self.db is None:
+            logger.warning("DATABASE_URL is not set, audit logging disabled")
 
-        # GeoIP reader — same database used by the context processor
-        try:
-            self.geoip = geoip2.database.Reader("assets/GeoLite2-City.mmdb")
-        except Exception as e:
-            logger.warning(f"GeoIP database unavailable for audit logger: {e}")
-            self.geoip = None
+        # GeoIP reader — same file used by the context processor
+        self.geoip = open_location_file()
 
     # ------------------------------------------------------------------
     # Public API
@@ -69,15 +56,12 @@ class AuditLogger:
             payload:  The EvaluatePayload from the request.
             result:   The EvaluateResponse returned to the caller.
         """
-        if self._client is None:
+        if self.db is None:
             return
 
         try:
             entry = self._build_entry(payload, result)
-            self._client.table("audit_logs").insert({
-                "event_id": entry["event_id"],
-                "payload": entry,
-            }).execute()
+            self.db.execute(INSERT_LOG, {"event_id": entry["event_id"], "payload": entry})
             logger.debug(f"Audit log inserted: {entry['event_id']}")
         except Exception as e:
             logger.error(f"Audit log insertion failed: {e}")

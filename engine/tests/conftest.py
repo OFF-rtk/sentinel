@@ -6,8 +6,15 @@ Import these fixtures by simply including them as test function parameters.
 """
 
 import csv
+import importlib.util
+import os
 import pytest
 from pathlib import Path
+from urllib.parse import urlsplit
+
+import psycopg
+import redis
+from dotenv import load_dotenv
 
 from core.processors.keyboard import KeyboardProcessor
 from core.processors.mouse import MouseProcessor
@@ -24,6 +31,69 @@ from core.schemas.inputs import KeyboardEvent, KeyEventType, MouseEvent, MouseEv
 ASSETS_DIR = Path(__file__).parent / "assets"
 HUMAN_KEYBOARD_CSV = ASSETS_DIR / "human_keyboard_recording.csv"
 HUMAN_MOUSE_CSV = ASSETS_DIR / "human_mouse_recording.csv"
+
+
+# =============================================================================
+# The local stack: Postgres and Redis from the compose.yaml at the top of the repo
+# =============================================================================
+
+REPO = Path(__file__).resolve().parents[2]
+LOCAL_HOSTS = {"127.0.0.1", "localhost"}
+SERVICES = ("engine", "auditor", "dashboard")
+
+load_dotenv(REPO / ".env")  # made by scripts/create-env.sh; variables that are already set win
+
+
+def local_address(name):
+    """An address from the settings. Tests never touch anything outside this computer."""
+    address = os.environ.get(name)
+    if not address:
+        pytest.fail(f"{name} is not set: run scripts/create-env.sh and docker compose up (see README.md)")
+    if urlsplit(address).hostname not in LOCAL_HOSTS:
+        pytest.fail(f"{name} is not on this computer. The tests only use the local stack.")
+    return address
+
+
+def load_migrate():
+    """db/migrate.py as a module."""
+    spec = importlib.util.spec_from_file_location("migrate", REPO / "db" / "migrate.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def with_database(address, database, user=None, password=None):
+    """The same address, for another database and login."""
+    parts = urlsplit(address)
+    login = f"{user}:{password}" if user else parts.netloc.rpartition("@")[0]
+    return parts._replace(netloc=f"{login}@{parts.hostname}:{parts.port}", path=f"/{database}").geturl()
+
+
+@pytest.fixture(scope="session")
+def database():
+    """A new database, built by the migrations and dropped at the end. Gives the address for each login."""
+    owner = local_address("ADMIN_DATABASE_URL")
+    name = f"sentinel_test_{os.getpid()}"
+    with psycopg.connect(owner, autocommit=True, connect_timeout=5) as conn:
+        conn.execute(f"CREATE DATABASE {name}")
+    try:
+        addresses = {"owner": with_database(owner, name)}
+        passwords = {s: os.environ[f"{s.upper()}_DB_PASSWORD"] for s in SERVICES}
+        load_migrate().migrate(addresses["owner"], passwords)
+        for service in SERVICES:
+            addresses[service] = with_database(owner, name, f"sentinel_{service}", passwords[service])
+        yield addresses
+    finally:
+        with psycopg.connect(owner, autocommit=True) as conn:
+            conn.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+@pytest.fixture(scope="session")
+def local_stack(database):
+    """Point the engine at the test database, and at Redis database 15, which only the tests use."""
+    os.environ["DATABASE_URL"] = database["engine"]
+    os.environ["REDIS_URL"] = with_database(local_address("REDIS_URL"), "15")
+    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
 
 
 # =============================================================================

@@ -1,0 +1,47 @@
+-- Example data for a laptop, never for a real deployment. Running it again changes nothing.
+-- Everything is invented: names start with "demo", and the addresses are from the ranges kept for documentation.
+
+INSERT INTO engine.user_context (user_id, known_devices, last_ip, last_geo_data)
+VALUES ('demo_seller', '{demo_laptop}', '203.0.113.10', '{"city": "London", "country": "GB", "coords": null}')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO engine.audit_logs (event_id, created_at, payload)
+SELECT
+    event_id,
+    at,
+    jsonb_build_object(
+        'event_id', event_id,
+        'correlation_id', 'corr_' || event_id,
+        'timestamp', at,
+        'environment', 'demo',
+        'actor', jsonb_build_object(
+            'user_id', user_id, 'role', 'seller', 'session_id', 'demo_session_' || user_id, 'session_age_seconds', 120),
+        'network_context', jsonb_build_object(
+            'ip_address', ip,
+            'geo_location', jsonb_build_object('country', country, 'city', city, 'lat', lat, 'lng', lng),
+            'client_fingerprint', jsonb_build_object('device_id', device, 'user_agent', 'Mozilla/5.0 (demo)')),
+        'action_context', jsonb_build_object(
+            'service', 'payouts', 'action_type', action, 'resource_target', 'demo_account', 'details', '{}'::jsonb),
+        'sentinel_analysis', jsonb_build_object(
+            'engine_version', 'demo', 'risk_score', risk, 'decision', decision, 'anomaly_vectors', to_jsonb(signs)),
+        'security_enforcement', jsonb_build_object(
+            'mfa_status', 'verified', 'policy_applied', 'POLICY_SENTINEL_ML'))
+FROM (VALUES
+    ('evt_demo_1', timestamptz '2026-01-05 09:00+00', 'demo_seller', 'demo_laptop', '203.0.113.10', 'GB', 'London',
+     51.5, -0.1, 'login', 0.08, 'ALLOW', '{}'::text[]),
+    ('evt_demo_2', timestamptz '2026-01-05 09:04+00', 'demo_seller', 'demo_phone', '203.0.113.10', 'GB', 'London',
+     51.5, -0.1, 'change_payout_method', 0.55, 'CHALLENGE', '{}'::text[]),
+    ('evt_demo_3', timestamptz '2026-01-05 09:06+00', 'demo_bot', 'demo_script', '198.51.100.7', 'US', 'Chicago',
+     41.9, -87.6, 'withdraw', 1.0, 'BLOCK', '{unknown_user_agent,mouse_teleportation_1.00}'::text[])
+) AS example (event_id, at, user_id, device, ip, country, city, lat, lng, action, risk, decision, signs)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO auditor.agent_traces (event_id, agent_role, status, output)
+SELECT 'evt_demo_3', step.*
+FROM (VALUES
+    ('TRIAGE', 'COMPLETED', '{"risk": "HIGH", "search_vectors": ["automated withdrawal"]}'::jsonb),
+    ('JUDGE', 'COMPLETED', '{"verdict": "BLOCK", "confidence": 97, "reason": "Example review, not a real one."}'::jsonb)
+) AS step
+WHERE NOT EXISTS (SELECT FROM auditor.agent_traces WHERE event_id = 'evt_demo_3');
+
+INSERT INTO dashboard.users (email, role) VALUES ('analyst@example.com', 'admin') ON CONFLICT DO NOTHING;

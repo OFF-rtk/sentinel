@@ -14,7 +14,7 @@ Sentinel-ML uses a **three-tier testing strategy**:
 ### 1. Unit Tests (Fast, Isolated)
 
 - **Scope**: Individual functions, classes, and methods
-- **Dependencies**: None external (no Redis, no Supabase)
+- **Dependencies**: None external (no Redis, no Postgres)
 - **Data**: Synthetic fixtures or recorded human data from CSVs
 - **Speed**: < 100ms per test
 - **Purpose**: Verify correctness of business logic in isolation
@@ -31,7 +31,7 @@ def test_dwell_time_calculation(processor):
 ### 2. Integration Tests (Real Dependencies)
 
 - **Scope**: Multi-component flows (API → Orchestrator → Persistence)
-- **Dependencies**: Real Redis, real Supabase
+- **Dependencies**: Real Redis and Postgres from the local stack. The tests make their own database and drop it, use Redis database 15, and refuse any address that is not on this computer
 - **Data**: Unique session IDs with timestamps for isolation
 - **Speed**: < 30s total for the integration suite
 - **Purpose**: Verify the system works end-to-end with real infrastructure
@@ -59,6 +59,16 @@ Examples:
 - Dwell times are always positive
 - Physics violations always trigger BLOCK
 
+### 4. Same Decisions as v2.1 (Replay)
+
+- **Scope**: the whole engine through its API, with a fixed clock
+- **Method**: the same recorded and generated sessions go through tag `v2.1` and this version; every answer, audit
+  record (as built, and as stored), learned model and stored device must be identical, on fakes, on real Postgres, and
+  with the database down. Extra decisions in small steps around each limit notice a limit that moved by 0.01
+- **Needs**: the tag (`git fetch origin tag v2.1`), about 85 seconds and 750 MB of memory
+- **Purpose**: show that M0 does not change detection (FR-013). A later change that is meant to alter decisions
+  replaces this with its own comparison (D-024)
+
 ---
 
 ## Source → Test Mapping Rules
@@ -82,6 +92,10 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `core/schemas/outputs.py` | `tests/schemas/test_schemas.py` |
 | `core/orchestrator.py` | `tests/test_orchestrator.py` |
 | `main.py` | `tests/test_api.py` |
+| `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
+| `persistence/location_file.py` | `tests/test_location_file.py` |
+| `db/`, `compose.yaml`, `scripts/` (top of the repo) | `tests/stack/` |
+| Everything together, against tag `v2.1` | `tests/test_same_decisions.py` |
 
 ### Naming Conventions
 
@@ -123,7 +137,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | Private methods (`_method`) | Implementation details that may change |
 | Logging output content | Side effects, not behavior |
 | Exact floating-point values | Use `pytest.approx()` for numerical comparisons |
-| Supabase/Redis configuration | Infrastructure, not application logic |
+| Postgres/Redis configuration | Infrastructure, not application logic |
 
 ---
 

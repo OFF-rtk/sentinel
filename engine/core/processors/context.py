@@ -12,10 +12,10 @@ import math
 import time
 from typing import Any, Dict, Optional, Tuple
 
-import geoip2.database
 from user_agents import parse as parse_user_agent
 
 from core.schemas.inputs import EvaluationRequest
+from persistence.location_file import open_location_file
 from persistence.repository import SentinelStateRepository
 
 
@@ -56,12 +56,8 @@ class NavigatorContextProcessor:
         """Initialize processor with repository and GeoIP reader."""
         self.repo = SentinelStateRepository()
         
-        # GeoIP - Fail open if database is unavailable
-        try:
-            self.geoip = geoip2.database.Reader("assets/GeoLite2-City.mmdb")
-        except Exception as e:
-            logger.warning(f"GeoIP database unavailable, using defaults: {e}")
-            self.geoip = None
+        # GeoIP - None without the location file: every place is then unknown
+        self.geoip = open_location_file()
     
     def process(self, request: EvaluationRequest) -> Dict[str, Any]:
         """

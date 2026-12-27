@@ -78,34 +78,38 @@ Users are evaluated differently at second 1 vs minute 10.
 > Full lifecycle & flowcharts: [docs/decision-engine.md](docs/decision-engine.md)
 
 ## Tech Stack
-- **Language**: Python 3.13
+- **Language**: Python 3.11
 - **Web**: FastAPI (async)
 - **ML**: River 0.23 (online learning), NumPy (physics)
-- **Storage**: Redis (hot state via Upstash), Supabase (long-term)
+- **Storage**: Redis (sessions and bans), Postgres (models, devices, audit log)
 - **DevOps**: Docker, GitHub Actions
 
 ## Quick Start
 ⚠️ *Sentinel is a research-grade prototype, not a production authentication replacement.*
 
 ### Prerequisites
-- Docker & Docker Compose
-- Python 3.13+
+- Docker & Docker Compose. No accounts and no keys.
 
-### Environment
-Create a `.env` file in the project root:
+### Start it
+From the top of the repo (the first line is needed once):
 
-```env
-REDIS_URL=rediss://default:your-password@your-instance.upstash.io:6379
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your-service-role-key
-```
-
-### Start the Engine (Development)
 ```bash
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+bash scripts/create-env.sh
+docker compose up --build --wait
 ```
-API available at: `http://localhost:8000`
+API available at `http://127.0.0.1:8100`, with its reference at `/docs`. Postgres is on port 5433 and Redis on 6380,
+all open to this computer only. Stop it with `docker compose down`; the data stays.
+
+Locations are "unknown" until you [add the location file](assets/README.md).
+
+### Work on the code
+With [uv](https://docs.astral.sh/uv/) installed and the stack running, from `engine/`:
+
+```bash
+uv python install 3.11   # once
+uv venv --python 3.11 && uv pip install -r requirements.txt
+.venv/bin/uvicorn main:app --reload --port 8102 --env-file ../.env
+```
 
 ## API Overview
 - `/stream/*` — High-frequency async telemetry ingestion
@@ -117,7 +121,7 @@ API available at: `http://localhost:8000`
 We use pytest for unit and integration testing.
 
 ```bash
-pytest
+.venv/bin/pytest   # from engine/, with the stack running
 ```
 > Testing strategy: [docs/testing.md](docs/testing.md)
 

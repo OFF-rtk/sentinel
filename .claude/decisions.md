@@ -33,7 +33,9 @@ developer), **Open** (not decided).
 | D-025 | Show each security hole with a failing test on `v2.1`, after M0 and before the M1 fixes | Accepted |
 | D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
 | D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
-| D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Proposed |
+| D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
+| D-029 | How the local stack and its database are set up | Accepted |
+| D-030 | The location file is optional and added by hand | Accepted |
 | D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Proposed |
 | D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Proposed |
 | D-033 | A block stops the session and device; the account only gets stricter | Proposed |
@@ -325,7 +327,7 @@ developer), **Open** (not decided).
 - **Why**: a challenge is an extra check; a block locks out a real user, so blocking has the stricter limit.
 
 ## D-028: The method tooling
-- **Proposed**: agent, 2026-12-27 (issue 2). **Status**: Proposed; accepted when the developer merges its PR.
+- **Proposed**: agent, 2026-12-27 (issue 2). **Decided**: developer, 2026-12-27, by merging PR 9. **Status**: Accepted.
 - **Decision**: the `sentinel-sdlc` plugin, adapted from OpsAgent's `opsagent-sdlc`, plus a `review` skill (D-020). The
   choices that differ from OpsAgent:
   1. **The guard covers this repo, not the whole session.** It follows `cd` and `git -C`; another project's folder is left
@@ -341,6 +343,32 @@ developer), **Open** (not decided).
   would block normal work in other projects); a git hook (it would also stop the developer in their own terminal);
   separate files for project and session rules (two places to keep in step).
 - **Why**: a rule in a document depends on every session remembering it. A hook does not.
+
+## D-029: The local stack and its database
+- **Proposed**: agent, 2026-12-27 (issue 3), within D-017 and D-018. **Decided**: developer, 2026-12-27.
+  **Status**: Accepted.
+- **Decision**:
+  - **Postgres 18 with pgvector 1.0.0, Redis 8.12.2**, on ports 5433 and 6380, the engine on 8100. All open to this
+    computer only, and different from OpsAgent's.
+  - **Plain SQL files** applied by `db/migrate.py` (about 60 lines): each once, all or nothing, and an applied file may
+    not change. *Rejected*: Alembic or another tool, which adds a second way to describe tables for a handful of files.
+  - **`psycopg` with a small connection helper.** *Rejected*: `psycopg_pool`, because when the database is down it
+    makes every call wait for its full time limit; the engine makes several calls per decision. An ORM: eight
+    statements don't need one.
+  - **Models stay base64 text**, as in v2.1. *Rejected for now*: bytes, a quarter smaller, but it changes the
+    damaged-model checks in a milestone that must not change behaviour.
+  - **User IDs are text**, not UUIDs. *Assumption*: the engine accepts any string, and no file says what the hosted
+    table used.
+  - **The three logins can't see each other's data**, except that the dashboard reads the audit log and the traces.
+- **Why**: the smallest setup that builds from nothing, runs in CI, and can move to any Postgres host.
+
+## D-030: The location file is optional, added by hand
+- **Proposed**: agent, 2026-12-27 (issue 3). **Decided**: developer, 2026-12-27. **Status**: Accepted. Replaces the
+  plan's "download at build time".
+- **Decision**: the developer downloads GeoLite2 City with their own MaxMind key into `engine/assets/`, which git
+  ignores. The engine starts without it and says so once.
+- **Rejected**: downloading during the build. Every build, also in CI, would need the key, and the key could end up in
+  the image.
 
 ## D-031 to D-038: The system design
 - **Proposed**: agent, 2026-12-27 (issue 7). **Status**: Proposed, each one until the developer answers. The options, what
