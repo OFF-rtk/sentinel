@@ -12,7 +12,7 @@ from agents.judge import prepare
 from agents.model import NoLanguageModel
 from agents.policies import store_policies
 from agents.reviews import CLAIM, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, as_text, save_result
-from agents.triage import is_harmless
+from agents.triage import CLEARED, is_harmless
 from agents.utils import log_trace
 
 load_dotenv()
@@ -93,8 +93,8 @@ def process_audit_log(log_entry: dict) -> None:
 def review(record: DictRow) -> None:
     """The review of one record from the queue, or the reason why the AI doesn't get to see it."""
     if record["size"] > MAX_FOR_MODELS:
-        if is_harmless({"sentinel_analysis": record["analysis"]}):
-            save_result(record, "CLEARED", "Low risk score and no anomalies.")
+        if is_harmless(record["for_triage"]):
+            save_result(record, "CLEARED", CLEARED)
         else:
             save_result(record, WAITS, f"The record is too large for the AI: {record['size']:,} characters")
     elif not isinstance(record["payload"], dict):

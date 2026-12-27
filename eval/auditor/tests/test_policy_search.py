@@ -61,15 +61,17 @@ def deciding(record):
 
 
 def measure(search, records):
-    wanted, missed, shown = Counter(), Counter(), []
+    wanted, missed, shown, cleared = Counter(), Counter(), [], 0
     for name, record in records:
         got = search(record)
-        if got is None:
+        if got is None:  # cleared before the search: right only when no policy forbids it (issue 37)
+            cleared += 1
+            missed.update((policy, f"cleared: {name}") for policy in deciding(record))
             continue
         shown.append(len(got))
         wanted.update(deciding(record))
         missed.update((policy, name) for policy in deciding(record) - got)
-    print(f"\n{len(shown)} records reviewed: a policy decides {wanted.total()} times, found {wanted.total() - missed.total()} times; "
+    print(f"\n{cleared} records cleared without a search, {len(shown)} reviewed: a policy decides {wanted.total()} times, missed {missed.total()} times; "
           f"{sum(shown) / len(shown):.1f} policies shown on average, {max(shown)} at most. {dict(sorted(wanted.items()))}", file=sys.stderr)
     return missed
 

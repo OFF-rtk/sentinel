@@ -162,6 +162,28 @@ def test_the_limit_delays_a_review_and_never_drops_it(main, judge, evaluate):
     assert waiting() == 0
 
 
+def test_the_limit_of_other_records_does_not_hold_back_a_block(main, judge, evaluate):
+    """Quiet records of staff are reviewed since issue 37, so they count. They must not delay the same user's block."""
+    judge("BLOCK")
+    others = [evaluate(risk=0.9, decision="ALLOW", signs=()) for _ in range(6)]
+    review_all(main)
+    assert [bool(result(e)) for e in others] == [True] * 5 + [False]
+    block = evaluate(decision="BLOCK")
+    review_all(main)
+    assert result(block)[0] == "RECOMMENDED"
+    assert not result(others[5])  # the block didn't make room for it
+
+
+def test_blocks_have_a_limit_of_their_own(main, judge, evaluate):
+    """Otherwise a blocked user could cause any number of calls to a model."""
+    asked = judge("BLOCK")
+    blocks = [evaluate(decision="BLOCK") for _ in range(8)]
+    other = evaluate(risk=0.9, decision="CHALLENGE")
+    review_all(main)
+    assert asked == [*blocks[:5], other]
+    assert waiting() == 3
+
+
 def test_an_engine_block_is_never_cleared_without_a_look(evaluate, provider, fake_embeddings):
     import main
     provider.answers = [verdict("ALLOW", reason="fine")]

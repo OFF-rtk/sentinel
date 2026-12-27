@@ -75,7 +75,7 @@ flowchart LR
 
 | Component | Tech / Model | Role |
 |-----------|--------------|------|
-| **Triage** | Python (`triage.py`) | A risk below 0.5 without anomalies ends here, without a model, unless the engine decided BLOCK. For the rest, search terms are made from the facts of the record. |
+| **Triage** | Python (`triage.py`) | Clears a quiet record of a customer without a model ([when exactly](#what-is-cleared-without-a-review)). For the rest, search terms are made from the facts of the record. |
 | **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
 | **Judge** | `openai/gpt-oss-20b` (Groq) | The answer for a plain case, ALLOW or BLOCK, with the policies found. |
 | **CISO** | `openai/gpt-oss-120b` (Groq) | The answer for a hard case, or when the Judge's answer was thrown away. |
@@ -90,10 +90,32 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
 | `WAITS_FOR_PERSON` | An answer that was cut off; two answers in a row that aren't in the agreed form; 3 failed tries; no Groq key; or a record that is too large (over 64,000 characters) or has the wrong form |
-| `CLEARED` | Low risk and no signs, and the engine didn't block. No AI was asked |
+| `CLEARED` | A quiet record of a customer in an ordinary situation, see below. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a ban**, and the auditor has no address or password for Redis, where the engine keeps
 its bans. The engine's own ban ends after 5 minutes.
+
+### What is cleared without a review
+Most records are quiet, and asking a model about each would cost money and time. So a record is cleared when **all** of this is true (`is_harmless` in
+`triage.py`, D-072):
+
+| Fact | Cleared only when | Because |
+|---|---|---|
+| Engine | ALLOW or CHALLENGE, a risk from 0 to below 0.5, no signs | Every block gets its review |
+| Role | exactly `customer` | Most policies are about staff |
+| Country | known to be none that a policy names as sanctioned (`unknown` and `private` pass) | AML-03 forbids it whatever the engine says |
+| Action | not one that a policy names, however it is written (`Payment Approval`, `payment_approval`) | Limits, roles, second proof and hours belong to these actions. A customer who does a staff action is forbidden too |
+| Session | at most 8 hours old | SESSION-05 |
+
+- **A fact that is missing or in another form means a review**, not a pass. A record that is too large for a model is checked in the same way, then waits for a person.
+- Countries, actions and hours are read from the policies' own text (`policies.py`), so there is no second list. A policy that is worded differently can break
+  that; a test checks what is found.
+- **Checked** on 105,840 made-up quiet records: a policy forbids 68,304, and all of them reach a review; before, none did (`f0bf7eb`,
+  `eval/auditor/tests/test_quiet_records.py`).
+- **The price**: quiet records of staff reach a model too, and count towards the 5 reviews of other records per user and minute. In the example cases, 5 of 156 were cleared before, and 1 is now.
+  Real traffic was not measured.
+- **An app that calls its customers something else than `customer`** gets every record reviewed.
+- **A review is still only a recommendation.** No fixed rule forbids a sanctioned country: a model reads the policy, and may get it wrong.
 
 ### What a model gets
 Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one
@@ -130,7 +152,9 @@ The larger model is asked at once when one of these is true. They use only what 
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
   `0007_reviews.sql`). A record added with `needs_review = false` is not queued.
 - **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
-- **Limit**: 5 reviews by the AI per user in 60 seconds. What is over it stays in the queue until its turn; nothing is dropped.
+- **Limit**: per user in 60 seconds, 5 reviews of blocks and 5 of everything else, so at most 10 with one auditor, as in `compose.yaml`. Several at once can go a few
+  over it, because a review counts only when it has ended: two did 6 + 6 in a test, four did 8 + 8. What is over it stays in the queue until its turn; nothing is dropped.
+  The two are counted apart, so a user's other records can't delay the review of their block. A 6th block in a minute does wait.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
   Groq key is not tried again. The case shows the kind of the error, not its text, which could quote the record or the model (P-059).
 - During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The
@@ -144,7 +168,8 @@ The larger model is asked at once when one of these is true. They use only what 
 - The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
 - pgvector search: per search term, the two nearest policies with a cosine similarity over 0.3. With one, the rule about sanctioned countries was missed (P-057)
 - The search terms come from the facts above, not from a model. A high risk together with a sign that policies name has a term of its own (P-058)
-- In 145,800 made-up combinations of these facts, every policy that forbids the record was found (`b9b4a2d`, `eval/auditor/tests/test_policy_search.py`; needs the embedding model, not run on GitHub)
+- This holds for records that reach the search, which a cleared one doesn't. In 151,200 made-up combinations of these facts, 192 were cleared, and no policy forbids those. For the
+  other 151,008, every policy that forbids the record was found (`f0bf7eb`, `eval/auditor/tests/test_policy_search.py`; needs the embedding model, not run on GitHub)
 - **The names of the action and the role go into the search as the app sends them.** A text in such a name decides what its own two terms find. It can't take away what the other facts find
 - STD-00, which every review gets too, is for cases that no other policy decides: weigh the facts as a whole
 - The policies are always shown in the same order, so the same record gives the same request (P-047)
@@ -184,7 +209,7 @@ They are rows in `auditor.agent_traces`, so any tool that reads Postgres can use
 api/
 ├── main.py              # FastAPI app, the worker that takes new records, orchestrator
 ├── agents/
-│   ├── triage.py        # What needs no review, search terms
+│   ├── triage.py        # What is cleared without a review, search terms
 │   ├── record.py        # The facts a model gets, and the marked block
 │   ├── intel.py         # Policy search with pgvector
 │   ├── policies.py      # The policies, and storing them at the start

@@ -658,3 +658,23 @@ developer), **Open** (not decided).
 - **STD-00 is always shown, and reworded**: "weigh the facts as a whole" instead of "if suspicious, BLOCK". Otherwise it would pull every case to BLOCK.
 - **What is sent is stored** with the review's steps, and shown in the case. *Rejected*: only a log line (the analyst doesn't see it).
 - **LangChain stays in `eval/auditor/requirements.txt`** only, so that older versions can still be measured.
+
+## D-072: Which records are cleared without a review
+- **Proposed**: agent, 2026-12-28, issue 37, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
+  D-071 is left for another issue.
+- **Decision**: cleared is only a record with a risk below 0.5, no signs, ALLOW or CHALLENGE, the role `customer`, a country that isn't sanctioned, an action that no policy
+  names, and a session of at most 8 hours. Anything missing or in another form is reviewed.
+  - *Rejected*: the reviewer's proposal as it was, without the action: a customer who does an `Account Limit Update` is forbidden by TREASURY-08, and would still be cleared.
+  - *Rejected*: checking each policy in code before clearing (a second copy of the policies, which would drift); reviewing everything (a model call for every ordinary click).
+- **Countries, actions and hours come from the policies' text**, with a test that pins what is found. *Rejected*: lists beside the text (two places to change).
+- **`unknown` and `private` countries still pass.** *Rejected*: reviewing them (without the optional location file every record is `unknown`). *Cost*: a sanctioned country that the
+  engine can't tell isn't noticed.
+- **Price**: 4 more of the 156 cases reach a model, and every quiet record of staff does.
+- **Blocks have a limit of their own**: 5 reviews of blocks and 5 of other records per user and minute (it was 5 together, D-067). Quiet records of staff now count, and would have delayed
+  the same user's block. *Rejected*: no limit for blocks (a blocked user could cause any number of model calls). *Cost*: up to 10 reviews per user and minute instead of 5 (with one auditor; several at once can go a few over it), and a review can ask two models.
+- **Open, for M2b: actions that no policy knows.** A customer's `Approve Payment` or `Bulk Payment Approval` is cleared today, because no policy names it word for word. The stricter way is a short
+  list of ordinary customer actions, with everything else reviewed. It costs a list to keep and a model call for each new action. To decide when the payouts app has its action names; not built.
+- **For the developer: should a fixed rule forbid sanctioned countries, without a model?**
+  - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
+  - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
+    still gets around it. Stopping the action itself would be the engine's work, not the auditor's.

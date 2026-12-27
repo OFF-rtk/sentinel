@@ -1,5 +1,6 @@
 """The policies the review judges by, and storing them where policy search finds them."""
 
+import re
 from typing import NamedTuple
 
 from psycopg.types.json import Jsonb
@@ -83,6 +84,14 @@ POLICIES = [
         metadata={"policy_id": "TREASURY-12", "category": "compliance"}
     ),
 ]
+
+
+# What the policies above name, read from their text, so that there is no second list to keep. A test pins what is found:
+# a country is written as (IR), hours with their seconds as 8 hours (28800), an action as 'Payment Approval'.
+_TEXT = "\n".join(p.page_content for p in POLICIES)
+SANCTIONED = frozenset(re.findall(r"\(([A-Z]{2})\)", _TEXT))
+NAMED_ACTIONS = frozenset(re.findall(r"'([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)+)'", _TEXT))
+LONG_SESSION = min(int(seconds) for seconds in re.findall(r"hours \((\d+)\)", _TEXT))
 
 
 # Every review gets this one too, whatever the search finds. It is not in the database.

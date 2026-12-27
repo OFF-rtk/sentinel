@@ -300,6 +300,17 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes, but the test asks something else now, because the AI can't pardon any more: three reviews (ALLOW, BLOCK, BLOCK) left the engine's 5-minute ban as it was. The tries are still reviewed until the engine marks them (issue 22).
 
+### P-076: a quiet session keeps a forbidden payment from review (found after the study)
+- **What we did**: not run against the copy. The auditor's triage was given 105,840 made-up records with a low risk and no signs, and compared with the written policies.
+- **Expected**: every record that a policy forbids reaches a review.
+- **Actual**: none of the 68,304 did. Access from a sanctioned country, or $60,000 approved without a second proof, was cleared without a look.
+- **Control**: a quiet withdrawal of a customer is cleared, before and after the fix.
+- **Commit**: `4c8ae43`. Same rule in `v2.1` (read, not run)
+- **How bad**: medium: the engine had allowed it already, and the review was the only place that knows the policies.
+- **Suggested fix**: clear only what no policy can forbid.
+- **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
+- **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
+
 ## Overloading it
 
 ### PRIV-7: one slow database read holds up everyone
