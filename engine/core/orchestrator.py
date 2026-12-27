@@ -567,8 +567,8 @@ class SentinelOrchestrator:
         
         # ===== Decision =====
         # The sum decides between ALLOW and CHALLENGE. A BLOCK needs two signs, each enough for a CHALLENGE in a normal session, or
-        # one that is enough for a BLOCK and no accident. An unknown device is missing proof and no sign. On a known device typing is no sign for a BLOCK
-        # either: the typing model is too strict with its own user (P-039).
+        # one that is enough for a BLOCK and no accident. An unknown device is missing proof and no sign. On a known device
+        # typing is no sign for a BLOCK either: the typing model is too strict with its own user (P-039).
         typing_weighted = 0.0 if known_device else kb_weighted + id_weighted
         normal = WEIGHTS["NORMAL"]
         signs = {

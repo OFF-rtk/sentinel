@@ -11,7 +11,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **What the code does**:
     *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a stroke.
     *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks is a risk of its
-        own, from the second click on.
+        own, from the second click on. Alone it is no BLOCK, because the Enter key does the same.
+    *   **Jump of the cursor**: a step faster than a hand can make. Alone it is no BLOCK either.
     *   **Typing model** (`KeyboardAnomalyModel`): scores how much typing differs from what the user's model learned.
 
 ### 1a. Callers who are not the app
@@ -47,15 +48,23 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
 *   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: very many small sessions
-    can still fill Redis, until apps need a key (issue 21), and refused requests don't count for the rate limit (issue 22).
+    can still fill Redis, but only an app with a key can start them. Refused requests don't count for the rate limit: it belongs to a
+    session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
+
+### 7. Locking the owner out
+*   **Attack**: getting blocked on purpose under someone else's user ID.
+*   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
+*   **What stays**: whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
+    The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
 
 ## Enforcement Pipeline
 
 When Sentinel issues a BLOCK:
-1.  **Provisional ban**: the engine sets `blacklist:{user_id}` in Redis with a 5-minute TTL.
-2.  **Audit log**: The evaluation result is written to Postgres for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
+1.  **Block**: this session is blocked for an hour, in `engine.blocks`. Other sessions of the user go on; those on the same device are
+    strict for 24 hours.
+2.  **Audit log**: The evaluation result is written to Postgres in the same statement, for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
 3.  **Agent review**: The Auditor's LLM pipeline (Triage → Intel → Judge → CISO) reviews the event against the policies and recommends ALLOW or BLOCK. Without a Groq key, or with an answer it can't read, the case waits for a person.
-4.  **No effect on the ban**: whatever the AI answers, the ban stays as the engine set it and ends after 5 minutes.
+4.  **No effect on the block**: whatever the AI answers, the block stays as the engine set it and ends after an hour.
 
 ## Non-Goals
 

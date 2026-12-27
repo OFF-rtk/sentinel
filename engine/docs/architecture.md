@@ -49,9 +49,10 @@ graph LR
   page, and asks for decisions. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
-- **State Store (Redis):** sessions for 30 minutes after their last use, and the bans
+- **State Store (Redis):** sessions for 30 minutes after their last use, and strikes per device
+- **Blocks (Postgres):** one session each, saved together with the record (`engine.blocks`)
 - **Audit Logger:** Writes structured evaluation results to Postgres (`engine.audit_logs`) with the place of the address, if the [location file](../assets/README.md) is there
-- **Auditor (its own service):** Reviews flagged sessions against the policies and recommends. It can't set or lift a ban
+- **Auditor (its own service):** Reviews flagged sessions against the policies and recommends. It can't set or lift a block
 
 ### Orchestrator Detail
 The Orchestrator is the central controller. It:
@@ -74,8 +75,8 @@ Statistical and ML models that analyze behavior.
     the audit log and adds no risk.
 
 ### Persistence Layer (Memory)
-*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, blacklist keys, and strike counters. Only the engine uses it. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
-*   **Postgres (Cold Storage)**: Persists learned models, known devices and audit logs. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
+*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes and rate limits. Only the engine uses it. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
+*   **Postgres (Cold Storage)**: Persists learned models, known devices, audit logs and blocks. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy
 

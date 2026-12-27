@@ -378,8 +378,8 @@ Content-Type: application/json
 |-------|------|-------------|
 | `decision` | enum | `"ALLOW"`, `"CHALLENGE"`, or `"BLOCK"` |
 | `risk` | float | Risk score 0.0 (safe) to 1.0 (high risk) |
-| `mode` | string | Session mode: `"NORMAL"` or `"CHALLENGE"`; `"BANNED"` for a user with an active ban |
-| `ban_expires_in_seconds` | int or null | Seconds until the ban ends; null without a ban |
+| `mode` | string | Session mode: `"NORMAL"` or `"CHALLENGE"`; `"BANNED"` for a try in a blocked session |
+| `ban_expires_in_seconds` | int or null | Seconds until the block of this session ends; null in every other answer |
 
 ---
 
@@ -474,9 +474,8 @@ async function handleSensitiveAction(actionContext) {
 }
 ```
 
-**Why the sample doesn't ask again after the app's own check**: without new typing, a new user gets CHALLENGE again. Every
-CHALLENGE adds a strike, and with 3 strikes the answer is BLOCK, with a ban of 5 minutes. Ask again only after the user has
-typed something new.
+**Why the sample doesn't ask again after the app's own check**: without new typing, a new user gets CHALLENGE again. Ask again only
+after the user has typed something new.
 
 ---
 

@@ -6,7 +6,7 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 ## Completed ✅
 
 - [x] **Redis-backed Rate Limiting**: limits per session and second, counted in Redis.
-- [x] **Provisional bans**: the engine sets a ban of 5 minutes. The Auditor recommends, and no longer confirms, lengthens or lifts bans (issue 24).
+- [x] **Blocks**: a BLOCK stops one session for an hour, never the user (issue 22). The Auditor recommends, and no longer confirms, lengthens or lifts one (issue 24).
 - [x] **Admin Dashboard**: a globe, a live feed, and a replay of each review.
 - [x] **Audit Logging**: Every `/evaluate` call produces a structured audit log entry in Postgres.
 - [x] **GeoIP Resolution**: IP → city/country via GeoLite2-City for audit logs and dashboard. Optional: the file is not in the repo.

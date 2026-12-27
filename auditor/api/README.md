@@ -92,8 +92,8 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 | `WAITS_FOR_PERSON` | Any other word, an answer that isn't one whole JSON object and nothing else (a code fence around it is fine), 3 failed tries, no Groq key, or a record that is too large (over 64,000 characters) or has the wrong form |
 | `CLEARED` | Low risk and no signs, and the engine didn't block. No AI was asked |
 
-**Nothing here sets, lengthens or lifts a ban**, and the auditor has no address or password for Redis, where the engine keeps
-its bans. The engine's own ban ends after 5 minutes.
+**Nothing here sets, lengthens or lifts a block**: the engine keeps its blocks in `engine.blocks`, which the auditor's login can't read or
+change. A block ends by itself after an hour.
 
 ### Taking new records
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,

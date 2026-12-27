@@ -65,6 +65,7 @@ developer), **Open** (not decided).
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
 | D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
+| D-065 | What blocks, how long, what follows a device, and how records and limits work around a block | Proposed |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
 
 ---
@@ -635,6 +636,33 @@ developer), **Open** (not decided).
 - **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
 - **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
   opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.
+
+## D-065: What blocks, how long, what follows a device, and how records and limits work around a block
+- **Proposed**: agent, 2026-12-28 (issue 22), within the approved plan of M1 (D-057, D-058, D-059). **Status**: Proposed; accepted when the PR is
+  merged. The numbers here are chosen, not measured; M3 can change them.
+- **A block stops one session for an hour.** It is saved in `engine.blocks` in the same statement as its record, before the answer. The engine's
+  login can't lengthen, shorten or delete one. *Rejected*: Redis (it forgets, and can't be written together with Postgres); two
+  statements (a crash between them leaves one without the other); 5 minutes as before (that was short because it hit the whole account).
+- **What blocks**: 3 strikes, a mouse stroke no hand makes, a forbidden action, or typing that contradicts the user on an unknown device. Clicks
+  without movement, a cursor jump and impossible travel block only when two signs agree. An unknown device is missing proof, no sign.
+  *Rejected*: only raising the limit of the sum (one strong sign plus an unknown device would still block).
+- **On a known device, typing never blocks**: the typing model is too strict with its own user (P-039). *The price*: someone else, or a bot, on
+  the owner's own device gets CHALLENGE where `v2.1` said BLOCK. A block returns when the model can tell them apart (M3, M4).
+- **Strikes**: 2 for a BLOCK, 1 for a CHALLENGE with strange typing on an unknown device, 0.5 for skipped batches. None for missing proof:
+  else three tries without typing are a block.
+- **What follows a device** (user and device together): strikes into the next session, and for 24 hours after a block CHALLENGE instead of ALLOW. Never
+  a block. *Rejected*: following the user (the lockout again); following the device for all users (a shared computer).
+  *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
+- **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
+  rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
+- **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could
+  fill the log); answers without a record (D-059).
+- **Limit per user**: 30 questions and 60 batches a second. It never refuses the first request of a session in a second. *Rejected*: a plain limit (a
+  stranger with a few sessions could use it up and lock the owner out).
+- **Refused requests (413, 422, 401, 403, 404) don't count** for a limit: they have no session that can be trusted, nothing is stored for them, and
+  counting them would let someone use up another's limit.
+- **Old bans** in Redis are never read any more. One that exists when the new version starts has no effect and expires by itself.
+- **No record, no answer**: 503 when Postgres is away. The cost: the app needs its own rule for that case.
 
 ## D-067: How a review ends, in what order, and the login limit of a known browser
 - **Proposed**: agent, 2026-12-27, issue 24, within the approved plan (D-060). **Status**: Proposed; accepted by merging its PR.

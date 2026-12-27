@@ -31,7 +31,7 @@ services:
     image: redis:8.12.2-alpine
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/create-env.sh first} # read by redis-cli
-    # appendonly: bans and sessions survive a restart. When full it refuses writes, it never drops a ban.
+    # appendonly: sessions and strikes survive a restart. When full it refuses writes, it never drops any.
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes --maxmemory 96mb"]
     ports:
       - "127.0.0.1:6380:6379"

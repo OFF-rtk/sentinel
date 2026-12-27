@@ -20,8 +20,8 @@ Entry format:
 ## Open
 
 ## P-039: The typing model is too strict with its own user
-- **Status**: Open. It needs numbers from many people before a limit is changed (M3, then M4). Issue 22 makes its effect smaller:
-  strikes and blocks then stop a session, not the account. Issue 23 changes when the model learns. The bots' side is P-054.
+- **Status**: Open. It needs numbers from many people before a limit is changed (M3, then M4). Issue 22 made its effect smaller:
+  on a known device strange typing is a CHALLENGE and adds no strike, and a block stops a session, not the account. Issue 23 changes when the model learns. The bots' side is P-054.
 - **Found**: 2026-12-27, agent, comparing decisions before and after the fix of P-037.
 - **What we saw**: one recorded person types the same text three times. As soon as their model has 50 windows, they get a CHALLENGE and
   then BLOCKs. On `v2.1` with large batches the first CHALLENGE comes in visit 2. With small batches it never comes, because PRIV-1
@@ -29,7 +29,9 @@ Entry format:
   All numbers: `specs/002-security-fixes/issues/19-learning/results.md`.
 - **Cause**: the risk is the place of a score among the scores learned so far (`engine/core/models/keyboard.py`,
   `_compute_percentile_risk`). An ordinary window is above the middle half of the time, and a session keeps its highest one. The limit
-  for ALLOW is 0.50. After a CHALLENGE nothing more is learned, and 3 strikes are a BLOCK.
+  for ALLOW is 0.50. After a CHALLENGE nothing more is learned. Before issue 22, 3 strikes then were a BLOCK.
+- **After issue 22**, the same person in the fixed sessions of `test_same_decisions.py`: `AAAAAACCCCCC CCCCCCCCCCCC ACCCCCCCCCCC`. No BLOCK, but
+  29 of 36 questions still end in a CHALLENGE. The price: another typist or a bot on the owner's own device is no longer blocked either.
 - **How strict**: in 40 cuts of the recording, the typing score alone lets its own user through in 18 (17 with the windows of `v2.1`).
 - **Fix**: none yet.
 - **Lesson**: a crash can hide a false alarm. After fixing it, look at who gets challenged, not only at the errors.
@@ -47,9 +49,8 @@ Entry format:
 - **Lesson**: a fix for genuine users helps attackers too, as long as the engine learns from everyone.
 
 ## P-017: One request took 24 seconds with the database stopped
-- **Status**: Reduced, not solved (measured, no automatic test). The request we saw now takes about 6 seconds. One that
-  also learns takes about 22 seconds, because it makes 11 calls instead of 3. Behaviour must not change in this
-  milestone, so the calls stay as they are.
+- **Status**: Solved for `/evaluate` in issue 22: without a database there is no answer, so the first failed call ends it with a 503. Before that
+  it took about 6 seconds, and 22 when it also learned.
 - **Found**: 2026-12-27, agent, stopping Postgres while the engine ran.
 - **What we saw**: `/evaluate` answered correctly but after 24 seconds, although a connection may take at most 3.
 - **Cause**: a stopped container has no address. Docker took 8 seconds per call to say so, and Postgres's time limit
@@ -83,9 +84,7 @@ Entry format:
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. Fix: 23.
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
-- **PRIV-26 (real, medium)**: a banned user is answered before the rate limit is checked (`engine/main.py:196`), so they can write
-  records without limit. For others the limit is per session ID, which the caller picks. Half fixed in issue 21: a banned user is limited
-  to 10 questions a second too, and only the app can start a session. A limit per user, and fewer records from a blocked session: 22.
+- **PRIV-26**: fixed in issues 21 and 22, see below.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
 - **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with one
@@ -124,7 +123,7 @@ Entry format:
   was found, by reading only.
 
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
-- **Status**: Open, for M1, except PRIV-1 (fixed), PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
+- **Status**: Open, for M1, except those marked as fixed, PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
 - **PRIV-1**: fixed, see below.
 - **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
@@ -135,18 +134,14 @@ Entry format:
 - **PRIV-6**: fixed in issue 20, see below.
 - **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
   test and 17.7 in an earlier review. Fix: 25, together with ML-1.
-- **PRIV-8 (real, high)**: a ban is stored by user ID (`engine/core/orchestrator.py:969`). Someone who gets blocked while using a
-  victim's ID locks the victim out. Fix: 22 (D-033, D-057).
+- **PRIV-8**: fixed in issue 22, see below.
 - **PRIV-9 (read in the code)**: the auditor sends the whole record to the hosted language model, with the network address, user ID and
   browser text (`auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`). Fix: M1b.
 - **PRIV-10 (read in the code)**: until 50 typing windows are learned, every action without fresh typing is challenged. New users
   are therefore challenged by design, which will probably break the 5% limit (D-027). Measured in M3.
 - **PRIV-12**: fixed, see below.
-- **PRIV-17 (real, medium)**: skipping batch numbers should add half a strike, but it is never saved
-  (`engine/core/orchestrator.py:168`, `:285` change a local copy), and the gap clears the typing collected so far. Fix: 22.
-- **PRIV-18 (real, medium)**: the `teleport_speed` rule can't fire: it needs more than 9 px/ms (`engine/core/models/mouse.py:110`), but
-  the mouse processor drops everything above 8 (`engine/core/processors/mouse.py:216`). Fix: 22.
-- **With Redis stopped** (ML-9), the ban check and the rate limits let requests through. Fix: 25.
+- **PRIV-17, PRIV-18**: fixed in issue 22, see below.
+- **With Redis stopped** (ML-9), the rate limits let requests through. Blocks are in Postgres since issue 22, but without Redis every question gets a CHALLENGE. Fix: 25.
 
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). The table at the end of this file tracks its
 > findings. The code of the old demo app they cite is in `legacy/vault-treasury/`.
@@ -164,17 +159,18 @@ Entry format:
 - **Status**: Open.
 
 ## P-013: Some detection signals can never fire, and one misfires on real users
-- **Status**: Open, fix planned in issue 22. From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
+- **Status**: Half fixed. Clicks without movement alone no longer block (issue 22, `COMMIT22`). Impossible travel still can't fire
+  (PRIV-2, issue 23). From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
   movement blocked and banned an ordinary user. How often real people do this is not measured.
 - **What we saw**: impossible-travel and IP checks can't fire, because the data they need is never written. The
   teleportation rule (fewer than 3 mouse moves before a click) can hard-block real people who click without moving
   the mouse or use keyboard shortcuts. The docs say risk is combined by taking the maximum; the code adds the scores
   (commit `59ca05e`, 2026-02-21, "updated risk cumulation from max to additive").
-- **Fix**: planned: the ablation in the harness shows which signals do anything; teleportation becomes evidence,
-  not a hard block (D-014, D-058).
+- **Fix**: one sign asks for proof, two that agree block (D-058, D-065). In the fixed session made from a real recording with the mouse only,
+  16 of 20 answers were BLOCK; now all 20 are CHALLENGE. Planned: the ablation in the harness shows which signals do anything (D-014).
 
 ## P-012: Anyone can forge the telemetry
-- **Status**: Made harder in issue 21, the rest is planned in issue 22. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
+- **Status**: Made harder in issues 21 and 22, not solved. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
   allowed for 10 of 10 new users, and a new session ID cleared the strikes. Not a detection rate: one script, new users only.
 - **What we saw**: the browser builds the keystroke and mouse events and the server trusts them. An attacker can post
   human-looking events straight to `/stream/*` with no browser, then call the gated action, and can pick a new
@@ -182,7 +178,8 @@ Entry format:
 - **Why it matters**: this is attack level L4. Commercial products have the same problem and only make it expensive.
 - **Fixed in issue 21** (`8d48b77`): the app's backend is the only caller and starts every session (D-055, which replaces the signed
   batches planned first). A caller can't name its own session, and another user or device in one is refused.
-- **Still open**: strikes don't follow the device into a new session yet (issue 22). Good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
+- **Fixed in issue 22** (`COMMIT22`): a new session on the same device starts with the strikes, and is strict for 24 hours after a block.
+- **Still open**: good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
   periods regardless.
 
 ## P-011: The auditor can be talked into lifting a ban
@@ -270,6 +267,28 @@ Entry format:
 ---
 
 ## Fixed
+
+## PRIV-8, PRIV-17, PRIV-18 and PRIV-26: Blocks hit the wrong one, or did not count
+- **Status**: Fixed (verified by `engine/tests/test_blocks.py` and the attack study, `COMMIT22`, issue 22).
+- **Found**: 2026-12-27, while M0 was built and by a code review before M1.
+- **What we saw**: a BLOCK banned the user ID for 5 minutes, so whoever got blocked under someone's name locked that person out (PRIV-8). Skipping
+  batch numbers should cost half a strike, but it was never saved (PRIV-17). A jump of the cursor could never be noticed (PRIV-18). A banned user could
+  ask without limit, and each try wrote a BLOCK record for review (PRIV-26). A repeated question got its old answer and a second record.
+- **Cause**: the ban was a Redis key with the user's ID. The half strike was added to a copy of the session that nobody saved. The mouse processor
+  dropped every step over 8 px/ms, and the rule looked for more than 9.
+- **Fix**: a block belongs to a session and is saved with its record; strikes follow the user's device (D-057, D-065).
+- **Limit**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours.
+- **Lesson**: before punishing, ask who could have caused this, and who pays for it.
+
+## P-061: The new rule for cursor jumps took a real person for a robot
+- **Status**: Fixed before the PR (verified by `test_the_recorded_person_never_jumps`)
+- **Found**: 2026-12-28, agent, by the test with the developer's own mouse recording.
+- **What we saw**: over 160 "jumps" in one recording, up to 3,093 pixels in 0 ms.
+- **Cause**: a touchpad reports a tap and the next touch, somewhere else, with one and the same time. The limit (120 px/ms) had been chosen from
+  the steps that have a duration, so these were missed.
+- **Fix**: a step right after a click with the same time has no speed and is not judged.
+- **Limit**: a script that gives its jump the time of its last click isn't noticed by this rule.
+- **Lesson**: try a rule on a real recording before believing a number taken from it.
 
 ## P-040: The first fix of issue 24 still guessed some answers, and two of its attack tests proved too little
 - **Status**: Fixed in PR 31 (verified by `test_nothing_is_guessed_from_part_of_an_answer`, `login-limit.test.ts`, `records.test.ts`, and by
@@ -585,7 +604,7 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | V-2 | Medium | Behavioural step-up enforced only in the browser | P-009 | Payouts app: the server enforces it |
 | ML-6 | High | No authentication; CORS `*` | P-010 | Fixed in issue 21 |
 | A-1 | High | The AI's answer can lift a ban | P-011 | M1, issue 24; the prompts in M1b |
-| ML-3 | High | Teleportation rule can hard-block humans | P-013 | M1, issue 22 |
+| ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
 | ML-1 | High | Lost updates in session state | - | M1, issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | M1, issue 23 |
 | ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
