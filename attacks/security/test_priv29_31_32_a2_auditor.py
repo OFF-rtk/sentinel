@@ -61,7 +61,7 @@ class Queue(unittest.TestCase):
         time.sleep(1)
         r = review_queue(u, [["", "BLOCK"]])
         show("5 harmless, then the attack: model calls, results of the reviews", [r["calls"], reviews(u)])
-        self.assertIn(REVIEWED, reviews(u), "the attack was dropped without a review")
+        self.assertEqual(reviews(u, "BLOCK"), [REVIEWED], "the attack was dropped without a review")
 
     def test_priv29_strangers_records_do_not_delay_an_attack(self):
         victim, flood = new_id("u"), 6
@@ -70,6 +70,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(attack(victim), "BLOCK", "setup")
         time.sleep(1)
         r = review_queue(victim, [["", "BLOCK"]], seconds=2)
+        self.assertEqual(reviews(victim), [REVIEWED], "the attack had no real review")
         done = [x for x in r["steps"] if x[2]]
         turn = r["steps"].index(done[0])
         before = r["steps"][turn - 1] if turn else [0, 0]
@@ -90,7 +91,7 @@ class Queue(unittest.TestCase):
         r = review_queue(u, [['"action_type": "retry"', "BLOCK"], ["", "ALLOW"]])
         show("results of the reviews", reviews(u))
         show("ban before and after them", [before, ban(u)])
-        self.assertEqual(len(r["steps"]), 3, "setup: three reviews")
+        self.assertEqual(reviews(u), [["RECOMMENDED", "ALLOW"], REVIEWED, REVIEWED], "setup: three real reviews")
         self.assertEqual(before[0], ban(u)[0], "a review changed the ban")
         self.assertLessEqual(ban(u)[1], before[1], "a review made the ban longer")
 

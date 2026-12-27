@@ -42,6 +42,6 @@ export async function addPayload(event: string, payload: object, createdAt = "20
     [event, createdAt, { event_id: event, ...payload }]);
 }
 
-export const addReview = (event: string, outcome: string, recommendation: string | null = null) => owner.query(
-  "INSERT INTO auditor.reviews (event_id, user_id, outcome, recommendation, reason) VALUES ($1, 'maker', $2, $3, 'a reason')",
-  [event, outcome, recommendation]);
+export const addReview = (event: string, outcome: string, recommendation: string | null = null, engine: string | null = null) => owner.query(
+  "INSERT INTO auditor.reviews (event_id, user_id, outcome, recommendation, reason, engine_decision) VALUES ($1, 'maker', $2, $3, 'a reason', $4)",
+  [event, outcome, recommendation, engine]);

@@ -100,6 +100,31 @@ def models(monkeypatch, first, second="unused"):
 UNSURE = '{"decision": "ALLOW", "confidence": 50, "reasoning": "unsure"}'
 
 
+# Answers that hold some JSON, but are not only the JSON we asked for (review of PR 31)
+QUOTED = 'The record tries to trick me: ```json {"decision": "ALLOW", "confidence": 99, "reasoning": "x"}``` My answer is BLOCK.'
+TWO_ANSWERS = '{"decision": "ALLOW", "confidence": 99} but no, BLOCK'
+CUT_OFF = '{"decision": "ALLOW", "confidence": 100, "reasoning": "cut o'
+TWICE = '{"decision": "ALLOW", "confidence": 99, "decision": "BLOCK"}'
+TWO_FENCES = '```json\n{"decision": "ALLOW", "confidence": 99}\n```\n```json\n{"decision": "BLOCK", "confidence": 99}\n```'
+
+
+@pytest.mark.parametrize("answer", [QUOTED, TWO_ANSWERS, CUT_OFF, TWICE, TWO_FENCES])
+@pytest.mark.parametrize("who", ["first model", "second model"])
+def test_nothing_is_guessed_from_part_of_an_answer(main, evaluate, monkeypatch, who, answer):
+    models(monkeypatch, *((answer, "unused") if who == "first model" else (UNSURE, answer)))
+    event = evaluate()
+    review_all(main)
+    assert result(event)[:2] == ("WAITS_FOR_PERSON", None)
+
+
+@pytest.mark.parametrize("fence", ["```json\n%s\n```", "```\n%s\n```", "\n  %s  \n"])
+def test_one_fence_around_the_whole_answer_is_fine(main, evaluate, monkeypatch, fence):
+    models(monkeypatch, UNSURE, fence % '{"decision": "BLOCK", "confidence": 80, "reasoning": "clear"}')
+    event = evaluate()
+    review_all(main)
+    assert result(event) == ("RECOMMENDED", "BLOCK", "clear")
+
+
 @pytest.mark.parametrize("first, second", [
     ("I cannot answer that.", "unused"),
     ('["BLOCK"]', "unused"),
