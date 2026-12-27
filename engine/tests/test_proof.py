@@ -460,3 +460,82 @@ def test_a_session_saved_by_the_version_before_goes_on(client):
     reply = client.post("/stream/keyboard", json=batch(session.id, session.user, typing(60)))
     assert reply.status_code == 204
     assert session.decision() == "CHALLENGE"
+
+
+# --- After the review of PR 40 ------------------------------------------------------------------------
+
+def test_a_copied_device_name_does_not_move_the_owner(client, later, place):
+    """Else "impossible travel" and one other sign would block the owner at home. Only a session with a proof of its own sets the place."""
+    user = new_id("user")
+    assert proven(client, user).send("mouse", moves()).decision() == "ALLOW"
+    place[0] = MILTON
+    later(26 * 60 * MINUTE)  # the owner's own place is forgotten
+    assert App(client, user).send("mouse", moves()).decision() == "ALLOW"  # someone with a copied number, or the owner
+    place[0] = LONDON
+    later(MINUTE)
+    home = App(client, user).send("mouse", enter_clicks())
+    assert home.decision() == "CHALLENGE"  # for the clicks alone
+    assert "impossible_travel" not in json.dumps(home.ask().json())
+
+
+@pytest.mark.parametrize("device", ["new_phone", None, ""], ids=["new device", "no device", "empty device"])
+@pytest.mark.parametrize("more", ["mouse", "clicks", "jump"])
+def test_an_owner_who_types_strangely_on_a_new_device_is_never_blocked(client, database, device, more):
+    """Another keyboard, a phone, an injured hand. Typing asks for proof, however often and whatever comes with it."""
+    user = trained(client)
+    session, events = App(client, user, device), {"mouse": moves(), "clicks": enter_clicks(), "jump": jump()}[more]
+    for step in range(6):
+        session.send("mouse", events).send("keyboard", robot(150, step))
+        assert session.decision() == "CHALLENGE"
+    assert session.strikes() == 0
+    assert prove(session).status_code == 204
+    assert session.decision() == "ALLOW"
+    with psycopg.connect(database["owner"]) as conn:
+        assert conn.execute("SELECT count(*) FROM engine.blocks WHERE user_id = %s", (user,)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("new_user", [True, False])
+def test_after_a_block_another_device_name_or_none_never_gets_an_allow(client, new_user):
+    user = new_id("user") if new_user else trained(client)
+    blocked = App(client, user, "strangers_device").send("mouse", line())
+    assert blocked.decision() == "BLOCK"
+    for device in ("strangers_device", "another_name", None, ""):
+        session = App(client, user, device)
+        for step in range(3):
+            assert session.send("mouse", moves()).send("keyboard", typing(60, seed=step)).decision() == "CHALLENGE"
+
+
+def codes_in_an_hour(session, later, jumps_at):
+    """A question every 2 minutes. The user types a code whenever they are asked."""
+    codes = 0
+    for minute in range(0, 60, 2):
+        session.send("mouse", jump() if minute in jumps_at else moves())
+        if session.decision() == "CHALLENGE":
+            codes += 1
+            assert prove(session).status_code == 204
+            assert session.decision() == "ALLOW"
+        later(2 * MINUTE)
+    return codes
+
+
+def test_one_jump_of_the_cursor_costs_the_owner_one_code(client, later):
+    user = new_id("user")
+    proven(client, user)
+    assert codes_in_an_hour(App(client, user), later, jumps_at=[0]) == 1
+
+
+def test_a_jump_right_after_a_proof_is_answered_by_it(client, later):
+    session = proven(client, new_id("user"))
+    assert session.send("mouse", jump()).decision() == "ALLOW"
+    later(6 * MINUTE)
+    assert session.send("mouse", moves()).decision() == "ALLOW"
+    assert session.send("mouse", jump()).decision() == "CHALLENGE"  # a new one, after the proof's 5 minutes
+
+
+@pytest.mark.parametrize("jumps", ["before the line", "after the line"])
+def test_a_proof_does_not_forget_a_robots_line(client, jumps):
+    session = App(client, new_id("user"))
+    for events in ([jump(), line()] if jumps == "before the line" else [line(), jump()]):
+        session.send("mouse", events)
+    assert prove(session).status_code == 204
+    assert session.decision() == "BLOCK"
