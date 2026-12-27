@@ -155,7 +155,9 @@ class Priv28FutureTime(unittest.TestCase):
             stream("keyboard", s, u, bad)
             for b in range(10):
                 part = [{**e, "timestamp": e["timestamp"] + (ahead if b == 9 else 0)} for e in normal[b * 10:b * 10 + 10]]
-                self.assertEqual(stream("keyboard", s, u, part, batch=b + 2).status_code, 204, "setup")
+                code = stream("keyboard", s, u, part, batch=b + 2).status_code
+                # The batch dated ahead may be refused instead; the tests check the stored score either way
+                self.assertIn(code, (204, 422) if ahead and b == 9 else (204,), "setup")
             stored.append(json.loads(redis("GET", f"KEYBOARD_STATE:{s}")))
             if not ahead:
                 own = stored[0]["completed_windows"][-1]["score"]
