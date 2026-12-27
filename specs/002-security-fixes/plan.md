@@ -102,14 +102,14 @@ change, and why.
 ## Issues (one PR each)
 | # | Issue | Serves | Needs |
 |---|---|---|---|
-| 1 | **Spec, plan and the attack study on `main`** | SC-007 | - |
-| 2 | **Learning never gets stuck** | FR-010, SC-004 | 1 |
-| 3 | **Bad input is refused, typed text stays private** | FR-012, 015, 016, SC-006 | 2 |
-| 4 | **Only known apps ask, and each session has one owner** | FR-001, 002, 004 | 3 |
-| 5 | **A block stops the attacker, not the owner** | FR-003, 005, 006, 013, 014 | 4 |
-| 6 | **A stranger does not become the owner** | FR-007 to 009, 011, 022, SC-002, SC-003 | 5 |
-| 7 | **The AI recommends, fixed rules decide** (auditor and dashboard) | FR-019 to 021 | 1 |
-| 8 | **A part that is down is not a way in** | FR-017, 018, SC-005 | 6 |
+| 1 (#18) | **Spec, plan and the attack study on `main`** | SC-007 | - |
+| 2 (#19) | **Learning never gets stuck** | FR-010, SC-004 | 1 |
+| 3 (#20) | **Bad input is refused, typed text stays private** | FR-012, 015, 016, SC-006 | 2 |
+| 4 (#21) | **Only known apps ask, and each session has one owner** | FR-001, 002, 004 | 3 |
+| 5 (#22) | **A block stops the attacker, not the owner** | FR-003, 005, 006, 013, 014 | 4 |
+| 6 (#23) | **A stranger does not become the owner** | FR-007 to 009, 011, 022, SC-002, SC-003 | 5 |
+| 7 (#24) | **The AI recommends, fixed rules decide** (auditor and dashboard) | FR-019 to 021 | 1 |
+| 8 (#25) | **A part that is down is not a way in** | FR-017, 018, SC-005 | 6 |
 
 FR-023 and SC-001 belong to every issue. Every fix adds its result after the fix, its commit and its PR to `RESULT.md`. Issues 2 to 6 and 8 change the same engine files, so they run one after the other. Issue 7 runs beside
 them. Until issue 5 is merged, the engine's own 5-minute ban stays.
