@@ -168,7 +168,7 @@ They need the stack's Postgres and Redis, and use a database of their own. Pytho
 ```bash
 cd auditor/api
 python3.13 -m venv venv && source venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
+pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
 pip install -r requirements.dev.txt
 python -m pytest
 mypy   # the type check; rules in mypy.ini

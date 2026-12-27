@@ -180,7 +180,7 @@ docker compose exec postgres psql -U postgres sentinel \
 cd auditor/dashboard
 npx pnpm@10.34.10 install
 npx pnpm@10.34.10 test
-npx pnpm@10.34.10 lint
+npx eslint --max-warnings 0
 npx tsc --noEmit   # the type check
 ```
 

@@ -141,6 +141,6 @@ jobs:
       - name: Lint, types and tests
         working-directory: auditor/dashboard
         run: |
-          npx eslint
+          npx eslint --max-warnings 0
           npx tsc --noEmit
           npx vitest run --silent
