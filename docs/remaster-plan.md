@@ -72,7 +72,7 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
     connects to (D-016), the payouts dashboard (D-003), the DraftKings case (D-002), the measurement order (D-024),
     production grade (D-012).
 18. ✅ Issue 7, waits for your approval: the system design with diagrams, `docs/architecture/system-design.md`, and the
-    decisions it needs (D-031 to D-041, all but D-038 accepted; `specs/000-system/open-questions.md`).
+    decisions it needs (D-031 to D-042, all but D-038 accepted; `specs/000-system/open-questions.md`).
 19. `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
 20. Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
 

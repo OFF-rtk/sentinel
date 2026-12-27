@@ -37,16 +37,6 @@ Entry format:
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). Their text, and the audit itself, are not in
 > this public repo until they are fixed (D-026). The numbers are kept so that references stay valid.
 
-## P-021: The first system spec dropped things without saying so
-- **Status**: Fixed in PR 12 (no automatic test: checked by comparing with the old spec, the old decisions and D-014 again).
-- **Found**: 2026-12-27, by the reviewer session of PR 12.
-- **What we saw**: the list of changes said that everything not listed was kept. Six things were gone and not listed, among
-  them the public benchmarks, the bots kept out of tuning, and measuring the auditor before its rework (D-024). The
-  self-check said that every requirement had a milestone, and several did not.
-- **Cause**: the agent compared the big themes, and ticked its own checklist from memory.
-- **Fix**: each one is back in the spec; the list has a "Kept" table that says where.
-- **Lesson**: "nothing else changed" is a claim like any other. Go through the old text line by line before writing it.
-
 ## P-020: The limits for genuine users could not be checked as planned
 - **Status**: Open until M3 reports with the sample size. How to count is decided (D-035, Q5).
 - **Found**: 2026-12-27, agent, writing the system spec (issue 7).
@@ -122,6 +112,27 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-022: The design made an exception to a decision without saying so
+- **Status**: Fixed in PR 12 (no automatic test: every document that mentions typed characters was searched and compared).
+- **Found**: 2026-12-27, by the coordinator, comparing PR 12 with the decisions log at the developer's request. Two
+  reviews had not mentioned it.
+- **What we saw**: D-012 point 5 says "never the characters typed". The design let the browser send characters of the
+  challenge sentence, and no decision said that this was an exception.
+- **Cause**: the agent wrote the exception as the fix of a review point, and checked it against the spec and not against
+  the decisions log.
+- **Fix**: the developer decided it (D-042). D-012, the constitution, the spec and the design now say the same.
+- **Lesson**: a fix can break a decision as easily as new work can. Compare each one with the log before writing it.
+
+## P-021: The first system spec dropped things without saying so
+- **Status**: Fixed in PR 12 (no automatic test: checked by comparing with the old spec, the old decisions and D-014 again).
+- **Found**: 2026-12-27, by the reviewer session of PR 12.
+- **What we saw**: the list of changes said that everything not listed was kept. Six things were gone and not listed, among
+  them the public benchmarks, the bots kept out of tuning, and measuring the auditor before its rework (D-024). The
+  self-check said that every requirement had a milestone, and several did not.
+- **Cause**: the agent compared the big themes, and ticked its own checklist from memory.
+- **Fix**: each one is back in the spec; the list has a "Kept" table that says where.
+- **Lesson**: "nothing else changed" is a claim like any other. Go through the old text line by line before writing it.
 
 ## P-019: The comparison with v2.1 did not look at what Postgres stored
 - **Status**: Fixed (verified by `engine/tests/test_same_decisions.py`, which now fails when saving is broken).

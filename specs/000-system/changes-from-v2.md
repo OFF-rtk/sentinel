@@ -47,6 +47,7 @@ log wins. "v2 D-0xx" is a number in the old log. What is not listed was kept.
 | The owner keeps access during a ban, with a second proof (US3) | D-027 |
 | The payouts app's own second proof (FR-035) | Q2, Q3 and Q4 all depend on it (Q8) |
 | Recordings that don't enforce decisions (FR-025) | Otherwise a stopped attack can't be measured to its end (Q9) |
+| Characters of Sentinel's own challenge sentence may be sent (US8.2) | D-042, an exception to D-012 point 5 |
 | Limits per app and session (FR-032) | One app must not slow another |
 | Recording, consent and replay (US5, US8) | D-024 |
 

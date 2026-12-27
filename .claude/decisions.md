@@ -47,6 +47,7 @@ developer), **Open** (not decided).
 | D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Accepted |
 | D-040 | While recording, decisions are saved and not enforced | Accepted |
 | D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
+| D-042 | Typed characters may be sent for Sentinel's own challenge sentence only, checked and never stored | Accepted |
 
 ---
 
@@ -145,6 +146,7 @@ developer), **Open** (not decided).
   3. Details held back until fixed (D-026).
   4. Details held back until fixed (D-026).
   5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
+     One exception, for Sentinel's own challenge sentence: D-042.
   6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
      traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
 - **Why**: Sentinel should do what it sets out to do.
@@ -381,15 +383,18 @@ developer), **Open** (not decided).
   [the open questions](../specs/000-system/open-questions.md): Q1 to Q7 are D-031 to D-037, Q8 to Q10 are D-039 to D-041.
 - **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
   use a new, published contract from M2. *Rejected*: fitting a product into formats that may not change.
-- **D-032** settles v2 D-022. *Rejected*: only the typing challenge; only the app's own proof.
-- **D-033**: *Rejected*: blocking the whole account (the owner loses access as well); refusing the device (easily renewed,
+- **D-032** settles v2 D-022. Before money moves only the app's own proof counts, at least until M4 (confirmed by the
+  developer, 2026-12-27). For the payouts app that is the code of D-039. *Rejected*: only the typing challenge; only the app's own proof.
+- **D-033**: after a block the device is treated more strictly, not blocked (confirmed by the developer, 2026-12-27).
+  *Rejected*: blocking the whole account (the owner loses access as well); refusing the device (easily renewed,
   and shared computers suffer); only the session. Depends on D-039.
 - **D-034**: login asks for the app's own proof, money waits, the rest is allowed; an app can change it. *Rejected*: one
   rule for everything.
 - **D-035** makes D-027 measurable. *Rejected*: per action (flattering); per user (needs hundreds of people).
 - **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings
-  stay on the developer's laptop until the project ends or the person withdraws. Agent assumption: what is made from them
-  (level L4) is private too. *Rejected*: publishing them.
+  stay on the developer's laptop, with at most one encrypted copy outside it (developer, 2026-12-27), until the project
+  ends or the person withdraws; then both go. Agent assumptions: the laptop's own files are encrypted too, and what is
+  made from a recording (level L4) is as private. *Rejected*: publishing them.
 - **D-037** settles v2 D-024. *Rejected*: only the developer; only each app's own people.
 - **D-038** settles v2 D-025 to D-027: waiting reviews and models live in Postgres, live state in Redis, and the engine
   checks app keys itself. It adds one shared mailbox table to the logins of D-029. *Rejected*: a message broker, a gateway
@@ -400,3 +405,15 @@ developer), **Open** (not decided).
   coordinator's, so that M3 to M5 keep their numbers. *Rejected*: one milestone of several weeks.
 - Details around these answers, such as what an account without a second proof may do, are agent assumptions, marked in the
   spec and the open questions.
+
+## D-042: Characters of Sentinel's own challenge sentence may be sent
+- **Proposed**: agent, 2026-12-27 (issue 7). **Decided**: developer, 2026-12-27, passed on by the coordinator.
+  **Status**: Accepted. An exception to D-012 point 5; everything else in that point stays.
+- **Decision**: in Sentinel's typing challenge, the browser may send a typed character where it matches the sentence
+  Sentinel shows. The engine checks it and never stores it. Any other character typed there is sent only as "wrong". In
+  every field of an app, D-012 point 5 holds without exception.
+- **Why**: the engine has to check that its sentence was typed. It wrote the sentence, so a matching character tells it
+  nothing new about the person.
+- **Rejected**: sending no characters (the engine would have to take the browser's word that the sentence was typed);
+  sending everything typed there (someone may type something private into the wrong box).
+- **Limit**: a bot that reads the page can send the right characters too. The check shows a fresh answer, not a human.

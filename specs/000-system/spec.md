@@ -15,8 +15,9 @@ result. Each milestone gets its own, more detailed spec.
 **The problem.** A stolen password looks exactly like a correct one. In November 2022, attackers logged in to
 DraftKings accounts with passwords leaked elsewhere, added their own payout method and withdrew the balance.
 
-**The product.** Sentinel is a service that any web app can connect to. It watches *how* a session behaves (typing
-rhythm, mouse movement, never the text). When a user tries something sensitive, the app asks Sentinel, which answers:
+**The product.** Sentinel is a service that any web app can connect to. It watches *how* a session behaves: typing
+rhythm and mouse movement, never what someone types. The one exception is a sentence Sentinel itself asks them to type
+(D-042). When a user tries something sensitive, the app asks Sentinel, which answers:
 
 | Answer | The app then |
 |---|---|
@@ -136,7 +137,7 @@ Why: the way someone types can identify them. Shown by: reading everything sent 
 1. **Given** any field of the app, **then** the characters typed are never sent to Sentinel or stored; only timing and the
    kind of key (letter, digit, delete...). In a password field the kind is left out too.
 2. **Given** Sentinel's own challenge sentence, **then** the characters that match it may be sent, because Sentinel wrote
-   them. They are checked and not stored. Anything else typed there is sent only as "wrong".
+   them (D-042). They are checked and never stored. Anything else typed there is sent only as "wrong".
 3. **Given** the end of the keeping time, **then** the data is gone (Q6).
 4. **Given** a request to delete a user, **then** their behaviour data and profile are gone and the app is told.
 5. **Given** a volunteer, **then** nothing is recorded before they agree, and they can withdraw later. What is made from
@@ -203,8 +204,8 @@ nothing about how the parts behave before that. What M1 changes is in M1's own s
 
 **Payouts app: by M2b**
 - **FR-020** It connects exactly as any other app does, with no private shortcut.
-- **FR-021** Sentinel is asked at login, adding or changing a payout method, the verification deposit, withdrawal, and a
-  change of email.
+- **FR-021** Sentinel is asked at login, adding or changing a payout method, the verification deposit, withdrawal, a
+  change of email, and setting up or replacing the second proof.
 - **FR-022** Balances follow from balanced entries and never go below zero; repeats have no second effect.
 - **FR-023** It has its own protections (cooling-off, staff review) that work without Sentinel.
 - **FR-035** Every account has a second proof: a one-time code from an authenticator app (Q8). It is asked only when
@@ -268,7 +269,6 @@ Agent assumptions, to overturn if wrong:
 - An account without the second proof can look, but not move money or change where it goes. Setting the proof up later or
   replacing it starts the cooling-off period and sends the owner a message (US3.5, FR-035).
 - What is made from a volunteer's recording is as private as the recording (US8.5).
-- The typing challenge does not count before money moves, until M4 shows that it can (FR-012).
 - Apps share nothing with each other, not even anonymous bot patterns: D-016 keeps each app's data apart.
 - A ban is 5 minutes long, and 1 or 24 hours after a review confirms it. M3's numbers may change this.
 - Cooling-off is 24 hours. The amount that needs staff review is set in M2b.

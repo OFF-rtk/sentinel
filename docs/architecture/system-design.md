@@ -30,7 +30,7 @@ flowchart TB
   evalbox["Measurement, offline<br/>recordings, attacks, replay"]
 
   page -->|"1 page, actions"| back
-  page -->|"3 timing only"| engine
+  page -->|"3 behaviour"| engine
   back ==>|"2 start session<br/>4 may this user do this?"| engine
   engine ==>|"5 allow, challenge, block"| back
   engine --- redis
@@ -43,6 +43,9 @@ flowchart TB
   dash -->|"lift a ban"| engine
   engine -.->|"with consent"| evalbox
 ```
+
+Step 3 carries timing and mouse movement, never what someone types. One exception: characters that match Sentinel's own
+challenge sentence (D-042, section 2).
 
 Not drawn: the dashboard also reads decisions and cases from Postgres, and a better model goes from the measurement into
 Postgres once it is released.
@@ -156,8 +159,8 @@ back to. Neither happens during a decision.
 | Shows | Someone types this sentence now, and does not look like a bot | Also, for well-known owners, whether it is them (FR-034) |
 | Counts for | Login and actions that move no money | Decided by the numbers |
 
-The browser sends a character only where it matches the sentence; anything else is sent as "wrong". The engine checks
-that the whole sentence was typed and stores only positions and timing. **Limit**: a bot that reads the page can send the
+The browser sends a character only where it matches the sentence; anything else is sent as "wrong" (D-042). The engine
+checks that the whole sentence was typed. It never stores the characters, only positions and timing. **Limit**: a bot that reads the page can send the
 right characters too. So this check proves a fresh answer, not a human; that judgement rests on the timing.
 
 **The app's own proof.** Each app has its own. The app tells Sentinel which proofs a user has. If there is none, a
@@ -170,7 +173,7 @@ The contract for connecting apps is new in M2a and versioned (Q1, D-031). The v2
 
 | Contract | Who calls | Carries | Must never carry |
 |---|---|---|---|
-| Start or renew session | App's server, app key | Device and address as the app sees them. Returns a token for 15 minutes; the app renews it while its own login lives | - |
+| Start or renew session | App's server, app key | Device and address as the app sees them. Returns a token for 15 minutes (assumption); the app renews it while its own login lives | - |
 | Send behaviour | Browser, session token | Batch number, key presses (number, *kind* of key, down and up time), mouse points | Characters, user name, field contents. In password fields also the kind |
 | Challenge | Browser, session token | Gets the sentence; sends timing, position, and matching characters | Any character that doesn't match |
 | Decide | App's server, app key | Session, user ID and proofs they have, action, details, the app's request number, question ID | Name, email, card or bank numbers |
@@ -204,7 +207,7 @@ server SDK for their language, they use the documented web requests.
 | Where | Holds | Who can reach it | Kept (Q6) |
 |---|---|---|---|
 | Redis | Live sessions and features, active bans, request counters, records waiting for Postgres | Engine | 30 minutes; bans until they end |
-| Redis, copies | App keys (only a hash) and settings | Engine | Refreshed every minute; used up to an hour if Postgres is down |
+| Redis, copies | App keys (only a hash) and settings | Engine | Refreshed every minute; used up to an hour if Postgres is down (both assumptions) |
 | Postgres `engine` | Apps, keys (only a hash), settings, profiles, models, bans, audit records | Engine. Dashboard reads audit records | 90 days for records and unused profiles |
 | Postgres `engine`, behaviour (M4) | Timing features per session, to find copies of earlier sessions and build profiles. No characters | Engine only | 30 days |
 | Postgres `auditor` | Cases, verdicts, review steps, policies | Auditor. Dashboard reads | 90 days |

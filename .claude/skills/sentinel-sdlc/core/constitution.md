@@ -53,9 +53,10 @@ Source: `sdlc.md` step 7, D-024, D-027.
 - `v2.1` stays exactly as imported, so it can always be measured.
 
 ### VI. Privacy, and a public repository
-Source: D-012, D-026, `CLAUDE.md` hard rules.
+Source: D-012, D-026, D-042, `CLAUDE.md` hard rules.
 
 - Telemetry holds timing and key categories, never the characters typed. It expires, and a profile can be deleted.
+  One exception (D-042): characters that match Sentinel's own challenge sentence may be sent. They are checked, never stored.
 - Test data is made up or recorded with consent. The demo app never uses a real company's name, branding or look.
 - Secrets come from the environment. They are never committed, printed, logged or shown to a model.
 - **This repository is public, and a push cannot be taken back.** Write every file, commit, issue and PR for strangers to
@@ -132,4 +133,4 @@ A rule that matters should move from the last row to a script when one can check
 Adapted from the constitution of the developer's OpsAgent project, whose structure follows GitHub Spec Kit (MIT,
 `SPEC-KIT-LICENSE`).
 
-**Version**: 1.0.0 | **Date**: 2026-12-27
+**Version**: 1.1.0 | **Date**: 2026-12-27

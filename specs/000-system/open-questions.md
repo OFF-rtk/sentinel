@@ -1,7 +1,8 @@
 # The developer's questions, with the answers
 
 What no decision or code settled. **All ten are answered by developer, 2026-12-27, as recommended** (passed on by the
-coordinator). The [spec](spec.md) and the [design](../../docs/architecture/system-design.md) follow the answers; each is a
+coordinator). On the same day they confirmed four more points: the characters of the challenge sentence (D-042), the device
+and the second proof (Q2, Q3), and the copy of the recordings (Q6). The [spec](spec.md) and the [design](../../docs/architecture/system-design.md) follow the answers; each is a
 decision in [decisions.md](../../.claude/decisions.md). The options that were not chosen stay here, with their consequences.
 
 Lines marked *Agent assumption* were not part of the answer, most of them because the review of PR 12 brought them up
@@ -31,15 +32,17 @@ developers has to be able to grow: app keys, settings per action, a test mode, v
 ## Q2: The extra check
 - **Answer**: both. The typing challenge is what makes Sentinel different. The app's own proof is the way through for
   people who can't type the sentence, for touch screens, and for owners Sentinel doesn't know yet.
-- *Agent assumption*: the typing challenge shows that someone types *now*, not *who*. So before money moves only the app's
-  own proof counts, at least until M4 shows more.
+- **Confirmed by developer**: before money moves only the app's own proof counts, at least until M4. The typing challenge
+  shows that someone types *now*, not *who*. For the payouts app, the proof is the authenticator code (Q8).
+- **Confirmed by developer**: the browser may send the characters that match Sentinel's own sentence. They are checked and
+  never stored (D-042).
 - **If only the typing challenge**: new and disabled users have no way through, and the 5% limit gets harder.
 - **If only the app's own**: simpler, but Sentinel loses its strongest moment to compare someone with the owner, and every
   app must bring a second factor.
 
 ## Q3: What a block stops
 - **Answer**: the session ends. Until the ban runs out, the account's sensitive actions need the app's own second
-  proof, and the device is one more reason to be strict.
+  proof. The device is treated more strictly, not blocked (**confirmed by developer**).
 - **What that means**: a device is only what a browser shows, and clearing the browser gives a new one. So an attacker *can*
   start again. What protects the money is the second proof on the account, so this answer is only as good as Q8.
 - **If the device is refused too**: little gained, for the reason above, and people who share a computer pay for it.
@@ -69,9 +72,9 @@ D-027 says "genuine users". With 5 to 10 volunteers, one challenged person is al
 - **Small samples cut both ways**: if 2% are really challenged, 60 sessions still have only a 30% chance of showing none.
   Showing "below 5%" at 2% takes about 200 sessions.
 - **Per session is looser than per person**: at 5% per session, someone with 20 sessions has about a 64% chance of being
-  challenged at least once. So the report also says how many *people* were ever challenged.
-- *Agent assumption*, what counts: a stricter account because of a ban counts, it bothers a genuine user. A check caused by an outage is
-  shown apart: it measures uptime, not detection.
+  challenged at least once. *Agent assumption*: the report also says how many *people* were ever challenged.
+- *Agent assumption*, what counts: a stricter account because of a ban counts, it bothers a genuine user. A check caused
+  by an outage is shown apart: it measures uptime, not detection.
 - **If per action**: looks better, because one person does many harmless actions.
 - **If per user**: closest to the words of D-027, but needs hundreds of people.
 - **Consequence**: 0.5% probably can't be *shown* in M3 with volunteers alone. It stays a target, and the report says so.
@@ -89,13 +92,13 @@ Answered by developer, as recommended:
 - **Answer for recordings**: never in this public repo, because the way people type can identify them. Bot runs and
   results are public. So checks on GitHub replay bot runs, and the human part runs on your laptop before a detection change
   merges; its numbers go in the PR.
-- *Agent assumption*: whatever is made from a recording is private too. Level L4 replays a real person, so it counts as
-  human and GitHub replays L0 to L3 only. The recordings are encrypted, with one encrypted copy elsewhere, so a broken disk
-  doesn't end the comparison.
+- **Confirmed by developer**: one encrypted copy may be kept outside the laptop, so a broken disk doesn't end the comparison.
+- *Agent assumption*: the files on the laptop are encrypted too. Whatever is made from a recording is as private: level L4
+  replays a real person, so it counts as human and GitHub replays L0 to L3 only.
 - **If learned profiles also go after 30 days**: someone who logs in monthly is always a stranger.
 - **If recordings are published**: anyone could repeat the numbers and every check runs on GitHub, but it needs a much
   stronger consent and can't be undone.
-- **If someone withdraws**: their recording is deleted and the versions are measured again without it.
+- **If someone withdraws**: their recording is deleted, the copy too, and the versions are measured again without it.
 
 ## Q7: Who the analysts are
 - **Answer**: an analyst belongs to one or more apps and sees only those. The platform admin can see all, and every
