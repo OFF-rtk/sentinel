@@ -71,6 +71,8 @@ services:
       - "127.0.0.1:8100:8000"
     volumes:
       - ./engine/assets:/app/assets:ro,z # the location file, when you have it (engine/assets/README.md)
+    # A stopped database has no address. With this, Docker says so in about 2 seconds per call instead of 8.
+    dns_opt: ["timeout:1", "attempts:1"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 2s

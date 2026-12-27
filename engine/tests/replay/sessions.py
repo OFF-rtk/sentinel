@@ -147,7 +147,7 @@ def all_sessions():
 
     # A trained account taken over by a bot, then from a new device, then from another country.
     s = Session("takeover-bot", "person", at)
-    for _ in range(5):
+    for _ in range(9):  # long enough for scores on both sides of the 0.50 limit
         s.stream("keyboard", _typing(rng, 60, 50, 50, 0)).evaluate()
     add(s)
     add(Session("new-device", "person", at + 400, device="stranger").stream("keyboard", key_batches[0]).evaluate())
