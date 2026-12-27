@@ -1,57 +1,69 @@
 # Data Flow Architecture
 
-This document maps the runtime path of a data packet from the user's hand to the final decision code.
+How an event gets from the user's hand to a decision.
 
 ## 1. Telemetry Ingestion
 **File**: `main.py` (FastAPI)
 
 Data enters via `POST /stream/mouse` or `POST /stream/keyboard`.
-*   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) validate types and ranges.
-*   **Anti-Replay**: `batch_id` must exceed the session's high-water mark. Out-of-order delivery within a ≤10 gap is tolerated; gaps >10 trigger a state reset and a +0.5 strike.
-*   **Buffering**: Data is pushed to the Orchestrator which processes it against Redis-backed state.
+*   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check the types, and that
+    `batch_id` is 1 or more.
+*   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
+    A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far.
+*   **State**: the Orchestrator processes each batch against the state in Redis. Events that don't fill a window yet
+    wait there.
 
 ## 2. Feature Extraction
 **File**: `core/processors/`
 
-Raw events (x, y, timestamp) are converted into statistical vectors.
-*   **Keyboard**: Dwell time (key down → up), flight time (key up → next key down), mean/std/min/max per feature window.
-*   **Mouse**: Velocity, acceleration, jerk, angular velocity, curvature across stroke segments.
+*   **Keyboard**: windows of 50 keystrokes, a new one every 5. Per window: mean and standard deviation of the dwell time
+    (key down to key up) and of the flight time (key up to the next key down), and the share of corrections.
+*   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
+    efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
 
 ## 3. Model Scoring
 **File**: `core/models/`
 
 The feature vector is passed to multiple models:
-*   **Physics Check**: `PhysicsMouseModel.score_one()` checks for hard velocity, linearity, and timing limits using tiered detection (Tier 1 hard fails, Tier 2 additive risk, Tier 3 threshold decision).
-*   **Mouse Teleportation**: The Orchestrator counts MOVE events between CLICKs. Fewer than 3 MOVEs before a click indicates cursor teleportation (physically impossible with a real mouse). The ratio of teleported clicks to total clicks becomes a risk signal.
-*   **HST Anomaly**: River Half-Space Trees model (`KeyboardAnomalyModel`) scores the keyboard feature vector against the learned "normal" typing cluster. Persistent per-user in Postgres.
-*   **Identity Verification**: If the user has ≥150 feature windows in their identity model, their personal HST scores the latest 3–5 windows and averages the result.
+*   **Mouse rules**: `PhysicsMouseModel.score_one()` compares a stroke with fixed limits. Tier 1 gives risk 1 at once
+    (such as a long, perfectly straight stroke). Tier 2 adds up smaller signs, and tier 3 gives risk 1 from 0.7 on.
+*   **Clicks without movement**: fewer than 3 MOVE events before a CLICK counts as a jump. From 2 clicks on, the share of
+    such clicks is a risk.
+*   **HST Anomaly**: River Half-Space Trees (`KeyboardAnomalyModel`) score each typing window against what the user's
+    model learned. One per user, in Postgres.
+*   **Identity**: when the user has an identity model and the session has at least 3 typing windows, the model scores the
+    latest 3 to 5 and takes the average. Its confidence grows with what it learned: windows / 150, at most 1.
 
 ## 4. Orchestration
 **File**: `core/orchestrator.py`
 
 The `SentinelOrchestrator` class manages the lifecycle:
 *   Retrieves the current `SessionState` from Redis (optimistic locking via WATCH/MULTI/EXEC).
-*   Computes `NavigatorPolicyEngine` risk (unknown user agent, impossible travel, device mismatch).
+*   Computes `NavigatorPolicyEngine` risk from the context of the request (such as a new device).
 *   Applies keyboard confidence gating (geometric mean of time and count maturity).
-*   Evaluates hard-block priority chain: strikes ≥ 3 → physics violation → navigator BLOCK → identity contradiction → immature identity guard.
+*   Evaluates hard-block priority chain: strikes ≥ 3 → mouse rule → navigator BLOCK → identity contradiction → immature identity guard (a CHALLENGE).
 *   Fuses remaining signals using Weighted SUM (keyboard + mouse + navigator + identity, clamped to [0.0, 1.0]).
 *   Updates trust score using the linear delta stabilizer.
 
 ## 5. Learning
 **Files**: `persistence/model_store.py`, `core/orchestrator.py`
 
-*   **HST Cold Start**: When <50 feature windows, the model forces CHALLENGE on every action, learns from the typed text (both ALLOW and CHALLENGE decisions), then clears windows so the next action triggers another CHALLENGE.
-*   **HST Post Cold Start**: Only learns during NORMAL mode ALLOW decisions when learning is not suspended.
-*   **Identity**: Only learns when `mode == NORMAL`, `trust ≥ 0.65`, `navigator_risk < 0.50`, `consecutive_allows ≥ 5`, and context has been stable for 30 seconds. Uses retry loop for concurrent safety.
-*   **Time-Delayed Commitment**: Model updates persist immediately via `learn_with_retry()` (optimistic locking). If a session ends in BLOCK, trust is reset but learned data stays — the model is robust because the learning gate prevents bad data from ever reaching it.
+*   **HST, first 50 windows**: an action without new typing windows gets a CHALLENGE instead of an ALLOW. The model learns
+    the session's windows after an ALLOW and after a CHALLENGE, in any mode. The windows are cleared after an ALLOW, so
+    the next action needs new typing.
+*   **HST after that**: learns only after an ALLOW in NORMAL mode.
+*   **Identity**: learns only after an ALLOW with `mode == NORMAL`, `trust ≥ 0.65`, `navigator_risk < 0.50`,
+    `consecutive_allows ≥ 5`, and a context that has been stable for 30 seconds.
+*   After an ALLOW, neither learns while learning is suspended ([learning-safety.md](learning-safety.md)).
+*   **Saving**: at once, with `learn_with_retry()`. A later BLOCK in the same session does not undo what was learned.
 
 ## 6. Decision Output
 
 When `POST /evaluate` is called:
-1.  Retrieve session state (keyboard score, mouse score, trust score) from Redis.
+1.  A banned user gets BLOCK at once, and an unknown session CHALLENGE with risk 0.5. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.
-4.  Apply TOFU (Trust On First Use) — first session gets navigator risk zeroed.
+4.  Apply TOFU (Trust On First Use): a new device of a user without a remembered context adds no risk.
 5.  Apply keyboard confidence gating (geometric mean).
 6.  Check hard-block priority chain.
 7.  Apply Weighted SUM Fusion across all four components.
@@ -61,11 +73,14 @@ When `POST /evaluate` is called:
     |-----------|---------------|---------------------|--------------|
     | NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85  | risk ≥ 0.85  |
     | CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75  | risk ≥ 0.75  |
-    | TRUSTED   | risk < 0.60   | 0.60 ≤ risk < 0.92  | risk ≥ 0.92  |
+    | Trusted*  | risk < 0.60   | 0.60 ≤ risk < 0.92  | risk ≥ 0.92  |
+
+    *Trusted is not a mode: in either mode, a session with a trust score of 0.75 or more uses these limits.
 
 9.  Apply HST cold start override (force CHALLENGE if <50 windows and no fresh typing data).
 10. Update trust score, strikes, and mode.
 11. Trigger selective learning (HST and identity) if conditions are met.
 12. Write structured audit log to the Postgres table `engine.audit_logs`.
 13. On BLOCK: set provisional 5-minute ban in Redis.
-14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE", "anomaly_vectors": [...] }`
+14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
+    The anomaly vectors are only in the audit log.

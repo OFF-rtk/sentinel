@@ -1,6 +1,7 @@
 # Sentinel Client Middleware Integration Guide
 
-> **Purpose**: This guide provides client developers with everything needed to integrate their application with the Sentinel behavioral biometrics API for continuous authentication.
+> **Purpose**: How an app sends typing and mouse events to the engine, asks for a decision and acts on it.
+> The code here is an example to start from, not a tested library. A tested SDK replaces this guide in M2.
 
 ## Table of Contents
 1. [Architecture Overview](#1-architecture-overview)
@@ -42,7 +43,7 @@ Sentinel operates as a **stateless API** that maintains user session state in Re
                                                                ▼
                                         ┌──────────────────────────────────────┐
                                         │           SENTINEL API               │
-                                        │         (Port 8000)                  │
+                                        │         (Port 8100)                  │
                                         └──────────────────────────────────────┘
 ```
 
@@ -85,11 +86,11 @@ sequenceDiagram
 
 | Principle | Description |
 |-----------|-------------|
-| **Async Streaming** | Stream endpoints return 204 immediately, never block |
+| **Async Streaming** | Stream endpoints never return a decision, so the page does not wait for them |
 | **Sync Evaluation** | Evaluate endpoint returns decision synchronously |
 | **Session Isolation** | Each session_id is independent; user_id links identity |
-| **Anti-Replay** | batch_id must be strictly sequential per session |
-| **Rate Limiting** | 20 batches/sec for streaming, 10 evals/sec |
+| **Anti-Replay** | batch_id must rise within a session, for keyboard and mouse separately |
+| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session |
 
 ---
 
@@ -168,7 +169,7 @@ document.addEventListener('click', (e) => {
 
 ### Base URL
 ```
-http://<sentinel-host>:8000
+http://<sentinel-host>:8100
 ```
 
 ### 4.1 Health Check
@@ -283,7 +284,8 @@ Content-Type: application/json
 {
   "decision": "ALLOW",
   "risk": 0.23,
-  "mode": "NORMAL"
+  "mode": "NORMAL",
+  "ban_expires_in_seconds": null
 }
 ```
 
@@ -314,7 +316,7 @@ Content-Type: application/json
 |-------|------|----------|-------------|
 | `session_id` | string | ✅ | Unique session identifier (UUID) |
 | `user_id` | string | ✅ | Authenticated user identifier |
-| `batch_id` | int | ✅ | Sequential batch number (≥ 1) |
+| `batch_id` | int | ✅ | Batch number, 1 or more, higher than the last one |
 | `events` | array | ✅ | Array of keyboard or mouse events |
 
 ### 5.4 Evaluate Payload
@@ -355,7 +357,8 @@ Content-Type: application/json
 |-------|------|-------------|
 | `decision` | enum | `"ALLOW"`, `"CHALLENGE"`, or `"BLOCK"` |
 | `risk` | float | Risk score 0.0 (safe) to 1.0 (high risk) |
-| `mode` | string | Session mode: `"NORMAL"` or `"CHALLENGE"` |
+| `mode` | string | Session mode: `"NORMAL"` or `"CHALLENGE"`; `"BANNED"` for a user with an active ban |
+| `ban_expires_in_seconds` | int or null | Seconds until the ban ends; null without a ban |
 
 ---
 
@@ -366,8 +369,9 @@ Content-Type: application/json
 ```javascript
 class SentinelMiddleware {
     constructor(config) {
-        this.baseUrl = config.sentinelUrl || 'http://localhost:8000';
+        this.baseUrl = config.sentinelUrl || 'http://127.0.0.1:8100';
         this.sessionId = this.generateSessionId();
+        this.sessionStartTime = Date.now();
         this.userId = config.userId;
         this.keyboardBatchId = 0;
         this.mouseBatchId = 0;
@@ -383,9 +387,7 @@ class SentinelMiddleware {
     }
     
     startCollection() {
-        // Attach event listeners
-        this.attachKeyboardListeners();
-        this.attachMouseListeners();
+        // Your listeners from section 3, filling this.keyboardBuffer and this.mouseBuffer
         
         // Start flush timer
         setInterval(() => this.flushBuffers(), this.flushInterval);
@@ -422,6 +424,8 @@ class SentinelMiddleware {
         }
     }
     
+    // flushMouse() is the same, with mouseBuffer, mouseBatchId and /stream/mouse
+
     async evaluate(actionContext) {
         const response = await fetch(`${this.baseUrl}/evaluate`, {
             method: 'POST',
@@ -493,11 +497,11 @@ async function handleSensitiveAction(actionContext) {
 |------|---------|--------|
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
-| `400` | Bad Request | Fix payload (schema error, replay) |
+| `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
 | `422` | Validation Error | Fix payload (missing/invalid fields) |
 | `429` | Rate Limited | Reduce request frequency |
 | `500` | Server Error | Retry with backoff |
-| `503` | Service Unavailable | Sentinel down, fail-safe to CHALLENGE |
+| No answer | Sentinel is down | Decide yourself, see below |
 
 ### Retry Strategy
 
@@ -554,15 +558,15 @@ async function evaluateWithFailsafe(actionContext) {
 
 ### 8.1 Anti-Replay Protection
 
-The `batch_id` must be **strictly sequential** for each session:
+The `batch_id` must **rise** for each session, for keyboard and mouse separately:
 
 ```
 batch_id: 1 → 2 → 3 → 4 → ...
 ```
 
 - Sending `batch_id: 3` after `batch_id: 5` returns `400 Bad Request`
-- Small gaps (up to 3) are tolerated but log warnings
-- Large gaps reset internal state
+- Gaps of up to 10 are accepted
+- A larger gap clears the typing or mouse state collected so far
 
 ### 8.2 Session Isolation
 
@@ -574,8 +578,7 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 | Endpoint | Limit | Scope |
 |----------|-------|-------|
-| `/stream/keyboard` | 20/sec | Per session |
-| `/stream/mouse` | 20/sec | Per session |
+| `/stream/keyboard` and `/stream/mouse` together | 20/sec | Per session |
 | `/evaluate` | 10/sec | Per session |
 
 ### 8.4 Data Minimization
@@ -631,6 +634,8 @@ class SentinelClient {
         document.addEventListener('click', (e) => this.onMouse(e, 'CLICK'));
     }
     
+    // Left out: onKey() and onMouse() fill the batches, startFlushing() sends them (section 6.1)
+
     async evaluate(action: ActionContext): Promise<EvaluateResponse> {
         const resp = await fetch(`${this.config.sentinelUrl}/evaluate`, {
             method: 'POST',
@@ -727,10 +732,10 @@ class SentinelClient:
 
 ```bash
 # 1. Check health
-curl http://localhost:8000/health
+curl http://127.0.0.1:8100/health
 
 # 2. Send keyboard stream
-curl -X POST http://localhost:8000/stream/keyboard \
+curl -X POST http://127.0.0.1:8100/stream/keyboard \
   -H "Content-Type: application/json" \
   -d '{
     "session_id": "test-123",
@@ -744,7 +749,7 @@ curl -X POST http://localhost:8000/stream/keyboard \
 # Expected: 204 No Content
 
 # 3. Evaluate
-curl -X POST http://localhost:8000/evaluate \
+curl -X POST http://127.0.0.1:8100/evaluate \
   -H "Content-Type: application/json" \
   -d '{
     "session_id": "test-123",
@@ -764,7 +769,7 @@ curl -X POST http://localhost:8000/evaluate \
     "mfa_status": "verified",
     "session_start_time": 1707244800000
   }' | jq .
-# Expected: {"decision": "CHALLENGE", "risk": 0.5, "mode": "NORMAL"}
+# Expected: "decision": "CHALLENGE", because nothing was typed long enough to learn from
 ```
 
 ### 10.2 Integration Test Checklist
@@ -774,21 +779,17 @@ curl -X POST http://localhost:8000/evaluate \
 | Health check | 200 with version |
 | Valid keyboard stream | 204 No Content |
 | Valid mouse stream | 204 No Content |
-| Evaluate cold session | CHALLENGE with risk ~0.5 |
+| Evaluate a session without any batch | CHALLENGE with risk 0.5 |
+| Evaluate with a few keys typed | CHALLENGE, risk near 0 |
 | Invalid batch_id (replay) | 400 Bad Request |
 | Missing required field | 422 Unprocessable Entity |
 | Rate limit exceeded | 429 Too Many Requests |
-| Evaluate after warm-up | ALLOW with risk < 0.5 |
+| Evaluate after enough typing (at least 50 keystrokes since the last ALLOW) | ALLOW when the risk is under 0.5 |
 
 ### 10.3 Load Testing
 
-```bash
-# Use hey or wrk for load testing
-hey -n 1000 -c 50 -m POST \
-  -H "Content-Type: application/json" \
-  -d '{"session_id":"load-test","user_id":"user","batch_id":1,"events":[]}' \
-  http://localhost:8000/stream/keyboard
-```
+No load test exists yet; it comes with M5. Sending the same request many times only shows the limits: each batch needs a
+`batch_id` of its own, and one session may send 20 a second.
 
 ---
 
@@ -798,21 +799,22 @@ hey -n 1000 -c 50 -m POST \
 |------|-------|-----------|-------|
 | NORMAL | risk < 0.50 | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
 | CHALLENGE | risk < 0.40 | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| TRUSTED | risk < 0.60 | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Trust score 0.75 or more, either mode | risk < 0.60 | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
 
 ## Appendix B: Warm-Up Requirements
 
-For Sentinel to accurately assess risk, the session needs sufficient behavioral data:
+Below these numbers a signal counts only partly, and new users get a CHALLENGE:
 
-| Metric | Minimum | Description |
+| Metric | Needed | Description |
 |--------|---------|-------------|
-| Keyboard windows | 15 | Completed typing windows |
-| Keyboard duration | 20 seconds | Time since first window |
-| Identity samples | 150 | For per-user identity verification |
+| Typing windows learned for this user | 50 | Until then, an action without new typing gets a CHALLENGE |
+| Typing windows in the session | 15 | For the typing risk to count fully |
+| Time since the first typing window | 20 seconds | For the typing risk to count fully |
+| Typing windows learned by the identity model | 150 | For the identity risk to count fully |
 
-Until these thresholds are met, confidence is reduced and CHALLENGE is more likely.
+A window is 50 keystrokes; after the first, a new one is ready every 5.
 
-## Appendix C: Contact & Support
+## Appendix C: API reference
 
-- **API Documentation**: `http://<sentinel-host>:8000/docs`
-- **OpenAPI Spec**: `http://<sentinel-host>:8000/openapi.json`
+- **API Documentation**: `http://<sentinel-host>:8100/docs`
+- **OpenAPI Spec**: `http://<sentinel-host>:8100/openapi.json`

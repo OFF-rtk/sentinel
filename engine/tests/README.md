@@ -5,6 +5,9 @@
 ## Quick Reference
 
 ```bash
+# From engine/, with its virtual environment active: source .venv/bin/activate
+# (made as engine/README.md says)
+
 # Run all tests
 pytest
 
@@ -43,6 +46,7 @@ tests/
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_location_file.py    # With and without the location file
+├── test_version.py          # One version number, in the code and the docs
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)
 ```

@@ -1,28 +1,35 @@
 # What is Sentinel?
 
-Sentinel is a **continuous authentication system** that builds trust through behavior, not just credentials.
+Sentinel checks during the whole session whether the person at the keyboard still behaves like the account's owner, or
+like a person at all. It adds to a password or a code; it doesn't replace them.
+
+**Nothing here is measured yet.** This page says what Sentinel is meant to do and how. Results come from the baseline
+([plan](../../docs/remaster-plan.md)).
 
 ## The Problem
-Sentinel operates entirely server-side and does not require invasive client permissions.
-Traditional security relies on "gates"—passwords, 2FA codes, or CAPTCHAs. Once a user passes the gate, they are trusted until their session expires. This leaves a massive vulnerability: **session hijacking**. If an attacker steals a cookie or a token, they *become* the user.
+Passwords, codes and CAPTCHAs are gates. After the gate, a user is trusted until the session ends. Whoever steals the
+session, or logs in with a stolen password, is trusted just as long.
 
-Sentinel solves this by constantly verifying *who* is behind the keyboard and mouse, throughout the entire session.
+## How It Works
+The app sends the engine the times of key presses, mouse positions and clicks. Before a sensitive action it asks for a
+decision, and enforces the answer itself.
 
-## How It Works: The Trust Lifecycle
+1. **Start**: the engine knows nothing about this session. Until it has learned 50 typing windows of a user, it answers
+   CHALLENGE to every action that has no new typing, and learns from what is typed then.
+2. **In between**: low risk raises trust a little each time, high risk lowers it.
+3. **Trusted session**: from a trust score of 0.75 on, typing counts less and the limits are wider. One very strong
+   mismatch with the learned typing, or a block, sets trust back to zero.
 
-Sentinel does not just look for "bad" actions; it looks for *your* actions.
-
-1.  **Cold Start (Unverified)**: When a session begins, Sentinel knows nothing. Trust is zero. The system aggressively monitors for obvious bot-like behavior (superhuman typing speeds, perfect straight-line mouse movements).
-2.  **Trust Formation**: As the user interacts naturally, Sentinel builds a behavioral profile. If the behavior matches humanity (and eventually, the user's specific history), trust scores rise.
-3.  **Mature Session (Trusted)**: Once trust crosses a high threshold, the user is "verified." Sentinel steps back, reducing friction. However, any sudden anomaly (a script takes over, or a different person sits down) causes trust to decay rapidly, triggering a challenge or block.
+Modes, weights and limits: [decision-engine.md](decision-engine.md).
 
 ## How Sentinel is Different
 
-### vs. reCAPTCHA
-reCAPTCHA is a "test"—it interrupts the user and asks them to prove they are human *right now*. Sentinel is **invisible**. It runs in the background, analyzing the stream of events (mouse moves, key presses) that the user is *already doing*.
+### vs. a CAPTCHA
+A CAPTCHA is a test the user has to do. Sentinel uses what the user types and does anyway, and asks for something extra
+only when it answers CHALLENGE. New users get those challenges until their typing is learned.
 
 ### vs. Device Fingerprinting
-Fingerprinting tracks *machines* (browser version, screen resolution, IP). Sentinel tracks *behavior*. A hacker can steal your laptop (matching the fingerprint), but they cannot steal the way you type or move your mouse.
+A fingerprint describes the machine. Sentinel looks at behaviour, and uses the device only as one more signal.
 
-### vs. Static ML Risk Scores
-Many fraud tools give a single score at login (e.g., "Risk: Low"). Sentinel produces a **time-variant risk score**. It evolves every second. A session can start safe and turn dangerous in an instant if behavior changes.
+### vs. One Score at Login
+Sentinel computes a new risk for each action, so a session that started well can still be stopped later.

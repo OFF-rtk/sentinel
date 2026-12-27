@@ -1,7 +1,7 @@
 # System Specification: Sentinel
 
 **Milestone**: M0 Foundation (issue 7); covers M1 to M5 | **Base commit**: `7eb07b4` | **Created**: 2026-12-27
-**Status**: Draft, waits for the developer's approval
+**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it
 **Input**: decisions D-001 to D-030, the [remaster plan](../../docs/remaster-plan.md), the
 [case study](../../docs/case-study-draftkings-2022.md), and the
 [earlier planning](../../docs/history/v2-planning/README.md) ([what changed from it](changes-from-v2.md))
@@ -90,7 +90,8 @@ Why: this is how the 2022 attack began. Shown by: attack phase A in M3, B and C 
 Why: this is where the money left. Shown by: attack phase D.
 1. **Given** a session unlike the account's owner, **when** it adds a payout method, changes the email or withdraws,
    **then** it must pass a step-up first.
-2. **Given** a step-up before money moves, **then** passing it needs something the password alone does not give (Q8).
+2. **Given** a step-up before money moves, or before a payout method or the account email changes, **then** passing it
+   needs something the password alone does not give (Q8, D-043). Several such changes made together need it once.
 3. **Given** a decision for one action, **then** it works once, and never for another action, amount or destination.
 4. **Given** a blocked session, **then** the session ends, and the account's sensitive actions need the app's own second
    proof until the ban ends (Q3). The owner can still use the account with that proof.
@@ -190,7 +191,8 @@ nothing about how the parts behave before that. What M1 changes is in M1's own s
 - **FR-011** (M4) One signal alone may block only if it shows the behaviour data can't be genuine. All other signals add up.
   Lost or late data is not such a signal.
 - **FR-012** (M2a) A challenge can be met with Sentinel's typing challenge or the app's own second proof (Q2). The typing
-  challenge shows that someone types *now*, not *who*. So before money moves, only the app's own proof counts.
+  challenge shows that someone types *now*, not *who*. So before money moves, and before a payout method or the account
+  email changes, only the app's own proof counts (D-043).
 - **FR-034** (M4) Where Sentinel knows the owner well, the typing challenge can also vouch for them, if the numbers allow it.
 - **FR-013** (M2a) Every decision records its evidence, reasons, and the versions of engine, models and settings.
 - **FR-014** (M4) Sentinel learns a user's behaviour only from verified sessions, and can go back to an earlier version.
@@ -266,6 +268,8 @@ server starts every session; a fixed-rule review with an AI explainer; models tr
 schema and login per service; 250 sessions at once as the load target.
 
 Agent assumptions, to overturn if wrong:
+- One code covers exactly the changes shown together and sent as one batch, not everything done in the next few minutes.
+  Each change is still decided and used once (US3.2, D-043). The M2b spec works out the details.
 - An account without the second proof can look, but not move money or change where it goes. Setting the proof up later or
   replacing it starts the cooling-off period and sends the owner a message (US3.5, FR-035).
 - What is made from a volunteer's recording is as private as the recording (US8.5).

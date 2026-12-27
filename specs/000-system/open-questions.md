@@ -36,6 +36,9 @@ developers has to be able to grow: app keys, settings per action, a test mode, v
   shows that someone types *now*, not *who*. For the payouts app, the proof is the authenticator code (Q8).
 - **Confirmed by developer**: the browser may send the characters that match Sentinel's own sentence. They are checked and
   never stored (D-042).
+- **Added by developer**, 2026-12-27 (D-043): only the app's own proof counts for adding or changing a payout method and for
+  changing the account email, too. Someone who makes several of these changes together gives the proof once. *Agent assumption*: together
+  means shown together and sent as one batch, not everything done in the next few minutes.
 - **If only the typing challenge**: new and disabled users have no way through, and the 5% limit gets harder.
 - **If only the app's own**: simpler, but Sentinel loses its strongest moment to compare someone with the owner, and every
   app must bring a second factor.
@@ -111,6 +114,7 @@ Answered by developer, as recommended:
 Q2, Q3 and Q4 all lean on "the app's own second proof", so the payouts app must have one.
 - **Answer**: a one-time code from an authenticator app, set up when the account is made. It needs no outside service,
   works on any phone, and a stolen password doesn't give it. Passkeys later (D-019).
+- **Added by developer** (D-043): this code also protects the payout method and the account email, see Q2.
 - *Agent assumption*: an account without one can look, but not move money or change where it goes. Setting it up later, or replacing it,
   starts the 24-hour wait and sends the owner a message: a thief could try the same.
 - **If passkeys now**: stronger, because a fake page can't collect it, but more work, and harder for the attack bots to test.

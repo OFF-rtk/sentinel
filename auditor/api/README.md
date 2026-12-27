@@ -1,16 +1,20 @@
 # Sentinel Auditor API
 
-**An Agentic RAG Security Platform for Behavioral Authentication Auditing**
+**Reviews what the engine decided: policy search, then a verdict by language models**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.127-009688?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)](https://python.org)
-[![Redis](https://img.shields.io/badge/Redis-7.1-DC382D?logo=redis)](https://redis.io)
+[![Redis](https://img.shields.io/badge/Redis-8-DC382D?logo=redis)](https://redis.io)
 [![LangChain](https://img.shields.io/badge/LangChain-1.2-1C3C3C)](https://langchain.com)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)](https://docker.com)
 
-## Problem Statement
+## What It Is For
 
-Traditional fraud detection relies on static rules (e.g., "block > $10k") that generate high false positives. Sentinel Auditor replaces regex with reasoning. It utilizes a hierarchical LLM architecture—routing routine checks to fast models (Llama 8B) and escalating complex edge cases to reasoning models (Llama 70B)—to detect anomalies based on your organization's dynamic semantic policies.
+A fixed rule such as "block above $10k" knows nothing about the case. The auditor looks up the policies that fit a flagged
+record and lets a language model judge it: a small model first (Llama 3.1 8B), and a larger one (Llama 3.3 70B) when
+the small one is less than 90% sure of itself.
+
+**How good the verdicts are is not measured yet.** That comes with M4 ([plan](../../docs/remaster-plan.md)).
 
 ## System Architecture
 
@@ -74,13 +78,13 @@ flowchart LR
 
 ### Agent Pipeline
 
-| Component | Tech / Model | Role | Architecture Win |
-|-----------|--------------|------|------------------|
-| **Triage** | Llama 3.1 8B (Groq) | Extracts search vectors from raw logs & filters noise. | **Ultra-Low Latency**: <200ms inference via Groq LPU allows near real-time scoring. |
-| **Intel** | MiniLM (Local) | Performs semantic search against policy database via pgvector. | **Privacy & Speed**: Embeddings generated locally within the container; no external API calls. |
-| **Judge** | Llama 3.1 8B (Groq) | Makes initial ALLOW/BLOCK decisions based on policies. | **Cost Efficiency**: Handles 90% of traffic using a smaller, cheaper model. |
-| **CISO** | Llama 3.3 70B (Groq) | Escalation path when Judge confidence is <90%. | **High Fidelity**: Reserves expensive SOTA reasoning only for complex edge cases. |
-| **Enforcer**| Redis | Strike escalation, blacklisting, and false-positive pardons. Provisional bans (5 min, set by Sentinel ML) are escalated to confirmed bans (1h for strikes 1–2, 24h for strike 3+) with a 7-day strike window. | **Distributed State**: Shared `blacklist:{user_id}` and `global_strikes:{user_id}` keys are shared with the engine through one Redis. |
+| Component | Tech / Model | Role |
+|-----------|--------------|------|
+| **Triage** | Llama 3.1 8B (Groq) | A risk below 0.5 without anomalies ends here, without a model. For the rest the model makes search terms. |
+| **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
+| **Judge** | Llama 3.1 8B (Groq) | The first verdict, ALLOW or BLOCK, with the policies found. |
+| **CISO** | Llama 3.3 70B (Groq) | The final verdict, when the Judge's own confidence is below 90%. |
+| **Enforcer**| Redis | Turns the engine's provisional ban (5 minutes) into a confirmed one: 1 hour for strikes 1–2, 24 hours from strike 3, counted over 7 days. Lifts it when the verdict is ALLOW. |
 
 ## Core Features
 
@@ -94,17 +98,17 @@ flowchart LR
 - Nothing outside the database can start a review: the HTTP API has only a health check.
 
 ### Enforcement & Strike System
-- **Provisional → Confirmed ban pipeline**: Sentinel ML sets a 5-minute provisional ban on BLOCK. The auditor's agent pipeline then reviews the audit record. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
+- **Provisional → Confirmed ban pipeline**: the engine sets a 5-minute provisional ban on BLOCK. The auditor's agent pipeline then reviews the audit record. If it confirms BLOCK, the Enforcer escalates to a confirmed ban that overwrites the provisional TTL.
 - **Strike escalation**: Strikes 1–2 → 1-hour ban (TTL 3600s). Strike 3+ → 24-hour ban (TTL 86400s). Strike counter persists for 7 days.
 - **False-positive pardons**: If the Judge/CISO overrides a BLOCK to ALLOW, the Enforcer deletes the `blacklist:{user_id}` key and optionally sends a pardon email via SMTP.
-- **Rate limiting**: Redis-backed sliding window (5 requests/60s per user, prefixed `auditor:rate_limit:`).
-- **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both Sentinel ML and the Auditor read/write the same ban state in one Redis.
+- **Rate limiting**: 5 reviews per user in a window of 60 seconds that starts with the first one (Redis key `auditor:rate_limit:`).
+- **Shared keyspace**: `blacklist:*` and `global_strikes:*` keys are global (no prefix) so both the engine and the Auditor read/write the same ban state in one Redis.
 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
 - The policies are in `agents/policies.py`. At every start the auditor makes `auditor.documents` match them
 - pgvector search: per search term, the nearest policy with a cosine similarity over 0.3
-- Policy grounding prevents hallucinated decisions
+- The models are told to judge only by the policies found
 
 ### Resilience Patterns
 - Graceful degradation when Redis is offline
@@ -114,12 +118,12 @@ flowchart LR
 - After an error, such as a database that is away, the worker waits 5 seconds and goes on
 
 ### Real-time Tracing
-- Every agent thought is added to `auditor.agent_traces`
+- Every step of a review is added to `auditor.agent_traces`
 - The dashboard asks its own server for new steps every 2 seconds
 - Full investigation replay from stored trace history
 
 ### Structured JSON Logging
-Every agent decision is persisted as a structured trace record. No dashboard required to audit decisions:
+Every agent decision is persisted as a structured trace record. The dashboard is not needed to read them:
 
 ```json
 {
@@ -129,12 +133,12 @@ Every agent decision is persisted as a structured trace record. No dashboard req
   "output": {
     "verdict": "BLOCK",
     "confidence": 94,
-    "reasoning": "Policy FIN-07 prohibits transfers to sanctioned regions."
+    "reason": "Policy FIN-07 prohibits transfers to sanctioned regions."
   }
 }
 ```
 
-Query the `agent_traces` table directly for compliance audits, SIEM integration, or custom reporting pipelines.
+They are rows in `auditor.agent_traces`, so any tool that reads Postgres can use them.
 
 ## Project Structure
 
@@ -163,13 +167,15 @@ It starts with the rest of the stack: [the README at the top](../../README.md). 
 own Groq key in `.env` as `GROQ_API_KEY` and run `docker compose up --wait` again. The records are then sent to Groq.
 
 ### Tests
-They need the stack's Postgres and Redis, and use a database of their own. Python 3.13:
+They need the stack's Postgres and Redis, and use a database of their own. With [uv](https://docs.astral.sh/uv/)
+installed:
 
 ```bash
 cd auditor/api
-python3.13 -m venv venv && source venv/bin/activate
-pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
-pip install -r requirements.dev.txt
+uv python install 3.13   # once
+uv venv --python 3.13 venv && source venv/bin/activate
+uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu   # the small build, without graphics cards
+uv pip install -r requirements.dev.txt
 python -m pytest
 mypy   # the type check; rules in mypy.ini
 ```
@@ -198,7 +204,7 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 ## Technology Stack
 
 - **Runtime**: Python 3.13, FastAPI, Uvicorn
-- **LLM Orchestration**: LangChain, LangGraph
+- **Calls to the language models**: LangChain
 - **Inference**: Groq (Llama 3.1 8B, Llama 3.3 70B)
 - **Embeddings**: HuggingFace Transformers (MiniLM-L6-v2)
 - **Vector Store**: Postgres with the pgvector extension

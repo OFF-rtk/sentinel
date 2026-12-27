@@ -1,11 +1,12 @@
 # Sentinel API Reference
 
-**Base URL**: `http://<sentinel-host>:8000`
+**Base URL**: `http://127.0.0.1:8100` on the local stack (inside its container the engine listens on port 8000)
 **Version**: 2.1.0
 
 ## 1. Biometric Streaming
 
-Used for high-volume, asynchronous ingestion of behavioral data. These endpoints buffer data for the Orchestrator and never return a decision.
+The app sends the events here while the user works. The engine processes each batch before it answers, and never returns
+a decision here.
 
 ### 1.1 Keyboard Stream
 `POST /stream/keyboard`
@@ -41,9 +42,13 @@ Used for high-volume, asynchronous ingestion of behavioral data. These endpoints
 
 **Responses**:
 *   `204 No Content`: Batch accepted.
-*   `400 Bad Request`: Invalid schema or non-sequential `batch_id`.
+*   `400 Bad Request`: `batch_id` is not higher than the last one of the session.
+*   `422 Unprocessable Entity`: a field is missing or has the wrong type.
+*   `429 Too Many Requests`: more than 20 batches in a second for this session, keyboard and mouse together.
+*   `500 Internal Server Error`: the batch could not be processed.
 
-> **Note**: `batch_id` must be strictly sequential per session for anti-replay protection.
+> **Note**: `batch_id` starts at 1 or more and must rise, counted separately for keyboard and mouse. A gap of up to 10 is
+> accepted; a larger one clears the state collected so far.
 
 ---
 
@@ -84,20 +89,30 @@ Used synchronously at decision points (login, payment approval, admin actions).
 {
   "decision": "ALLOW | CHALLENGE | BLOCK",
   "risk": 0.15,
-  "mode": "NORMAL | CHALLENGE",
-  "anomaly_vectors": ["keystroke_anomaly_0.85_confidence_0.40"],
-  "ban_expires_in_seconds": 0
+  "mode": "NORMAL | CHALLENGE | BANNED",
+  "ban_expires_in_seconds": null
 }
 ```
 
+- A user with an active ban gets `BLOCK` with risk 1.0, mode `BANNED`, and the seconds left in `ban_expires_in_seconds`.
+  In every other answer that field is `null`.
+- A `session_id` without any stored batch gets `CHALLENGE` with risk 0.5.
+- The same `eval_id` within 60 seconds is not evaluated again.
+
 **Side Effects**:
 - On `BLOCK`: Sets a provisional 5-minute ban in Redis (`blacklist:{user_id}`).
-- On every call: Writes a structured audit log to the Postgres table `engine.audit_logs`.
+- On every call: Writes a structured audit log to the Postgres table `engine.audit_logs`. The anomaly vectors (why
+  the risk is what it is) are only there, not in the answer.
 
 ## Error Handling
 
-*   **401 Unauthorized**: Missing API key (if configured).
-*   **429 Too Many Requests**: Throttling active.
-*   **503 Service Unavailable**: Redis connection lost — fails safe to CHALLENGE.
+For `/evaluate`:
+
+*   `422 Unprocessable Entity`: a field is missing or has the wrong type.
+*   `429 Too Many Requests`: more than 10 evaluations in a second for this session.
+*   `500 Internal Server Error`: the evaluation failed. The app decides what to do then.
+
+When Redis is away, the engine answers `CHALLENGE` with risk 0.5 after a few seconds
+([architecture.md](architecture.md#when-redis-is-away)).
 
 For full OpenAPI specifications, visit `/docs` on the running API instance.

@@ -126,8 +126,7 @@ The skills say how; this file says what, and wins when they differ. Tests: `test
 
 ### The board
 A GitHub Project of OFF-rtk, every issue on it. Its number is `board_number` in
-`.claude/skills/sentinel-sdlc/config.json`. Until that is set, `board.py` stops with a message, and sessions skip the card
-moves and say so. `board.py check` tells whether the board is set up right.
+`.claude/skills/sentinel-sdlc/config.json` (2, "Sentinel"). `board.py check` tells whether the board is set up right.
 
 | Status | Meaning | Moved there by |
 |---|---|---|

@@ -17,12 +17,12 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `SESSION:{session_id}` | Engine | 30 min after the last use | Mode, strikes, trust score, last batch numbers, last decision |
 | `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows and events not yet in a window |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
-| `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Request counters: 20 stream batches and 10 evaluations a second |
+| `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests per second: 20 stream batches and 10 evaluations a second |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | Marks an evaluation that was already answered |
 | `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing |
 | `blacklist:{user_id}` | Engine (provisional) / Auditor (confirmed) | 5 min / 1 h / 24 h | Why the user is banned |
 | `global_strikes:{user_id}` | Auditor | 7 days | Strike counter |
-| `auditor:rate_limit:{user_id}` | Auditor | 60 s | Sliding window rate limit |
+| `auditor:rate_limit:{user_id}` | Auditor | 60 s | Reviews of this user in a 60-second window |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
 

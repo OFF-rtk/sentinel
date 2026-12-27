@@ -1,4 +1,7 @@
-# Sentinel-ML Known Bugs
+# Engine bugs from before the remaster
+
+Kept as history. New problems are in [docs/journal/problems.md](../docs/journal/problems.md). The entries are as written
+in February 2026, with their old names and line numbers; only the statuses were corrected, on 2026-12-27 (issue 6).
 
 ## BUG-001: HST Model Blob Corruption (Race Condition)
 
@@ -16,8 +19,6 @@ Three-part fix in `persistence/model_store.py`:
 2. **Base64 validation on save** — After encoding, verifies `len(encoded_blob) % 4 == 0` before writing. Aborts save if invalid (safety net).
 
 3. **Base64 integrity check on load** — Before `base64.b64decode`, validates string length divisibility by 4. If corrupted, returns `None` with a clear error log instead of crashing.
-**Severity:** High — causes permanent CHALLENGE fallback for affected users
-**Discovered:** 2026-02-17
 
 ### Symptoms
 
@@ -119,7 +120,7 @@ In the orchestrator or stream handler, ensure only one `learn_with_retry` for `k
 
 ## BUG-002: Identity Learning Catch-22 (Cold Start Deadlock)
 
-**Status:** 🔴 Open
+**Status:** Changed in the code (the guard is gone), effect not proven: no test or number shows it yet (P-003)
 **Severity:** Critical — identity model is never created for any user
 **Discovered:** 2026-02-18
 
@@ -155,7 +156,7 @@ Remove the `cold_start_identity` guard from `_should_learn_identity`. The other 
 
 ## BUG-003: Keyboard HST Score Always 0.0
 
-**Status:** 🔴 Open
+**Status:** Changed in the code (it learns all windows, and forces a CHALLENGE at the start), effect not proven: no test or number shows it yet (P-003)
 **Severity:** High — keyboard biometrics provide zero risk signal
 **Discovered:** 2026-02-18
 

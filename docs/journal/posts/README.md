@@ -22,6 +22,7 @@ Rules (D-006):
 |---|---|---|
 | 001 | [My security project had no numbers](001-no-numbers/post.md) | Draft |
 | 002 | Details held back until fixed (D-026) | Draft |
+| 003 | [My docs were ahead of my code](003-docs-vs-code/post.md) (M0) | Draft |
 
 ## Ideas
 

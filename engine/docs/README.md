@@ -13,7 +13,9 @@ Implementation:
 - [`data-flow.md`](data-flow.md)
 - [`storage.md`](storage.md)
 - [`api.md`](api.md)
+- [`sentinel_middleware.md`](sentinel_middleware.md) — How a client sends events and asks for a decision
 - [`testing.md`](testing.md)
 
-Future:
+Limits and history:
 - [`roadmap.md`](roadmap.md)
+- [`../bugs.md`](../bugs.md) — Bugs found before the remaster

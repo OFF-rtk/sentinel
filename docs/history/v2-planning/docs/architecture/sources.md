@@ -21,7 +21,7 @@ afterwards to back it. Each entry says how firmly it is backed:
 | Schema and role per service (D-011) | Chris Richardson, *Pattern: Database per service*, microservices.io | Known, not re-checked |
 | Traces across all services | OpenTelemetry specification and documentation (opentelemetry.io) | Known, not re-checked |
 | Model registry with versioned models | Common MLOps practice, e.g. the MLflow Model Registry documentation | Known, not re-checked |
-| Three paths separated by latency (D-006) | General practice (keep slow work off the request path); the specific split and the ~6,700 requests/s estimate are ours | Our design |
+| Three paths separated by latency (D-006) | General practice (keep slow work off the request path); the specific split is ours | Our design |
 | Risk tier per action: low fails open, high is held | | Our design |
 
 ## Threats and bot defence

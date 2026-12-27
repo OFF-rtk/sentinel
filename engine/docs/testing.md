@@ -1,7 +1,6 @@
 # Testing Philosophy & Standards
 
-This document defines how Sentinel-ML is tested, what guarantees those tests provide,
-and the invariants that every contributor must maintain.
+How the engine is tested, what the tests show, and what must always hold.
 
 > **This file answers:** "How do I know the system is correctly verified?"
 
@@ -9,14 +8,13 @@ and the invariants that every contributor must maintain.
 
 ## Test Philosophy
 
-Sentinel-ML uses a **three-tier testing strategy**:
+The engine has four kinds of tests:
 
 ### 1. Unit Tests (Fast, Isolated)
 
 - **Scope**: Individual functions, classes, and methods
 - **Dependencies**: None external (no Redis, no Postgres)
 - **Data**: Synthetic fixtures or recorded human data from CSVs
-- **Speed**: < 100ms per test
 - **Purpose**: Verify correctness of business logic in isolation
 
 ```python
@@ -33,7 +31,6 @@ def test_dwell_time_calculation(processor):
 - **Scope**: Multi-component flows (API → Orchestrator → Persistence)
 - **Dependencies**: Real Redis and Postgres from the local stack. The tests make their own database and drop it, use Redis database 15, and refuse any address that is not on this computer
 - **Data**: Unique session IDs with timestamps for isolation
-- **Speed**: < 30s total for the integration suite
 - **Purpose**: Verify the system works end-to-end with real infrastructure
 
 ```python
@@ -57,7 +54,7 @@ def test_keyboard_then_evaluate(client):
 Examples:
 - Risk scores are always in [0.0, 1.0]
 - Dwell times are always positive
-- Physics violations always trigger BLOCK
+- A stroke that breaks a hard mouse rule always scores 1.0
 
 ### 4. Same Decisions as v2.1 (Replay)
 
@@ -73,7 +70,7 @@ Examples:
 
 ## Source → Test Mapping Rules
 
-Every production source file has a corresponding test file following this pattern:
+Test files follow this pattern where they can; the table lists what tests what:
 
 ```
 core/<module>/<file>.py → tests/<module>/test_<file>.py
@@ -92,6 +89,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `core/schemas/outputs.py` | `tests/schemas/test_schemas.py` |
 | `core/orchestrator.py` | `tests/test_orchestrator.py` |
 | `main.py` | `tests/test_api.py` |
+| `core/version.py`, and the version in the docs | `tests/test_version.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
 | `db/`, `compose.yaml`, `scripts/`, `.github/workflows/` (top of the repo) | `tests/stack/` |
@@ -143,7 +141,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 
 ## Test Invariants
 
-These properties **must always hold** and are verified by tests:
+These properties **must always hold**. A test that breaks one of them shows a bug:
 
 ### Risk Scores
 
@@ -153,25 +151,23 @@ assert 0.0 <= result.risk <= 1.0  # Always bounded
 
 ### Decision Thresholds
 
+Without a fixed rule, a trusted session or a cold start, in NORMAL mode (all limits:
+[decision-engine.md](decision-engine.md)):
+
 ```python
-if result.risk >= 0.8:
+if result.risk >= 0.85:
     assert result.decision == SentinelDecision.BLOCK
-elif result.risk >= 0.5:
+elif result.risk >= 0.50:
     assert result.decision == SentinelDecision.CHALLENGE
 else:
     assert result.decision == SentinelDecision.ALLOW
 ```
 
-### Physics Violations
+### Mouse rules
 
 ```python
-# Teleportation (>3000 px/s) → BLOCK
-if velocity > 3000:
-    assert result.decision == SentinelDecision.BLOCK
-
-# Perfect linearity (<0.5px error) → Bot suspected
-if linearity_error < 0.5:
-    assert result.risk > 0.5
+# More than 300 px, and never more than 0.2 px from a straight line
+assert mouse_model.score_one(stroke) == (1.0, ["inhuman_linearity"])
 ```
 
 ### Timing Invariants
@@ -216,11 +212,11 @@ assert result1.risk == result2.risk
 ### Pre-Commit Workflow
 
 ```bash
-# Run before every commit
-pytest tests/ -v -x --tb=short
+# From engine/, with the stack running. Before every commit:
+.venv/bin/pytest -x --tb=short
 
-# Full coverage check before merge
-pytest tests/ --cov=core --cov-report=term-missing
+# With coverage, before a merge:
+.venv/bin/pytest --cov=core --cov-report=term-missing
 ```
 
 ### Coverage
@@ -250,8 +246,8 @@ Located in `tests/assets/`:
 
 | File | Events | Duration | Use Case |
 |------|--------|----------|----------|
-| `human_keyboard_recording.csv` | ~1,500 | ~109s | Train HST, verify low anomaly scores |
-| `human_mouse_recording.csv` | ~500 | ~30s | Verify physics, extract stroke features |
+| `human_keyboard_recording.csv` | 1,518 | about 102 s | Typing features, and training the typing model |
+| `human_mouse_recording.csv` | 16,241 | about 45 min, with long pauses | Stroke features, and the mouse rules |
 
 ### Generator Scripts
 
@@ -261,9 +257,10 @@ Located in `tests/assets/generators/`:
 |--------|---------|
 | `record_keystrokes.py` | Record real human typing (run locally) |
 | `record_mouse.py` | Record real human mouse movements |
-| `bot_generators.py` | Generate synthetic bot patterns for testing |
 
-### Bot Pattern Generators (Inline)
+### Bot Patterns
+
+Made inside the tests, for example:
 
 ```python
 def generate_bot_keyboard_events(base_ts, count=50):
@@ -288,7 +285,7 @@ def generate_bot_keyboard_events(base_ts, count=50):
 5. ☐ Use real human data for human behavior tests
 6. ☐ Use synthetic data with known properties for bot tests
 7. ☐ Verify invariants hold (score bounds, decision thresholds)
-8. ☐ Run `pytest tests/ -v` before committing
+8. ☐ Run `.venv/bin/pytest` before committing
 
 ### Test Class Template
 
@@ -335,7 +332,7 @@ class TestFeatureClassBotDetection:
 
 | Question | Answer |
 |----------|--------|
-| How do I run tests? | `pytest tests/` |
+| How do I run tests? | `.venv/bin/pytest` from `engine/`, with the stack running |
 | Where's the test for X? | `tests/<module>/test_<X>.py` |
 | What must be tested? | Public APIs, decisions, physics, boundaries |
 | What shouldn't be tested? | Library internals, private methods, logging |

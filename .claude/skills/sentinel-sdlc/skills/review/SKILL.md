@@ -51,7 +51,8 @@ None. The coordinator moves the card, by your verdict.
      before and after are on the same recordings, and a drop is explained.
    - **Architecture docs**: go through `docs/architecture-docs.md` yourself. A stale doc is a review failure.
    - **Records**: decisions and problems are written down, and are facts.
-   - **The PR's text**: true, `Part of #N`, and QA steps a person new to Linux can follow as written.
+   - **The PR's text**: true, `Part of #N`, and QA steps a person new to Linux can follow as written. For a page, they name
+     the browsers they were tried in, Firefox among them (P-032).
 4. **Run it yourself**: the tests of every folder the PR changes, and the QA steps you can do here. Do not copy the PR's
    results. One heavy step at a time; stop only what you started.
 5. **Try to prove each point wrong** before you post it. Keep what survives; label a doubt as a question.

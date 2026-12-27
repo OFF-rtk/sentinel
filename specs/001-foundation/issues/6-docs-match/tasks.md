@@ -6,21 +6,21 @@
 
 ## Phase 1: Tests (US5)
 
-- [ ] T001 `/health`, the API description, the navigator, the audit record and the docs give one version number, in
+- [X] T001 `/health`, the API description, the navigator, the audit record and the docs give one version number, in
   `engine/tests/test_version.py` (FR-011, D-7)
 
 ## Phase 2: Implementation
 
-- [ ] T002 The number stands once, in `engine/core/version.py` (T001)
-- [ ] T003 The engine docs, each compared with the code (D-1, D-3, D-4, D-5, D-8)
-- [ ] T004 The auditor, dashboard and attacks docs
-- [ ] T005 A note that the old demo app and its docs are frozen (D-2, D-6)
-- [ ] T006 The leftovers from the reviews, listed in the comments of issue 6
-- [ ] T007 Records: D-043, the decisions that merges accepted, the problems, the plan, and how M0 ended
+- [X] T002 The number stands once, in `engine/core/version.py` (T001)
+- [X] T003 The engine docs, each compared with the code (D-1, D-3, D-4, D-5, D-8)
+- [X] T004 The auditor, dashboard and attacks docs
+- [X] T005 A note that the old demo app and its docs are frozen (D-2, D-6)
+- [X] T006 The leftovers from the reviews, listed in the comments of issue 6
+- [X] T007 Records: D-043, the decisions that merges accepted, the problems, the plan, and how M0 ended
 
 ## Phase 3: Checks
 
-- [ ] T008 Every command of the READMEs from a fresh clone
+- [X] T008 Every command of the READMEs from a fresh clone
 - [ ] T009 All tests, lint and types on this laptop and on GitHub
 
 ## Coverage

@@ -43,14 +43,17 @@ developer), **Open** (not decided).
 | D-035 | The limits of D-027 are counted per genuine session, with the sample size | Accepted |
 | D-036 | Keeping times, and volunteers' recordings never in the public repo | Accepted |
 | D-037 | Analysts see only their apps; the platform admin sees all, recorded | Accepted |
-| D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Proposed |
+| D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Accepted |
 | D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Accepted |
 | D-040 | While recording, decisions are saved and not enforced | Accepted |
 | D-041 | Split M2: the platform first (M2a), then the payouts app (M2b) | Accepted |
 | D-042 | Typed characters may be sent for Sentinel's own challenge sentence only, checked and never stored | Accepted |
-| D-045 | New audit records wait for the auditor in a queue in Postgres | Proposed |
-| D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Proposed |
-| D-050 | What the checks on every pull request are | Proposed |
+| D-043 | Before a change of payout method or account email, only the app's own second proof counts | Accepted |
+| D-045 | New audit records wait for the auditor in a queue in Postgres | Accepted |
+| D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Accepted |
+| D-050 | What the checks on every pull request are | Accepted |
+| D-051 | The checks for the auditor and the dashboard | Accepted |
+| D-052 | The engine's version number is 2.1.0, written once | Proposed |
 
 ---
 
@@ -112,6 +115,8 @@ developer), **Open** (not decided).
   - the auditor's agent pipeline: rework. Details held back until fixed (D-026).
   - the auditor's dashboard, webhook and tracing: improve.
   Each rework lands only after its baseline is measured.
+- **Changed later**: D-031 adds a second, published contract for connecting apps from M2, and the `/stream/*` and
+  `/evaluate` formats stay as they are. D-024 sets the order: the baseline comes in M3.
 - **Rejected**: a full rewrite. It would throw away ~8,000 working, tested lines and the live demo, take weeks before
   anything works again, and leave no "before" number, so no improvement could be shown.
 - **Why**: "v2.1 caught X%, after these changes Y%" is the strongest portfolio story, and it only exists if the old
@@ -197,6 +202,9 @@ developer), **Open** (not decided).
   - Prevent, Detect, Contain, Recover, Learn as the security measure (v2 D-015).
   - Still open there: step-up options, cross-tenant data sharing, analyst roles, stream technology, model registry,
     gateway, identity provider product (v2 D-022 to D-028).
+- **Settled later**: identity by D-019, step-up by D-032, analysts by D-037, streams, model storage and gateway by D-038,
+  keeping times by D-036, and the measuring order by D-024 (which replaced D-011). What had to be re-confirmed was
+  confirmed with the system spec (PR 12, `specs/000-system/spec.md`, Assumptions).
 - **Not carried forward**: v2 D-001 "rebuild from scratch" (see D-015). v2 D-018 monorepo is settled by D-009.
 
 ## D-015: "Rebuild from scratch" (2026-12-16)
@@ -297,7 +305,8 @@ developer), **Open** (not decided).
 - **How the comparison stays fair**:
   1. **Tag `v2.1`** at the import, before anything in `engine/` or `auditor/` changes.
   2. **Record once, replay many times**: the attack runs and the genuine sessions on the payouts app are recorded,
-     then replayed offline into each engine version. Same input every time, repeatable, runs in CI. The replay
+     then replayed offline into each engine version. Same input every time, repeatable, runs in CI.
+     *Changed by D-036*: recordings of people, and what is made from them, are replayed on the laptop only. The replay
      feeds the engine directly, so `v2.1` can be measured even though its request formats are older.
   3. **Three versions on the same recordings**: `v2.1` as it was, `v2.1` with the M1 security fixes (some fixes change
      what the engine sees), and the M4 improvements.
@@ -381,7 +390,7 @@ developer), **Open** (not decided).
 
 ## D-031 to D-041: The system design
 - **Proposed**: agent, 2026-12-27 (issue 7). **Decided**: developer, 2026-12-27, passed on by the coordinator.
-  **Status**: Accepted, except D-038, which stays Proposed until the developer approves the design. The options, what
+  **Status**: Accepted. D-038 was accepted with the design, by merging PR 12 (2026-12-27). The options, what
   changes with another answer, and the reasons are in
   [the open questions](../specs/000-system/open-questions.md): Q1 to Q7 are D-031 to D-037, Q8 to Q10 are D-039 to D-041.
 - **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
@@ -421,8 +430,20 @@ developer), **Open** (not decided).
   sending everything typed there (someone may type something private into the wrong box).
 - **Limit**: a bot that reads the page can send the right characters too. The check shows a fresh answer, not a human.
 
+## D-043: Changes that prepare taking the money need the app's own second proof
+- **Decided**: developer, 2026-12-27, passed on by the coordinator (issue 6). **Status**: Accepted. Extends D-032.
+- **Decision**: when Sentinel asks for an extra check on adding or changing a payout method, or on changing the account
+  email, only the app's own second proof counts, as for withdrawals. For the payouts app that is the code from the
+  authenticator app (D-039). Someone who makes several of these changes together types the code once for all of them.
+- **Why**: these steps move no money, but they prepare taking it. One code for several changes keeps the friction low.
+- **Rejected**: Sentinel's typing challenge for these steps, as D-032 allowed until now.
+- **Agent assumption**, not part of the decision: one code covers exactly the changes shown together and sent as one
+  batch, not everything done in the next few minutes. Each change is still decided and used once, as the design says for
+  an ALLOW. The M2b spec works out the details.
+
 ## D-045: New audit records wait in a queue in Postgres
-- **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Status**: Proposed, until the developer merges the PR.
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-017. **Decided**: developer, 2026-12-27, by merging
+  PR 14. **Status**: Accepted. What is marked *Assumption* below stays the agent's, to overturn if wrong.
 - **Decision**: a trigger copies every new audit record into `auditor.review_queue`. The auditor reviews them one by one.
   This replaces the hosted database's webhook, whose only caller was that database, so the webhook is removed.
 - **Rejected**: the engine calling the auditor (the engine would have to know it and wait for it); a database extension
@@ -445,7 +466,8 @@ developer), **Open** (not decided).
 - **Without a Groq key** the auditor starts, sends nothing, and the trace of a flagged record says why it has no verdict.
 
 ## D-046: The dashboard's login and live feed
-- **Proposed**: agent, 2026-12-27 (issue 4), within D-019. **Status**: Proposed, until the developer merges the PR.
+- **Proposed**: agent, 2026-12-27 (issue 4), within D-019. **Decided**: developer, 2026-12-27, by merging
+  PR 14. **Status**: Accepted. What is marked *Assumption* below stays the agent's, to overturn if wrong.
 - **Decision**:
   - **Better Auth** for the login: sessions and users in our Postgres, with passkeys and OIDC as add-ons for later.
     *Rejected*: Auth.js (its stable version has no own password login with sessions in a database, and its next version is
@@ -459,7 +481,7 @@ developer), **Open** (not decided).
 - **Why**: the browser only talks to the dashboard's own server, and nothing depends on a hosted service.
 
 ## D-050: The checks on every pull request
-- **Proposed**: agent, 2026-12-27 (issue 5). **Status**: Proposed.
+- **Proposed**: agent, 2026-12-27 (issue 5). **Decided**: developer, 2026-12-27, by merging PR 13. **Status**: Accepted.
 - **Decision**: one workflow, `.github/workflows/checks.yml`, with four checks: **Engine tests**, **Method tests**, **Lint**
   and **Types**.
   - The tests use Postgres and Redis from `compose.yaml`, with passwords made during the run. *Rejected*: GitHub's own
@@ -472,7 +494,8 @@ developer), **Open** (not decided).
 - **Why**: a rule that a machine checks doesn't depend on a session remembering it (US2).
 
 ## D-051: The checks for the auditor and the dashboard
-- **Proposed**: agent, 2026-12-27 (issue 15), adding to D-050. **Status**: Proposed, until the developer merges the PR.
+- **Proposed**: agent, 2026-12-27 (issue 15), adding to D-050. **Decided**: developer, 2026-12-27, by
+  merging PR 16. **Status**: Accepted.
 - **Decision**: two more checks, **Auditor** (type check and tests) and **Dashboard** (ESLint, TypeScript check and tests).
   The auditor's Python is linted by the check **Lint**, with the same rules as the engine.
   - They install the versions of the images: Python 3.13, the small PyTorch without graphics cards, Node.js 22. A test
@@ -486,3 +509,13 @@ developer), **Open** (not decided).
     the same. *Rejected*: adding it to `requirements.txt`, which goes into the image.
 - **Nothing new is ignored**: no extra lint rule is off and no line is excepted. As with the engine, the tests are linted but not
   type-checked.
+
+## D-052: The engine's version number
+- **Proposed**: agent, 2026-12-27 (issue 6). **Status**: Proposed, until the developer merges the PR.
+- **Decision**: the number is **2.1.0**, written once in `engine/core/version.py`. `/health`, the API description, the
+  navigator and the audit record read it from there. A test compares them, and the docs that name a version.
+- **Agent assumption**: 2.1.0, because the audit record, `docs/api.md` and the roadmap already said so, the import is
+  tagged `v2.1`, and M0 doesn't change detection. It goes up with the first change to what the engine does.
+- **Rejected**: 2.0.0, which `/health` said (it would change the audit record, a frozen format); 2.2.0 for M0 (nothing in
+  the decisions changed); taking the number from the git tag (the container has no git history).
+- **Why**: the engine gave three numbers: 2.0.0, 2.1.0 and "v3.1" in the orchestrator's log.

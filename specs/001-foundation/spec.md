@@ -1,6 +1,6 @@
 # Feature Specification: M0 Foundation
 
-**Milestone**: M0 Foundation | **Base commit**: `58aaccd` | **Created**: 2026-12-27 | **Status**: Draft
+**Milestone**: M0 Foundation | **Base commit**: `58aaccd` | **Created**: 2026-12-27 | **Status**: its plan was approved by the developer, 2026-12-27
 **Input**: `docs/remaster-plan.md` (M0), decisions D-004 to D-025
 
 ## Purpose

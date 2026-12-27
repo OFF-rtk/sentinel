@@ -12,4 +12,4 @@ No `research.md`: no existing behaviour changes.
 | [X] | T005 Records and docs the change made wrong | FR-009 | `docs/architecture-docs.md` gone through |
 | [X] | T007 The points of the review of `0149363` | Criteria 1 to 3 | Each point confirmed in the text, then fixed; answered on PR 12 |
 | [X] | T008 The four points the developer confirmed, and the small points of the review of `3937e11` | Criteria 1 to 3 | Every document that mentions them searched and compared |
-| [ ] | T006 The developer approves both | Criterion 4 | Only the developer can |
+| [X] | T006 The developer approves both | Criterion 4 | Done 2026-12-27, by merging PR 12 |

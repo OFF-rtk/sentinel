@@ -77,12 +77,11 @@ Entry format:
 - **Status**: Open.
 
 ## P-003: The bug list is out of date, and the fixes were never measured
-- **Status**: Open.
+- **Status**: Open: the documents are corrected (issue 6), but nothing proves yet that the two fixes work.
 - **Found**: 2026-12-16 by the audit (doc drift D-3), re-checked 2026-12-27 by the agent.
-- **What we saw**: `sentinel-core/bugs.md` lists BUG-002 and BUG-003 as Open, but both fixes are in the code:
-  the identity cold-start guard was removed (`core/orchestrator.py` `_should_learn_identity`, comment at `:822`), and
-  the typing model now learns from all windows (`:874`, "Learn ALL windows (BUG-003 fix)"). Identity learning is
-  still capped at the last 5 windows (`IDENTITY_MAX_WINDOWS = 5`, `:89`, used at `:918`).
+- **What we saw**: `engine/bugs.md` listed BUG-002 and BUG-003 as Open, but both fixes are in the code:
+  the identity cold-start guard was removed (`engine/core/orchestrator.py:821`), and the typing model now learns from all
+  windows (`:873`). Identity learning is still capped at the last 5 windows (`IDENTITY_MAX_WINDOWS = 5`, `:89`).
 - **Correction**: on 2026-12-27 the agent first wrote that the BUG-003 fix was missing, from reading only the
   constant. The audit's note was right; this entry was corrected the same day.
 - **Cause**: fixes were made without updating the bug list, and nothing measured whether the typing score now works.
@@ -112,6 +111,29 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-036: The auditor's test commands did not work on a new Fedora
+- **Status**: Fixed (the new commands were run from a fresh clone: all 16 tests and the type check pass; issue 6).
+- **Found**: 2026-12-27, agent, following `auditor/api/README.md` in a fresh clone.
+- **What we saw**: `python3.13: command not found`. Fedora 45 comes with Python 3.15.
+- **Cause**: the commands had only run where Python 3.13 was already installed.
+- **Fix**: the README gets Python 3.13 with `uv`, as the engine's README does with 3.11.
+- **Lesson**: "works from a fresh clone" also needs a computer without the tools.
+
+## P-035: The documents promised things the code doesn't do
+- **Status**: Fixed in issue 6. The version numbers are compared by `engine/tests/test_version.py`; the rest was compared by
+  hand with the code or by running it, so it can drift again.
+- **Found**: 2026-12-16 by the audit (D-1 to D-8); the rest 2026-12-27 by the agent, reading each document next to the code.
+- **What we saw**, for example:
+  - The risk was described as the highest of the weighted signals in one document and as their sum in another. It is the sum.
+  - The engine gave three version numbers: 2.0.0, 2.1.0 and "v3.1".
+  - Trust had three named stages that don't exist; there are two modes and a score. The typing signal counts fully after 15
+    windows, not 50. `anomaly_vectors` was listed in the answer of `/evaluate`, which doesn't have it.
+  - Speed and accuracy figures that nobody measured: "<5ms", "<200ms", "90% of traffic", "high fidelity".
+  - The dashboard's arcs were said to show the speed of an attack. They only connect each place with one fixed point.
+- **Cause**: nothing compared the documents with the code. Why each sentence was written is not known.
+- **Fix**: each document now says what the code does; figures without a result in the repo are gone (P-001).
+- **Lesson**: write what the code does, and let a test check what a test can check.
 
 ## P-034: The new Dashboard check let warnings through
 - **Status**: Fixed (verified by `engine/tests/stack/test_checks.py`, and by planting an unused import: now it fails).
@@ -292,4 +314,4 @@ Some rows are held back for now.
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
 | X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's is gone too (issue 4) |
-| D-1 to D-8 | Doc drift | Docs disagree with the code | P-003 (D-3) | M0 docs pass |
+| D-1 to D-8 | Doc drift | Docs disagree with the code | P-035, P-003 (D-3) | Fixed in issue 6. D-2 and D-6 are in the frozen old demo app and stay as they are |

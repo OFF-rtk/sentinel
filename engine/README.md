@@ -1,15 +1,18 @@
-# Sentinel — Real-Time Behavioral Security Engine
+# Sentinel: the engine
 
-Sentinel is a **real-time behavioral security engine** that detects bots and account takeovers by continuously verifying *how* a user interacts—not just which credentials they present.
+The engine watches *how* a user types and moves the mouse during a session, not only which password they gave. When the
+app asks, it answers ALLOW, CHALLENGE or BLOCK. It combines fixed rules about mouse movement with models that learn how
+each user types.
 
-Unlike CAPTCHAs and one-shot risk checks, Sentinel performs **continuous authentication** using a hybrid decision engine that combines deterministic physics with online machine learning. Trust is earned gradually, adapts over time, and makes account takeover increasingly expensive—without harming legitimate users.
+**No result is measured yet**: how often it is right, how often it is wrong and how fast it is come from the baseline
+([plan](../docs/remaster-plan.md)). This page says what the code does.
 
 ---
 
 ## What Sentinel Is
-- Continuous behavioral authentication engine
-- Bot and account takeover (ATO) detection without CAPTCHAs
-- Trust-based, time-aware risk orchestration
+- A risk check that goes on during the session, not only at the login
+- Aimed at bots and account takeover, without CAPTCHAs
+- One that trusts a session more or less over time
 
 ## What Sentinel Is Not
 - A replacement for passwords or MFA
@@ -18,62 +21,57 @@ Unlike CAPTCHAs and one-shot risk checks, Sentinel performs **continuous authent
 
 ---
 
-## 🏗 System Architecture
+## System Architecture
 
-**Pattern:** Stateless API + Stateful Storage  
-**Goal:** Horizontal scalability without sticky sessions
-
-Sentinel scales horizontally without sticky sessions while preserving strict consistency guarantees using Redis transactions.
+**Pattern:** the API keeps nothing in memory between requests; everything is in Redis and Postgres.
+**Goal:** more API processes without sticky sessions. Not tested under load yet.
 
 ### Core Components
-- **Client (Next.js):** Captures high-frequency telemetry (mouse, keyboard) via non-blocking beacons
-- **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
-- **State Store (Redis):** Ephemeral session context (<5ms latency)
-- **Auditor (RAG Agent):** Reviews flagged sessions against security policy
+- **Orchestrator (FastAPI):** takes in events, combines the signals, computes the risk
+- **State (Redis):** sessions, typing and mouse state, bans. A session is updated in one Redis transaction
+- **Storage (Postgres):** learned models, known devices, the audit log
+- **Auditor** (its own service, [auditor/](../auditor/README.md)): reviews flagged sessions against the policies
 
-> Redis transactions preserve consistency across stateless workers.
+The code that collects events in the browser is not here: today it is only in the old demo app (`legacy/`), and becomes
+an SDK in M2. How a client sends events: [docs/sentinel_middleware.md](docs/sentinel_middleware.md).
 
 ---
 
 ## Directory Structure
 
 ```text
-sentinel-ml/
-├── core/               # Detection & decision logic
-│   ├── models/         # Physics + online ML models
-│   ├── processors/     # Feature extraction
-│   └── orchestrator.py # Risk fusion
-├── persistence/        # State & model storage
-├── main.py             # FastAPI entrypoint
-└── tests/              # Unit & integration tests
+engine/
+├── core/               # Detection and decision logic
+│   ├── models/         # Mouse rules, typing model, context rules
+│   ├── processors/     # Events to features
+│   ├── schemas/        # What the API takes and returns
+│   ├── orchestrator.py # Combines the risks and decides
+│   └── version.py      # The version number, only here
+├── persistence/        # Redis and Postgres
+├── assets/             # Place for the optional location file
+├── docs/               # The documents listed below
+├── main.py             # The API
+└── tests/              # Unit and integration tests
 ```
 
 ## Threat Model
 
-**Mitigates**
-- Automated bots (mouse teleportation, scripted input)
-- Replay attacks (batch monotonicity)
-- Session hijacking (identity continuity mismatch)
-- Low-and-slow mimicry attacks
-- Model poisoning during active attacks
+**Aimed at**
+- Automated bots (clicks without mouse movement, scripted typing)
+- The same batch of events sent twice
+- Someone else taking over a session
+- A model being taught bad behaviour
 
-**Explicitly Out of Scope**
-- Cross-device identification
-- MFA or password replacement
-- Surveillance or biometric tracking
-
-> Full threat analysis: [docs/threat-model.md](docs/threat-model.md)
+How far each defence goes, and what is not covered: [docs/threat-model.md](docs/threat-model.md)
 
 ## Decision Engine (High-Level)
-Sentinel uses a time-variant risk orchestration model.
-Users are evaluated differently at second 1 vs minute 10.
+The same behaviour is judged differently at second 1 than at minute 10.
 
 **Key ideas**
-- Zero-trust cold start
-- Liveness before behavior
-- Gradual trust stabilization
-- Identity continuity checks
-- Weighted MAX risk fusion
+- Until the typing model has learned enough, every action without new typing gets a challenge
+- Fixed rules first (strikes, mouse, context), then the learned signals
+- Trust changes slowly and fades when nothing happens
+- Risks are added up: a weighted sum, never above 1
 
 > Full lifecycle & flowcharts: [docs/decision-engine.md](docs/decision-engine.md)
 
@@ -82,7 +80,7 @@ Users are evaluated differently at second 1 vs minute 10.
 - **Web**: FastAPI (async)
 - **ML**: River 0.23 (online learning), NumPy (physics)
 - **Storage**: Redis (sessions and bans), Postgres (models, devices, audit log)
-- **DevOps**: Docker, GitHub Actions
+- **Run and check**: Docker, GitHub Actions
 
 ## Quick Start
 ⚠️ *Sentinel is a research-grade prototype, not a production authentication replacement.*
@@ -129,33 +127,13 @@ Every pull request runs the same three on GitHub.
 > Testing strategy: [docs/testing.md](docs/testing.md)
 
 ## Documentation
-For comprehensive documentation, including deep dives into the architecture, decision engine, and API contracts, please refer to the **[Documentation Hub](docs/README.md)**.
+Everything about the engine: **[docs/README.md](docs/README.md)**.
 
 ## Demo Video
 
-📹 **[Watch the demo](https://youtu.be/WpPNUFyPTwM)** — A Playwright bot attempts to log into Vault Treasury with robotic typing patterns. Sentinel detects the anomalous behavior, escalates to a challenge, and terminates the session.
-
-### Reproduce the Attack
-
-Clone and run the [sentinel-bot](https://github.com/OFF-rtk/sentinel-bot) against the live deployment:
-
-```bash
-git clone https://github.com/OFF-rtk/sentinel-bot.git
-cd sentinel-bot
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-playwright install chromium
-python bot.py
-```
-
-The bot launches a visible Chromium window. It logs in, types the verification text with uniform 50ms inter-key timing (zero human jitter), gets re-challenged, and is ultimately blocked.
-
-| Signal | Bot | Human |
-|--------|-----|-------|
-| Keystroke timing | Constant 50ms | Gaussian ±30ms |
-| Mouse movement | Instant teleportation | Smooth curves |
-| Typing accuracy | 100%, zero corrections | Occasional typos |
+**[Watch the demo](https://youtu.be/WpPNUFyPTwM)**: the bot in [`attacks/`](../attacks/README.md) logs in to the old demo
+app, types with constant timing, is challenged, and its session is ended. One recording of an earlier version, not a
+measurement. The bot is written for that hosted demo, not for the local stack; attacks on the local stack come with M3.
 
 ## License
 Distributed under the MIT License. See LICENSE for details.
