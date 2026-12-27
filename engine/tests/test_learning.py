@@ -140,11 +140,11 @@ def test_five_users_go_on_learning_past_50_windows_in_small_batches(orchestrator
     counts = []
     for person in range(5):
         user = new_id("user")
-        for visit in range(3):  # a new session each time, because a CHALLENGE stops the learning past 50 windows
+        for visit, (keys, size) in enumerate([(145, 290), (145, 290), (120, 6)]):  # 20 + 20 windows, then 3 keys at a time
             session = new_id("session")
-            for number, piece in enumerate(cut(typing(180, seed=person * 10 + visit), [6]), start=1):
+            for number, piece in enumerate(cut(typing(keys, seed=person * 10 + visit), [size]), start=1):
                 send(orchestrator, user, session, piece, batch=number)
-                if number % 15 == 0:
+                if size == 290 or number % 20 == 0:
                     ask(orchestrator, user, session)
         counts.append(learned(orchestrator, user))
     assert min(counts) > 50, counts

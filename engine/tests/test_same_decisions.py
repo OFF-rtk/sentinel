@@ -59,6 +59,8 @@ CHANGED_DECISIONS = {
     **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
     **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},
 }
+# Their sessions now end calmly, so the device is saved as known. No other account gets or loses one.
+SAVED_DEVICE_NOW = {f"typist_{n}" for n in range(8)}
 # Without a database no model is stored, so only the sessions that wait for new typing differ.
 CHANGED_WHEN_DOWN = {
     "owner": ("CACACACBBBBB", "CAAAAAAAAAAA"),
@@ -125,7 +127,7 @@ def unchanged(part, entries, changed):
                   "stored_logs": lambda e: e[1]["actor"]["session_id"]}
     if part in session_of:
         return [e for e in entries if session_of[part](e) not in changed]
-    return [e for e in entries if part != "models" or e[0] not in users]
+    return [e for e in entries if part == "limits" or e[0] not in users]
 
 
 @pytest.mark.parametrize("before, after, changed", [
@@ -156,3 +158,8 @@ def test_only_the_listed_decisions_change(runs, before, after, changed):
 
     old, new = decisions(before), decisions(after)
     assert {name: (old[name], new[name]) for name in changed} == changed
+
+
+def test_only_the_listed_accounts_get_a_known_device(runs):
+    old, new = ({user: (devices, *rest) for user, devices, *rest in runs[run]["contexts"]} for run in ("old", "new"))
+    assert {user for user in old.keys() | new.keys() if old.get(user) != new.get(user)} == SAVED_DEVICE_NOW
