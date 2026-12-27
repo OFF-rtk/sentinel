@@ -22,7 +22,7 @@
 - [X] T007 The setup of the README on a fresh copy, and every attack, compared with the saved results. Done in two parts: all 19 test files by the
   attack session from nothing (`results/rerun-from-nothing/`), then 6 of them again from this folder
 - [X] T008 The whole diff, every commit and frames of both videos searched for secrets, emails, home folders and new recordings of people
-- [ ] T009 Method tests, lint and the checks on GitHub
+- [X] T009 Method tests, lint and the checks on GitHub
 
 ## Coverage
 

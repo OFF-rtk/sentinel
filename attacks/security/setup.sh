@@ -9,6 +9,7 @@ project="${SECTEST_PROJECT:-sentinel-sectest}"
 offset="${SECTEST_PORTS:-10000}" # added to every port of the normal stack
 [[ $project =~ ^sentinel-sectest(-[a-z0-9]+)?$ ]] || { echo "SECTEST_PROJECT must be sentinel-sectest or sentinel-sectest-<name>" >&2; exit 1; }
 [[ $offset =~ ^[1-9][0-9]{3,4}$ ]] || { echo "SECTEST_PORTS must be a number from 1000 on" >&2; exit 1; }
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE # they would win over what is set below
 port() { echo $(($1 + offset)); }
 commit="${SECTEST_COMMIT:-026b149}" # the version that was attacked; set another one to test a fix
 [ ! -e "$copy" ] || { echo "$copy exists already" >&2; exit 1; }

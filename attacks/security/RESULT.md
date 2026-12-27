@@ -316,7 +316,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 ### PRIV-22: long texts fill Redis, and bans stop working
 - **What we did**: filled the copy's Redis (96 MB) with long key names in 400 batches, then ran an attack that is normally blocked.
 - **Expected**: BLOCK and a ban.
-- **Actual**: CHALLENGE, no ban. All 400 batches were answered with 204, although the engine logged about 300 refused writes.
+- **Actual**: CHALLENGE, no ban. All 400 batches were answered with 204, although Redis was full. The engine's log showed about 300 refused writes; that was seen during the run and not saved.
 - **Control**: passes: before filling, BLOCK and a ban.
 - **Commit**: `026b149`. Same code in `v2.1` (read, not run)
 - **How bad**: high, but Redis sat right at its limit, so a single try could still get through. It took five tries to show, see below.
@@ -414,7 +414,7 @@ No hole on the list turned out to be completely wrong. These are weaker than the
   2. 80 batches, 3 MB each, meant to get smaller once one was refused; the engine never reported a refusal. 95.9 MB.
   3. 48 batches, each a third of the space left, until Redis reported 96.0 MB.
   4. 36 batches, until Redis refused one write. A moment later it had room again (95.9 MB).
-  5. 400 batches (the test's maximum), going on until Redis refuses 4 writes in a row, which it never did: CHALLENGE and no ban. Only this output is kept.
+  5. 400 batches (the test's maximum), going on until Redis refuses 4 writes in a row, which it never did: CHALLENGE and no ban. This output is kept in `results/priv22-output.txt`. The second try's is at the end of `results/priv25-30-output.txt`, where PRIV-22 therefore says `ok`; the others were not saved.
 - **PRIV-25 and PRIV-30 passed at first**, because the steps were too small (4,000 keystrokes, 4 MB per record), and PRIV-25 asked `/health` only once instead of all the time. Larger steps showed the effect.
 - **PRIV-15 was first read wrongly**: a 200 answer was counted as "page shown", but it was the "access denied" page. The test now looks at the visible text.
 - **The takeover video's first take didn't work**: the engine answered CHALLENGE, risk 0.80. The script had clicked the checkbox's label, which sends two click events, and the engine counted the second as a robot click (P-013). In the final take it clicks the box itself.

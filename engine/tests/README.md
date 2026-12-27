@@ -41,7 +41,7 @@ tests/
 ├── processors/       # Processor tests
 ├── schemas/          # Schema validation tests
 ├── persistence/      # Storage on real Postgres (integration)
-├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub (integration)
+├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub, the attack study's guards (integration)
 ├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py and lost_key_up.py are run by hand
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)

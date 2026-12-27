@@ -442,13 +442,17 @@ Entry format:
   path, not only the part that holds the logic.
 
 ## P-038: An attack test passed although its hole was open
-- **Status**: Reduced (the README of the study says it; nothing enforces it). The same test fails again when it runs alone.
+- **Status**: Reduced. The second way below is closed (`engine/tests/stack/test_attack_study.py`); for the first, only the README says it.
 - **Found**: 2026-12-27, agent, checking the attack study's copy for issue 18.
 - **What we saw**: PRIV-6 passed. It looks for typed text in the engine's log, and that hole is open.
 - **Cause**: the video recorder ran on the same copy at the same moment. Its typing landed in the same log, and the test compares only
   the end of what it reads.
+- **A second way**, found by the reviewer session of PR 29: a test sent its events to another copy's dashboard, which had taken the
+  port, and PRIV-6 passed again. In the same review: two auditor tests worked in any folder that `SECTEST_STACK` named, also the
+  normal stack's.
 - **How we found it**: `run.sh` now compares each test with `expected-failures.txt`, and reported the change.
-- **Fix**: `attacks/security/README.md`: one thing at a time on one copy.
+- **Fix**: `attacks/security/README.md`: one thing at a time on one copy. `common.py` stops unless the name, the folder and the port are
+  the copy's.
 - **Lesson**: a test that passes when a hole should be open is as suspicious as one that fails. Compare with what you expect.
 
 ## P-005: A licensed GeoIP database is committed to the repo
