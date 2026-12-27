@@ -13,7 +13,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high wherever the engine can be reached.
 - **Suggested fix**: service keys for the app's backend, which starts each session and binds it to one user.
 - **Files**: `test_p010_priv12_no_authentication.py`, `results/p010-priv12-output.txt`, `p010-priv12.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, commit `8d48b77`, `results/after-issue-21/`. 401 for all of them, also in a session that exists; the victim's model stayed at 0. Another user or device in a session gets 403 (`test_p012_forged_telemetry.py`). Whoever has the app key can still speak for every user of the app.
 
 ### PRIV-12, second part: a repeated question ID returns an old answer
 - **What we did**: got ALLOW for viewing a balance, sent 3 clicks without mouse movement, then asked for a withdrawal with the same `eval_id`.
@@ -24,7 +24,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high if the caller can choose `eval_id`, low if the app's backend always makes a new one.
 - **Suggested fix**: store each answer with a fingerprint of the question and refuse a mismatch.
 - **Files**: `test_priv12_repeated_question.py`, `results/priv12b-output.txt`, `priv12b.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, commit `8d48b77`, `results/after-issue-21/`. The withdrawal with the old `eval_id` is refused (409); with a new one it is still BLOCK.
 
 ### P-012: invented events are accepted, and a new session clears the record
 - **What we did**: (1) a script without a browser sent invented typing and mouse events and asked for a withdrawal, on 10 new users. (2) After 3 challenges, the 4th try used a new session ID.
@@ -35,7 +35,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high: it is the way around the whole detector. Only new users were tested here.
 - **Suggested fix**: sessions started by the app's backend, signed and numbered batches, strikes that follow the user or device.
 - **Files**: `test_p012_forged_telemetry.py`, `results/p012-output.txt`, `p012.md`
-- **After the fix**: 
+- **After the fix**: **still open** for someone who is logged in to the app. Issue 21, commit `8d48b77`, `results/after-issue-21/`. A session ID of one's own making gets 404, another user or device in a session 403 (two new tests). Invented events in a session the app started: still 10 of 10 ALLOW. The 4th try in a new session: still CHALLENGE (issue 22).
 
 ### PRIV-17: skipping batch numbers costs nothing
 - **What we did**: sent batch 1, then batch 15.
@@ -57,7 +57,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: treat a missing device ID as an unknown device, and never save a device without a passed extra check.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed for the device, open for the action. Issue 21, commit `8d48b77`, `results/after-issue-21/`. A session started without a device still got 15 ALLOW and trust 0.9 without one. The unknown device is then refused (403) and not saved as known. But the takeover test (PRIV-35) goes on without a device and is allowed: issue 23.
 
 ### PRIV-35: asking right after typing gets past the typing check
 - **What we did**: on 10 accounts, a stranger and a bot typed and asked at once, with the owner's device ID.
@@ -79,7 +79,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high. All accounts were taught from the same recording, so this isn't a rate for real people.
 - **Suggested fix**: the fixes of PRIV-20 and PRIV-35.
 - **Files**: `test_priv20_priv35_takeover.py`, `results/priv20-priv35-takeover-output.txt`, `test_takeover_10_accounts.py`, `results/takeover-10-accounts-output.txt`, the takeover video
-- **After the fix**: 
+- **After the fix**: **still open** (issue 23). Issue 21, commit `8d48b77`, `results/after-issue-21/`. The stranger can no longer name their device in the middle of the session, so it is not saved as known. They just go on without a device: still 10 of 10 allowed.
 
 ### PRIV-23: keys pressed but never released count as typing
 - **What we did**: a new user pressed 50 keys without releasing any.
@@ -90,7 +90,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: count only complete keystrokes as typing.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 50 keys pressed and none released: CHALLENGE, 0 windows learned.
 
 ### PRIV-28: a date in the future wipes a bad typing score
 - **What we did**: typing with score 1.0, then a good batch dated 1 hour ahead.
@@ -101,7 +101,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low.
 - **Suggested fix**: use the server's clock.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. A normal batch dated an hour ahead leaves the bad score at 1.0, the same as with the right time. The batch's own score is 0.34.
 
 ### PRIV-3: with the database down, an unknown device is trusted
 - **What we did**: removed the device list from Redis (as after an empty restart) and stopped Postgres, then an unknown device asked for a withdrawal.
@@ -125,7 +125,10 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: critical for the product, and it doesn't heal by itself.
 - **Suggested fix**: treat an empty quantile as "no data yet" in `engine/core/models/keyboard.py`.
 - **Files**: `test_priv01_model_stops_at_50.py`, `results/priv01-output.txt`, `test_priv01_small_batches.py`, `results/priv01-small-batches-output.txt`, `priv01.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 19, PR 30, commits `47e216d` (PRIV-1 alone) and `73a83fc` (with the batch sizes, P-037); run on `02d4dbc`.
+  - From exactly 50 windows: 204 three times, and it learned on to 110. The control reached 120 again.
+  - Small batches: 0 of 5,100 batches failed, and all 5 users passed 50 windows (52, 52, 52, 52 and 62). There they stop for that session, because the working model challenges its own user, and after a CHALLENGE nothing is learned (P-039). They pass 50 windows after about 300 keystrokes instead of getting stuck at 2,601.
+  - Every other test gave the same result as before the fix, 10 of 10 takeovers included. Outputs: `results/after-issue-19/`.
 
 ### PRIV-4: it never learns who the user is
 - **What we did**: 20 normal questions in a row by one user.
@@ -219,7 +222,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: refuse control characters on input, and don't answer 200 when the record can't be saved.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 422, no record and nothing in the review queue. The action is refused instead of hidden.
 
 ### PRIV-27: a nonsense date avoids the block
 - **What we did**: a session that would be blocked sent `session_start_time` 1e20.
@@ -230,7 +233,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: low to medium.
 - **Suggested fix**: check the range on input.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. 422 instead of 500: no strike, no ban, no record, because nothing was evaluated.
 
 ### A-2: five harmless requests hide an attack from review
 - **What we did**: 5 harmless questions by a user, then an attack by the same user.
@@ -252,7 +255,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: skip unknown sessions, and put the engine's blocks first.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second. Issue 24 puts blocks first in the queue, issue 22 records less of a blocked session.
 
 ## The AI reviewer
 
@@ -311,7 +314,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: limit the number of events per batch.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. A batch of 32,000 keystrokes gets 413; `/health` waited 0.08 seconds at most (0.96 just before the fix). The largest batch that is accepted, 1,000 keystrokes, took 0.07 seconds, `/health` 0.02.
 
 ### PRIV-22: long texts fill Redis, and bans stop working
 - **What we did**: filled the copy's Redis (96 MB) with long key names in 400 batches, then ran an attack that is normally blocked.
@@ -322,7 +325,8 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but Redis sat right at its limit, so a single try could still get through. It took five tries to show, see below.
 - **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions.
+  - Issue 21, commit `8d48b77`: only the app can start a session, so a stranger can't. An unused session takes 768 bytes of Redis, one with 500 keystrokes 11 KB (3,000 and 150 sessions measured). How many the app starts isn't limited.
 
 ### PRIV-30: big records stop the dashboard
 - **What we did**: stored 25 records with 1, 4 and 6 MB of details and refreshed the feed once.
@@ -333,7 +337,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for the analysts.
 - **Suggested fix**: limit the details, and send summaries to the feed.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
-- **After the fix**: 
+- **After the fix**: closed for the engine, open for the dashboard. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The engine refuses records of 1 to 6 MB, so none reached the dashboard, which stayed at 50 MB. What the dashboard does with a large record is still open (issue 24).
 
 ### PRIV-26: a banned user has no speed limit
 - **What we did**: 60 quick calls as a banned user.
@@ -344,7 +348,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: check the speed limit before the ban.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, commit `8d48b77`, `results/after-issue-21/`. 50 of 60 calls refused, 10 records in 0.3 seconds, the same as for a user who is not banned.
 
 ## The dashboard, and privacy
 
@@ -357,7 +361,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high for privacy. The old browser code skips password, phone and number fields.
 - **Suggested fix**: remove the per-key debug output, and send key categories instead of characters.
 - **Files**: `test_priv06_typed_text_in_log.py`, `results/priv06-output.txt`, `priv06.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. The phrase is not in the log, nor any key. `engine/tests/test_bad_input.py` checks Redis after every batch, and Postgres.
 
 ### PRIV-15: the page check can be skipped
 - **What we did**: without a login, opened `/investigate/x.png` with our own header `x-pathname: /login`.

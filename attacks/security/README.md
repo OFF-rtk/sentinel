@@ -50,7 +50,7 @@ bash cleanup.sh "$SECTEST_STACK"
 - **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above. Keep it at 24000 or less: Linux uses ports from 32768 on for its own temporary connections. Let the numbers of two copies differ by 6000 or more: with some smaller differences, 5000 for example, one copy's engine wants the port of the other's dashboard.
 - **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. The tests work on the attacked version and on later ones: `common.py` reads the app key from the copy's `.env` and starts
   sessions as the app does (since issue 21). A version without either gets no key and invented session IDs, as in the study.
-- **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose up -d --wait --no-deps dashboard`.
+- **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose -p "${SECTEST_PROJECT:-sentinel-sectest}" up -d --wait --no-deps dashboard`.
 - No language model key is needed.
 
 ### Adding a test, or fixing a hole
@@ -92,7 +92,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing) | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
-| `results/` | What each test printed; `rerun-from-nothing/` is the second run. Only folder names were made relative | |
+| `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
 | `p0*.md`, `priv*.md`, `trained-by-stranger-*.md` | Notes written right after each test. RESULT.md is the summary | |
 
 Each test runs with `python3 -B <file>`. `run.sh` runs all of them.
@@ -120,3 +120,4 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   `test_priv12_repeated_question.py` and PRIV-20's test a refusal (403, 409) counts as not allowed. In the takeover tests a session that
   started without a device goes on without one, because naming the stranger's device in the middle is refused now.
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
+- **Changed with issue 19**: PRIV-28's reference score comes from the normal batch in a session of its own. Typing goes on from batch to batch now, so its windows also held the bad typing before it. On `026b149` both ways give the same score.

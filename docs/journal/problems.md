@@ -63,24 +63,16 @@ Entry format:
 - **PRIV-35 (real, high)**: the typing risk is multiplied by a confidence that starts near 0 and is full only after 20 seconds and 15
   windows (`engine/core/orchestrator.py:605`). Whoever types and asks at once is allowed, and that typing is learned as the owner's.
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. Fix: 23.
-- **PRIV-21 (real, high)**: a NUL character in any logged text makes Postgres refuse the audit record. The error is only logged
-  (`engine/persistence/audit_logger.py:64`), so the action has no record and the auditor never sees it. Fix: 20.
-- **PRIV-22 (real, high)**: no text or list has a size limit (`engine/core/schemas/inputs.py:151`). Very long keys or device IDs can fill
-  Redis (96 MB), and then bans and strikes are not stored: with Redis full, an attack that is normally blocked got
-  CHALLENGE and no ban. Fix: 20.
-- **PRIV-23 (real, medium)**: 50 key-downs without key-ups make a typing window of zeros, which counts as fresh typing and is learned
-  (`engine/core/processors/keyboard.py:123`). Fix: 20.
+- **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
+- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
+  Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
+  The engine doesn't limit how many the app starts; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. Fix: 23.
-- **PRIV-25 (real, high)**: one batch with very many events holds up the only worker, because all key presses are sorted
-  again for every window: `/health` waited 6.7 seconds for a batch of 32,000 keys. Fix: 20.
+- **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
 - **PRIV-26 (real, medium)**: a banned user is answered before the rate limit is checked (`engine/main.py:196`), so they can write
   records without limit. For others the limit is per session ID, which the caller picks. Half fixed in issue 21: a banned user is limited
   to 10 questions a second too, and only the app can start a session. A limit per user, and fewer records from a blocked session: 22.
-- **PRIV-27 (real, low to medium)**: a huge `session_start_time` gives error 500 before any decision, so a session that would be
-  blocked gets no strike, ban or record (`engine/core/orchestrator.py:407`). Fix: 20.
-- **PRIV-28 (real, low)**: a bad typing score fades by the client's own clock, so a time in the future clears it at once
-  (`engine/core/orchestrator.py:226`). Fix: 20.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
 - **Status**: Open, for M1 (issue 24). What the real language model answers was not tested: no key.
@@ -96,7 +88,7 @@ Entry format:
 - **PRIV-14 (measured once, in the review of PR 14)**: after downtime the limit counts the whole backlog at once: of 8 waiting records
   from one user, 5 were reviewed and 3 dropped. If the auditor's lock is lost during a review, its outcome can be carried out twice.
 - **PRIV-30 (real, high)**: `transaction_details` has no size limit. 25 records of 6 MB made the dashboard run out of memory (seen
-  once); what they do to the auditor was not run. Fix: 20 and 24.
+  once); what they do to the auditor was not run. The engine refuses such records since issue 20. What the dashboard does with large ones: 24.
 - **PRIV-33 (real, medium)**: `amount` or `currency` sent as an object makes the investigation page crash, so an attacker can make their
   own case impossible to open.
 - **PRIV-15 (real, low)**: page addresses that end like a picture (`/investigate/x.png`) skip the dashboard's `proxy.ts`, and
@@ -117,8 +109,7 @@ Entry format:
 - **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
   first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. Fix: 23.
 - **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35.
-- **PRIV-6 (real, high for privacy)**: typed keys are written to the log (`engine/core/processors/keyboard.py:106`). Fix: 20, before the
-  typing challenge of D-042 is built.
+- **PRIV-6**: fixed in issue 20, see below.
 - **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
   test and 17.7 in an earlier review. Fix: 25, together with ML-1.
 - **PRIV-8 (real, high)**: a ban is stored by user ID (`engine/core/orchestrator.py:969`). Someone who gets blocked while using a
@@ -212,7 +203,7 @@ Entry format:
   as the bar for the whole system, not only the detector.
 
 ## P-004: The browser code sends the real keys users type
-- **Status**: Open. The engine's side (keys become categories on arrival) is issue 20; the browser code is written anew in M2a.
+- **Status**: Open. The engine's side is done in issue 20: it keeps no key (D-063). The browser still sends real keys; its code is written anew in M2a.
 - **Found**: 2026-12-27, agent, reading `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx`.
 - **What we saw**: password, tel and number fields are skipped (`:18`), but every other field sends `e.key`, the actual
   character (`:126`, `:137`). Text fields like a memo or an account name are sent as typed.
@@ -291,6 +282,19 @@ Entry format:
   issue 21, a question without events left no kept answer, so it didn't show.
 - **Fix**: each of these tests starts with an empty test database (Redis number 15, used by tests only).
 - **Lesson**: a test that looks at everything must own everything it looks at.
+
+## PRIV-6, 21, 22, 23, 25, 27, 28 and 30: Bad input was accepted, and typed keys were logged
+- **Status**: Fixed in issue 20, except what is left of PRIV-22 and PRIV-30 (see Open).
+- **Found**: 2026-12-27, while building M0 and in the attack study.
+- **What we saw**: a hidden character made an audit record disappear, a nonsense date gave error 500 instead of a block, long texts filled Redis,
+  a batch of 32,000 keys held up everyone, 50 keys that never came up counted as typing, a time in the future wiped a bad score, and every
+  typed key was in the log.
+- **Cause**: the API checked types only, not sizes, ranges or characters. The typing score faded by the client's clock. Debug output was left on.
+- **Fix**: limits on everything that comes in, the engine's own clock, windows only from complete key presses, and no key in the log or in
+  Redis (D-063).
+- **How we know**: `engine/tests/test_bad_input.py` and `engine/tests/processors/test_keyboard_processor.py`; the attack tests before and after are in
+  `attacks/security/RESULT.md`.
+- **Lesson**: a type check is not an input check. Give every field a limit when it is added.
 
 ## P-037: Typing between two batches was lost after each full window
 - **Status**: Fixed in issue 19. Closed.
@@ -539,7 +543,7 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | M1, issue 22 |
 | ML-1 | High | Lost updates in session state | - | M1, issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | M1, issue 23 |
-| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: M1, issue 20. Loading: M2a |
+| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | M1, issue 25 |
 | ML-7 | Medium | `pickle.loads` on database content | - | M2a |
 | ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |

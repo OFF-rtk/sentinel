@@ -48,6 +48,7 @@ tests/
 ├── test_app_keys.py         # Only known apps ask, one owner per session, one question per answer (integration)
 ├── test_location_file.py    # With and without the location file
 ├── test_version.py          # One version number, in the code and the docs
+├── test_bad_input.py        # Bad requests are refused, typed text is stored nowhere (integration)
 ├── test_learning.py         # The typing model keeps learning, in batches of any size (integration)
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)

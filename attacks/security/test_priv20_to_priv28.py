@@ -149,9 +149,12 @@ class Priv28FutureTime(unittest.TestCase):
         bad = [{"key": "a", "event_type": k, "timestamp": t + i * 100 + (50 if k == "UP" else 0)} for i in range(60) for k in ("DOWN", "UP")]
         stream("keyboard", s, u, bad)
         first = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))
-        stream("keyboard", s, u, typing(60, seed=1000 * 5, start=t + 7000 + ahead_ms), batch=2)
+        normal = typing(50, seed=1000 * 5, start=t + 7000 + ahead_ms)
+        stream("keyboard", s, u, normal, batch=2)
         k = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))
-        own = k["completed_windows"][-1]["score"]  # the last window holds only new typing; those before it, some of the bad (P-037)
+        alone = new_id("s")  # in this session the batch's windows also hold the bad typing before it (P-037)
+        stream("keyboard", alone, u, normal)
+        own = json.loads(redis("GET", f"KEYBOARD_STATE:{alone}"))["last_score"]
         return [round(x, 2) for x in (first["last_score"], k["last_score"], own)]
 
     def test_control_bad_score_stays_for_a_while(self):

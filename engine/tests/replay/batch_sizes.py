@@ -1,10 +1,13 @@
 """How the size of a batch changes what the engine decides. Run by hand, from engine/:
 
-    PYTHONHASHSEED=0 .venv/bin/python tests/replay/batch_sizes.py <folder of an engine> <events per batch> <events per question>
+    PYTHONHASHSEED=0 .venv/bin/python tests/replay/batch_sizes.py <folder of an engine> <events per batch> <events per question> [live]
 
 One recorded person visits three times (the same recording), then a bot with perfect timing uses their account.
 Storage is in memory and the clock is fixed. It prints each decision with its risk, and "500" for each refused batch.
 One person's recording: an example, not a rate.
+
+Without "live", batches are sent faster than they were typed, and each one's times start when it is sent: the client's times overlap
+between batches. With "live", every batch is sent at the moment of its last event, as a browser does.
 """
 
 import contextlib
@@ -16,7 +19,7 @@ from pathlib import Path
 
 
 def main():
-    engine_folder, size, every = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    engine_folder, size, every, live = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:] == ["live"]
     sys.path[:0] = [engine_folder, str(Path(__file__).parent)]
     import run_engine
     import sessions
@@ -35,7 +38,13 @@ def main():
             session = sessions.Session(name, "person", at)
             for part in sessions._batches(events, step):
                 for batch in sessions._batches(part, min(size, step)):
-                    session.stream("keyboard", batch, wait=4.0 * size / every)
+                    if live:
+                        session.at = at + (batch[0]["timestamp"] - events[0]["timestamp"]) / 1000  # stream() starts the batch's times here
+                        session.stream("keyboard", batch, wait=0)
+                        session.at += (batch[-1]["timestamp"] - batch[0]["timestamp"]) / 1000
+                        session.steps[-1]["at"] = session.at
+                    else:
+                        session.stream("keyboard", batch, wait=4.0 * size / every)
                 session.evaluate()
             seen = []
             run_engine.Clock.now = run_engine.START + session.steps[0]["at"]

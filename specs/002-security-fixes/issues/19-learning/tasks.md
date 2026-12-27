@@ -24,8 +24,8 @@
 ## Phase 3: Records and checks
 
 - [X] T009 Engine docs, P-037 and PRIV-1 in `docs/journal/problems.md`, decisions
-- [ ] T010 The attack tests for PRIV-1 on a running engine, before and after; the results in `attacks/security/RESULT.md` once issue 18 has it
-- [ ] T011 Engine tests, types, lint, method tests
+- [X] T010 The attack tests for PRIV-1 on a running engine, before and after; the results in `attacks/security/RESULT.md` once issue 18 has it
+- [X] T011 Engine tests, types, lint, method tests
 
 ## Coverage
 

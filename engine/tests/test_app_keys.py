@@ -159,7 +159,9 @@ def test_the_engine_names_each_session(client):
                                   {"user_id": "u", "device_id": "x" * 5000}], ids=lambda b: str(b)[:30])
 def test_a_bad_start_is_refused(client, database, body):
     before = stored(database)
-    assert client.post("/sessions", json=body, headers=KEY).status_code == 422
+    reply = client.post("/sessions", json=body, headers=KEY)
+    assert reply.status_code == 422
+    assert "input" not in reply.text and "xxxxx" not in reply.text  # what was sent is not repeated (D-063)
     assert stored(database) == before
 
 
