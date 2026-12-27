@@ -188,10 +188,24 @@ def test_every_decision_that_is_cited_exists():
         assert set(re.findall(r"\bD-\d{3}\b", path.read_text(encoding="utf-8"))) <= known, path
 
 
-@pytest.mark.parametrize("name", ["plan", "run", "ask", "fix", "verify", "review"])
-def test_every_skill_that_writes_to_github_knows_the_repo_is_public(name):
-    """D-026: the text of an unfixed hole never reaches an issue, a PR, a commit or a comment."""
-    assert "D-026" in section(name, "Hard stops")
+@pytest.mark.parametrize("name", ["milestone", "plan", "run", "ask", "fix", "verify", "review"])
+def test_every_skill_that_writes_to_github_knows_what_may_be_public(name):
+    """D-053: an open hole may be named. A password that may still work, or private details, may not."""
+    stops = " ".join(section(name, "Hard stops").split())
+    rule = next((stop for stop in stops.split("- **") if "D-053" in stop), "")
+    assert "may be named" in rule
+    assert "password" in rule and "personal data" in rule
+
+
+def test_nothing_still_tells_a_session_to_hold_an_open_hole_back():
+    """D-053 replaced that part of D-026. What is left of D-026 is about how-i-work.md."""
+    rules = [*PLUGIN.glob("skills/*/SKILL.md"), *PLUGIN.glob("core/**/*.md"),
+             ROOT / ".claude/CLAUDE.md", ROOT / ".claude/sdlc.md", ROOT / ".github/pull_request_template.md"]
+    for path in rules:
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        assert "held back until fixed" not in text, path
+        assert "unfixed hole (D-026)" not in text and "unfixed security hole (D-026)" not in text, path
+        assert "hole stays off GitHub" not in text, path
 
 
 def test_a_privacy_finding_goes_to_the_coordinator_and_never_to_github():
