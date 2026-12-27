@@ -22,6 +22,16 @@ Entry format:
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). Their text, and the audit itself, are not in
 > this public repo until they are fixed (D-026). The numbers are kept so that references stay valid.
 
+## P-020: The limits for genuine users could not be checked as planned
+- **Status**: Open until the developer answers Q5 (`specs/000-system/open-questions.md`). Numbers after P-015 that are
+  missing here are in PR 10.
+- **Found**: 2026-12-27, agent, writing the system spec (issue 7).
+- **What we saw**: D-027 limits blocks to 0.5% of genuine users, and the plan measures it with at least 5 volunteers. One
+  person out of 10 is already 10%. Showing 0.5% needs about 600 genuine sessions without a single block.
+- **Cause**: the limit was set without saying what is counted or how many are needed.
+- **Fix**: proposed (D-035): count sessions, always print the sample size, and say "too few to show it" when it is.
+- **Lesson**: with every target, write down what is counted and how much data would prove it.
+
 ## P-014: Details held back until fixed (D-026)
 - **Status**: Open.
 

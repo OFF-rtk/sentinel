@@ -34,6 +34,14 @@ developer), **Open** (not decided).
 | D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
 | D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Proposed |
+| D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Proposed |
+| D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Proposed |
+| D-033 | A block stops the session and device; the account only gets stricter | Proposed |
+| D-034 | A rule per action for when Sentinel can't answer: allow, own proof, hold | Proposed |
+| D-035 | The limits of D-027 are counted per genuine session, with the sample size | Proposed |
+| D-036 | Keeping times, and volunteers' recordings never in the public repo | Proposed |
+| D-037 | Analysts see only their apps; the platform admin sees all, recorded | Proposed |
+| D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Proposed |
 
 ---
 
@@ -333,3 +341,21 @@ developer), **Open** (not decided).
   would block normal work in other projects); a git hook (it would also stop the developer in their own terminal);
   separate files for project and session rules (two places to keep in step).
 - **Why**: a rule in a document depends on every session remembering it. A hook does not.
+
+## D-031 to D-038: The system design
+- **Proposed**: agent, 2026-12-27 (issue 7). **Status**: Proposed, each one until the developer answers. The options, what
+  changes with another answer, and the reasons for D-031 to D-037 are in
+  [the open questions](../specs/000-system/open-questions.md) (Q1 to Q7, in the same order).
+- **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
+  use a new, published contract from M2. *Rejected*: fitting a product into formats that may not change.
+- **D-032** settles v2 D-022. *Rejected*: only the typing challenge; only the app's own proof.
+- **D-033**: *Rejected*: blocking the whole account (its owner is locked out too); blocking only the session.
+- **D-034**: login asks for the app's own proof, money waits, the rest is allowed; an app can change it. *Rejected*: one
+  rule for everything.
+- **D-035** makes D-027 measurable. *Rejected*: per action (flattering); per user (needs hundreds of people).
+- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings stay on
+  the developer's laptop until the project ends or the person withdraws. *Rejected*: publishing them.
+- **D-037** settles v2 D-024. *Rejected*: only the developer; only each app's own people.
+- **D-038** settles v2 D-025 to D-027: waiting reviews and models live in Postgres, live state in Redis, and the engine
+  checks app keys itself. It adds one shared mailbox table to the logins of D-029. *Rejected*: a message broker, a gateway
+  and a model service, more to run than one laptop and one developer need. *Changes if* the M5 load test shows a need.
