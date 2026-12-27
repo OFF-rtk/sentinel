@@ -134,30 +134,37 @@ class Priv27HugeStartTime(unittest.TestCase):
 
 
 class Priv28FutureTime(unittest.TestCase):
-    def scores(self, ahead_ms):
-        """Bad typing, then one short normal batch. Returns the stored score before and after, and the new batch's own."""
-        u, s = trained(5), new_id("s")
-        t = time.time() * 1000 - 60000
+    """Bad typing, then 50 normal keys in small batches. The last batch is dated normally, or an hour ahead: nothing else differs."""
+    AHEAD = 3600_000
+
+    def scores(self, seed):
+        """Stored typing score with a normal date and with one an hour ahead, and the score of the last window alone."""
+        u, t = trained(seed), time.time() * 1000 - 60000
         bad = [{"key": "a", "event_type": k, "timestamp": t + i * 100 + (50 if k == "UP" else 0)} for i in range(60) for k in ("DOWN", "UP")]
-        stream("keyboard", s, u, bad)
-        first = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))
-        normal = typing(50, seed=1000 * 5, start=t + 7000 + ahead_ms)
-        stream("keyboard", s, u, normal, batch=2)
-        k = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))
-        alone = new_id("s")  # in this session the batch's windows also hold the bad typing before it (P-037)
-        stream("keyboard", alone, u, normal)
-        own = json.loads(redis("GET", f"KEYBOARD_STATE:{alone}"))["last_score"]
-        return [round(x, 2) for x in (first["last_score"], k["last_score"], own)]
+        normal = typing(50, seed=1000 * seed, start=t + 9000)  # typing the model has learned; a pause over 2 s is left out of a window
+        stored = []
+        for ahead in (0, self.AHEAD):
+            s = new_id("s")
+            stream("keyboard", s, u, bad)
+            for b in range(10):
+                part = [{**e, "timestamp": e["timestamp"] + (ahead if b == 9 else 0)} for e in normal[b * 10:b * 10 + 10]]
+                self.assertEqual(stream("keyboard", s, u, part, batch=b + 2).status_code, 204, "setup")
+            stored.append(json.loads(redis("GET", f"KEYBOARD_STATE:{s}")))
+            if not ahead:
+                own = stored[0]["completed_windows"][-1]["score"]
+        return [round(x, 2) for x in (stored[0]["last_score"], stored[1]["last_score"], own)]
 
     def test_control_bad_score_stays_for_a_while(self):
-        before, after, own = self.scores(0)
-        show("normal time: score before, after, new batch's own", [before, after, own])
-        self.assertGreater(after, own)
+        normal, _, own = self.scores(5)
+        show("normal date: stored score, last window alone", [normal, own])
+        self.assertGreater(normal, own + 0.1)
 
     def test_time_in_the_future_does_not_clear_a_bad_score(self):
-        before, after, own = self.scores(3600_000)
-        show("one hour ahead: score before, after, new batch's own", [before, after, own])
-        self.assertGreater(after, own)
+        rows = [self.scores(seed) for seed in (5, 7, 8)]
+        show("three people: stored score with a normal date, an hour ahead, last window alone", rows)
+        for normal, ahead, own in rows:
+            self.assertGreater(normal, own + 0.1, "setup: this typing has no bad score to clear, use another seed")
+            self.assertGreaterEqual(ahead, normal - 0.05, "the date cleared the bad score")
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ Traceback (most recent call last):
 AssertionError: 0.0 not greater than or equal to 0.5 : the gap wiped the collected typing and cost nothing
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.694s
+Ran 1 test in 0.507s
 
 FAILED (failures=1)
-    after batch 1: {"strikes": 0.0, "waiting events": 0, "score": 0.0}
-    after batch 15 (HTTP 204): {"strikes": 0.0, "waiting events": 0, "score": 0.0}
+    after batch 1: {"strikes": 0.0, "keystrokes counted": 20, "score": 0.0}
+    after batch 15 (HTTP 204): {"strikes": 0.0, "keystrokes counted": 3, "score": 0.0}

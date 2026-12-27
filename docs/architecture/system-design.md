@@ -290,7 +290,7 @@ the drills: changing every key, restoring a backup, and scanning for known vulne
    *request* is what Sentinel judges, so a waiting withdrawal is recorded in full.
 2. **Replay** (M3): the same recording goes into each version, with a controlled clock and no network. A small
    translator turns it into the formats of `v2.1`. `v2.1` uses a key to pair a press with its release and to count
-   deletions (`engine/core/processors/keyboard.py:109`, `:213`); the recording's press number and key kind give it both.
+   deletions (`engine/core/processors/keyboard.py:109`, `:213`, as on `026b149`); the recording's press number and key kind give it both.
    In password fields there is no kind, so no deletions are counted there, for any version.
 3. **Report** (M3): per phase, level and version, with counts and misses, into `eval/results/`. Public typing and mouse data is
    a second benchmark (FR-036).

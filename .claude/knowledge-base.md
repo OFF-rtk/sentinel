@@ -39,7 +39,7 @@ with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 `specs/000-system/spec.md` (what and why) and `docs/architecture/system-design.md` (parts, contracts, failure, and which
 milestone brings what). They describe the goal; the engine and auditor docs describe what runs now.
 
-## Known facts about the code (checked 2026-12-27)
+## Known facts about the code (checked 2026-12-27, engine line numbers as on `026b149`)
 - The weights, limits and times in `engine/core/orchestrator.py` (lines 51–99) are set by hand, none backed by data.
 - Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and type checks, for the engine, the auditor and the dashboard (`.github/workflows/checks.yml`, D-050, D-051).
 - The fixes for BUG-002 and BUG-003 (`engine/bugs.md`) are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).
