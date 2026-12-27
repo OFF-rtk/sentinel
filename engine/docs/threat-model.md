@@ -68,8 +68,29 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
-*   **What stays**: whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
-    The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
+    Strikes of other sessions ask for proof and never block. Batches refused because someone else used up the limit give no strikes. A device
+    the owner has used stays known, however many others are added.
+*   **What stays**:
+    *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
+        The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
+    *   On a device the owner never used, or without a device name, typing can block. The typing model learns from every session of the
+        user, so someone else's typing can add to that. Issue 23 changes what the model learns from.
+    *   With several sessions sending all the time, someone logged in as the owner can use up the limit per user. The owner's app then loses
+        typing data: 188 of 390 batches in the test of the reviewer of PR 38 (`9822a91`). The owner was still allowed.
+
+### 8. Getting around a block
+*   **Attack**: starting a new session after a BLOCK.
+*   **What the code does**: on the same device, CHALLENGE instead of ALLOW for 24 hours.
+*   **What stays**: whoever gives another device name, or none, isn't strict. After a BLOCK, with good typing (reviewer of PR 38, `9822a91`):
+
+    | New session | New user | User with a known device |
+    |---|---|---|
+    | Same device | CHALLENGE | CHALLENGE |
+    | Another device name | **ALLOW** | CHALLENGE |
+    | No device | **ALLOW** | **ALLOW** |
+
+    How a device is judged is issue 23's work.
+*   **With Redis away** a blocked session gets CHALLENGE instead of BLOCK, because the block in Postgres isn't read then. Issue 25 closes this.
 
 ## Enforcement Pipeline
 

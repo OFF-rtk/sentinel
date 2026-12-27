@@ -20,7 +20,8 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
-| `STRIKES:{hash of user and device}` | Engine | 24 h | The strikes a new session of this user on this device starts with, and since when they fade |
+| `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
+| `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
 | `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates and the time. Only with the location file |
 

@@ -4,6 +4,7 @@ The Python client in docs/sentinel_middleware.md does what the guide says: the c
 A refusal by the engine must never become an ALLOW. Only when there is no answer, the app's own rule counts (D-034).
 """
 
+import json
 import re
 import time
 
@@ -170,3 +171,30 @@ def test_after_a_block_the_client_starts_no_new_session(guide, client):
     assert not client.stream("keyboard", typing(3))
     assert guide["decide"](client, **question()) == "BLOCK"
     assert client.session_id == blocked
+
+
+def test_an_outage_leaves_no_hole_in_the_batch_numbers(guide):
+    """More than 10 missing numbers are half a strike, so a batch without an answer must not use one up."""
+    client, accepted, away = guide["SentinelClient"]("http://engine", "user", "laptop"), [], []
+
+    def engine(request):
+        if request.url.path == "/sessions":
+            return httpx.Response(201, json={"session_id": "ses_x"})
+        number = json.loads(request.content)["batch_id"]
+        if away and away[0] == "before":
+            raise httpx.ConnectError("away")
+        if number <= max(accepted, default=0):
+            return httpx.Response(400, json={"detail": "Duplicate/old batch"})
+        accepted.append(number)
+        if away:  # the batch was taken, only its answer got lost
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(204)
+
+    client._http = httpx.Client(transport=httpx.MockTransport(engine))
+    assert client.stream("mouse", []) is True
+    for kind_of_outage in ("before", "after"):
+        away[:] = [kind_of_outage]
+        assert [client.stream("mouse", []) for _ in range(15)] == [False] * 15
+        away.clear()
+        assert client.stream("mouse", []) is True
+    assert all(b - a == 1 for a, b in zip(accepted, accepted[1:]))

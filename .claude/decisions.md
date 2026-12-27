@@ -656,9 +656,14 @@ developer), **Open** (not decided).
   the owner's own device gets CHALLENGE where `v2.1` said BLOCK. A block returns when the model can tell them apart (M3, M4).
 - **Strikes**: 2 for a BLOCK, 1 for a CHALLENGE with strange typing on an unknown device, 0.5 for skipped batches. None for missing proof:
   else three tries without typing are a block.
-- **What follows a device** (user and device together): strikes into the next session, and for 24 hours after a block CHALLENGE instead of ALLOW. Never
-  a block. *Rejected*: following the user (the lockout again); following the device for all users (a shared computer).
+- **What follows a device** (user and device together): CHALLENGE instead of ALLOW, for 24 hours after a block and until the strikes of earlier
+  sessions have faded. **Never a block**: only a session's own strikes block it. *Rejected*: following the user (the lockout again); following the
+  device for all users (a shared computer); starting a new session with the old strikes, as this PR first did (its review showed the owner
+  blocked by two sessions that named their device, P-062); starting it just below 3 (one more accident of the owner's own would block).
+  *The price*: someone who starts new sessions is asked for proof each time, but blocked only for what the new one does.
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
+- **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis
+  dropped is looked up in Postgres. *Still open*: typing on a device the owner never used can block, and the model learns from all sessions (issue 23).
 - **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
   rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
 - **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could

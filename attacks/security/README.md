@@ -129,7 +129,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Changed with the fix of issue 22**, because a block belongs to a session now and clicks without movement alone are no block:
   - `robot_line()` in `common.py` (a perfectly straight mouse line) gets a session blocked where a test needs a block. It is a BLOCK on every version.
   - `ban()` reads `engine.blocks` where that table exists, else the old key in Redis. `forget_blocks()` clears both between two steps of a test.
-  - PRIV-8 has a new test with the video's clicks. P-012's test of the new session starts from a block, not from three unanswered challenges.
+  - PRIV-8 has a new test with the video's clicks, two where other sessions name the owner's device, and one with a flood. P-012's test of the new session starts from a block, not from three unanswered challenges.
   - PRIV-32 asks again in the blocked session, and wants no second case.
   - PRIV-29 has a new test: one blocked session that asks on may leave only one case in the review queue.
   - PRIV-30 (auditor) puts its big records straight into the database, because the engine refuses them since issue 20.
