@@ -26,7 +26,7 @@ from persistence.database import Database
 from persistence.model_store import ModelType
 from tests.test_app_keys import KEY, batch, start
 from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
-from tests.test_blocks import REFUSE, App, blocks, enter_clicks, known, line, records
+from tests.test_blocks import REFUSE, App, blocks, enter_clicks, jump, known, line, records
 from tests.test_proof import known_devices, learned, prove, robot, trained
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -477,6 +477,26 @@ def test_a_question_during_a_proof_waits_for_it(client, monkeypatch):
     proof, asked = both(lambda: prove(session), session.ask, begun)
     assert (proof.status_code, asked.json()["decision"]) == (204, "ALLOW")
     assert state.repo.get_session(session.id).proven_at > 0
+
+
+@pytest.mark.parametrize("first", ["the question", "the proof"])
+def test_what_a_proof_ends_stays_ended(client, monkeypatch, first):
+    """Strikes, the strict device and the jump of the cursor: the question of the same moment must not write the old ones back."""
+    user = new_id("user")
+    App(client, user).send("mouse", moves()).send("mouse", moves(), skip=14)  # an earlier session leaves a strict device
+    session = App(client, user).send("mouse", moves()).send("mouse", jump(), skip=14)
+    before = state.repo.get_session(session.id)
+    assert before.strikes == 0.5 and before.strict_until > time.time() * 1000
+    slow_part = (state.orchestrator.context_processor, "process") if first == "the question" else (state.orchestrator.context_processor.repo, "save_known_device")
+    begun = slow(monkeypatch, *slow_part)
+    calls = [lambda: session.ask(session.question(eval_id=new_id("eval"))), lambda: prove(session)]
+    replies = both(*(calls if first == "the question" else calls[::-1]), begun)
+    assert {r.status_code for r in replies} == {200, 204}
+    after = state.repo.get_session(session.id)
+    assert (after.strikes, after.strict_until, after.mode) == (0, 0, "NORMAL") and after.proven_at > 0
+    assert not state.repo.get_mouse_state(session.id).only_jumped
+    assert not list(state.repo.client.scan_iter("STRICT:*"))
+    assert session.decision(session.question(eval_id=new_id("eval"))) == "ALLOW"
 
 
 def test_an_old_proof_does_not_come_back_over_a_new_one(client, monkeypatch):
