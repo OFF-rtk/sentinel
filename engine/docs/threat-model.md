@@ -20,6 +20,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     for one user and one device, and the engine refuses any other in it. No page in a browser may call.
 *   **Someone who reads Redis** sees marks for the keys that are down. To find a key they would have to send key ups into that same session and see
     which one fits. That needs the app key, which is not in Redis, and the session's own user (D-063, D-064).
+*   **What the app must do**: check its own login on every request it passes on, and take the user, the device and the session from there, never
+    from the page. The engine can't check this: it believes the user and the device the app names. An app that passes on a user name from the page
+    lets anyone act as anyone. It must also never treat a refusal as "Sentinel is down" ([why](sentinel_middleware.md#a-refusal-is-not-a-missing-answer)).
 *   **What stays**: someone who is logged in to the app can still send invented events *through* it. The key shows which app asks, not that a
     person typed (P-012). Whoever has the key can speak for every user, so it stays on the app's server.
 

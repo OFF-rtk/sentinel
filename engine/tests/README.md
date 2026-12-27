@@ -46,6 +46,7 @@ tests/
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_app_keys.py         # Only known apps ask, one owner per session, one question per answer (integration)
+├── test_client_guide.py     # The sample client in docs/sentinel_middleware.md, run against the engine (integration)
 ├── test_location_file.py    # With and without the location file
 ├── test_version.py          # One version number, in the code and the docs
 ├── test_bad_input.py        # Bad requests are refused, typed text is stored nowhere (integration)
