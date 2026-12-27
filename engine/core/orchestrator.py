@@ -398,9 +398,7 @@ class SentinelOrchestrator:
             )
             self._save_record(payload, response)
             return response
-        if strict or time.time() * 1000.0 < session.strict_until:
-            strict = True
-            session.mode, session.challenge_entered_ts, session.trust_score = "CHALLENGE", time.time() * 1000.0, 0.0
+        strict = strict or time.time() * 1000.0 < session.strict_until
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -614,7 +612,10 @@ class SentinelOrchestrator:
                 # Has windows from challenge typing → ALLOW so HST can learn
                 logger.info(f"[COLD START] Allowing: {len(keyboard_state.completed_windows)} fresh windows available, mode={session.mode}")
         
-        if strict and decision == SentinelDecision.ALLOW:
+        # Nothing else changes for a strict device, not even the session: its mode and trust also set the limit for a BLOCK, and
+        # strict can come from someone else's session (US1/4)
+        only_strict = strict and decision == SentinelDecision.ALLOW
+        if only_strict:
             decision = SentinelDecision.CHALLENGE
         
         return self._finalize_evaluate(
@@ -625,6 +626,7 @@ class SentinelOrchestrator:
             hysteresis_time=hysteresis_time,
             adds_strike="typing" in agreeing,
             block_reason=block_reason,
+            only_strict=only_strict,
             nav_metrics=nav_metrics
         )
     
@@ -886,6 +888,7 @@ class SentinelOrchestrator:
         stored_model: Optional[StoredModel],
         adds_strike: bool = False,
         block_reason: Optional[str] = None,
+        only_strict: bool = False,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
         hysteresis_time: float = CHALLENGE_HYSTERESIS_TIME,
         nav_metrics: Optional[Dict] = None
@@ -895,10 +898,11 @@ class SentinelOrchestrator:
         user_id = payload.request_context.user_id
         
         # Update strikes
-        self._update_strikes(session, decision, adds_strike)
+        own_decision = SentinelDecision.ALLOW if only_strict else decision
+        self._update_strikes(session, own_decision, adds_strike)
         
         # Update mode
-        self._update_mode(session, decision, hysteresis_allows, hysteresis_time)
+        self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
         
         # Update trust (stabilizer formula)
         self._update_trust(session, risk, identity_risk)
@@ -1037,7 +1041,7 @@ class SentinelOrchestrator:
         response = EvaluateResponse(
             decision=decision,
             risk=risk,
-            mode=session.mode,
+            mode="CHALLENGE" if only_strict else session.mode,
             anomaly_vectors=anomaly_vectors,
             block_reason=block_reason
         )

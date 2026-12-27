@@ -313,6 +313,9 @@ Entry format:
 - **Still open**: with Redis away a blocked session gets CHALLENGE instead of BLOCK (issue 25). On a device the owner never used, typing can block, and
   the typing model learns from everyone's sessions (issue 23). When issue 23 saves the last location, another session can set it: impossible travel
   must then stay too weak to block together with one other sign.
+- **Found by the second review** (`a3e3c45`): strict put the session in mode CHALLENGE, which also lowers the limit for a BLOCK. On a device not known yet,
+  strange typing of the owner was then a BLOCK at the first question instead of a CHALLENGE. Strict no longer changes the session
+  (`test_strict_does_not_lower_the_limit_for_a_block`).
 - **Lesson**: write the rule ("nothing in another session blocks the owner") as a test, not only the cases one thought of.
 
 ## P-061: The new rule for cursor jumps took a real person for a robot

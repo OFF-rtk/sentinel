@@ -59,7 +59,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
-    Strikes of other sessions ask for proof and never block. Batches refused because someone else used up the limit give no strikes. A device
+    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE; they don't change the limit for a BLOCK. Batches refused because someone else used up the limit give no strikes. A device
     the owner has used stays known, however many others are added.
 *   **What stays**:
     *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
