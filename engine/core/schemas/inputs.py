@@ -151,22 +151,22 @@ class EvaluationRequest(BaseModel):
 class KeyboardStreamPayload(BaseModel):
     """
     Stream payload for keyboard events with anti-replay protection.
-    batch_id must be strictly sequential per session.
+    batch_id must be higher than the last one of the session.
     """
     session_id: str = Field(..., description="Active session identifier")
     user_id: str = Field(..., description="Unique user identifier")
-    batch_id: int = Field(..., ge=1, description="Strictly sequential batch ID (anti-replay)")
+    batch_id: int = Field(..., ge=1, description="Batch number, higher than the last one (anti-replay)")
     events: List[KeyboardEvent] = Field(..., description="Batch of keyboard events")
 
 
 class MouseStreamPayload(BaseModel):
     """
     Stream payload for mouse events with anti-replay protection.
-    batch_id must be strictly sequential per session.
+    batch_id must be higher than the last one of the session.
     """
     session_id: str = Field(..., description="Active session identifier")
     user_id: str = Field(..., description="Unique user identifier")
-    batch_id: int = Field(..., ge=1, description="Strictly sequential batch ID (anti-replay)")
+    batch_id: int = Field(..., ge=1, description="Batch number, higher than the last one (anti-replay)")
     events: List[MouseEvent] = Field(..., description="Batch of mouse events")
 
 

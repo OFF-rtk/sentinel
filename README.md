@@ -1,7 +1,7 @@
 # Sentinel
 
-A behavioural security platform: it catches bots and account takeovers by *how* people type and move the mouse,
-not only by which password they give.
+A behavioural security platform: it judges *how* people type and move the mouse, not only which password they give, to
+tell bots and account takeovers from the real user.
 
 **Status: being remastered in public.** This repo brings the earlier Sentinel repos together, with their full
 history, so the remaster can measure, fix and prove what Sentinel does. Version 2.1 has no measured results yet.

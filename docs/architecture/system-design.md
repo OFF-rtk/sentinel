@@ -1,8 +1,8 @@
 # System design: Sentinel
 
-**Status**: Draft, waits for the developer's approval (issue 7) | **Date**: 2026-12-27
+**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it | **Date**: 2026-12-27
 **What and why**: the [system spec](../../specs/000-system/spec.md). **The developer's answers**:
-[questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here. D-038 waits for this design's approval.
+[questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here.
 
 This is the goal for M1 to M5, not a description of what runs now. What runs now is described in the engine's and the
 auditor's own docs ([list](../architecture-docs.md)). Each milestone's plan fills in the details. All numbers are targets.
@@ -113,7 +113,7 @@ sequenceDiagram
   A->>E: decide (user, withdraw, 500, X)
   E-->>A: CHALLENGE + reasons + reference
   A-->>B: one more proof, please
-  alt typing challenge (not before money moves)
+  alt typing challenge (not for money, payout method or email)
     B->>E: gets the sentence, types it
   else the app's own proof
     B->>A: one-time code
@@ -133,7 +133,7 @@ sequenceDiagram
 | One session may name several accounts until a login works. Then it belongs to that user; another user needs a new session | Trying many accounts is evidence |
 | The app's server keeps the session's reference in its own login session, and never takes it from the browser | A "clean" session can't be borrowed |
 | The last batch is sent together with the action; its number goes along in the question | The engine knows if behaviour is still missing |
-| An ALLOW fits one session, user, action, amount and destination, for 5 minutes, **once**. The question carries the app's own number for the request (say, the withdrawal), and the app marks that number used in the same step that moves the money | Two withdrawals can't share one answer |
+| An ALLOW fits one session, user, action, amount and destination, for 5 minutes (assumption), **once**. The question carries the app's own number for the request (say, the withdrawal), and the app marks that number used in the same step that moves the money | Two withdrawals can't share one answer |
 | "Decide again" is a new question that names the first one | The same question ID always returns the same answer (FR-006) |
 | Reasons go to the app's server, never to the browser | They would teach an attacker |
 
@@ -157,7 +157,7 @@ back to. Neither happens during a decision.
 |---|---|---|
 | Sentence | The engine picks one from a list | Random, and the place to click moves |
 | Shows | Someone types this sentence now, and does not look like a bot | Also, for well-known owners, whether it is them (FR-034) |
-| Counts for | Login and actions that move no money | Decided by the numbers |
+| Counts for | Login and other actions, but not before money moves or a payout method or the account email changes (D-043) | Decided by the numbers |
 
 The browser sends a character only where it matches the sentence; anything else is sent as "wrong" (D-042). The engine
 checks that the whole sentence was typed. It never stores the characters, only positions and timing. **Limit**: a bot that reads the page can send the
@@ -214,7 +214,7 @@ server SDK for their language, they use the documented web requests.
 | Postgres `dashboard` | Analysts, their apps, what they looked at | Dashboard | While they have access |
 | Postgres mailbox (M2a) | Cases waiting for review | Engine adds, auditor takes | Until reviewed |
 | A separate database per app | The payouts app's users, entries, payout methods | That app only | The app's choice |
-| Files outside git | Consented recordings | The developer's laptop, encrypted, with one encrypted copy elsewhere | Until the project ends, or withdrawal |
+| Files outside git | Consented recordings | The developer's laptop, encrypted (assumption). One encrypted copy elsewhere may exist | Until the project ends, or withdrawal |
 
 Tables change only through the files in `db/migrations/` (D-029). Data past its time is deleted by a daily
 job. Bank details never reach Sentinel: the app sends a reference that means nothing outside it.
@@ -256,7 +256,7 @@ in the name of an analyst who is logged in.
 
 | What breaks | What the user notices | What Sentinel does |
 |---|---|---|
-| Engine slow or down | The action's rule: own proof, hold, or nothing (Q4) | The server SDK stops waiting after half a second and applies the rule |
+| Engine slow or down | The action's rule: own proof, hold, or nothing (Q4) | The server SDK stops waiting after half a second (assumption) and applies the rule |
 | Redis down | The same | The engine says "can't decide" at once, instead of guessing |
 | Postgres down | Nothing for up to an hour | Decisions go on from Redis, with the copied keys and settings. An app not seen in that hour gets "can't decide". An owner whose profile isn't loaded counts as "not known yet", and the decision says evidence was missing. Records wait in Redis; when it is full: "can't decide" |
 | Auditor down | Nothing | Cases wait in the mailbox. Bans are not lengthened, so they end after 5 minutes unless an analyst acts |
@@ -320,6 +320,10 @@ Next.js pages and a NestJS server, as before (D-014).
 **The second proof** (Q8) is a one-time code from an authenticator app, set up when the account is made. A code by email is not
 enough: who reuses a password may have lost the mailbox too. Agent assumption: an account without one can look, but
 not move money or change where it goes; a lost phone is handled by staff, and counts as replacing it.
+
+When Sentinel asks for an extra check on a payout method or the account email, this code is the only one that counts, as
+for a withdrawal (D-043). Several of these changes made together need it once. Agent assumption: "together" means shown
+together and sent as one batch; each change is still decided and used once.
 
 Money moves only as balanced entries in one transaction with the balance check; a repeated request finds the first
 one's result. The payment provider is in test mode or mocked, and always mocked when bots run (D-014).

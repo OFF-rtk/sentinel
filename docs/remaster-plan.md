@@ -30,7 +30,7 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 
 **Repo and history**
 1. ✅ Done 2026-12-27: created `OFF-rtk/sentinel` (public); an older private repo was renamed (D-021).
-2. ✅ Done 2026-12-27 (D-022): imported the four repos with their git history: `engine/` ← sentinel-core, `auditor/` ← sentinel-auditor,
+2. ✅ Done 2026-12-27 (D-022): imported the four repos, three with their git history and the bot without: `engine/` ← sentinel-core, `auditor/` ← sentinel-auditor,
    `attacks/` ← sentinel-bot, `legacy/vault-treasury/` ← vault-treasury (kept only until M2 replaces it).
 3. ✅ Done 2026-12-27 (PR 8): **tagged the import as `v2.1`**, before any change to `engine/` or `auditor/` (D-024).
 4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
@@ -40,42 +40,41 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
    issue 3; the auditor and the dashboard: issue 4.
 
 **Local database (D-017, D-018)**
-6. Postgres (with `pgvector`) and Redis run as local containers in that compose file; nothing in development or
+6. ✅ Issues 3 and 4: Postgres (with `pgvector`) and Redis run as local containers in that compose file; nothing in development or
    CI touches Supabase or Upstash.
 7. ✅ Issue 3: database schema as migrations in the repo, one schema and role per service; seed data for the demo.
 8. ✅ Issues 3 (engine) and 4 (auditor): replace the Supabase client libraries with plain Postgres drivers: the engine's storage (`persistence/`), the
    auditor's API, and the auditor's policy search (Supabase RPC → pgvector query).
 9. ✅ Issue 4 (D-046, polling): the dashboard's Supabase login and live feed are replaced (login per D-019; the live feed by server-sent events
    or polling).
-10. Everything reads `DATABASE_URL` and `REDIS_URL`, so deploying later is a configuration change.
+10. ✅ Issues 3 and 4: everything reads `DATABASE_URL` and `REDIS_URL`, so deploying later is a configuration change.
 
 **Clean-up that can't wait**
 11. ✅ Done in the import (D-022): bot settings come from the environment.
 12. ✅ Removed from history in the import (D-022). Issue 3: optional, added by hand with your own MaxMind key (P-005,
     D-030).
-13. Fix the doc drift (D-1 to D-8): risk fusion described correctly, bug statuses, one Python version, one version
-    number for the engine (P-003).
+13. ✅ Issue 6: fixed the doc drift (D-1 to D-8): risk fusion described correctly, bug statuses, the Python version of each service, one version
+    number for the engine (D-052). Whether the bug fixes work is still open (P-003).
 
 **The method**
 14. ✅ Built in issue 2 (D-028): `sentinel-sdlc` tooling adapted from OpsAgent's `opsagent-sdlc`: the skills (milestone, plan, sync, start, run,
     ask, fix, verify, plus review), the constitution, templates, the guard hook (no merging, no pushing to main, bot
     identity), the board helper and the citation check. Sessions as in D-023.
-15. GitHub setup: labels and PR template are done; the GitHub Project board, with the same Status columns as OpsAgent,
-    waits for you to create it (`.claude/sdlc.md`, The board).
-    *You add* branch protection and OFF-rtk-bot as a collaborator.
+15. ✅ GitHub setup: labels, PR template, the board with the same Status columns as OpsAgent (`.claude/sdlc.md`, The
+    board), branch protection, and OFF-rtk-bot as a collaborator.
 
 **CI that doesn't need your accounts**
-16. Unit tests plus integration tests against Redis and Postgres containers, instead of your live Upstash and
+16. ✅ Issues 5 and 15 (D-050, D-051): unit tests plus integration tests against Redis and Postgres containers, instead of your live Upstash and
     Supabase. Lint and type checks. Required to pass before merge.
 
 **The system spec and design**
-17. ✅ Issue 7, waits for your approval: rewrite `specs/000-system/spec.md` from the recovered v2 spec, updated for: Sentinel as a product any app
+17. ✅ Issue 7, approved 2026-12-27 (PR 12): rewrite `specs/000-system/spec.md` from the recovered v2 spec, updated for: Sentinel as a product any app
     connects to (D-016), the payouts dashboard (D-003), the DraftKings case (D-002), the measurement order (D-024),
     production grade (D-012).
-18. ✅ Issue 7, waits for your approval: the system design with diagrams, `docs/architecture/system-design.md`, and the
-    decisions it needs (D-031 to D-042, all but D-038 accepted; `specs/000-system/open-questions.md`).
-19. `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
-20. Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
+18. ✅ Issue 7, approved 2026-12-27 (PR 12): the system design with diagrams, `docs/architecture/system-design.md`, and the
+    decisions it needs (D-031 to D-043, all accepted; `specs/000-system/open-questions.md`).
+19. ✅ `docs/architecture-docs.md` moved in: the map of every architecture doc and when it must be updated.
+20. ✅ Posts live in `docs/journal/posts/<NNN>-<slug>/` (`post.md` + `media/`).
 
 ---
 
@@ -133,7 +132,8 @@ detection by comparing `v2.1` with the fixed version.
 ## M3: Baseline on the real attack
 
 48. **Offline replay harness**: feeds recorded sessions straight into an engine version (fake Redis, in-memory model
-    store, controllable clock), so `v2.1` and newer versions see exactly the same input, repeatably, in CI.
+    store, controllable clock), so `v2.1` and newer versions see exactly the same input, repeatably. Bot
+    recordings run in CI; recordings of people, and what is made from them, only on the laptop (D-036).
 49. **Attack scenario `dk-2022`** against the payouts app (`docs/case-study-draftkings-2022.md`):
     - phase A: credential-stuffing bots at L0 (today's bot), L1 (random timing) and L2 (timing tuned to human averages);
     - phase D: a different real human cashing out a victim's account (add payout method, small deposit, withdraw).

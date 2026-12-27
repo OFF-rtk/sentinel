@@ -116,7 +116,7 @@ Status values: **Accepted** (decided), **Proposed** (recommended, waiting for th
 ## D-014: 250 concurrent sessions on free tier
 - **Decided**: developer, 2026-12-16. **Status**: Accepted.
 - **Decision**: load-test target 250 concurrent sessions at p95 ≤ 100 ms; a written capacity model shows how to scale beyond.
-- **Rejected**: 1,000 sessions (not credible on free hosting given the request rate in D-006).
+- **Rejected**: 1,000 sessions (not credible on free hosting).
 
 ## D-015: Five security capabilities
 - **Decided**: developer, 2026-12-16. **Status**: Accepted.

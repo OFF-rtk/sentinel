@@ -74,7 +74,8 @@ git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.norepl
      uv run --no-project --with pytest pytest -q .claude/skills/sentinel-sdlc/tests
      ```
    - The checks on GitHub (`gh pr checks <PR>`). "No checks reported" means that none ran, not that they passed.
-   - The stack or the screen, started and used by hand, when the change touches it. Stop only what you started.
+   - The stack or the screen, started and used by hand, when the change touches it. A change to a page is tried in
+     Firefox as well as Chromium (P-032). Stop only what you started.
 10. **Hand over**, once every check that exists is green:
     ```bash
     GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr edit <PR> --repo OFF-rtk/sentinel --body-file <file>

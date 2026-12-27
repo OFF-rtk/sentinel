@@ -10,13 +10,7 @@ No ML. No external calls. Just rules.
 from typing import Dict, List
 
 from core.schemas.outputs import SentinelAnalysis, SentinelDecision
-
-
-# =============================================================================
-# Engine Configuration
-# =============================================================================
-
-_ENGINE_VERSION = "2.0.0"
+from core.version import ENGINE_VERSION
 
 
 class NavigatorPolicyEngine:
@@ -132,7 +126,7 @@ class NavigatorPolicyEngine:
         return SentinelAnalysis(
             decision=decision,
             risk_score=risk_score,
-            engine_version=_ENGINE_VERSION,
+            engine_version=ENGINE_VERSION,
             anomaly_vectors=anomaly_vectors
         )
 

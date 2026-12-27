@@ -26,6 +26,7 @@ from core.schemas.inputs import (
     EvaluatePayload,
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision
+from core.version import ENGINE_VERSION
 from persistence.session_repository import SessionRepository
 from persistence.audit_logger import AuditLogger
 
@@ -75,7 +76,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Sentinel Orchestrator",
     description="Behavioral biometrics security orchestrator",
-    version="2.0.0",
+    version=ENGINE_VERSION,
     lifespan=lifespan,
 )
 
@@ -96,7 +97,7 @@ app.add_middleware(
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "healthy", "version": "2.0.0"}
+    return {"status": "healthy", "version": ENGINE_VERSION}
 
 
 @app.get("/", include_in_schema=False)
@@ -188,7 +189,7 @@ async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
     - Short-circuits on blacklisted users (returns BLOCK + TTL)
     - Supports idempotency via eval_id
     - Returns ALLOW, CHALLENGE, or BLOCK
-    - Implements weighted MAX fusion
+    - Adds up the weighted risks (weighted sum)
     - Writes an audit log record to Postgres after every call
     """
     # ===== Blacklist Short-Circuit =====

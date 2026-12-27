@@ -77,7 +77,8 @@ Source: `sdlc.md` step 7.
 Source: `sdlc.md` step 8, D-008, D-020.
 
 - Make the smallest change that meets the issue. Reuse what exists before adding something new. Nothing speculative.
-- The request and response formats and the audit log format are frozen contracts: the insides change behind them.
+- The v2.1 request and response formats and the audit log format are frozen contracts: the insides change behind them.
+  From M2, connecting apps get a second, versioned contract (D-031).
 - An added layer, dependency or abstraction is justified in the plan, or removed.
 - An issue is a whole feature with one PR. A PR that carries two unrelated changes is split.
 

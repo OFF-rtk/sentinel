@@ -1,58 +1,82 @@
 # The Sentinel Decision Engine 
 
-The heart of Sentinel is the Decision Engine, which converts raw signals into a unified trust score.
+How the engine turns signals into ALLOW, CHALLENGE or BLOCK. All numbers here were set by hand; none is backed by data
+yet ([plan](../../docs/remaster-plan.md)). They are the constants at the top of `core/orchestrator.py`.
 
 ## Risk Philosophy: Time-Variant Trust
 
-Sentinel does not believe trust is static. Just because you logged in successfully 10 minutes ago does not mean you are still the same person. Trust decays over time unless reinforced by positive behavior.
+A good login 10 minutes ago doesn't show that it is still the same person. So each session has a trust score from 0.0
+(no trust) to 1.0. It starts at zero, rises with low risk, falls with high risk, and fades while nothing is evaluated:
+`trust × e^(−idle seconds / 300)`.
 
-## Trust Phases
+## Modes
 
-> **Note**: Trust Score ranges from 0.0 (no trust) to 1.0 (fully trusted). Lower scores indicate higher risk.
+A session is in one of two modes. They are not steps of trust; they say how strict the limits are.
 
-### 1. Cold Start
-*   **State**: `UNKNOWN`
-*   **Duration**: Until 50 keyboard feature windows are collected (`KEYBOARD_COUNT_MATURITY`) and at least 20 seconds have elapsed (`KEYBOARD_TIME_MATURITY`). Keyboard confidence is computed as `√(time_confidence × count_confidence)` (geometric mean — both time and count must contribute).
-*   **Logic**: High scrutiny. Physics violations trigger immediate block. Identity models are disabled until 150 samples are collected. HST model forces CHALLENGE on every action when <50 feature windows are learned, collecting typing data during each challenge.
+| Mode | Entered | Left |
+|---|---|---|
+| `NORMAL` | At the start | On the first CHALLENGE |
+| `CHALLENGE` | On a CHALLENGE | After 5 ALLOWs in a row and at least 20 seconds. In a trusted session: 3 ALLOWs and 10 seconds |
 
-### 2. Trust Formation
-*   **State**: `VERIFYING`
-*   **Duration**: Until trust score ≥ 0.75 (`TRUSTED_THRESHOLD`).
-*   **Logic**: The system aggregates positive evidence. Consistent, human-like behavior gently pushes the score up.
+`/evaluate` answers `BANNED` as mode for a user with an active ban.
 
-### 3. Mature Session
-*   **State**: `TRUSTED`
-*   **Duration**: Remainder of session.
-*   **Logic**: The user has "proven" themselves. The system relaxes — keyboard weight drops to 0.8× and identity weight to 0.6×, and thresholds widen. Structural anomalies (e.g., changing typing patterns entirely) cause a "Trust Crash," resetting the phase.
+### Trusted sessions
+From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode: the limits are wider, the typing risk counts ×0.8
+and the identity weight ×0.6. An identity risk of 0.9 or more, or a BLOCK, sets the trust back to zero.
+
+### Cold start
+- While a user's typing model has learned fewer than 50 windows, an ALLOW becomes a CHALLENGE unless the session has new
+  typing windows ([learning-safety.md](learning-safety.md)).
+- **Typing risk counts only partly at first**: it is multiplied by `√(time × count)`, where time is seconds since the
+  first typing window / 20 and count is windows / 15 (`KEYBOARD_TIME_MATURITY`, `KEYBOARD_COUNT_MATURITY`), each at
+  most 1.
+
+### Strikes
+A CHALLENGE adds 1 strike to the session and a BLOCK 2. Every 10 seconds take away 0.5, at most 3 per evaluation. With 3
+or more strikes the answer is BLOCK.
 
 ## Logic & Gating
 
 ### Trust Stabilizer
-To prevent jittery scores (e.g., 0.8 -> 0.4 -> 0.9 in seconds), Sentinel uses a **Linear Delta Update** formula for the trust score:
+One evaluation moves the trust score only a little:
 
 ```
 trust_delta = 0.12 × (0.5 - final_risk)
 trust_score = clamp(trust_score + trust_delta, 0.0, 1.0)
 ```
 
-This pushes trust up when risk is low (< 0.5) and down when risk is high (> 0.5). If identity risk exceeds 0.9, trust is immediately reset to zero.
+This pushes trust up when risk is low (< 0.5) and down when risk is high (> 0.5). The step is at most 0.06.
 
 ### Gating Rules
 Not all signals are equal.
-*   **Physics Gate**: If a mouse movement is physically impossible (speed, linearity), risk is set to 1.0 immediately, overriding all ML models.
-*   **Teleportation Gate**: If a click arrives with fewer than 3 preceding MOVE events, it counts as teleportation. The ratio of teleported clicks to total clicks is used as a risk signal. Human hand micro-tremor always produces 3+ move events before a click.
-*   **Identity Gate**: We do not penalize a user for "not looking like themselves" until we have at least 150 feature windows for them (`IDENTITY_MODEL_SAMPLES_REQUIRED`). Below that, an immature identity guard issues CHALLENGE if risk ≥ 0.98.
+*   **Mouse rules**: a stroke that breaks a fixed limit, or only clicks without movement, gives mouse risk 1.0 and a
+    BLOCK, whatever the other signals say.
+*   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks counts from the second
+    click on.
+*   **Context rule**: these pairs of `role` and `resource_target` give a BLOCK. The app chooses both texts; upper and lower
+    case make no difference.
+
+    | `role` is | and `resource_target` contains |
+    |---|---|
+    | `intern` | `prod` |
+    | `viewer` | `admin` |
+    | `analyst` | `secret` |
+
+*   **Identity**: meant to notice typing that is not the user's. Its effect is not proven. It needs at least 3 typing
+    windows in the session. Its confidence is what it learned:
+    windows / 150 (`IDENTITY_MODEL_SAMPLES_REQUIRED`), at most 1. With a confidence of 0.6 or more, a risk of 0.95 or more
+    is a BLOCK. With less, a risk of 0.98 or more is a CHALLENGE, once the session has had an ALLOW.
 
 ## Weighted SUM Fusion Formula
 
-The final risk score uses a **Weighted SUM Fusion** approach. Each component's risk is multiplied by its weight, and the results are summed and clamped to [0.0, 1.0]. This means multiple suspicious signals compound — a bot that passes one detector still accumulates risk from others.
+The final risk score uses a **Weighted SUM Fusion** approach. Each component's risk is multiplied by its weight, and the results are summed and clamped to [0.0, 1.0]. So several weak signals together can pass a limit that none passes alone.
 
 ```
 final_risk = clamp(
     keyboard_risk × W_kb +
     mouse_risk × W_ms +
     navigator_risk × W_nav +
-    identity_risk × confidence × W_id,
+    identity_risk × confidence × W_id × √confidence,
     0.0, 1.0
 )
 ```
@@ -64,31 +88,8 @@ final_risk = clamp(
 | Navigator | 1.00            | 1.00              |
 | Identity  | 0.65            | 0.85              |
 
-*Note: Mouse risk is `max(physics_score, teleportation_ratio)`. Identity weight is further scaled by `√confidence`. In TRUSTED mode, keyboard weight is ×0.8 and identity weight is ×0.6.*
-
-## Logical Decision Flowchart
-
-```mermaid
-graph TD
-    Start["Event Batch"] --> Physics{"Physics Check"}
-
-    Physics -- Fail --> Block["BLOCK"]
-    Physics -- Pass --> Teleport{"Teleportation Check"}
-
-    Teleport --> Features["Feature Extraction"]
-
-    Features --> Anomaly["Anomaly Model (HST)"]
-    Features --> Identity["Identity Model"]
-
-    Anomaly --> Fusion["Weighted SUM Fusion"]
-    Identity --> Fusion
-
-    Fusion --> TrustUpdate["Update Trust Score"]
-    TrustUpdate --> Threshold{"Low Risk?"}
-
-    Threshold -- Yes --> Allow["ALLOW"]
-    Threshold -- No --> Challenge["CHALLENGE"]
-```
+*Keyboard risk is the typing risk after the reduction above. Mouse risk is `max(rules, share of clicks without
+movement)`. In a trusted session, keyboard counts ×0.8 and identity ×0.6.*
 
 ## Risk Fusion & Decision Lifecycle
 
@@ -96,24 +97,28 @@ graph TD
 flowchart TD
     Start[Evaluate Request] --> Collect[Collect Latest Risks]
     
-    Collect --> TeleportCheck[Mouse Teleportation Ratio]
+    Collect --> TeleportCheck[Share of clicks without movement]
     TeleportCheck --> KeyboardGate[Apply Keyboard Confidence Gating]
-    KeyboardGate --> TrustAdjust[Apply Trust Modifiers]
+    KeyboardGate --> IdentityRisk[Compute Identity Risk]
     
-    TrustAdjust --> IdentityRisk[Compute Identity Risk]
-    IdentityRisk --> Fusion[Weighted SUM Fusion]
+    IdentityRisk --> Rules{Fixed rules below}
+    Rules -- one applies --> Done[BLOCK or CHALLENGE]
+    Rules -- none --> TrustAdjust[Trusted session: other limits and weights]
+    TrustAdjust --> Fusion[Weighted SUM Fusion]
     
     Fusion --> RiskScore[Final Risk Score]
     
     RiskScore --> DecisionGate{Decision Thresholds}
     
-    DecisionGate -- Low Risk --> Allow[ALLOW]
+    DecisionGate -- Low Risk --> Cold{"Typing model below 50 windows,<br/>and no new typing?"}
+    Cold -- No --> Allow[ALLOW]
+    Cold -- Yes --> Challenge
     DecisionGate -- Medium Risk --> Challenge[CHALLENGE]
     DecisionGate -- High Risk --> Block[BLOCK]
     
-    Allow --> AllowPost["Increase Trust<br/>Optional Learning<br/>Audit Log"]
-    Challenge --> ChallengePost["Increase Strictness<br/>No Learning<br/>Audit Log"]
-    Block --> BlockPost["Increase Strikes<br/>Reset Trust<br/>Provisional Ban<br/>Audit Log"]
+    Allow --> AllowPost["Learning, if allowed<br/>Audit log"]
+    Challenge --> ChallengePost["Mode CHALLENGE, 1 strike<br/>Typing learned only below 50 windows<br/>Audit log"]
+    Block --> BlockPost["2 strikes, trust to zero<br/>5-minute ban<br/>Audit log"]
 ```
 
 ## Override & Priority Rules
@@ -123,16 +128,16 @@ flowchart TD
     Start[Evaluate Request] --> StrikeCheck{"Strikes >= 3?"}
     
     StrikeCheck -- Yes --> BlockStrikes["BLOCK<br/>Strike Limit"]
-    StrikeCheck -- No --> PhysicsCheck{"Mouse Risk >= 1.0?"}
+    StrikeCheck -- No --> PhysicsCheck{"Mouse Risk >= 0.999?"}
     
-    PhysicsCheck -- Yes --> BlockPhysics["BLOCK<br/>Non-Human Physics"]
+    PhysicsCheck -- Yes --> BlockPhysics["BLOCK<br/>Mouse rule"]
     PhysicsCheck -- No --> NavCheck{"Navigator Decision == BLOCK?"}
     
-    NavCheck -- Yes --> BlockNav["BLOCK<br/>Environment Violation"]
+    NavCheck -- Yes --> BlockNav["BLOCK<br/>Context rule"]
     NavCheck -- No --> IdentityCheck{"Identity Risk >= 0.95<br/>AND Confidence >= 0.6?"}
     
     IdentityCheck -- Yes --> BlockIdentity["BLOCK<br/>Identity Contradiction"]
-    IdentityCheck -- No --> ImmatureGuard{"Identity Risk >= 0.98<br/>AND Confidence < 0.6?"}
+    IdentityCheck -- No --> ImmatureGuard{"Identity Risk >= 0.98<br/>AND Confidence < 0.6,<br/>after a first ALLOW?"}
     
     ImmatureGuard -- Yes --> ChallengeImmature["CHALLENGE<br/>Immature Identity Guard"]
     ImmatureGuard -- No --> SoftFusion[Proceed to Weighted SUM Fusion]
@@ -146,9 +151,9 @@ flowchart TD
     DecisionGate -- High --> BlockSoft[BLOCK]
 ```
 
-**Thresholds by Mode:**
+**Limits:**
 | Mode      | ALLOW         | CHALLENGE        | BLOCK        |
 |-----------|---------------|------------------|--------------|
 | NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
 | CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| TRUSTED   | risk < 0.60   | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Trusted session, either mode | risk < 0.60   | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |

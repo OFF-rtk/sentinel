@@ -1,6 +1,6 @@
 # Sentinel Auditor Dashboard
 
-**Real-time Security Operations Center for Threat Investigation**
+**Where analysts watch new records and open an investigation**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.1-000000?logo=next.js)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react)](https://react.dev)
@@ -9,7 +9,7 @@
 
 ## Overview
 
-The Sentinel Dashboard provides visibility into the investigation pipeline. It serves as a Security Operations Center (SOC) interface for monitoring global threats and inspecting agent decision steps.
+Analysts log in, see the newest audit records in a feed and on a globe, and open one to see each step of its review.
 
 ## System Architecture
 
@@ -89,8 +89,8 @@ flowchart LR
 | | |
 |---|---|
 | **Tech** | `react-globe.gl` |
-| **Function** | Visualizes the origin of authentication attempts using IP geolocation. |
-| **UX** | Threats appear in Red, legitimate traffic in Green. Arcs show attack velocity. |
+| **Function** | Shows where the addresses in the feed are. Needs the [location file](../../engine/assets/README.md); without it every place is unknown and the globe shows only its fixed point. |
+| **UX** | A record with a risk above 0.5 is red, any other green. Arcs run from each place to one fixed point, "HQ" (Mumbai); they carry no other meaning. |
 | **Map** | `public/earth.png`, drawn for Sentinel from the land outlines of [Natural Earth](https://www.naturalearthdata.com) 5.1.2 (1:50m), which are in the public domain |
 | **Without it** | A browser that can't load or draw the globe shows a short message in its place. The feed and everything else keep working |
 
@@ -100,9 +100,9 @@ flowchart LR
 
 | | |
 |---|---|
-| **Tech** | XYFlow (React Flow) + Dagre Layout |
-| **Function** | A temporal graph showing agent execution steps. |
-| **UX** | Analysts can navigate the timeline to see when the Intel Agent retrieved a policy and why the Judge Agent issued a block. |
+| **Tech** | XYFlow (React Flow), one fixed column per agent |
+| **Function** | The steps of a review, in the order they were made. |
+| **UX** | **RUN SIMULATION** plays the steps again, one every 0.6 seconds. It only replays what is stored; no review runs. |
 
 ### 3. Log Feed
 
@@ -110,7 +110,7 @@ flowchart LR
 |---|---|
 | **Tech** | Polling: the page asks `/api/logs` every 2 seconds |
 | **Function** | The newest 25 audit records. |
-| **UX** | New logs appear in the stack; clicking a log routes to the specific Investigation ID. |
+| **UX** | New logs appear in the stack; clicking one opens its investigation. |
 
 ## Core Features
 
@@ -128,12 +128,11 @@ flowchart LR
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
   (`sentinel_dashboard`: audit records and traces are read-only).
 - `GET /api/logs`: the newest 25 records. `GET /api/logs/<event id>`: one record and the steps of its review.
-- **Risk Scoring**: Color interpolation maps risk scores (0-100) to visual indicators (Teal → Orange → Crimson).
+- **Risk**: from 0 to 1. Above 0.5 a record is marked in red.
 
 ### Replay System
-- **Trace Parsing**: The dashboard parses the linear JSON trace from the API and builds a DAG (Directed Acyclic Graph) for visualization.
-- **Auto-Layout**: Uses Dagre algorithms to organize agent steps hierarchically.
-- **Node Inspection**: Clicking a node opens the Inspector Panel, showing the context, retrieved policy text, and LLM confidence scores.
+- **The graph**: the record first, then each step linked to the one before it.
+- **Details**: a click on a step opens a panel with its status, its time, and everything it stored as JSON.
 
 ## Project Structure
 
@@ -203,7 +202,7 @@ The dashboard uses a **Multi-Stage Docker Build**:
 
 1. **Builder Stage**: Uses `node:22-alpine` to install dependencies and compile the Next.js app.
 2. **Standalone Output**: Leverages `output: 'standalone'` in `next.config.ts` to isolate necessary production `node_modules`.
-3. **Runner Stage**: A minimal Alpine image that runs the server, reducing image size.
+3. **Runner Stage**: An Alpine image with only the built server.
 
 ## Technology Stack
 

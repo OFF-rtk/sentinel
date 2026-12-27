@@ -1,6 +1,7 @@
 # Sentinel System Architecture
 
-Sentinel follows a **stateless processing / stateful storage** pattern designed to scale horizontally while maintaining strict consistency for user trust scores.
+The API keeps nothing in memory between requests; all state is in Redis and Postgres. The aim is that more API
+processes can be added. That is not tested under load yet.
 
 ## High-Level Layout
 
@@ -12,7 +13,7 @@ graph LR
     classDef storage fill:#fff,stroke:#333,stroke-width:2px,color:#000;
 
     %% 2. Nodes & Structure
-    Client["Client / Browser SDK"]:::client
+    Client["The app and its page"]:::client
 
     subgraph Orchestrator ["Sentinel Orchestrator (Stateless)"]
         direction TB
@@ -43,11 +44,12 @@ graph LR
 ```
 
 ## Core Components
-- **Client (Next.js):** Captures high-frequency telemetry (mouse, keyboard) via non-blocking beacons
+- **Client:** the app that sends the events and asks for decisions. Not in this folder: today only the old demo app
+  (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
-- **State Store (Redis):** Ephemeral session context (<5ms latency), shared blacklist/strike state
-- **Audit Logger:** Writes structured evaluation results to Postgres (`engine.audit_logs`) with GeoIP enrichment
-- **Auditor (RAG Agent):** Reviews flagged sessions against security policy, escalates provisional bans
+- **State Store (Redis):** sessions for 30 minutes after their last use, and the bans shared with the Auditor
+- **Audit Logger:** Writes structured evaluation results to Postgres (`engine.audit_logs`) with the place of the address, if the [location file](../assets/README.md) is there
+- **Auditor (its own service):** Reviews flagged sessions against the policies, and confirms or lifts provisional bans
 
 ### Orchestrator Detail
 The Orchestrator is the central controller. It:
@@ -59,19 +61,27 @@ The Orchestrator is the central controller. It:
 
 ### Models (Intelligence)
 Statistical and ML models that analyze behavior.
-*   **Physics Models** (`PhysicsMouseModel`): Deterministic detection of impossible human movements using tiered biomechanical thresholds. Zero ML, zero learning.
-*   **Teleportation Detection**: Orchestrator counts MOVE events between CLICKs. <3 MOVEs before a click = cursor teleported (physically impossible with a real hand). Ratio becomes a standalone risk signal.
-*   **Anomaly Models** (`KeyboardAnomalyModel`): River Half-Space Trees for online anomaly detection on keystroke dynamics. Persistent per-user in Postgres. Used for both generic "human" detection (HST) and per-user identity verification.
-*   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rule engine for context-based risk (unknown user agent, device mismatch). Includes TOFU (Trust On First Use) — first session's context is pinned and deviations are flagged.
+*   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a movement. No learning.
+*   **Clicks without movement**: the Orchestrator counts MOVE events before each CLICK. Fewer than 3 counts as a jump.
+    From the second click on, the share of such clicks is a risk of its own.
+*   **Typing model** (`KeyboardAnomalyModel`): Half-Space Trees from River, which score how unusual a window of 50
+    keystrokes is. Two per user, in Postgres: one for typing in general (HST), and one meant for the user's identity,
+    whose effect is not proven (P-003).
+*   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rules about the context of the request, such as a new device. It includes TOFU (Trust On First
+    Use): the first device is remembered, and a new device raises the risk. An unknown user agent is noted in
+    the audit log and adds no risk.
 
 ### Persistence Layer (Memory)
-*   **Redis (Hot Storage)**: Stores session state, trust score, temporal windows, blacklist keys, and strike counters. Shared with the Auditor service — a single instance serves both Sentinel ML and the Auditor. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
+*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, blacklist keys, and strike counters. One instance serves the engine and the Auditor. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
 *   **Postgres (Cold Storage)**: Persists learned models, known devices and audit logs. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy
 
-Sentinel is designed to be **stateless at the compute layer**. Any Sentinel API node can handle a request for any user, as long as it can reach the shared Redis cluster. This allows you to scale the API tier horizontally by simply adding more workers.
+Any engine process can answer for any user, as long as it reaches the shared Redis and Postgres. So more processes can
+be added without sending a user to the same one each time. How many requests that carries is not measured (M5).
 
-No single request contains enough information to authenticate a user; trust emerges only through state accumulation.
+## When Redis is away
 
-*Note: A Redis outage degrades Sentinel to a fail-safe CHALLENGE mode rather than hard ALLOW.*
+Tried on 2026-12-27 (issue 6) with the Redis container stopped, one try each: `/evaluate` answered CHALLENGE with risk
+0.5 after about 7 seconds. Batches of events were still answered with 204, but not kept. When Redis was back, the
+engine went on without a restart.

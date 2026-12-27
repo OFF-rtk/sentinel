@@ -1,36 +1,39 @@
 # Bot Attack Demo
 
-Playwright bot that demonstrates Sentinel's behavioral security by attempting to login with robotic typing patterns.
+A Playwright bot that logs in to the **hosted old demo app** and types with constant timing. It is the script behind the
+[demo video](https://youtu.be/WpPNUFyPTwM).
+
+It does not run against the local stack, and it was not run for this version. The attacks on the local stack, with
+measured results, come with M3 ([plan](../docs/remaster-plan.md)).
 
 ## Setup
 
 ```bash
-cd Bot
-python -m venv venv
-source venv/bin/activate # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+cd attacks
+uv venv --python 3.11 venv
+source venv/bin/activate
+uv pip install -r requirements.txt
 playwright install chromium
 ```
 
 ## Run
 
+It needs the login of a demo account, in `BOT_EMAIL` and `BOT_PASSWORD`. Without them it stops.
+
 ```bash
 python bot.py
 ```
 
-The bot launches a visible browser window — see how the system blocks the bot.
+A visible browser window opens.
 
 ## What It Does
 
-1. **Logs in** to vault-treasury.vercel.app
-2. **Types verification text** with uniform 50ms timing (zero human jitter)
-3. **Challenge escalation** due to suspicous behavior types verification text again.
-4. **Gets blocked** — Sentinel detects the robotic behavior and terminates the session.
+1. Logs in to the hosted demo app.
+2. Types the verification text with a fixed pause of 50 ms after every key.
+3. Types it again when asked again, and tries to approve a payment.
 
-## Why Sentinel Catches It
-
-| Signal | Bot | Human |
-|--------|-----|-------|
-| Keystroke timing | Constant 50ms | Gaussian ±30ms |
-| Mouse movement | Instant teleportation | Smooth curves |
-| Typing accuracy | 100%, zero corrections | Occasional typos |
+| Signal | This bot |
+|--------|-----|
+| Pause between keys | Always 50 ms |
+| Mouse | Jumps to where it clicks |
+| Typing | No corrections |

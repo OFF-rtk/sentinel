@@ -14,6 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+from core.version import ENGINE_VERSION
+
 from .database import get_database
 from .location_file import open_location_file
 
@@ -30,7 +32,7 @@ class AuditLogger:
     to avoid disrupting the evaluate pipeline.
     """
 
-    ENGINE_VERSION = "v2.1.0"
+    ENGINE_VERSION = f"v{ENGINE_VERSION}"
 
     def __init__(self) -> None:
         self.db = get_database()

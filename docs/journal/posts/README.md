@@ -13,6 +13,8 @@ posts/
 
 Rules (D-006):
 - Agents draft; the developer edits and posts. Agents never post.
+- Drafts are raw material and are not reviewed for accuracy: the developer rewrites and checks them before posting
+  (developer, 2026-12-27, passed on by the coordinator). They still never contain anything private (D-026).
 - Every number in a post appears in its "Evidence" line, from a result, commit or problem entry in this repo.
 - Every file in `media/` is made from the repo's data or code; `post.md` names how it was made, so it can be redone.
 - No keys, private URLs or user data, in text or images.
@@ -22,6 +24,7 @@ Rules (D-006):
 |---|---|---|
 | 001 | [My security project had no numbers](001-no-numbers/post.md) | Draft |
 | 002 | Details held back until fixed (D-026) | Draft |
+| 003 | [My docs were ahead of my code](003-docs-vs-code/post.md) (M0) | Draft |
 
 ## Ideas
 

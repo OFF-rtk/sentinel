@@ -31,11 +31,11 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | `engine/assets/README.md` | The optional location file and how to add it | The file, its path or its download changes |
 | `engine/docs/api.md` | `/stream/*` and `/evaluate` contracts | Any request or response format changes |
 | `engine/docs/threat-model.md` | What is and isn't defended | A defence is added or removed, or the attacker levels change |
-| `engine/docs/testing.md` | Test strategy and what the tests guarantee | Test layout, CI or the eval harness changes |
+| `engine/docs/testing.md` | Test strategy and what the tests guarantee | Test layout, CI or the eval harness changes (`engine/tests/README.md` lists the folders) |
 | `engine/docs/sentinel_middleware.md` | How a client integrates | The SDK or the integration flow changes (becomes the SDK guide in M2) |
 | `engine/docs/overview.md`, `engine/docs/README.md` | Doc index and summary | Docs are added, removed or renamed |
 | `engine/docs/roadmap.md` | Done, known limits, next | A milestone closes |
-| `engine/bugs.md` | Engine bug history | Superseded by `docs/journal/problems.md`; kept as history, statuses corrected in M0 |
+| `engine/bugs.md` | Engine bug history | Superseded by `docs/journal/problems.md`; kept as history |
 
 ## Auditor (`auditor/`)
 
@@ -53,7 +53,8 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 
 ## Legacy (`legacy/vault-treasury/`)
 
-Frozen. Not updated, except to mark it replaced. Its docs describe the old demo app only.
+Frozen. Not updated, except to mark it replaced. Its docs describe the old demo app only, and are not kept true: its
+`docs/updates.md`, for example, says events are collected for 150 ms, and its code waits 300.
 
 ## Not architecture docs (kept current by their own rules)
 
