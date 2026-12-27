@@ -34,7 +34,16 @@ Lines as on `f0b568c`, before issue 24 moved them.
 | 2 | **A review that text from outside can't steer** | FR-004 to 007, US2, US3 | 1 |
 | 3 | **Measure the old and the new review** | SC-001 to 003 | 2, a Groq key, and the developer's check of the labels |
 
+| 4 | **Quiet records that a policy forbids get a review** (issue 37) | US3 | 2 |
+
 Issue 3 waits for the developer. Nothing else depends on it.
+
+### Part 4: added 2026-12-28, for the developer to confirm
+Not in the plan that was approved. Found by the review of PR 36; the coordinator made issue 37 of it.
+- A record with a low risk and no signs was cleared before anybody looked at the policies. Now it is cleared only when it is a customer's, in an ordinary situation:
+  the rule is in `auditor/api/README.md`, the choice in D-072.
+- No model, prompt or outcome changes. More records reach a model, so issue 3 has to measure after this one.
+- **For the developer**: whether a sanctioned country should be forbidden by a fixed rule, without a model (D-072).
 
 ## Decisions (small ones the developer can still change)
 - **Build before the baseline**: *rejected* waiting for the key, because the old version doesn't go away.

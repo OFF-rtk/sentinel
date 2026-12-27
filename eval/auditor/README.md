@@ -48,8 +48,10 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
 
 - **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
   review is left out.
-- **The policy search has a test of its own**, the last command above: does it find every policy that forbids a record? It needs no key. On `b9b4a2d`: in the cases, all 24 times that a policy
-  decides; in 145,800 other combinations of facts, all 269,190 times (P-058).
+- **The policy search has a test of its own**, the last command above: does it find every policy that forbids a record? It needs no key. A record that is cleared before the search counts as
+  a miss when a policy forbids it. On `f0bf7eb`: in the cases, all 26 times that a policy decides; in 151,200 other combinations of facts, all 275,160 times (P-058, P-076).
+- **What is cleared without a review has one too**, `tests/test_quiet_records.py`, without a model: 105,840 quiet records, 68,304 of them forbidden by a policy, none of those cleared.
+  Before issue 37, 5 of the 156 cases were cleared, 2 of them with the label BLOCK; now 1 is, with the label ALLOW. So 4 more of 156 reach a model.
 - **Cost** is tokens times the prices in `prices.json`, which says where they come from.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 

@@ -19,6 +19,18 @@ Entry format:
 
 ## Open
 
+## P-076: Quiet records that a policy forbids were never reviewed
+- **Status**: Fixed (verified by `eval/auditor/tests/test_quiet_records.py` and `auditor/api/tests/test_quiet_records.py` on `f0bf7eb`). The recommendation of a real model is not tested: no key.
+- **Found**: 2026-12-28, by the reviewer session of PR 36. `v2.1` does the same (read, not run).
+- **What we saw**: a payment from a sanctioned country, or $60,000 approved by a treasurer, was `CLEARED` when the engine found the session quiet. In 105,840 made-up quiet records, a policy
+  forbids 68,304, and all of them were cleared. In the cases it was 2 of 156.
+- **Cause**: triage looked at the engine's risk and signs only, and they are about behaviour, not about what is done. A missing risk counted as 0. The test of the policy search
+  skipped cleared records, so "every policy was found" hid them.
+- **Fix**: agent, issue 37 (D-072): only a customer's record in an ordinary situation is cleared; a missing or strange fact means a review; the same for records too large for a model.
+  The search test now counts a wrongly cleared record as a miss.
+- **How we know it's fixed**: 0 of the 68,304 are cleared. On the local stack, by hand: a quiet record from Iran and a $60,000 approval wait for a person (no key), an ordinary one is cleared.
+- **Lesson**: a check that skips something has to count what it skipped.
+
 ## P-059: The text of an error could reach the analyst as the reason
 - **Status**: Fixed (verified by `test_a_form_that_groq_refuses_is_an_answer_thrown_away` and `test_the_text_of_an_error_stays_out_of_the_case`). Never seen from Groq itself: no key.
 - **Found**: 2026-12-28, by the reviewer session of PR 35, with a small local server that answers 400.

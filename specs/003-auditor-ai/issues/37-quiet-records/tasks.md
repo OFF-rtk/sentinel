@@ -12,14 +12,14 @@
 - [X] T006 The extra reviews on the cases are counted, in `eval/auditor/tests/test_quiet_records.py`
 
 ## Phase 2: Implementation
-- [ ] T007 `agents/policies.py`: what the policies name, read from their text
-- [ ] T008 `agents/triage.py`: the new rule, on the checked facts
-- [ ] T009 `agents/reviews.py`, `main.py`: the other facts of a large record
-- [ ] T010 Docs, records, example data; the attack study's result
+- [X] T007 `agents/policies.py`: what the policies name, read from their text
+- [X] T008 `agents/triage.py`: the new rule, on the checked facts
+- [X] T009 `agents/reviews.py`, `main.py`: the other facts of a large record
+- [X] T010 Docs, records, example data; the attack study's result
 
 ## Phase 3: Checks
-- [ ] T011 All tests, lint, types, the policy search with the real embedding model; the stack by hand
-- [ ] T012 The diff searched for secrets, emails and home folders
+- [X] T011 All tests, lint, types, the policy search with the real embedding model; the stack by hand
+- [X] T012 The diff searched for secrets, emails and home folders
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |
