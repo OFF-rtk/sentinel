@@ -16,7 +16,7 @@ No detection rate. No false-alarm rate. No speed figure. The bot in the demo typ
 
 A demo shows something *can* work. It doesn't show how often it does.
 
-So I'm remastering it, in public, starting with measurement:
+So I'm remastering it, in public. First come security fixes and a new payouts app to attack. Then I measure:
 → an evaluation harness that replays real typing and mouse data
 → a ladder of attackers, from that naive bot up to a real human using a stolen account
 → a real incident as the benchmark: the 2022 DraftKings attack, where stolen passwords from other breaches opened about 60,000 accounts and about $600,000 was withdrawn
@@ -34,7 +34,7 @@ What's the most convincing evidence you've seen in a security project?
 
 This week I looked for proof it works. There wasn't any. No detection rate, no false-alarm rate. Just a demo against a bot that types every key exactly 50 ms apart.
 
-2/ So I'm remastering it in public, measurement first:
+2/ So I'm remastering it in public. Fixes first, then numbers:
 • replay real human typing and mouse data
 • a ladder of attackers, from naive bots up to a real person using a stolen account
 • benchmark: the 2022 DraftKings takeover, where every login used the correct password

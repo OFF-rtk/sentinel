@@ -72,8 +72,8 @@ Run as part of the attack ladder in the evaluation harness:
 
 | Phase | Attacker | Ladder level | What it does |
 |---|---|---|---|
-| A | Credential-stuffing bot, naive | L0 | Scripted logins with constant timing and cursor jumps |
-| B | Credential-stuffing bot, evasive | L1–L3 | Timing jitter, human-like mouse curves (`ghost-cursor`, `puppeteer-extra-stealth`) |
+| A | Credential-stuffing bot, simple | L0–L2 | Scripted logins: constant timing and cursor jumps (L0), random timing (L1), timing tuned to human averages (L2) |
+| B | Credential-stuffing bot, evasive | L3 | Human-like mouse curves (`ghost-cursor`, `puppeteer-extra-stealth`) |
 | C | Replay of a real user's recorded timings | L4 | Reuses a victim's own behaviour |
 | D | Different real human cashing out | L5 | Logs in with valid credentials, adds payout method, deposits, withdraws |
 
@@ -93,8 +93,8 @@ The headline claim is only made if the numbers support it:
 
 | Measure | Result |
 |---|---|
-| Phase A: naive bot logins stopped | TBD |
-| Phase B: evasive bot logins stopped | TBD |
+| Phase A: simple bot logins (L0–L2) stopped | TBD |
+| Phase B: evasive bot logins (L3) stopped | TBD |
 | Phase C: replay attacks stopped | TBD |
 | Phase D: human cash-outs stopped before withdrawal | TBD |
 | Legitimate users wrongly challenged | TBD |
@@ -112,6 +112,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | Case study started: incident documented, reproduction plan and success criteria defined. |
 | 2026-12-27 | Records set up around it (decisions D-001 to D-011, problems log, build-in-public drafts). Results still TBD: no harness yet. |
 | 2026-12-27 | Measurement order set (D-024): the scenario runs against the payouts app (M2), the baseline is measured in M3 for `v2.1` and `v2.1` with the security fixes, and again after the M4 improvements, all on the same recordings. |
+| 2026-12-27 | Phases aligned with the plan: phase A is L0 to L2, phase B is L3. |
 
 ---
 

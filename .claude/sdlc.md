@@ -39,7 +39,7 @@ Milestone ──► spec ──► clarify ──► checklist ──► plan (+
 - Before changing existing code, a **trace** of how it behaves today, cited `path:line`.
 
 ### 6. Issues
-- One reviewable change each (about 30 minutes to review when it has product code). Links its `FR-###` / `SC-###`.
+- A whole feature each, about 4–8 per milestone (D-020). Links its `FR-###` / `SC-###`.
   Acceptance criteria a test can check. Labels: `type:feature|fix|chore|docs|eval`, `area:<component>`, `needs-input`.
 - Agents create the milestone and issues only after the developer approves the plan.
 
@@ -105,5 +105,4 @@ and asks to be told when it goes idle instead of polling.
 
 ## Tooling
 OpsAgent's method runs through its `opsagent-sdlc` plugin (skills, guard hook, board helper, citation check).
-Building a `sentinel-sdlc` version from it is milestone 0's work, once D-008 and D-009 decide where the code lives.
-Until then, this file is followed by hand.
+Building a `sentinel-sdlc` version from it is M0's work (issue 2). Until it is merged, this file is followed by hand.

@@ -28,13 +28,13 @@ can change there. Numbers in brackets are problem entries (`docs/journal/problem
 ## M0: Foundation (one repo, the method, a clean base)
 
 **Repo and history**
-1. ✅ Done 2026-12-27: created `OFF-rtk/sentinel` (public); the old private `Sentinel` renamed `sentinel-2025-scaffold` (D-021).
+1. ✅ Done 2026-12-27: created `OFF-rtk/sentinel` (public); an older private repo was renamed (D-021).
 2. ✅ Done 2026-12-27 (D-022): imported the four repos with their git history: `engine/` ← sentinel-core, `auditor/` ← sentinel-auditor,
    `attacks/` ← sentinel-bot, `legacy/vault-treasury/` ← vault-treasury (kept only until M2 replaces it).
-3. **Tag the import as `v2.1`**, before any change to `engine/` or `auditor/` (D-024).
-4. Move in the workspace records: `.claude/` (decisions, knowledge base, method), `docs/journal/` (problems, audit,
-   how I work, posts), the case study, the plan, and the recovered v2 spec and design from the
-   old Windows workspace (now `docs/history/v2-planning/`).
+3. ✅ Done 2026-12-27 (PR 8): **tagged the import as `v2.1`**, before any change to `engine/` or `auditor/` (D-024).
+4. ✅ Done 2026-12-27 (PR 8): moved in the workspace records: `.claude/` (decisions, knowledge base, method),
+   `docs/journal/` (problems, posts), the case study, the plan, and the recovered v2 spec and design (now
+   `docs/history/v2-planning/`). The audit and `how-i-work.md` stay out for now (D-026).
 5. One compose file for the whole system (fixes the clashing container names, X-1).
 
 **Local database (D-017, D-018)**
@@ -185,8 +185,6 @@ detection by comparing `v2.1` with the fixed version.
 | When | Question | Recommendation |
 |---|---|---|
 | Now | Details held back until fixed (D-026) | - |
-| M0 spec | Login: inside our own apps on our Postgres (D-019), or a self-hosted OIDC provider (v2 D-012) | Inside our apps, with passkeys; OIDC-compatible for later |
-| M0 spec | Redis local too (D-018) | Yes |
 | M2 plan | Payment provider: Stripe test mode or a full mock | Stripe test mode for the real integration, a mock for bot runs |
 | M3 plan | How many volunteers, and consent wording for recording | At least 5 people, timing-only data, a clear consent screen |
 | M5 plan | Hosting provider | Decided by current free-tier limits, checked at the time |

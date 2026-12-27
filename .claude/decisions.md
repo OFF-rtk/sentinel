@@ -26,7 +26,7 @@ developer), **Open** (not decided).
 | D-018 | Redis also runs as a local container | Accepted |
 | D-019 | Login handled inside our own apps on our Postgres, not a hosted auth service | Accepted |
 | D-020 | Agents review the code; the developer QAs and tests; one PR per feature-sized issue | Accepted |
-| D-021 | The old private `Sentinel` repo renamed `sentinel-2025-scaffold`; the new repo is `OFF-rtk/sentinel` (public) | Accepted |
+| D-021 | The new repo is `OFF-rtk/sentinel` (public); an older private repo was renamed | Accepted |
 | D-022 | How the repos were imported, and the one bootstrap push to `main` | Accepted |
 | D-023 | Sessions: a coordinator, one developer session per issue, a reviewer session, a posts session | Accepted |
 | D-024 | Measure on the real app: security fixes, then the payouts app and DraftKings attack, then the baseline; `v2.1` kept for comparison | Accepted |
@@ -235,9 +235,7 @@ developer), **Open** (not decided).
 
 ## D-021: Repo name
 - **Decided**: developer, 2026-12-27. **Status**: Accepted.
-- **Decision**: GitHub repo names ignore case, so the old private `OFF-rtk/Sentinel` (an empty December 2025 scaffold
-  with an executive-summary PDF) blocked the name. It was renamed `OFF-rtk/sentinel-2025-scaffold` (still private,
-  contents kept), and `OFF-rtk/sentinel` was created public on 2026-12-27.
+- **Decision**: the new repo is `OFF-rtk/sentinel`, created public on 2026-12-27. An older private repo was renamed.
 - **Rejected**: a different name for the new repo; deleting the old repo (can't be undone).
 
 ## D-022: The import
@@ -301,8 +299,7 @@ developer), **Open** (not decided).
   results are recorded next to the test results. Agents write the tests and the fixes, not the scripts.
 - **If a test passes on `v2.1`**: the finding may be wrong, and that is recorded too.
 - **Not pushed until fixed**: the repo is public, so the failing tests stay local until their fix is ready.
-- **Limit**: these are tests, not attack tools. A coordinator session was stopped by a safety filter while working on
-  exploit code, so exploits are not written here.
+- **Limit**: these are tests, not attack tools. Exploits are not written here.
 
 ## D-026: What stays local for now
 - **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: Accepted.

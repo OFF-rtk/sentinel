@@ -125,7 +125,7 @@ Recorded from `sentinel-core/bugs.md` and the git history, fixed by the develope
 
 ## The 2026-12-16 audit, finding by finding
 
-The full table tracks every finding of the audit. Details held back until fixed (D-026). Only the rows that are not about security are here.
+Some rows are held back for now.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|

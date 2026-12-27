@@ -20,24 +20,27 @@ sessions.
 4. **Build in public.** Each milestone and each problem worth telling becomes a LinkedIn and X post (D-006).
 5. **A record of how the developer works**, for a "how I work" page in the portfolio (D-005).
 
-## The repos (all owned by OFF-rtk, cloned here on 2026-12-27)
-| Folder | What | State |
-|---|---|---|
-| `sentinel-core/` | Detection engine: FastAPI, River online models, mouse physics, Redis + Supabase | ~8,000 lines, ~3,000 of them tests; last commit 2026-05-19 |
-| `sentinel-auditor/` | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) and a Next.js SOC dashboard | ~800 lines of API code; tests are minimal |
-| `vault-treasury/` | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
-| `sentinel-bot/` | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
+## Where the code is
+One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into it (D-022); tag `v2.1` is the code as imported.
 
-The old private `OFF-rtk/Sentinel` repo is an empty scaffold from December 2025 (only an executive summary PDF); not used.
+| Folder | Came from | What | State |
+|---|---|---|---|
+| `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Supabase | ~8,000 lines, ~3,000 of them tests |
+| `auditor/` | sentinel-auditor | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; tests are minimal |
+| `attacks/` | sentinel-bot (without history) | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
+| `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
 
-They move into one new monorepo with their history (D-009); the code is reworked behind frozen contracts; the baseline is measured on the payouts app under the DraftKings attack, with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
+Older records cite paths in the earlier repos: `sentinel-core/x` is `engine/x` here.
+
+The code is reworked behind frozen contracts; the baseline is measured on the payouts app under the DraftKings attack,
+with `v2.1` kept for comparison (D-008, D-024). Order: `docs/remaster-plan.md`.
 
 ## Known facts about the code (checked 2026-12-27)
-- About 20 hand-set thresholds in `sentinel-core/core/orchestrator.py` (lines 51–92), none backed by data.
-- Integration tests need the developer's live Upstash and Supabase (`.github/workflows/test.yml`).
-- `sentinel-core/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`core/orchestrator.py:822`, `:874`). Neither is proven to work by a test or number (P-003).
+- About 20 hand-set thresholds in `engine/core/orchestrator.py` (lines 51–92), none backed by data.
+- Integration tests need the developer's live Upstash and Supabase (`engine/.github/workflows/test.yml`, which GitHub does not run from there).
+- `engine/bugs.md` lists BUG-002 and BUG-003 as open, but both fixes are in the code (`engine/core/orchestrator.py:822`, `:874`). Neither is proven to work by a test or number (P-003).
 - Details held back until fixed (D-026).
-- A 63 MB GeoLite2 database is committed in `sentinel-core/assets/`; MaxMind's licence limits redistributing it.
+- The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005).
 
 ## Rules every change must keep
 - No claim without a measured number and the commit it was measured on.
