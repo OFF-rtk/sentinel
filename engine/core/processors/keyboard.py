@@ -7,7 +7,6 @@ Implements a sliding window with configurable stride for continuous streaming.
 """
 
 import hashlib
-import hmac
 import math
 import secrets
 from dataclasses import dataclass
@@ -77,11 +76,11 @@ class KeyDown:
     def is_key(self, key: str) -> bool:
         if self.key is not None:
             return self.key == key
-        return hmac.compare_digest(self.mark, mark_of(key, self.keystroke))
+        return self.mark == mark_of(key, self.keystroke)
 
 
 def mark_of(key: str, keystroke: int) -> str:
-    return hmac.new(MARK_SECRET, f"{keystroke} {key}".encode(), hashlib.sha256).hexdigest()[:16]
+    return hashlib.blake2b(f"{keystroke} {key}".encode(), key=MARK_SECRET, digest_size=8).hexdigest()
 
 
 # =============================================================================
