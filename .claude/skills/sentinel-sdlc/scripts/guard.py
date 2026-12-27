@@ -1,19 +1,21 @@
-"""PreToolUse guard for OpsAgent's agent sessions (core/constitution.md, Article X).
+"""PreToolUse guard for Sentinel's agent sessions (core/constitution.md, Article X).
 
-Claude Code passes each Bash or PowerShell call as JSON on stdin before running it. Exit code 2 blocks the call and
-shows stderr to the agent; exit code 0 lets it through. hooks/hooks.json runs this file through guard.sh, which skips
-Python for commands that no rule here covers. A new git rule needs a word in that filter too.
+Claude Code passes each Bash or Monitor call as JSON on stdin before running it. Exit code 2 blocks the call and shows
+stderr to the agent; exit code 0 lets it through. hooks/hooks.json runs this file through guard.sh, which skips Python
+for commands that no rule here covers. A new git rule needs a word in that filter too.
 
 How it decides:
   1. `Shell` splits the text into commands, so text inside quotes, heredocs and comments is not taken for a command,
      and commands inside `$(...)`, `bash -c "..."` and the like are found.
-  2. `check_git`, `check_gh` and `check_web` look at each git, gh or curl command.
-  3. For gh, only known reads pass freely. Anything else counts as a write and must be made as OFF-rtk-bot.
-  4. When the part that matters is hidden in a variable or a file, the command is blocked, not guessed.
-  5. A command that uses the bot's login passes only if gh really has that login (`bot_signed_in`).
+  2. `Folder` follows `cd` and `git -C`, so work in another project is left alone. A folder the guard cannot tell
+     counts as Sentinel.
+  3. `check_git`, `check_gh` and `check_web` look at each git, gh or curl command.
+  4. For gh, only known reads pass freely. Anything else counts as a write and must be made as OFF-rtk-bot.
+  5. When the part that matters is hidden in a variable or a file, the command is blocked, not guessed.
+  6. A command that uses the bot's login passes only if gh really has that login (`bot_signed_in`).
 
-Limits: it reads command text. A script file, a gh alias or a deliberate disguise gets past it. It catches mistakes;
-the required approval on `main` (D-084) is the real protection.
+It reads command text and catches mistakes. The protection of `main` on GitHub is the real barrier.
+Adapted from the developer's opsagent-sdlc plugin, without its PowerShell half.
 """
 import json
 import os
@@ -23,36 +25,35 @@ import sys
 BOT = "OFF-rtk-bot"
 LIVE = "\0"  # stands for a `$variable` or `$(command)` the shell fills in later, so the guard cannot know its text
 
+PUSH = "git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<issue>-<slug>"
+
 RULES = {
     "merge": ("Agents never merge (CLAUDE.md, hard rules).",
-              "Mark the PR ready, request OFF-rtk's review and move the card to QA. The developer merges."),
-    "approve": ("Only the developer approves (D-084, D-085).",
-                "Request OFF-rtk's review. To comment on a PR, use `gh pr review --comment` or `gh pr comment`."),
-    "main": ("Nothing reaches `main` except a pull request (D-084).",
-             "Push a feature branch and name it: "
-             "git push git@github-offrtk-bot:OFF-rtk/OpsAgent.git HEAD:refs/heads/<issue>-<slug>"),
+              "Mark the PR ready and report it to the coordinator. The developer QAs and merges (D-020)."),
+    "approve": ("Only the developer approves (D-010, D-020).",
+                "Post the review as a comment: gh pr review <PR> --comment --body-file <file>"),
+    "main": ("Nothing reaches `main` except a pull request (CLAUDE.md, hard rules).",
+             f"Push a feature branch and name it: {PUSH}"),
     "force": ("Pushed history is never rewritten (CLAUDE.md, hard rules).",
               "Add a new commit and push normally. If the branch has moved on, fetch it and merge it in."),
-    "delete-branch": ("Agents do not delete pushed branches (sdlc.md, GitHub permissions).",
-                      "Leave the branch, or give the developer the command to run."),
+    "delete-branch": ("Agents do not delete pushed branches or tags; `v2.1` must stay measurable (D-024).",
+                      "Leave it, or give the developer the command to run."),
     "history": ("Pushed history is never rewritten (CLAUDE.md, hard rules). Pushes go to the bot's address, so git "
                 "keeps no local record of which commits are already on GitHub: the guard treats all of them as pushed.",
                 "Make a new commit, undo with `git revert`, or bring in changes with `git merge`."),
-    "git-identity": ("Agents leave the git identity unchanged (sdlc.md, Identities). Worktrees share one config file, so "
+    "git-identity": ("Agents leave the git identity unchanged (sdlc.md, Tooling). Worktrees share one config file, so "
                      "this would also change the developer's identity in the main folder.",
                      "Give the identity with the commit: git -c user.name=\"OFF-rtk-bot\" "
                      "-c user.email=\"371787375+OFF-rtk-bot@users.noreply.github.com\" commit ..."),
-    "signed-out": ("Every GitHub write is made as OFF-rtk-bot (D-085). Without a login for the bot, gh ignores the empty "
+    "signed-out": ("Every GitHub write is made as OFF-rtk-bot (D-010). Without a login for the bot, gh ignores the empty "
                    "token and acts as the developer.",
                    "Stop and ask the developer to sign the bot in with `gh auth login`, then make OFF-rtk the active "
                    "account again with `gh auth switch --user OFF-rtk`."),
     "settings": ("Agents never change repository settings, visibility, protection, secrets or collaborators, and "
                  "never create repositories (CLAUDE.md, hard rules).",
                  "Give the developer the exact command or the settings page, and why it is needed."),
-    "identity": ("Every GitHub write is made as OFF-rtk-bot, with no exceptions (D-085).",
-                 "Bash: GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...  "
-                 "PowerShell: $env:GH_TOKEN = gh auth token --user OFF-rtk-bot; gh ...  "
-                 "Push: git push git@github-offrtk-bot:OFF-rtk/OpsAgent.git HEAD:refs/heads/<issue>-<slug>"),
+    "identity": ("Every GitHub write is made as OFF-rtk-bot, with no exceptions (D-010).",
+                 f"GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...  Push: {PUSH}"),
     "unreadable": ("The guard must be able to read what a GitHub command does (constitution, Article X).",
                    "Write the subcommand, address, branch or query out in the command itself, not in a variable, "
                    "a function's \"$@\" or a file."),
@@ -65,7 +66,7 @@ class Block:
 
     def __str__(self):
         why, instead = RULES[self.rule]
-        return f"Blocked by the opsagent-sdlc guard: {self.what}\nRule: {why}\nInstead: {instead}"
+        return f"Blocked by the sentinel-sdlc guard: {self.what}\nRule: {why}\nInstead: {instead}"
 
 
 # --- 1. Splitting command text into commands --------------------------------------------------------------------------
@@ -76,21 +77,27 @@ class Word:
 
 
 class Command(list):
-    """The words of one command, and the heredoc it is fed, if any."""
-    stdin = ""
+    """The words of one command, and what surrounds it."""
+    stdin = ""  # the heredoc it is fed
+    scope = ()  # the subshells around it: a `cd` inside one ends with it
+    before = after = ""  # what separates it from its neighbours, such as `&&`
 
 
 class Shell:
-    """A small reader for Bash and PowerShell text. `commands` fills up with every command found, nested ones too."""
+    """A small reader for Bash text. `commands` fills up with every command found, nested ones too."""
 
-    def __init__(self, text, powershell):
-        self.s, self.i, self.ps, self.commands = text.replace("\r\n", "\n"), 0, powershell, []
-        self.escape = "`" if powershell else "\\"
+    def __init__(self, text, scope=()):
+        self.s, self.i, self.commands, self.scope = text.replace("\r\n", "\n"), 0, [], scope
+
+    def subshell(self, closing):
+        outer, self.scope = self.scope, (*self.scope, object())
+        self.read(closing)
+        self.scope = outer
 
     def read(self, closing=None):
         """Read commands up to the closing bracket, or to the end of the text."""
         s = self.s
-        words, word, begin, skip, heredocs = Command(), None, 0, False, []
+        words, word, begin, skip, heredocs, separator = Command(), None, 0, False, [], ""
 
         def end_word():
             nonlocal word, skip
@@ -99,12 +106,15 @@ class Shell:
                     words.append(Word(word, s[begin:self.i]))
                 word, skip = None, False
 
-        def end_command():
-            nonlocal words, skip
+        def end_command(by=""):
+            nonlocal words, skip, separator
             end_word()
             skip = False
             if words:
+                words.scope, words.before, words.after = self.scope, separator, by
                 self.commands.append(words)
+            if words or by:
+                separator = by
             words = Command()
 
         while self.i < len(s):
@@ -115,48 +125,46 @@ class Shell:
                 end_command()
                 self.i += 1
                 return self.commands
-            if c == self.escape:
+            if c == "\\":
                 if following != "\n":  # escape + newline continues the line
                     word = (word or "") + following
                 self.i += 2
             elif c == "\n":
-                end_command()
+                end_command("\n")
                 self.i += 1
                 for heredoc in heredocs:
                     self.heredoc(*heredoc)
                 heredocs = []
-            elif c.isspace() or (self.ps and c == ","):  # PowerShell lists: 'pr','merge'
+            elif c.isspace():
                 end_word()
                 self.i += 1
             elif c == "#" and word is None:
                 self.i = (s.find("\n", self.i) + 1 or len(s) + 1) - 1
-            elif self.ps and word is None and c == "@" and following in ("'", '"'):
-                word = self.here_string(following)
             elif c in "'\"":
                 word = (word or "") + self.quoted(c)
-            elif c == "$" and following == "'" and not self.ps:
+            elif c == "$" and following == "'":
                 self.i += 1
                 word = (word or "") + self.quoted("'", escapes=True)
             elif c == "$":
                 word = (word or "") + self.dollar()
             elif c == "`":
                 word = (word or "") + self.backtick()
-            elif c == "(" and self.ps:
-                self.i += 1
-                self.read(")")
-                word = (word or "") + LIVE
             elif c == "(":
                 end_command()
                 self.i += 1
-                self.read(")")
-            elif c in ");|&" or (c in "{}" and (word is None or c == "}" and "{" not in word)):
+                self.subshell(")")
+            elif c in ";|&":
+                by = re.compile(r"&&|\|\||;+|[|&]").match(s, self.i)[0]
+                end_command(by)
+                self.i += len(by)
+            elif c == ")" or (c in "{}" and (word is None or c == "}" and "{" not in word)):
                 end_command()
                 self.i += 1
             elif c in "<>":
                 if word is not None and word.isdigit():  # the 2 of `2>file`
                     word = None
                 end_word()
-                heredoc = None if self.ps else re.compile(r"<<(-?)(?!<)[ \t]*(['\"\\]?)([\w.-]+)\2?").match(s, self.i)
+                heredoc = re.compile(r"<<(-?)(?!<)[ \t]*(['\"\\]?)([\w.-]+)\2?").match(s, self.i)
                 if heredoc:
                     heredocs.append((heredoc[3], not heredoc[2], words))
                     self.i = heredoc.end()
@@ -164,13 +172,8 @@ class Shell:
                     redirect = re.compile(r"[<>]+\|?(&[\d-]+)?&?").match(s, self.i)
                     skip = not redirect[1]
                     self.i = redirect.end()
-            elif self.ps and c == "=" and not words and word and word[0] == LIVE:  # $x=value without spaces
-                end_word()
-                words.append(Word("=", "="))
-                self.i += 1
             else:
-                splat = self.ps and c == "@" and word is None  # `gh @arguments`
-                word = (word or "") + (LIVE if splat else c)
+                word = (word or "") + c
                 self.i += 1
         end_command()
         return self.commands
@@ -180,13 +183,10 @@ class Shell:
         out = ""
         while self.i < len(self.s):
             c, following = self.s[self.i], self.s[self.i + 1:self.i + 2]
-            if c == quote and not (self.ps and following == quote):
+            if c == quote:
                 self.i += 1
                 break
-            if c == quote:  # PowerShell writes a quote inside quotes twice
-                out += c
-                self.i += 2
-            elif c == self.escape and (escapes or quote == '"' and (self.ps or following in '$`"\\\n')):
+            if c == "\\" and (escapes or quote == '"' and following in '$`"\\\n'):
                 out += following.strip("\n")
                 self.i += 2
             elif c == "$" and quote == '"':
@@ -203,25 +203,16 @@ class Shell:
         self.i += 1
         if following == "(":
             self.i += 1
-            self.read(")")
+            self.subshell(")")
         elif not re.match(r"[\w{@*#?!$-]", following):
             return "$"
         return LIVE
 
     def backtick(self):
         end = re.compile(r"(?:\\.|[^`\\])*", re.S).match(self.s, self.i + 1).end()
-        self.commands += Shell(self.s[self.i + 1:end], self.ps).read()
+        self.commands += Shell(self.s[self.i + 1:end], (*self.scope, object())).read()
         self.i = end + 1
         return LIVE
-
-    def here_string(self, quote):
-        end = self.s.find(f"\n{quote}@", self.i)
-        end = len(self.s) if end < 0 else end
-        body = self.s[self.i + 2:end]
-        if quote == '"':
-            self.substitutions(body)
-        self.i = end + 3
-        return body.replace("$", LIVE) if quote == '"' else body
 
     def heredoc(self, delimiter, live, command):
         end = re.compile(rf"^\t*{re.escape(delimiter)}$", re.M).search(self.s, self.i)
@@ -234,9 +225,9 @@ class Shell:
 
     def substitutions(self, body):
         """Text the shell fills in is not a command, but a `$(...)` inside it runs."""
-        inner = Shell(body, self.ps)
+        inner = Shell(body, self.scope)
         while inner.i < len(body):
-            if body[inner.i] == inner.escape:
+            if body[inner.i] == "\\":
                 inner.i += 2
             elif body[inner.i] == "$":
                 inner.dollar()
@@ -247,47 +238,109 @@ class Shell:
         self.commands += inner.commands
 
 
-# --- 2. Finding git, gh and curl, and who gh runs as -------------------------------------------------------------------
+# --- 2. Which folder a command runs in ---------------------------------------------------------------------------------
+
+REPO = re.compile(r"\bOFF-rtk/sentinel(\.git)?(?![\w.-])", re.I)  # not sentinel-core and the other earlier repos
+
+
+class Folder:
+    """A place a command runs in. `kind`: "sentinel", "other" (another project), "none" (no repository), or
+    "unknown", which is guarded like Sentinel."""
+
+    def __init__(self, path):
+        self.path = path  # None when the guard cannot tell
+        self.kind = self.look() if path else "unknown"
+
+    def to(self, text):
+        """The folder after `cd <text>`."""
+        text = re.sub(rf"^(~|{LIVE}HOME|{LIVE}{{HOME}})(?=/|$)", lambda _: os.path.expanduser("~"), text)
+        if not text or LIVE in text or text[0] in "~-" or not (self.path or os.path.isabs(text)):
+            return Folder(None)
+        return Folder(os.path.join(self.path or "/", text))
+
+    def look(self):
+        here = os.path.realpath(self.path)
+        if not os.path.isdir(here):
+            return "unknown"
+        try:
+            while True:
+                for git in (os.path.join(here, ".git"), here):
+                    if os.path.isfile(git):  # a worktree: the file names the folder that holds its data
+                        with open(git, encoding="utf-8") as file:
+                            git = os.path.join(here, file.read().partition("gitdir:")[2].strip())
+                    if os.path.isfile(os.path.join(git, "HEAD")):
+                        return self.project(git)
+                if here == os.path.dirname(here):
+                    return "none"
+                here = os.path.dirname(here)
+        except (OSError, UnicodeDecodeError):
+            return "unknown"
+
+    @staticmethod
+    def project(git):
+        shared = os.path.join(git, "commondir")
+        if os.path.isfile(shared):
+            with open(shared, encoding="utf-8") as file:
+                git = os.path.join(git, file.read().strip())
+        with open(os.path.join(git, "config"), encoding="utf-8") as file:
+            return "sentinel" if REPO.search(file.read()) else "other"
+
+
+UNKNOWN = Folder(None)
+
+
+def after_cd(command, folder):
+    """The folder after a `cd`. Whether one that depends on another command ran is not known."""
+    sure = command[0].text in ("cd", "pushd") and command.after in ("&&", ";", "\n", "") and not (
+        command.before in ("&&", "||") and command.after != "&&")
+    _, target = split([w.text for w in command[1:]])
+    return folder.to(target[0]) if sure and len(target) == 1 else UNKNOWN
+
+
+# --- 3. Finding git, gh and curl, and who gh runs as -------------------------------------------------------------------
 
 BOT_LOGIN = re.compile(rf"gh auth token (--user|-u)[ =]{BOT}", re.I)
 BOT_TOKEN = re.compile(rf"[\"$(\s]*{BOT_LOGIN.pattern}( 2>/dev/null)?[\s)\"]*", re.I)
-KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!", "time", "command", "exec", "builtin", "nohup",
-            "sudo"}
-LAUNCHERS = {"env", "xargs", "timeout", "nice", "stdbuf", "winpty", "find", "start", "start-process", "parallel"}
-SHELLS = {"bash": False, "sh": False, "zsh": False, "dash": False, "gitbash": False, "eval": False, "cmd": False,
-          "powershell": True, "pwsh": True, "iex": True, "invoke-expression": True}  # True: PowerShell text
-WEB = {"curl", "wget", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"}
+KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!", "time", "command", "exec", "builtin", "nohup"}
+LAUNCHERS = {"env", "xargs", "timeout", "nice", "ionice", "setsid", "stdbuf", "find", "parallel", "sudo", "systemd-run"}
+SHELLS = {"bash", "sh", "zsh", "dash", "eval"}
+WEB = {"curl", "wget"}
+GIT_VALUED = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")  # options before the subcommand, with a value
 
 
 def program(word):
-    name = word.text.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    return re.sub(r"\.(exe|cmd|bat)$", "", name)
+    return word.text.rsplit("/", 1)[-1].lower()
 
 
 def is_bot(value):
     return bool(BOT_TOKEN.fullmatch(value))
 
 
-def check(text, powershell=False, bot=False):
-    """The Block for this command text, or None. `bot`: GH_TOKEN already holds the bot's login."""
-    for words in Shell(text, powershell).read():
-        block, bot = check_command(words, powershell, bot)
+def check(text, folder=None, bot=False, named=False):
+    """The Block for this command text, or None. `folder`: where it runs, if known. `bot`: GH_TOKEN already holds the
+    bot's login. `named`: the text around it names the Sentinel repository."""
+    folder = folder if isinstance(folder, Folder) else Folder(folder and str(folder))
+    named = named or bool(REPO.search(text))
+    folders = {(): folder}
+    for command in Shell(text).read():
+        scope = next(command.scope[:n] for n in range(len(command.scope), -1, -1) if command.scope[:n] in folders)
+        if "cd" in (w.text for w in command[:3]) or command[0].text in ("pushd", "popd"):
+            folders[command.scope] = after_cd(command, folders[scope])
+        block, bot = check_command(command, folders[scope], bot, named)
         if block:
             return block
     return None
 
 
-def check_command(words, powershell, exported):
+def check_command(command, folder, exported, named):
     """Returns (Block or None, whether GH_TOKEN is the bot's for the commands after this one)."""
-    stdin, words, bot = words.stdin, list(words), exported
-    if powershell and len(words) > 1 and words[1].text == "=":  # $x = command
-        if words[0].text.lower() == LIVE + "env:gh_token":
-            exported = is_bot(" ".join(w.raw for w in words[2:]))
-        words = words[2:]
+    words, bot = list(command), exported
     while words:
-        assignment = not powershell and re.match(r"(\w+)=", words[0].text)
+        assignment = re.match(r"(\w+)=", words[0].text)
         if assignment and assignment[1] == "GH_TOKEN":
             bot = is_bot(words[0].raw.partition("=")[2])
+        elif assignment and assignment[1] in ("GIT_DIR", "GIT_WORK_TREE", "GH_REPO"):
+            folder = UNKNOWN
         elif not assignment and words[0].text.lower() not in KEYWORDS:
             break
         words = words[1:]
@@ -299,22 +352,27 @@ def check_command(words, powershell, exported):
         for word in words[1:]:
             if word.text.startswith("GH_TOKEN="):
                 exported = is_bot(word.raw.partition("=")[2])
-    elif name in ("unset", "remove-item") and re.search(r"\bGH_TOKEN\b", " ".join(args), re.I):
+    elif name == "unset" and "GH_TOKEN" in args:
         exported = False
     elif name in LAUNCHERS:
         for n, word in enumerate(words[1:], 1):
             if word.text.startswith("GH_TOKEN="):
                 bot = is_bot(word.raw.partition("=")[2])
+            if re.match(r"-C|--chdir|-D$|--working-directory", word.text):
+                folder = UNKNOWN
             if program(word) in {"git", "gh", *SHELLS, *WEB}:
-                return check_command(Command(words[n:]), powershell, bot)[0], exported
+                launched = Command(words[n:])
+                launched.stdin = command.stdin
+                return check_command(launched, folder, bot, named)[0], exported
     elif name in SHELLS:
-        start = next((n + 1 for n, a in enumerate(args) if re.fullmatch(r"-[a-z]*c|-c\w*|/[ck]", a, re.I)), 0)
-        script = " ".join(args[start:]) + "\n" + stdin
-        return check(script.replace(LIVE, "$"), SHELLS[name], bot), exported
+        start = next((n + 1 for n, a in enumerate(args) if re.fullmatch(r"-[a-z]*c", a)), 0)
+        script = " ".join(args[start:]) + "\n" + command.stdin
+        return check(script.replace(LIVE, "$"), folder, bot, named), exported
     elif name == "git":
-        return check_git(args), exported
+        folder = git_folder(args, folder)
+        return (check_git(args) if named or folder.kind in ("sentinel", "unknown") else None), exported
     elif name == "gh":
-        return check_gh(args, bot), exported
+        return (check_gh(args, bot) if named or gh_is_guarded(args, folder) else None), exported
     elif name in WEB:
         return check_web(name, args), exported
     return None, exported
@@ -347,11 +405,34 @@ def has(options, long, letter=None, valued_letters=" "):
     return False
 
 
+def git_folder(args, folder):
+    """The folder git works in, after the options that come before its subcommand."""
+    while args and args[0].startswith("-"):
+        if args[0].startswith(("--git-dir", "--work-tree")):
+            return UNKNOWN
+        if args[0] == "-C":
+            folder = folder.to(args[1] if len(args) > 1 else "")
+        args = args[2 if args[0] in GIT_VALUED else 1:]
+    return folder
+
+
+def gh_is_guarded(args, folder):
+    """In another project's folder, only what reaches beyond that project: GraphQL, new repositories, boards, the account."""
+    _, positional = split(args, ("-R", "--repo"))
+    group, sub = (positional + ["", ""])[:2]
+    hidden = any(before in ("-R", "--repo") and LIVE in arg or arg.startswith(("-R", "--repo=")) and LIVE in arg
+                 for before, arg in zip([""] + args, args))
+    if folder.kind != "other" or hidden or group in ("project", "gist", "ssh-key", "gpg-key") or (group, sub) == ("repo", "create"):
+        return True
+    in_a_repo = any(re.match(r"(https://api\.github\.com)?/?repos/", arg) for arg in args)
+    return group == "api" and ("graphql" in args or not in_a_repo)
+
+
 # --- git --------------------------------------------------------------------------------------------------------------
 
 def check_git(args):
     while args and args[0].startswith("-"):  # options before the subcommand
-        args = args[2 if args[0] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1:]
+        args = args[2 if args[0] in GIT_VALUED else 1:]
     if not args or {"--help", "-h"} & set(args):
         return None
     sub, args = args[0], args[1:]
@@ -397,7 +478,7 @@ def check_config(args):
 def check_push(args):
     options, positional = split(args, ("-o", "--push-option", "--repo", "--receive-pack", "--exec"))
     remote, refs = (positional or [""])[0], positional[1:]
-    if re.match(r"\.{0,2}/|[A-Za-z]:[\\/]|file:", remote):
+    if re.match(r"\.{0,2}/|file:", remote):
         return None  # a repository on this computer, not GitHub
     if (any(o.startswith("--fo") and not o.startswith("--fol") for o in options) or has(options, "--mirror", "f", "o")
             or any(r.startswith("+") for r in refs)):
@@ -504,6 +585,8 @@ def check_api(args, bot):
     in_repo = parts[0] == "repos"
     path = parts[3:] if in_repo else parts
     tail = "/".join(path)
+    if in_repo and LIVE in "/".join(parts[1:3]):  # `repos/$R/...` also hides how many parts the name has
+        return Block("unreadable", "gh api with its repository in a variable")
     if in_repo and (re.fullmatch(r"pulls/[^/]+/merge", tail) or path[:1] in (["merges"], ["merge-upstream"])):
         return Block("merge", what)
     if in_repo and re.fullmatch(r"pulls/[^/]+/reviews(/[^/]+/events)?", tail) and (
@@ -558,11 +641,11 @@ def main():
     try:
         call = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         command = call["tool_input"].get("command") or ""
-        block = check(command, call["tool_name"] == "PowerShell")
+        block = check(command, call.get("cwd"))
         if not block and BOT_LOGIN.search(command) and not bot_signed_in():
             block = Block("signed-out", "a command as OFF-rtk-bot, which is not signed in to gh")
     except Exception as error:  # guard.sh only sends commands a rule may cover, so do not wave it through
-        block = (f"Blocked by the opsagent-sdlc guard: it could not read this command ({type(error).__name__}).\n"
+        block = (f"Blocked by the sentinel-sdlc guard: it could not read this command ({type(error).__name__}).\n"
                  "Instead: write the command more simply. If that does not help, tell the developer.")
     if not block:
         return 0

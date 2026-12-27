@@ -255,3 +255,18 @@ def test_the_statuses_are_the_ones_in_sdlc_md():
     table = re.search(r"### The board.*?(?=\n### |\n## |\Z)", (ROOT / ".claude/sdlc.md").read_text(encoding="utf-8"), re.S)
     assert table, "sdlc.md has no board section"
     assert tuple(re.findall(r"^\| ([A-Z][\w ]+?) \|", table[0], re.M))[1:] == STATUSES == board.STATUSES
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_github_s_own_not_found_answer_is_explained_too(gh, monkeypatch, capsys, command):
+    """What gh really says for a wrong number or a board the bot cannot see (tried on 2026-12-27)."""
+    fake = gh()
+
+    def failing(args, token=None):
+        if args[:2] == ["api", "graphql"]:
+            raise board.BoardError("gh: Could not resolve to a ProjectV2 with the number 7.")
+        return fake(args, token)
+
+    monkeypatch.setattr(board, "run", failing)
+    assert board.main(command) == 1
+    assert "board 7" in (message := capsys.readouterr().err) and "OFF-rtk-bot" in message

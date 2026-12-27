@@ -327,6 +327,9 @@ def test_guarded_in_sentinel_and_free_in_another_project(repos, command, want):
     "cd {other} && gh pr merge 5",
     "bash -c 'cd {other} && git commit --amend'",
     "cd {plain} && git reset --hard HEAD~1",
+    "git -c user.name=x -C {other} commit --amend --no-edit",
+    "cd {other} && gh api -X PUT repos/OFF-rtk/sentinel-core/pulls/5/merge",
+    "mkdir -p x && cd {other} && git rebase main",
 ])
 def test_a_command_that_goes_to_another_project_is_free(repos, command):
     assert rule(command.format(other=repos.other, plain=repos.plain), repos.sentinel) is None
@@ -344,6 +347,11 @@ def test_a_command_that_goes_to_another_project_is_free(repos, command):
     "git --git-dir={sentinel}/.git commit --amend",
     "git --git-dir {sentinel}/.git commit --amend",
     "env -C {sentinel} git commit --amend",
+    "git -c user.name=x -C {sentinel} commit --amend",
+    "git --no-pager -C {tree} commit --amend",
+    "git --git-dir={sentinel}/.git -C {other} commit --amend",
+    "pushd {sentinel} && git commit --amend",
+    "popd; git commit --amend",
 ])
 def test_going_to_sentinel_or_to_an_unknown_folder_is_guarded(repos, command):
     text = command.format(**{k: v for k, v in vars(repos).items()})
@@ -372,12 +380,20 @@ def test_a_visit_elsewhere_does_not_free_what_runs_in_sentinel(repos, command):
     (f"gh api -X PUT {REPO}/pulls/5/merge", "merge"),
     ("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", "merge"),
     ("gh repo create x --public", "settings"),
+    ("gh api user/repos -f name=x", "settings"),
+    ("gh api graphql -f note=repos/x/y -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", "merge"),
     ("gh project item-edit --id a", "identity"),
     (f"curl -X PUT https://api.github.com/{REPO}/pulls/5/merge", "identity"),
 ])
 def test_sentinel_and_the_account_are_guarded_from_any_folder(repos, command, want):
     assert rule(command, repos.other) == want
     assert rule(command, repos.plain) == want
+
+
+def test_a_repo_hidden_in_a_variable_is_guarded_from_another_project(repos):
+    assert rule("gh pr merge 5 -R $R", repos.other) == "merge"
+    assert rule("gh pr merge 5 --repo=$R", repos.other) == "merge"
+    assert rule("gh pr merge 5 -R OFF-rtk/sentinel-core", repos.other) is None
 
 
 def test_another_repo_named_from_sentinel_is_still_guarded(repos):
@@ -435,6 +451,8 @@ def test_text_in_a_heredoc_is_not_a_command():
     BOT + "gh pr $ACTION 5",
     BOT + "gh api -X PUT $URL",
     BOT + f"gh api -X PUT {REPO}/$WHAT",
+    BOT + "gh api repos/$R/milestones -f title=x",
+    BOT + "gh api -X PATCH repos/$OWNER/$REPO/issues/3 -f state=closed",
     BOT + "gh api graphql -F query=@query.graphql",
     BOT + 'gh api graphql -f query="$QUERY"',
     'git "$@"',

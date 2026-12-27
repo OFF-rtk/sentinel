@@ -17,7 +17,7 @@
 **Storage**: [... or N/A]
 **Testing**: [test framework and how tests run]
 **Target Platform**: [...]
-**Constraints**: [project rules that limit the design: cost, environments, data handling]
+**Constraints**: [project rules that limit the design: cost, 16 GB of memory, no hosted services, data handling]
 **Scale/Scope**: [...]
 
 ## Constitution Check
@@ -26,16 +26,17 @@
 
 | Article | Before design | After design | Note |
 |---|---|---|---|
-| I. Spec First | | | |
-| II. Resolve From Evidence | | | |
-| III. Trace Before Plan | | | citation check result |
-| IV. No Forbidden Action | | | |
-| V. Evaluate Behaviour Changes | | | |
-| VI. Privacy | | | |
-| VII. Test First | | | |
-| VIII. Simplicity | | | |
-| IX. The Developer Starts and Accepts | | | |
-| X. On GitHub, As the Bot, Reversible | | | |
+| I. Spec first | | | |
+| II. Resolve from evidence | | | |
+| III. Trace before plan | | | citation check result |
+| IV. No claim without a number | | | |
+| V. Evaluate every change to detection | | | |
+| VI. Privacy, and a public repository | | | |
+| VII. Test first | | | |
+| VIII. Simplicity | | | frozen contracts kept (D-008) |
+| IX. The developer starts and accepts | | | |
+| X. On GitHub, as the bot | | | |
+| XI. Leave the record | | | architecture docs this changes |
 
 ## Design
 
@@ -83,7 +84,7 @@ specs/[NNN-name]/
 ## Issues
 
 <!-- The first issue puts this plan, the spec, the decisions and the diagram on `main`; the others depend on it.
-     Product code: a person can review the PR in about 30 minutes, or split the issue (D-089). -->
+     Whole features, 4 to 8 per milestone (D-020). These texts become public: nothing about an unfixed hole (D-026). -->
 
 | # | Issue | Serves | Depends on | Size |
 |---|---|---|---|---|
@@ -93,7 +94,7 @@ specs/[NNN-name]/
 
 - **What**: [what and why]
 - **Acceptance**: [criteria a test can check, one "must not" among them]
-- **Production verification**: [what the developer checks after the merge]
+- **After the merge**: [what the developer checks after the merge]
 - **Labels**: `type:[...]`, `area:[...]`
 
 ## Risks

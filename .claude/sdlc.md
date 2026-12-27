@@ -104,5 +104,37 @@ At most 2 developer sessions and 1 reviewer at once. The coordinator messages a 
 and asks to be told when it goes idle instead of polling.
 
 ## Tooling
-OpsAgent's method runs through its `opsagent-sdlc` plugin (skills, guard hook, board helper, citation check).
-Building a `sentinel-sdlc` version from it is M0's work (issue 2). Until it is merged, this file is followed by hand.
+The method runs through the `sentinel-sdlc` plugin in `.claude/skills/sentinel-sdlc/`, adapted from OpsAgent's (D-028).
+The skills say how; this file says what, and wins when they differ. Tests: `tests/` in that folder.
+
+| Part | What it does |
+|---|---|
+| `/sentinel-sdlc:milestone`, `plan`, `sync` | The coordinator's: steps 1 to 4, steps 5 and 6, and reading GitHub to start or brief sessions |
+| `/sentinel-sdlc:start`, `run`, `ask`, `fix` | A developer session's: take the issue, steps 7 to 9, questions, step 10 |
+| `/sentinel-sdlc:review` | The reviewer session's. A privacy finding or unfixed hole goes to the coordinator, never on GitHub |
+| `/sentinel-sdlc:verify` | The developer's check after the merge |
+| `core/` | The constitution (the rules no change may break) and the templates |
+| `scripts/guard.py` | Runs before every shell command of a Claude Code session. Blocks merging, approving, pushing to `main`, force-pushing, rewriting history, settings, and GitHub writes as anyone but the bot. Work in another project's folder is left alone |
+| `scripts/check_citations.py` | Checks that every `path:line` in a trace exists |
+| `scripts/board.py` | Reads the board and moves cards, as the bot |
+
+- **When it applies**: a session loads the plugin when it starts, from the folder it starts in. So a change works after
+  the merge, a pull, and a **new** session opened in this repo's main folder or one of its worktrees. A session opened in
+  a parent folder has neither the skills nor the guard. An ordinary terminal is never affected.
+- **Identity**: agents write as OFF-rtk-bot (D-010). `GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...`; commits with
+  `git -c user.name=... -c user.email=...`, never `git config`; pushes to `git@github-offrtk-bot:OFF-rtk/sentinel.git`.
+
+### The board
+A GitHub Project of OFF-rtk, every issue on it. Its number is `board_number` in
+`.claude/skills/sentinel-sdlc/config.json`. Until that is set, `board.py` stops with a message, and sessions skip the card
+moves and say so. `board.py check` tells whether the board is set up right.
+
+| Status | Meaning | Moved there by |
+|---|---|---|
+| Todo | Issue written, in a milestone | coordinator |
+| In progress | A developer session is working on it, or on review points | developer session |
+| Needs input | A question waits for the developer; label `needs-input` | developer session |
+| Testing | Draft PR open: checks, then the agent review | developer session |
+| QA | Reviewed, nothing left to fix; the developer QAs and merges | coordinator |
+| Production verification | Merged; the developer checks it where it runs (`main` on the laptop until M5) | coordinator |
+| Done | The developer confirmed it and closed the issue | the board, on close |

@@ -7,7 +7,7 @@
 <!--
   What and why only. No technologies, files, functions or code structure (core Article I).
   Unknowns: [NEEDS CLARIFICATION: question], at most 3 in the whole spec; everything else goes
-  under Assumptions (core Article II). Remove these comments when the spec is written.
+  under Assumptions (core Article II). This file is public: nothing about an unfixed hole (D-026). Remove these comments when the spec is written.
 -->
 
 ## Clarifications

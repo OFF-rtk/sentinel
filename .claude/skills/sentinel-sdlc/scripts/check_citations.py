@@ -1,4 +1,4 @@
-"""Citation check for a trace brief (core/constitution.md, Article III). Adapted from the developer's sdlc-core kit.
+"""Citation check for a trace brief (core/constitution.md, Article III). Adapted from the developer's own kit.
 
 Checks one research.md against the repository it describes:
   1. The required sections exist: Scope traced, Entry points, Behaviour today,
@@ -25,9 +25,10 @@ REQUIRED = [
     "not verifiable locally",
     "open questions",
 ]
-EXT = r"php|js|jsx|ts|tsx|mjs|cjs|sql|py|md|json|ya?ml|sh|ps1|css|scss|html|vue|twig|txt|toml|ini|env"
-NOEXT = r"Dockerfile|Makefile|Procfile|Gemfile|LICENSE|CODEOWNERS"
-CITE = re.compile(r"((?:[\w.\-@]+/)*(?:[\w.\-@]+\.(?:" + EXT + r")|(?:" + NOEXT + r"))):(\d+)(?:-(\d+))?")
+EXT = r"js|jsx|ts|tsx|mjs|cjs|sql|py|md|mmd|jsonl?|ya?ml|sh|css|html|txt|toml|ini|csv|coveragerc|gitignore|dockerignore"
+NOEXT = r"Dockerfile|Makefile|LICENSE|CODEOWNERS"
+# `[id]` and `(group)` are folder names in a Next.js app.
+CITE = re.compile(r"((?:(?:[\w.\-@]+|\[[\w.\-]+\]|\([\w.\-]+\))/)*(?:[\w.\-@]*\.(?:" + EXT + r")|(?:" + NOEXT + r"))):(\d+)(?:-(\d+))?")
 HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 BULLET = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\S")
 
