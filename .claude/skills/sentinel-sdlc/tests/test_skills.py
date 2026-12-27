@@ -226,3 +226,15 @@ def test_the_developer_does_qa_not_code_review():
     for path in [*PLUGIN.glob("skills/*/SKILL.md"), *PLUGIN.glob("core/**/*.md")]:
         assert "30 minutes" not in path.read_text(encoding="utf-8"), path
     assert "4 to 8" in text_of("plan")
+
+
+def test_sync_reads_the_available_memory():
+    """`free` is near 0 on a healthy Linux machine: spare memory is used as cache."""
+    text = " ".join(text_of("sync").split())
+    assert "memory free" not in text and "`available` column" in text
+
+
+def test_the_coordinator_is_opened_where_the_plugin_loads():
+    sdlc = (ROOT / ".claude/sdlc.md").read_text(encoding="utf-8")
+    [row] = [line for line in sdlc.splitlines() if line.startswith("| Coordinator |")]
+    assert "main folder" in row

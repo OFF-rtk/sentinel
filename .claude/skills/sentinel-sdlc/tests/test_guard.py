@@ -19,6 +19,7 @@ PLUGIN = Path(__file__).resolve().parent.parent
 BOT = "GH_TOKEN=$(gh auth token --user OFF-rtk-bot) "
 URL = "git@github-offrtk-bot:OFF-rtk/sentinel.git"
 REPO = "repos/OFF-rtk/sentinel"
+AS_BOT = 'git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.noreply.github.com" '
 
 
 def rule(command, folder=None):
@@ -77,6 +78,11 @@ BLOCKED_EVEN_AS_BOT = {
         f"git push {URL} -d 3-x",
         f"git push {URL} :3-x",
         f"gh api -X DELETE {REPO}/git/refs/heads/3-x",
+        "gh pr close 5 --delete-branch",
+        "gh pr close 5 -d",
+        "gh pr close 5 -c done -d",
+        "gh release delete v2.1 --cleanup-tag --yes",
+        "gh release delete v2.1 -y --cleanup-tag",
     ],
     "history": [
         "git commit --amend -m x",
@@ -108,6 +114,32 @@ BLOCKED_EVEN_AS_BOT = {
         "git config --rename-section user old",
         "git config rename-section --global user old",
         "git config --rename-section other user",
+        "git commit -m x",
+        "git commit -am 'x'",
+        'git -c user.name="OFF-rtk-bot" commit -m x',
+        "git -c user.name=OFF-rtk-bot -c user.email=a@b.c commit -m x",
+        "git -c user.name=$N -c user.email=$E commit -m x",
+        AS_BOT + "commit -m x --author='Someone <a@b.c>'",
+        "git commit --fixup=amend:HEAD",
+        "git merge FETCH_HEAD",
+        "git merge --no-ff 3-x",
+        "git merge --continue",
+        "git pull --no-rebase origin main",
+        "git revert HEAD",
+        "git revert --continue",
+        "git cherry-pick abc1234",
+        "git cherry-pick --continue",
+        "git am fix.patch",
+        "git tag -a v3 -m x",
+    ],
+    "accounts": [
+        "gh auth switch --user OFF-rtk-bot",
+        "gh auth login",
+        "gh auth logout --user OFF-rtk-bot",
+        "gh auth refresh -s project",
+        "gh auth setup-git",
+        "gh auth status --show-token",
+        "gh auth status -t",
     ],
     "settings": [
         "gh repo edit --visibility private",
@@ -208,6 +240,32 @@ def test_push_of_a_feature_branch_as_the_bot_is_allowed(command):
     assert rule(command) is None
 
 
+def test_only_the_bots_token_is_read():
+    assert rule("gh auth token --user OFF-rtk-bot >/dev/null") is None
+    assert rule("gh auth token -u OFF-rtk-bot") is None
+    assert rule("gh auth token") == rule("gh auth token --user OFF-rtk") == "identity"
+    assert rule("gh auth $WHAT") == "unreadable"
+
+
+WEB_WRITES = [f"{command} https://api.github.com/{REPO}/x" for command in (
+    "curl -X PUT", "curl -XPUT", "curl -sX PUT", "curl -sSLXPUT", "curl -fsSX DELETE", "curl --request PATCH", "curl -sd '{}'",
+    "curl -sSd@body.json", "curl -sF a=b", "curl -sT file", "curl --json '{}'", "curl -H 'Accept: x' -sX POST",
+    "wget --method=PUT", "wget --post-data=x")]
+WEB_READS = [f"{command} https://api.github.com/{REPO}/x" for command in (
+    "curl", "curl -s", "curl -sSfL", "curl -sX GET", "curl -so data.json", "curl -oXd", "curl -H -d", "curl -sH 'X: -d'",
+    "curl -w '%{http_code}'", "curl -sD headers", "wget -qO-", "wget -d")]
+
+
+@pytest.mark.parametrize("command", WEB_WRITES)
+def test_web_writes_are_found(command):
+    assert rule(command) == "identity"
+
+
+@pytest.mark.parametrize("command", WEB_READS)
+def test_web_reads_pass(command):
+    assert rule(command) is None
+
+
 def test_direct_calls_to_the_github_api():
     api = f"https://api.github.com/{REPO}"
     assert rule(f"curl -X PUT {api}/pulls/5/merge") == "identity"
@@ -237,8 +295,8 @@ def test_direct_calls_to_the_github_api():
     "git status",
     "git log --oneline -5 main",
     "git fetch origin && git switch -c 3-x origin/main",
-    'git -c user.name="OFF-rtk-bot" commit -m "Block git push --force and gh pr merge"',
-    "git commit -m 'x; gh pr merge 5'",
+    AS_BOT + 'commit -m "Block git push --force and gh pr merge"',
+    AS_BOT + "commit -m 'x; gh pr merge 5'",
     "git reset HEAD guard.py",
     "git reset --hard",
     "git rebase --abort",
@@ -255,7 +313,7 @@ def test_direct_calls_to_the_github_api():
     "git config --remove-section branch.user",
     "git config rename-section branch.a branch.b",
     "git config set init.defaultBranch main",
-    "git commit -m 'git config user.name x'",
+    AS_BOT + "commit -m 'git config user.name x'",
     "echo gh pr merge 5",
     "grep -rn 'gh pr merge' .claude",
     "uv run --with pytest pytest .claude/skills/sentinel-sdlc/tests",
@@ -263,6 +321,21 @@ def test_direct_calls_to_the_github_api():
     "npm test",
     "# gh pr merge 5",
     "git merge-base --is-ancestor d0cde85 HEAD",
+    "git merge --ff-only FETCH_HEAD",
+    "git merge --abort",
+    "git merge --squash 3-x",
+    AS_BOT + "merge --no-edit FETCH_HEAD",
+    AS_BOT + "revert --no-edit HEAD",
+    AS_BOT + "cherry-pick -x abc1234",
+    AS_BOT + "commit -m x --author='OFF-rtk-bot <371787375+OFF-rtk-bot@users.noreply.github.com>'",
+    "git cherry-pick --abort",
+    "git revert -n HEAD",
+    "git commit --dry-run",
+    "git switch main && git pull",
+    "git log --grep commit --merges",
+    "git tag v3",
+    "git tag -n1 --merged main",
+    "gh pr close 5 --help",
     "git worktree add .claude/worktrees/9-x -b 9-x origin/main",
     "git diff origin/main...HEAD --stat",
     "git switch --detach FETCH_HEAD",
@@ -388,6 +461,34 @@ def test_a_visit_elsewhere_does_not_free_what_runs_in_sentinel(repos, command):
 def test_sentinel_and_the_account_are_guarded_from_any_folder(repos, command, want):
     assert rule(command, repos.other) == want
     assert rule(command, repos.plain) == want
+
+
+def test_the_accounts_are_guarded_from_any_folder(repos):
+    for folder in (repos.other, repos.plain, repos.sentinel):
+        assert rule("gh auth switch --user OFF-rtk-bot", folder) == "accounts"
+    assert rule("GH_TOKEN=$(gh auth token) gh issue close 3", repos.other) is None
+
+
+def test_commits_in_another_project_keep_that_projects_identity(repos):
+    assert rule("git commit -m x", repos.sentinel) == "git-identity"
+    assert rule("git commit -m x", repos.other) is None
+    assert rule("git commit -m 'as in OFF-rtk/sentinel'", repos.other) is None
+    assert rule("git merge x", repos.plain) is None
+
+
+@pytest.mark.parametrize("command", [
+    "T=$(mktemp -d); cd $T && git init -q && git commit --amend",
+    "mkdir x && cd x && git init && git config user.name t",
+    "cd $T && git commit -m x",
+])
+def test_a_block_in_an_unknown_folder_says_how_to_make_it_known(repos, command):
+    text = str(guard.check(command, repos.sentinel))
+    assert "create it first" in text and "full path" in text
+
+
+def test_a_block_in_sentinel_does_not_give_that_hint(repos):
+    assert "create it first" not in str(guard.check("git commit --amend", repos.sentinel))
+    assert "create it first" not in str(guard.check("cd $T && gh pr merge 5", repos.sentinel))
 
 
 def test_a_repo_hidden_in_a_variable_is_guarded_from_another_project(repos):
@@ -575,16 +676,33 @@ def test_hook_works_from_a_folder_with_a_space_in_its_name(tmp_path):
     assert run_hook(call("Bash", "npm test"), copy) == (0, "")
 
 
-def test_the_shell_filter_sends_every_git_rule_to_python():
-    """guard.sh skips Python for speed, so a git command that guard.py blocks must never be skipped."""
-    commands = [*BLOCKED_EVEN_AS_BOT["history"], *BLOCKED_EVEN_AS_BOT["git-identity"], "git push",
-                "git push origin main", "git push --force origin 3-x", 'git "$@"', "Git $x"]
-    commands = [c for c in commands if "gh" not in c]
+def test_the_shell_filter_sends_every_rule_to_python():
+    """guard.sh skips Python for speed, so a command that guard.py blocks must never be skipped."""
+    commands = [c for cs in BLOCKED_EVEN_AS_BOT.values() for c in cs] + BOT_WRITES + WEB_WRITES
+    commands += ["git push", "git push origin main", "git push --force origin 3-x", 'git "$@"', "Git $x"]
     assert all(rule(c) for c in commands)
     script = ('python3() { cat >/dev/null; echo sent; }; while read -r line; do (printf %s "$line" | . "$FILTER"); done')
     done = subprocess.run(["sh", "-c", script], input="\n".join(commands + ["git status", ""]).encode(),
                           capture_output=True, env={**os.environ, "FILTER": (PLUGIN / "scripts/guard.sh").as_posix()})
     assert done.stdout.decode().split() == ["sent"] * len(commands)
+
+
+@pytest.mark.parametrize("command", [
+    *WEB_WRITES, "gh pr close 5 -d", "gh release delete v2.1 --cleanup-tag", "gh auth switch --user OFF-rtk-bot",
+    "gh auth token", "git commit -m x", "git merge FETCH_HEAD", "git revert HEAD", "git cherry-pick abc1234",
+    "git am fix.patch",
+])
+def test_the_real_hook_blocks(command):
+    code, reason = run_hook(call("Bash", command))
+    assert code == 2 and "Instead:" in reason
+
+
+@pytest.mark.parametrize("command", [
+    *WEB_READS[:4], "gh auth status", AS_BOT + "commit -m x", AS_BOT + "merge --no-edit FETCH_HEAD", "git pull --ff-only",
+    BOT + "gh pr close 5",
+])
+def test_the_real_hook_lets_through(command, repos):
+    assert run_hook(call("Bash", command, repos.sentinel)) == (0, "")
 
 
 def test_hook_blocks_when_it_cannot_read_its_input():
