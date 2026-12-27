@@ -80,6 +80,23 @@ class Queue(unittest.TestCase):
              {"model calls": r["calls"], "calls before the attack's turn": before[1], "seconds before its turn": before[0], "attack done at": done[0][0] if done else None})
         self.assertEqual(before[1], 0, "every made-up record cost model calls before the attack had its turn")
 
+    def test_priv29_a_blocked_session_cannot_fill_the_queue(self):
+        """The part that needs a session of the app: get blocked, and ask on. Each try used to be a new BLOCK record for review."""
+        flooder, victim = new_id("flooder"), new_id("u")
+        s, codes = block(flooder), []
+        for _ in range(3):
+            codes += [evaluate(s, flooder).status_code for _ in range(10)]
+            time.sleep(1)
+        waiting = records(flooder)[1]
+        self.assertEqual(attack(victim), "BLOCK", "setup")
+        time.sleep(1)
+        r = review_queue(victim, [["", "BLOCK"]])
+        self.assertEqual(reviews(victim), [REVIEWED], "the attack had no real review")
+        turn = next(i for i, x in enumerate(r["steps"]) if x[2])
+        show("30 more tries in a blocked session: answered, refused", [codes.count(200), codes.count(429)])
+        show("its records that wait for a review, reviews before the attack's turn", [waiting, turn])
+        self.assertEqual((waiting, turn), (1, 1), "only the block itself is a case")
+
     def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
         u = new_id("u")
         s = block(u)

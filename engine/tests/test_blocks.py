@@ -350,6 +350,26 @@ def test_strikes_follow_the_device_into_a_new_session(client):
     assert App(client, user).like_a_person().decision() == "BLOCK"
 
 
+def test_an_honest_client_whose_session_ends_collects_no_strikes(client, owner, monkeypatch):
+    """Its new session starts with batch 1 again. That is no skipped batch, however far the old session had counted."""
+    monkeypatch.setattr(state.repo, "STREAM_RATE_LIMIT", 1000)  # the test types faster than a person
+    monkeypatch.setattr(state.repo, "USER_STREAM_RATE_LIMIT", 1000)
+    user = new_id("user")
+    known(user)
+    for visit in range(5):
+        session = App(client, user)
+        for number in range(12):
+            for kind, events in (("keyboard", typing(12, seed=100 * visit + number)), ("mouse", moves(5))):
+                session.send(kind, events)
+        assert session.strikes() == 0
+        assert session.decision() != "BLOCK"
+        state.repo.client.delete(f"SESSION:{session.id}")  # it ended while they work
+        assert client.post("/evaluate", json=session.question(), headers=KEY).status_code == 404
+    assert App(client, user).strikes() == 0
+    assert not blocks(owner, user)
+
+
+
 @pytest.mark.parametrize("kind, events", [("keyboard", lambda: typing(20)), ("mouse", moves)])
 def test_skipped_batches_cost_half_a_strike(client, kind, events):
     session = App(client, new_id("user")).send(kind, events())

@@ -113,9 +113,9 @@ of these, and the first that applies is saved as the reason of the block:
 | Reason | Blocks |
 |---|---|
 | `strikes` | Alone, from 3 strikes on |
-| `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. A weaker score counts as a sign |
+| `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. The mouse rules answer only yes or no |
 | `forbidden_action` | Alone: the context rule |
-| `typing` | Alone on an unknown device, when it contradicts the user's identity model or, with `robot_mouse`, passes the limit for BLOCK. On a known device never: the typing model is too strict with its own user (P-039) |
+| `typing` | Alone on an unknown device, when it contradicts the user's identity model, or its weighted risk passes the limit for BLOCK. On a known device never: the typing model is too strict with its own user (P-039) |
 | `clicks_without_movement` | Only with another sign |
 | `mouse_jump` | Only with another sign |
 | `impossible_travel` | Only with another sign. A VPN looks the same |
@@ -184,7 +184,7 @@ flowchart TD
 ```
 
 **Limits:**
-The last column is only for `robot_mouse` and `typing` on an unknown device; else a higher risk is a CHALLENGE too.
+The last column is only for `typing` on an unknown device; else a higher risk is a CHALLENGE too.
 
 | Mode      | ALLOW         | CHALLENGE        | BLOCK        |
 |-----------|---------------|------------------|--------------|

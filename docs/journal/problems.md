@@ -177,7 +177,7 @@ Entry format:
 - **Status**: Open.
 
 ## P-013: Some detection signals can never fire, and one misfires on real users
-- **Status**: Half fixed. Clicks without movement alone no longer block (issue 22, `COMMIT22`). Impossible travel still can't fire
+- **Status**: Half fixed. Clicks without movement alone no longer block (issue 22, `ca94817`). Impossible travel still can't fire
   (PRIV-2, issue 23). From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
   movement blocked and banned an ordinary user. How often real people do this is not measured.
 - **What we saw**: impossible-travel and IP checks can't fire, because the data they need is never written. The
@@ -196,7 +196,7 @@ Entry format:
 - **Why it matters**: this is attack level L4. Commercial products have the same problem and only make it expensive.
 - **Fixed in issue 21** (`8d48b77`): the app's backend is the only caller and starts every session (D-055, which replaces the signed
   batches planned first). A caller can't name its own session, and another user or device in one is refused.
-- **Fixed in issue 22** (`COMMIT22`): a new session on the same device starts with the strikes, and is strict for 24 hours after a block.
+- **Fixed in issue 22** (`ca94817`): a new session on the same device starts with the strikes, and is strict for 24 hours after a block.
 - **Still open**: good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
   periods regardless.
 
@@ -287,7 +287,7 @@ Entry format:
 ## Fixed
 
 ## PRIV-8, PRIV-17, PRIV-18 and PRIV-26: Blocks hit the wrong one, or did not count
-- **Status**: Fixed (verified by `engine/tests/test_blocks.py` and the attack study, `COMMIT22`, issue 22).
+- **Status**: Fixed (verified by `engine/tests/test_blocks.py` and the attack study, `ca94817`, issue 22).
 - **Found**: 2026-12-27, while M0 was built and by a code review before M1.
 - **What we saw**: a BLOCK banned the user ID for 5 minutes, so whoever got blocked under someone's name locked that person out (PRIV-8). Skipping
   batch numbers should cost half a strike, but it was never saved (PRIV-17). A jump of the cursor could never be noticed (PRIV-18). A banned user could

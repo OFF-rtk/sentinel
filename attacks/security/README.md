@@ -90,7 +90,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
-| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24 | |
+| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 12 since issue 22 | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
 | `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
@@ -123,3 +123,10 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
 - **Changed with issue 19**, because typing goes on from batch to batch now: PRIV-28 sends the same typing twice, and only the date of the last batch differs. It tries three people, and stops as "setup" when one has no bad score to clear. Over 30 made-up people, tried without a running copy, the date cleared the score in 29 on `026b149` and in 27 after issue 19; the others had nothing to clear. PRIV-17 shows the counted keystrokes instead of the waiting events.
 - **Changed with the fix of issue 24**: `test_priv29_31_32_a2_auditor.py` and `auditor_queue_inside.py` read the review's stored result, because a review no longer changes a ban. The old versions are in commit `37462e3`, and are the ones to use on `026b149`.
+- **Changed with the fix of issue 22**, because a block belongs to a session now and clicks without movement alone are no block:
+  - `robot_line()` in `common.py` (a perfectly straight mouse line) gets a session blocked where a test needs a block. It is a BLOCK on every version.
+  - `ban()` reads `engine.blocks` where that table exists, else the old key in Redis. `forget_blocks()` clears both between two steps of a test.
+  - PRIV-8 has a new test with the video's clicks. P-012's test of the new session starts from a block, not from three unanswered challenges.
+  - PRIV-32 asks again in the blocked session, and wants no second case.
+  - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21). The two auditor tests are left out there: that version has the
+    old auditor.
