@@ -38,12 +38,15 @@ developer), **Open** (not decided).
 | D-030 | The location file is optional and added by hand | Accepted |
 | D-031 | Connecting apps get a new versioned contract; the v2.1 formats stay for replay | Proposed |
 | D-032 | Step-up: Sentinel's typing challenge or the app's own second proof | Proposed |
-| D-033 | A block stops the session and device; the account only gets stricter | Proposed |
+| D-033 | A block stops the session; the account and the device only get stricter | Proposed |
 | D-034 | A rule per action for when Sentinel can't answer: allow, own proof, hold | Proposed |
 | D-035 | The limits of D-027 are counted per genuine session, with the sample size | Proposed |
 | D-036 | Keeping times, and volunteers' recordings never in the public repo | Proposed |
 | D-037 | Analysts see only their apps; the platform admin sees all, recorded | Proposed |
 | D-038 | Few services: engine, auditor, dashboard, Postgres and Redis | Proposed |
+| D-039 | The payouts app's second proof: a one-time code from an authenticator app, passkeys later | Proposed |
+| D-040 | While recording, decisions are saved and not enforced | Proposed |
+| D-041 | Split M2: the platform first, then the payouts app | Proposed |
 
 ---
 
@@ -370,20 +373,25 @@ developer), **Open** (not decided).
 - **Rejected**: downloading during the build. Every build, also in CI, would need the key, and the key could end up in
   the image.
 
-## D-031 to D-038: The system design
+## D-031 to D-041: The system design
 - **Proposed**: agent, 2026-12-27 (issue 7). **Status**: Proposed, each one until the developer answers. The options, what
-  changes with another answer, and the reasons for D-031 to D-037 are in
-  [the open questions](../specs/000-system/open-questions.md) (Q1 to Q7, in the same order).
+  changes with another answer, and the reasons are in
+  [the open questions](../specs/000-system/open-questions.md): Q1 to Q7 are D-031 to D-037, Q8 to Q10 are D-039 to D-041.
 - **D-031** refines D-008: `/stream/*` and `/evaluate` stay as they are, to replay recordings into `v2.1`. Connecting apps
   use a new, published contract from M2. *Rejected*: fitting a product into formats that may not change.
 - **D-032** settles v2 D-022. *Rejected*: only the typing challenge; only the app's own proof.
-- **D-033**: *Rejected*: blocking the whole account (its owner is locked out too); blocking only the session.
+- **D-033**: *Rejected*: blocking the whole account (the owner loses access as well); refusing the device (easily renewed,
+  and shared computers suffer); only the session. Depends on D-039.
 - **D-034**: login asks for the app's own proof, money waits, the rest is allowed; an app can change it. *Rejected*: one
   rule for everything.
 - **D-035** makes D-027 measurable. *Rejected*: per action (flattering); per user (needs hundreds of people).
-- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings stay on
-  the developer's laptop until the project ends or the person withdraws. *Rejected*: publishing them.
+- **D-036**: behaviour 30 days, profiles 90 days after the last visit, decisions and reviews 90 days. Recordings,
+  and whatever is made from them (level L4), stay encrypted on the developer's laptop until the project ends or the person
+  withdraws. *Rejected*: publishing them.
 - **D-037** settles v2 D-024. *Rejected*: only the developer; only each app's own people.
 - **D-038** settles v2 D-025 to D-027: waiting reviews and models live in Postgres, live state in Redis, and the engine
   checks app keys itself. It adds one shared mailbox table to the logins of D-029. *Rejected*: a message broker, a gateway
-  and a model service, more to run than one laptop and one developer need. *Changes if* the M5 load test shows a need.
+  and a model service, more to run than one laptop and one developer need. *Changes if* a speed test shows a need.
+- **D-039** adds to D-019, which leaves passkeys for later. *Rejected*: a code by email; passkeys first; none.
+- **D-040**: *Rejected*: enforcing, because a recording then ends where one version stopped it.
+- **D-041**: M2a and M2b are names for the proposal only. *Rejected*: one milestone of several weeks.

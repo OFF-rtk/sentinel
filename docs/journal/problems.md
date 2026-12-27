@@ -37,6 +37,16 @@ Entry format:
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). Their text, and the audit itself, are not in
 > this public repo until they are fixed (D-026). The numbers are kept so that references stay valid.
 
+## P-021: The first system spec dropped things without saying so
+- **Status**: Fixed in PR 12 (no automatic test: checked by comparing with the old spec, the old decisions and D-014 again).
+- **Found**: 2026-12-27, by the reviewer session of PR 12.
+- **What we saw**: the list of changes said that everything not listed was kept. Six things were gone and not listed, among
+  them the public benchmarks, the bots kept out of tuning, and measuring the auditor before its rework (D-024). The
+  self-check said that every requirement had a milestone, and several did not.
+- **Cause**: the agent compared the big themes, and ticked its own checklist from memory.
+- **Fix**: each one is back in the spec; the list has a "Kept" table that says where.
+- **Lesson**: "nothing else changed" is a claim like any other. Go through the old text line by line before writing it.
+
 ## P-020: The limits for genuine users could not be checked as planned
 - **Status**: Open until the developer answers Q5 (`specs/000-system/open-questions.md`). Numbers after P-015 that are
   missing here are in PR 10.

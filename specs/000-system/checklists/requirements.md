@@ -9,9 +9,9 @@
 - [x] CHK004 Is every promise a target, with the milestone that measures it? — §Success Criteria
 - [x] CHK005 Is it clear when Sentinel gets the credit for a stopped cash-out? — §US5.3 (spec fixed)
 - [x] CHK006 Is the behaviour defined when Sentinel can't answer? — §FR-003, §Edge Cases, Q4
-- [x] CHK007 Is there a way through for people who can't do a typing challenge? — §US4.3, §FR-012
+- [x] CHK007 Is there a way through for people who can't do a typing challenge? — §US4.3, §FR-012, §FR-035 (spec fixed after the review)
 - [x] CHK008 Do the attack levels match the case study and the plan? — §Definitions (plan corrected: L5 is measured in M3)
-- [x] CHK009 Does every requirement belong to a milestone? — headings of §Requirements
+- [x] CHK009 Does every requirement belong to a milestone? — §Requirements, in the heading or behind the number (spec fixed after the review: ticked too early before)
 - [x] CHK010 Is every assumption labelled, and every open choice in one place? — §Assumptions, `open-questions.md`
 - [x] CHK011 Is the spec free of technologies and code structure? — whole file; one citation, as the source of the ban times
 - [x] CHK012 Does it say what stays out? — §Out of Scope

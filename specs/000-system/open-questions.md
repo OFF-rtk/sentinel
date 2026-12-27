@@ -1,6 +1,6 @@
 # Open questions for the developer
 
-Only what no decision or code settles. The [spec](spec.md) and the [design](../../docs/architecture/system-design.md) are
+Only what no decision or code settles. **None is answered yet**: "recommended" is the agent's view. The [spec](spec.md) and the [design](../../docs/architecture/system-design.md) are
 written with the recommended answers. Each is also a Proposed decision in [decisions.md](../../.claude/decisions.md).
 
 **How to answer**: "as recommended", or the numbers you want to change.
@@ -9,11 +9,14 @@ written with the recommended answers. Each is also a Proposed decision in [decis
 |---|---|---|---|---|
 | Q1 | May connecting apps get a new, versioned way to talk to Sentinel, next to the frozen v2.1 formats? | Yes | D-031 | M2 plan |
 | Q2 | Who does the extra check after a challenge? | Both: Sentinel's typing challenge, or the app's own second proof | D-032 | M2 plan |
-| Q3 | What does a block stop? | The session and its device; the account only gets stricter | D-033 | M2 plan |
+| Q3 | What does a block stop? | The session; the account and the device only get stricter | D-033 | M2 plan |
 | Q4 | What happens when Sentinel can't answer? | Per action: login asks for the app's own proof, money waits | D-034 | M2 plan |
 | Q5 | 5% and 0.5% of what? | Of genuine sessions, new users included, and "met" only with enough sessions | D-035 | M3 plan |
 | Q6 | How long is data kept, and where do volunteers' recordings live? | 30 and 90 days; recordings never in the public repo | D-036 | Before the first recording |
 | Q7 | Who are the analysts? | Each app's own people, plus you for all apps, with every look recorded | D-037 | M2 plan |
+| Q8 | Which second proof does the payouts app use? | A one-time code from an authenticator app, passkeys later | D-039 | M2 plan |
+| Q9 | While recording, are decisions enforced? | No, only saved | D-040 | M2 plan |
+| Q10 | Split M2 in two? | Yes: the platform first, then the payouts app | D-041 | M2 plan |
 
 ---
 
@@ -24,18 +27,22 @@ developers has to be able to grow: app keys, settings per action, a test mode, v
 - **If no**: everything connecting apps need has to fit the fixed formats, and the published contract is one we can't improve.
 
 ## Q2: The extra check
-- **Recommended**: both. The typing challenge is what makes Sentinel different. The app's own proof (a passkey, a code)
-  is needed for people who can't type it, for touch screens, and for owners Sentinel doesn't know yet.
+- **Recommended**: both. The typing challenge is what makes Sentinel different, but it shows that someone types *now*, not
+  *who*. So before money moves only the app's own proof counts, at least until M4 shows more. The app's own proof is also the
+  way through for people who can't type the sentence, and for touch screens.
 - **If only the typing challenge**: new and disabled users have no way through, and the 5% limit gets harder.
 - **If only the app's own**: simpler, but Sentinel loses its strongest moment to compare someone with the owner, and every
   app must bring a second factor.
 
 ## Q3: What a block stops
-- **Recommended**: the session ends and its device is refused until the ban ends. The *account* stays usable by its owner,
-  but its sensitive actions need the app's own second proof for that time.
-- **If the whole account**: simpler and safest for the money, but anyone who attacks an account also locks out its owner,
+- **Recommended**: the session ends. Until the ban runs out, the account's sensitive actions need the app's own second
+  proof, and the device is one more reason to be strict.
+- **What that means**: a device is only what a browser shows, and clearing the browser gives a new one. So an attacker *can*
+  start again. What protects the money is the second proof on the account, so this answer is only as good as Q8.
+- **If the device is refused too**: little gained, for the reason above, and people who share a computer pay for it.
+- **If the whole account is blocked**: safest for the money and simplest, but the owner loses access as well for that time,
   which counts against the 0.5%.
-- **If only the session**: friendliest, but the attacker simply starts again.
+- **If only the session**: friendliest, but nothing stands in the way of the next try.
 
 ## Q4: When Sentinel can't answer in time
 Each app can set this per action. The question is the default, and what the payouts app uses.
@@ -55,6 +62,12 @@ D-027 says "genuine users". With 5 to 10 volunteers, one challenged person is al
   also shown apart. Always print how many people and sessions. Call a limit "met" only when the sample can show it: about
   60 genuine sessions with no challenge for 5%, about 600 with no block for 0.5% (95% confidence; more if any occur, and
   sessions of the same person count for less). Until then: "0 blocked in 85 sessions; too few to show 0.5%".
+- **Small samples cut both ways**: if 2% are really challenged, 60 sessions still have only a 30% chance of showing none.
+  Showing "below 5%" at 2% takes about 200 sessions.
+- **Per session is looser than per person**: at 5% per session, someone with 20 sessions has about a 64% chance of being
+  challenged at least once. So the report also says how many *people* were ever challenged.
+- **What counts**: a stricter account because of a ban counts, it bothers a genuine user. A check caused by an outage is
+  shown apart: it measures uptime, not detection.
 - **If per action**: looks better, because one person does many harmless actions.
 - **If per user**: closest to the words of D-027, but needs hundreds of people.
 - **Consequence**: 0.5% probably can't be *shown* in M3 with volunteers alone. It stays a target, and the report says so.
@@ -62,14 +75,15 @@ D-027 says "genuine users". With 5 to 10 volunteers, one challenged person is al
 ## Q6: How long data is kept, and the recordings
 | Data | Recommended |
 |---|---|
-| Behaviour data (timing, movement) | 30 days, as carried forward in D-014 |
+| Behaviour data (timing, movement) | 30 days, as carried forward in D-014. Kept only from M4, which needs it; before that 30 minutes |
 | What Sentinel learned about a user | 90 days after their last visit |
 | Decisions and reviews, with network address | 90 days |
 | Volunteers' recordings for M3 to M5 | Until the project ends or the person withdraws |
 
-- **Recommended for recordings**: never in this public repo, because the way people type can identify them. Bot runs and
-  results are public. So checks on GitHub replay the bot runs only, and the human part runs on your laptop before a
-  detection change merges; its numbers go in the PR.
+- **Recommended for recordings**: never in this public repo, because the way people type can identify them. They stay on
+  your laptop, encrypted, with one encrypted copy elsewhere, so a broken disk doesn't end the comparison. **Whatever is made
+  from them is private too**: level L4 replays a real person. Bot runs L0 to L3 and all results are public. So checks on
+  GitHub replay L0 to L3 only; the rest runs on your laptop before a detection change merges, and its numbers go in the PR.
 - **If learned profiles also go after 30 days**: someone who logs in monthly is always a stranger.
 - **If recordings are published**: anyone could repeat the numbers and every check runs on GitHub, but it needs a much
   stronger consent and can't be undone.
@@ -78,8 +92,40 @@ D-027 says "genuine users". With 5 to 10 volunteers, one challenged person is al
 ## Q7: Who the analysts are
 - **Recommended**: an analyst belongs to one or more apps and sees only those. The platform admin can see all, and every
   look is recorded where the app can see it.
+- **It can grow**: start with only you, and add each app's own people once the second app works.
 - **If only you**: less to build in M2, but the second app's developer can't see their own decisions, so US1 is weaker.
 - **If only each app's own people**: cleanest for privacy, but nobody can help a new app with a problem.
+
+## Q8: The payouts app's second proof
+Q2, Q3 and Q4 all lean on "the app's own second proof", so the payouts app must have one.
+- **Recommended**: a one-time code from an authenticator app, set up when the account is made. It needs no outside service,
+  works on any phone, and a stolen password doesn't give it. Passkeys later (D-019).
+- **An account without one** can look, but not move money or change where it goes. Setting it up later, or replacing it,
+  starts the 24-hour wait and sends the owner a message: a thief could try the same.
+- **If passkeys now**: stronger, because a fake page can't collect it, but more work, and harder for the attack bots to test.
+- **If a code by email**: easiest for users, but who reuses a password may have lost the mailbox too.
+- **If none**: a challenge can only hold money, and Q3 protects nothing.
+
+## Q9: Recording without enforcing
+- **Recommended**: while sessions are recorded for M3, decisions are saved but the app goes on. Otherwise a bot stopped at
+  login never tries to withdraw, and no other version can be compared on the rest of the attack.
+- **Price**: these recordings hold no challenges, so how often genuine users pass one needs separate short sessions. The mode
+  must stay limited to our own apps.
+- **If enforced**: more like real life, but each recording ends where the version of that day stopped it.
+
+## Q10: Splitting M2
+A milestone is meant to be about a week (`.claude/sdlc.md`). M2 holds the platform, two SDKs, docs, two apps and recording.
+- **Recommended**: two milestones, each with something to show. The names M2a and M2b are used here only to propose it. The
+  milestone numbers in accepted decisions stay as they are until you answer.
+
+| M2a: the platform | M2b: the payouts app |
+|---|---|
+| Contract, keys, settings, limits, both SDKs, typing challenge, dashboard screens, quickstart, second app | Payouts app with its second proof and rules, the DraftKings flow, recording |
+| Shows: "another app connected in 15 minutes" | Shows: "the 2022 attack can be run and recorded" |
+
+- **If one milestone**: one approval less, but several weeks before anything can be shown or checked.
+- **If it must be smaller still**: leave out staff review, a real payment provider (a mock is enough), the npm package, and
+  analysts per app. None of them is needed for M3.
 
 ---
 
