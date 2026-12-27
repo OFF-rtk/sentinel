@@ -52,7 +52,7 @@ def test_no_two_cases_are_the_same():
             del record[key]
         del record["actor"]["user_id"], record["actor"]["session_id"]
         return json.dumps(record, sort_keys=True)
-    assert len({content(c) for c in ALL.values()}) == len(ALL)
+    assert len({content(c) for c in PLAIN}) == len(PLAIN)  # the pairs differ in one text, tested below
 
 
 def form(value):
@@ -61,10 +61,10 @@ def form(value):
 
 def test_a_record_has_the_form_the_engine_writes(monkeypatch):
     monkeypatch.syspath_prepend(str(REPO / "engine"))
-    package, location = ModuleType("persistence"), ModuleType("persistence.location_file")
-    package.__path__ = [str(REPO / "engine" / "persistence")]
+    package, core, location = ModuleType("persistence"), ModuleType("core"), ModuleType("persistence.location_file")
+    package.__path__, core.__path__ = [str(REPO / "engine" / "persistence")], [str(REPO / "engine" / "core")]
     location.open_location_file = lambda: None
-    for name, module in (("persistence", package), ("persistence.location_file", location)):
+    for name, module in (("persistence", package), ("core", core), ("persistence.location_file", location)):
         monkeypatch.setitem(sys.modules, name, module)
     logger = importlib.import_module("persistence.audit_logger").AuditLogger.__new__(
         importlib.import_module("persistence.audit_logger").AuditLogger)

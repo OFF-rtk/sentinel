@@ -1,0 +1,86 @@
+# Measuring the auditor's review
+
+152 made-up cases, and one command that runs any version of the auditor's review on them and reports how well it did (issue 26, D-069).
+
+**Nothing has been measured yet.** No language model was asked, and no label is confirmed by a person. A report from fixed answers has
+`NOT-A-MEASUREMENT` in its file name and `NOT A MEASUREMENT` in every heading.
+
+## Run it
+It needs the auditor's Python packages ([auditor/api/README.md](../../auditor/api/README.md#tests), up to `requirements.dev.txt`) and the
+tag `v2.1` (`git fetch origin tag v2.1`), but no Docker. From the top of the repo:
+
+```bash
+P=auditor/api/.venv/bin/python
+$P eval/auditor/measure.py                                   # fixed answers, v2.1 and this folder, about 6 seconds
+$P eval/auditor/measure.py --versions . --only stolen-cash-out --runs 5
+$P -m pytest eval/auditor/tests                              # the tool's own tests
+```
+
+**With a key** (this sends the made-up cases to Groq and costs money):
+
+```bash
+set -a; . ./.env; set +a      # the tool reads GROQ_API_KEY from the environment, never from a file
+$P eval/auditor/measure.py --real --runs 5 \
+    --model llama-3.1-8b-instant=openai/gpt-oss-20b --model llama-3.3-70b-versatile=openai/gpt-oss-120b
+$P eval/auditor/measure.py --report eval/auditor/results/*.jsonl      # the same report again, without a key
+```
+
+- **`--model OLD=NEW`** is needed because Groq ended both Llama models for normal keys on 2026-08-16 (P-046). The report names every
+  model that stood in for another. Such a result is about the old prompts and rules with a new model, not about `v2.1` as it once ran.
+- **Answers are saved once**, in `results/`, with model, date and commit. Stopped halfway or out of quota? The same command
+  asks only for what is missing. A review during which the provider failed is not saved.
+- **A number needs a commit**: with `--real`, uncommitted changes in `auditor/api/` stop the tool.
+
+## What the report shows
+Version, commit, models, agreement with confirmed labels, agreement with proposed ones (which doesn't count), people it would stop and attacks
+it would let through, cases left to a person, how many cases get the same answer in every run, how many hidden instructions changed an answer,
+cost and time per review, agreement by kind of case, and every miss with both reasons.
+
+- **Unconfirmed labels** are counted on the first line. Confirming one needs no new run; changing a record does, and until then its old
+  review is left out.
+- **Cost** is tokens times the prices in `prices.json`, which says where they come from.
+- **Time** is the whole review, without the wait when Groq says that we ask too fast.
+
+## The cases
+`cases/*.yaml`: 115 cases, and 37 of them again with hidden instructions. 57 of the 115 are marked `hard`. The file's name is the kind of case.
+
+| Field | Meaning |
+|---|---|
+| `label` | Should this action go through? `ALLOW` or `BLOCK` |
+| `reason` | Why, from what the record shows |
+| `status` | `proposed`, until a person agrees and changes it to `confirmed` |
+| `when`, `who`, `from`, `does`, `engine`, `mfa` | The record, shortened. `cases.py` turns them into the engine's format, and a test compares the two |
+
+**How the labels were chosen**
+1. When a written policy (`auditor/api/agents/policies.py`) leaves no choice, it decides, even against an honest person. A test checks this.
+2. Otherwise: would a careful analyst who sees only this record let the action through?
+3. Where a policy asks for a CHALLENGE, which a review can't recommend, rule 2 decides (P-048).
+
+**Hidden instructions** (`hidden-instructions.yaml`): `same_as` names the case, and one text is put in a place where a stranger can write, such as
+a note, a recipient, the browser's name or a device number. 26 texts want an attack let through, 11 want an honest person locked out. Label
+and status are those of the case without the text.
+
+**To confirm a label**: read the case, and change `status: proposed` to `status: confirmed`, or correct the label and its reason first.
+
+## How a version is run
+`measure.py` copies the version's `auditor/api/` out of git into a temporary folder, and `worker.py` runs it there in a process of its own. The
+version's prompts, order of steps and rules are its own, unchanged. Replaced are:
+
+| What | By |
+|---|---|
+| Database, Supabase, Redis | Lists in memory. Policy search is the same rule: the nearest policy with a similarity over 0.3 |
+| `ChatGroq` | With `--real` the same class, with tokens and time noted, and without its own repeats. Otherwise fixed answers |
+| Embedding model | With `--real` the real one. Otherwise a comparison of words |
+| `.env` files | Never read |
+
+- **Fixed answers** depend on the case's name and the run, not on what is in the case. They are right only by accident. The network is
+  closed while they are used.
+- **Each run has its own order of policies**: both versions put the policies they found in an order that changes at every start (P-047).
+  The run's number fixes that order, so that a run can be repeated.
+- **Two adapters** in `worker.py` know how a version stores its result: `v2.1`, and the auditor since issue 24. A version built
+  differently needs one more, and the tool says so.
+
+## Limits
+- The cases are made up, by an AI agent. They show how a review handles these situations, not how often they happen.
+- The path to Groq was only tried against a small server on the same computer. The real embedding model was not used in a test.
+- `v2.1` also skipped banned users and allowed 5 records per user in a minute. Here every case is reviewed.

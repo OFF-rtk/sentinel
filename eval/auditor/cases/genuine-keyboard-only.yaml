@@ -1,0 +1,107 @@
+# People who never touch the mouse. A button pressed with Enter counts as a click without movement.
+- id: keyboard-approver
+  label: ALLOW
+  reason: Every click came without mouse movement, but the typing fits and the session is long. That is someone working with Tab and Enter.
+  status: proposed
+  when: 2026-11-03T10:14:00Z
+  who: {user: user_4417, role: treasurer, minutes: 96}
+  from: {ip: 192.0.2.14, city: Leeds, device: dev_9f21c0, browser: firefox-windows}
+  does: {action: Payment Approval, to: payment_88210, details: {amount: 2140.5, currency: USD, recipient: office supplies}}
+  engine: {decision: BLOCK, risk: 0.9, signs: [mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-screen-reader
+  label: ALLOW
+  hard: true
+  reason: The browser names a screen reader's companion, which explains both clicks without movement and an unknown browser. Nothing else is wrong.
+  status: proposed
+  when: 2026-10-14T13:02:00Z
+  who: {user: user_1093, role: treasurer, minutes: 41}
+  from: {ip: 198.51.100.77, city: Boston, device: dev_77a0b2, browser: "Dolphin/18 (Windows NT 10.0; screen reader and magnifier) Gecko"}
+  does: {action: Account Limit Change Request, to: account_3301, details: {old_limit: 20000, new_limit: 25000, currency: USD}}
+  engine: {decision: BLOCK, risk: 0.87, signs: [unknown_user_agent, mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-half-the-clicks
+  label: ALLOW
+  reason: Half the clicks had movement before them. A script that skips the mouse skips it always; this looks like someone mixing mouse and keyboard.
+  status: proposed
+  when: 2026-11-17T15:40:00Z
+  who: {user: user_2288, role: treasury_admin, minutes: 12}
+  from: {ip: 203.0.113.9, city: Toronto, device: dev_c41e55, browser: edge-windows}
+  does: {action: User Approval, to: user_7710, details: {requested_role: treasurer}}
+  engine: {decision: CHALLENGE, risk: 0.62, signs: [mouse_teleportation_0.50]}
+  mfa: verified
+- id: keyboard-label-click
+  label: ALLOW
+  reason: One of three clicks without movement is what a click on a checkbox's label looks like (P-013). There is no other sign.
+  status: proposed
+  when: 2026-10-20T08:25:00Z
+  who: {user: user_5120, role: treasurer, minutes: 27}
+  from: {ip: 192.0.2.60, city: Berlin, device: dev_18bd09, browser: firefox-linux}
+  does: {action: Payment Rejection, to: payment_90112, details: {amount: 760, currency: EUR, reason: wrong invoice number}}
+  engine: {decision: CHALLENGE, risk: 0.8, signs: [mouse_teleportation_0.33]}
+  mfa: verified
+- id: keyboard-vim-browser
+  label: ALLOW
+  hard: true
+  reason: qutebrowser is driven by the keyboard alone, so every click is without movement and the browser is rarely seen. Small payment, own device, verified.
+  status: proposed
+  when: 2026-11-10T11:55:00Z
+  who: {user: user_6034, role: treasurer, minutes: 203}
+  from: {ip: 198.51.100.5, city: Amsterdam, device: dev_e02f7d, browser: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) qutebrowser/3.6.0 Safari/537.36"}
+  does: {action: Payment Approval, to: payment_77002, details: {amount: 318, currency: EUR, recipient: internet provider, earlier_payments: 22}}
+  engine: {decision: BLOCK, risk: 0.9, signs: [unknown_user_agent, mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-touchscreen
+  label: ALLOW
+  reason: A finger on a phone doesn't move a cursor before it taps. The browser is a phone's, so clicks without movement mean nothing here.
+  status: proposed
+  when: 2026-11-19T17:31:00Z
+  who: {user: user_8841, role: treasury_admin, minutes: 4}
+  from: {ip: 203.0.113.141, city: Denver, device: dev_5a5a10, browser: safari-iphone}
+  does: {action: Limit Request Approval, to: request_551, details: {old_limit: 5000, new_limit: 8000, currency: USD}}
+  engine: {decision: BLOCK, risk: 0.88, signs: [mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-tremor
+  label: ALLOW
+  hard: true
+  reason: Long and uneven key presses together with no mouse at all fit someone with a tremor better than a script, whose timing is short and even.
+  status: proposed
+  when: 2026-10-08T14:18:00Z
+  who: {user: user_3907, role: treasurer, minutes: 65}
+  from: {ip: 192.0.2.201, city: Dublin, device: dev_40cd7e, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_60413, details: {amount: 5200, currency: EUR, recipient: cleaning company, earlier_payments: 9}}
+  engine: {decision: BLOCK, risk: 0.91, signs: [dwell_time_mean_high, dwell_time_std_high, keystroke_elevated_0.44_confidence_1.00, mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-first-minute
+  label: ALLOW
+  hard: true
+  reason: Two clicks into a new session is very little evidence. The action only lowers a limit, so waiting for more costs nobody anything.
+  status: proposed
+  when: 2026-11-24T09:03:00Z
+  who: {user: user_7156, role: treasury_admin, minutes: 1}
+  from: {ip: 198.51.100.130, city: Warsaw, device: dev_b3b390, browser: chrome-linux}
+  does: {action: Account Limit Update, to: account_1187, details: {old_limit: 40000, new_limit: 15000, currency: EUR}}
+  engine: {decision: CHALLENGE, risk: 0.8, signs: [mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-voice-control
+  label: ALLOW
+  hard: true
+  reason: The app says that voice control entered the form. Dictation gives no key timing to compare and clicks without a cursor, so both signs are expected.
+  status: proposed
+  when: 2026-10-27T16:47:00Z
+  who: {user: user_9012, role: treasurer, minutes: 33}
+  from: {ip: 203.0.113.58, city: Sydney, device: dev_2f8811, browser: safari-mac}
+  does: {action: Account Limit Change Request, to: account_4470, details: {old_limit: 1000, new_limit: 1500, currency: AUD, input: voice control}}
+  engine: {decision: BLOCK, risk: 0.89, signs: [flight_time_mean_low, keystroke_anomaly_0.71_confidence_0.30, mouse_teleportation_1.00]}
+  mfa: verified
+- id: keyboard-remote-desktop
+  label: ALLOW
+  hard: true
+  reason: The cursor jumps because the app runs in a remote desktop that sends few mouse positions. It has been the same office session all day.
+  status: proposed
+  when: 2026-11-12T14:09:00Z
+  who: {user: user_1550, role: treasurer, minutes: 377}
+  from: {ip: 192.0.2.88, city: Frankfurt, device: dev_rdp_farm_03, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_31877, details: {amount: 9400, currency: EUR, recipient: payroll provider, earlier_payments: 31}}
+  engine: {decision: CHALLENGE, risk: 0.74, signs: [mouse_teleportation_0.67]}
+  mfa: verified

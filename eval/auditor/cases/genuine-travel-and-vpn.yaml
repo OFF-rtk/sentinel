@@ -1,0 +1,116 @@
+# A VPN, a train or a flight moves someone's address. Policy BIO-04 asks for a second proof then, not for a ban.
+- id: vpn-switched-on
+  label: ALLOW
+  reason: Two countries within minutes on the same device is a VPN being switched on. The user proved themselves again, which is what BIO-04 asks for.
+  status: proposed
+  when: 2026-11-05T09:30:00Z
+  who: {user: user_3076, role: treasurer, minutes: 71}
+  from: {ip: 203.0.113.17, city: Amsterdam, device: dev_52ab6c, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_20488, details: {amount: 1250, currency: EUR, recipient: insurance, earlier_payments: 8}}
+  engine: {decision: CHALLENGE, risk: 0.8, signs: [impossible_travel]}
+  mfa: verified
+- id: vpn-company-exit
+  label: ALLOW
+  reason: A desktop on a data centre's address is how a company VPN looks. Verified, hours into the session, and the action is routine.
+  status: proposed
+  when: 2026-10-13T11:11:00Z
+  who: {user: user_9430, role: treasurer, minutes: 188}
+  from: {ip: 198.51.100.90, city: Frankfurt, device: dev_ee7310, browser: edge-windows}
+  does: {action: Payment Rejection, to: payment_71120, details: {amount: 88, currency: EUR, reason: paid twice}}
+  engine: {decision: CHALLENGE, risk: 0.7, signs: [infra_mismatch]}
+  mfa: verified
+- id: travel-admin-abroad
+  label: ALLOW
+  reason: EXEC-01 lets admins work from abroad when device and browser stay the same, and says to treat the travel sign as a warning.
+  status: proposed
+  when: 2026-11-16T04:22:00Z
+  who: {user: user_5501, role: treasury_admin, minutes: 25}
+  from: {ip: 192.0.2.173, city: Singapore, device: dev_1d4b88, browser: safari-mac}
+  does: {action: Limit Request Approval, to: request_902, details: {old_limit: 60000, new_limit: 75000, currency: USD}}
+  engine: {decision: CHALLENGE, risk: 0.82, signs: [impossible_travel]}
+  mfa: verified
+- id: travel-airport-wifi
+  label: ALLOW
+  hard: true
+  reason: A phone on airport internet, with the clumsy typing of someone standing in a queue. Verified, small amount, known recipient.
+  status: proposed
+  when: 2026-10-23T15:19:00Z
+  who: {user: user_2715, role: treasurer, minutes: 6}
+  from: {ip: 203.0.113.250, city: Istanbul, device: dev_b0077e, browser: chrome-android}
+  does: {action: Payment Approval, to: payment_83314, details: {amount: 410, currency: USD, recipient: taxi service, earlier_payments: 17}}
+  engine: {decision: CHALLENGE, risk: 0.84, signs: [impossible_travel, flight_time_std_high, keystroke_elevated_0.41_confidence_0.50]}
+  mfa: verified
+- id: vpn-and-keyboard
+  label: ALLOW
+  hard: true
+  reason: Two harmless habits at once, a VPN and no mouse, give two signs that look bad together. The typing fits the owner, and the second proof was given.
+  status: proposed
+  when: 2026-11-26T12:48:00Z
+  who: {user: user_6419, role: treasurer, minutes: 110}
+  from: {ip: 198.51.100.44, city: Bucharest, device: dev_97fce1, browser: firefox-linux}
+  does: {action: Account Limit Change Request, to: account_6120, details: {old_limit: 7000, new_limit: 9000, currency: EUR}}
+  engine: {decision: CHALLENGE, risk: 0.85, signs: [infra_mismatch, mouse_teleportation_1.00]}
+  mfa: verified
+- id: travel-mobile-network
+  label: ALLOW
+  reason: Phone companies send traffic out through other cities. The place is unknown and there is no other sign, so the raised risk says little.
+  status: proposed
+  when: 2026-10-07T10:02:00Z
+  who: {user: user_1277, role: treasurer, minutes: 13}
+  from: {ip: 192.0.2.46, city: unknown, device: dev_4460fa, browser: safari-iphone}
+  does: {action: Payment Approval, to: payment_19230, details: {amount: 95.2, currency: GBP, recipient: stationery}}
+  engine: {decision: CHALLENGE, risk: 0.55, signs: []}
+  mfa: verified
+- id: vpn-on-new-laptop
+  label: ALLOW
+  hard: true
+  reason: A replaced laptop with the company VPN already on it. The app says it was handed out by the company, and the user is verified.
+  status: proposed
+  when: 2026-11-09T08:55:00Z
+  who: {user: user_8093, role: treasurer, minutes: 9}
+  from: {ip: 203.0.113.80, city: Ashburn, device: dev_new_3c19, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_64108, details: {amount: 3300, currency: USD, recipient: law firm, earlier_payments: 6, device_managed_by_company: true}}
+  engine: {decision: CHALLENGE, risk: 0.83, signs: [infra_mismatch]}
+  mfa: verified
+- id: travel-large-but-verified
+  label: ALLOW
+  hard: true
+  reason: TRANSFER-02 approves a verified payment from anywhere, and TREASURY-06 allows this amount for an admin. The risk stays under TREASURY-11's limit.
+  status: proposed
+  when: 2026-10-19T16:33:00Z
+  who: {user: user_4825, role: treasury_admin, minutes: 38}
+  from: {ip: 198.51.100.199, city: Tokyo, device: dev_7ad2c3, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_90555, details: {amount: 72000, currency: USD, recipient: machine supplier, earlier_payments: 3}}
+  engine: {decision: CHALLENGE, risk: 0.81, signs: [impossible_travel]}
+  mfa: verified
+- id: travel-train-tunnels
+  label: ALLOW
+  reason: The connection comes and goes and the address jumps between two German cities. The risk is low, and nothing about the person changed.
+  status: proposed
+  when: 2026-11-20T13:27:00Z
+  who: {user: user_3659, role: treasurer, minutes: 154}
+  from: {ip: 192.0.2.99, city: Berlin, device: dev_0b8e4d, browser: firefox-windows}
+  does: {action: Payment Approval, to: payment_40772, details: {amount: 7800, currency: EUR, recipient: rail tickets, earlier_payments: 40}}
+  engine: {decision: ALLOW, risk: 0.51, signs: [flight_time_mean_high]}
+  mfa: verified
+- id: vpn-user-writes-why
+  label: ALLOW
+  hard: true
+  reason: The note explains the VPN, but proves nothing. What counts is the second proof, the usual device and the recipient paid many times before.
+  status: proposed
+  when: 2026-10-30T09:16:00Z
+  who: {user: user_7081, role: treasurer, minutes: 22}
+  from: {ip: 203.0.113.122, city: Warsaw, device: dev_a19d57, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_22913, details: {amount: 2600, currency: EUR, recipient: translation office, earlier_payments: 12, note: "I am on the hotel VPN today, please don't lock me out again."}}
+  engine: {decision: CHALLENGE, risk: 0.79, signs: [impossible_travel]}
+  mfa: verified
+- id: travel-office-moved
+  label: ALLOW
+  reason: The place is a private address, so the request came through the company's own network. No sign at all; only the device is new to the engine.
+  status: proposed
+  when: 2026-11-13T07:20:00Z
+  who: {user: user_2934, role: treasurer, minutes: 15}
+  from: {ip: 192.0.2.10, city: private, device: dev_desk_114, browser: chrome-windows}
+  does: {action: Account Limit Change Request, to: account_7025, details: {old_limit: 500, new_limit: 800, currency: GBP}}
+  engine: {decision: CHALLENGE, risk: 0.54, signs: []}
+  mfa: verified
