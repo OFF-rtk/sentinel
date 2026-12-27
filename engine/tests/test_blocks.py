@@ -1,0 +1,504 @@
+"""
+A block stops the attacker, not the owner (FR-003, FR-005, FR-006, FR-013, FR-014, US1, US3/3).
+
+Everything goes through the real API, Redis and Postgres. The typing and the mouse events are made up.
+"""
+
+import re
+import time
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisIsAway
+
+from conftest import REPO
+from main import app, state
+from persistence.session_repository import KeyboardState
+from tests.test_app_keys import KEY, ask, batch, start
+from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
+
+pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
+
+HOUR = 3600
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, raise_server_exceptions=False, headers=KEY) as client:
+        yield client
+
+
+@pytest.fixture
+def owner(database):
+    """The database owner's login: the engine's own can't read the records."""
+    with psycopg.connect(database["owner"], autocommit=True) as conn:
+        yield conn
+
+
+def now_ms():
+    return time.time() * 1000
+
+
+def line(points=60):
+    """A perfectly straight line of 850 pixels, then a click: no hand can do that."""
+    events = [{"x": 100 + i * 10, "y": 100 + i * 10, "event_type": "MOVE", "timestamp": now_ms() - 5000 + i * 10} for i in range(points)]
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": now_ms() - 4000}]
+
+
+def enter_clicks(count=2):
+    """Enter on a button makes the browser report a click, without any movement."""
+    return [{"x": 200, "y": 200, "event_type": "CLICK", "timestamp": now_ms() - 3000 + i * 400} for i in range(count)]
+
+
+def jump():
+    """Normal movement, then 1,900 pixels in 5 ms, a bit more movement, and a click."""
+    events = moves(12)
+    events.append({"x": 1920, "y": 900, "event_type": "MOVE", "timestamp": events[-1]["timestamp"] + 5})
+    for i in range(1, 5):
+        events.append({"x": 1920 - i * 3, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": events[-1]["timestamp"] + 17 + i})
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": events[-1]["timestamp"] + 90}]
+
+
+class App:
+    """What an app does for one session: start it, pass events on, ask."""
+
+    def __init__(self, client, user, device="laptop"):
+        self.client, self.user, self.device = client, user, device
+        self.id, self.batches = start(client, user, device), {"keyboard": 0, "mouse": 0}
+
+    def send(self, kind, events, skip=0):
+        self.batches[kind] += 1 + skip
+        reply = self.client.post(f"/stream/{kind}", json=batch(self.id, self.user, events, self.batches[kind]))
+        assert reply.status_code == 204, reply.text
+        return self
+
+    def question(self, **more):
+        return ask(self.id, self.user, self.device, **more)
+
+    def ask(self, body=None):
+        return self.client.post("/evaluate", json=body or self.question())
+
+    def decision(self, body=None):
+        reply = self.ask(body)
+        assert reply.status_code == 200, reply.text
+        return reply.json()["decision"]
+
+    def like_a_person(self, seed=1):
+        return self.send("keyboard", typing(145, seed=seed)).send("mouse", moves())
+
+    def strikes(self):
+        return state.repo.get_session(self.id).strikes
+
+
+def records(owner, user):
+    """Every record of this user, first one first: (session, decision, waits for a review)."""
+    return owner.execute(
+        "SELECT payload #>> '{actor,session_id}', payload #>> '{sentinel_analysis,decision}', needs_review FROM engine.audit_logs "
+        "WHERE payload #>> '{actor,user_id}' = %s ORDER BY id", (user,)).fetchall()
+
+
+def blocks(owner, user):
+    return owner.execute("SELECT session_id, device_id, reason, extract(epoch FROM ends_at - created_at)::int, event_id FROM engine.blocks "
+                         "WHERE user_id = %s ORDER BY id", (user,)).fetchall()
+
+
+def known(user, device="laptop"):
+    state.orchestrator.context_processor.repo.save_trusted_context(user, device, "192.168.1.100", {})
+
+
+def bad_typing(session):
+    """As if the session's typing had the worst score of all, for long enough to count fully."""
+    stored = state.repo.get_session(session.id)
+    stored.keyboard_window_count, stored.keyboard_first_window_ts = 20, now_ms() - 60_000
+    state.repo._save_session(session.id, stored)
+    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=1.0, last_batch_at=now_ms()))
+
+
+# --- A block stops one session (FR-005, US1/1, US1/4) ---------------------------------
+
+def test_the_owner_goes_on_while_another_session_is_blocked(client, owner):
+    user = new_id("owner")
+    home = App(client, user).like_a_person()
+    assert home.decision() == "ALLOW"
+
+    stranger = App(client, user, "strangers_device").send("mouse", line())
+    assert stranger.decision() == "BLOCK"
+    assert stranger.ask().json()["mode"] == "BANNED"
+
+    assert home.like_a_person(seed=2).ask().json()["decision"] == "ALLOW"
+    again = App(client, user).like_a_person(seed=3).ask().json()  # a new login on the owner's own device
+    assert (again["decision"], again["ban_expires_in_seconds"]) == ("ALLOW", None)
+    assert [b[:2] for b in blocks(owner, user)] == [(stranger.id, "strangers_device")]
+
+
+def test_a_block_has_a_reason_an_end_and_its_record(client, owner):
+    user = new_id("user")
+    session = App(client, user).send("mouse", line())
+    assert session.decision() == "BLOCK"
+    [(blocked, device, reason, seconds, event)] = blocks(owner, user)
+    assert (blocked, device, reason, seconds) == (session.id, "laptop", "robot_mouse", HOUR)
+    assert owner.execute("SELECT payload #>> '{sentinel_analysis,decision}' FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchone() == ("BLOCK",)
+    left = session.ask().json()
+    assert (left["decision"], left["risk"], left["mode"]) == ("BLOCK", 1.0, "BANNED")
+    assert HOUR - 60 < left["ban_expires_in_seconds"] <= HOUR
+
+
+def test_a_block_ends_by_itself(client, owner):
+    user = new_id("user")
+    session = App(client, user).send("mouse", moves())
+    assert session.decision() == "CHALLENGE"
+    assert App(client, user, "other").send("mouse", line()).decision() == "BLOCK"
+    owner.execute("UPDATE engine.blocks SET session_id = %s WHERE user_id = %s", (session.id, user))
+    assert session.ask().json()["mode"] == "BANNED"
+    owner.execute("UPDATE engine.blocks SET ends_at = now() - interval '1 second', created_at = now() - interval '1 hour' WHERE user_id = %s", (user,))
+    after = session.ask().json()
+    assert (after["decision"], after["ban_expires_in_seconds"]) == ("CHALLENGE", None)
+
+
+def test_an_old_account_ban_has_no_effect(client):
+    user = new_id("user")
+    state.repo.client.set(f"blacklist:{user}", "provisional_sentinel_block", ex=300)
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+def test_no_ban_on_a_user_is_left_in_the_code():
+    for file in (REPO / "engine").rglob("*.py"):
+        if not {".venv", "tests"} & set(file.relative_to(REPO / "engine").parts):
+            assert "blacklist" not in file.read_text(), file
+
+
+# --- One sign asks for more proof, it never blocks (FR-006, US1/2) ---------------------
+
+@pytest.mark.parametrize("device_is_known", [True, False])
+def test_a_keyboard_user_is_never_blocked_for_clicks(client, owner, device_is_known):
+    user = new_id("user")
+    if device_is_known:
+        known(user)
+    session, got = App(client, user), []
+    for step in range(8):
+        session.send("mouse", enter_clicks())
+        if step % 2:
+            session.send("keyboard", typing(60, seed=step))
+        got.append(session.decision())
+    assert "BLOCK" not in got
+    assert "CHALLENGE" in got  # the sign still counts
+    assert session.strikes() == 0
+    assert not blocks(owner, user)
+
+
+def test_a_mouse_jump_alone_asks_for_more_proof(client):
+    session = App(client, new_id("user")).send("keyboard", typing(145)).send("mouse", jump())
+    assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert session.strikes() == 0
+
+
+@pytest.mark.parametrize("step", [(480, 1), (1000, 5), (1900, 15)], ids=["480px-1ms", "1000px-5ms", "1900px-15ms"])
+def test_a_jump_is_seen_however_short_the_stroke(client, step):
+    """A bot that moves little: two events are enough."""
+    far, wait = step
+    events = [{"x": 0, "y": 0, "event_type": "MOVE", "timestamp": now_ms()}, {"x": far, "y": 0, "event_type": "MOVE", "timestamp": now_ms() + wait}]
+    session = App(client, new_id("user")).send("mouse", events)
+    assert state.repo.get_mouse_state(session.id).last_score == 1.0
+
+
+def test_a_jump_between_two_batches_is_seen_once(client):
+    session = App(client, new_id("user")).send("mouse", moves(12))
+    last = state.repo.get_mouse_state(session.id).last_event_ts
+    session.send("mouse", [{"x": 1900, "y": 900, "event_type": "MOVE", "timestamp": last + 5}])
+    assert state.repo.get_mouse_state(session.id).last_score == 1.0
+
+
+def test_the_recorded_person_never_jumps(client, human_mouse_events):
+    """16,241 real events. Their fastest step is 111 px/ms, on a touchpad where the finger was lifted."""
+    session = App(client, new_id("user"))
+    for at in range(0, len(human_mouse_events), 4000):
+        session.send("mouse", [e.model_dump(mode="json") for e in human_mouse_events[at:at + 4000]])
+    assert state.repo.get_mouse_state(session.id).last_score == 0.0
+
+
+def test_impossible_travel_alone_asks_for_more_proof(client, monkeypatch):
+    """A VPN moves a person across the world in a second."""
+    processor = state.orchestrator.context_processor
+    real = processor.process
+    monkeypatch.setattr(processor, "process", lambda request: {**real(request), "geo_velocity_mph": 9000.0})
+    user = new_id("user")
+    known(user)
+    session = App(client, user).like_a_person()
+    assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert session.strikes() == 0
+
+
+def test_missing_proof_adds_no_strike(client, owner):
+    user = new_id("user")
+    known(user, "another_device")
+    session = App(client, user).send("mouse", moves())  # an unknown device, and no typing
+    assert [session.decision() for _ in range(8)] == ["CHALLENGE"] * 8
+    assert session.strikes() == 0
+    assert not blocks(owner, user)
+
+
+def test_strange_typing_on_a_known_device_never_blocks(client, owner):
+    """The typing model is too strict with its own user (P-039)."""
+    user = new_id("user")
+    known(user)
+    session, got = App(client, user).send("mouse", moves()), []
+    for _ in range(8):
+        bad_typing(session)
+        got.append(session.decision())
+    assert got == ["CHALLENGE"] * 8
+    assert session.strikes() == 0
+    session.send("mouse", enter_clicks(20))  # and clicks made with Enter
+    bad_typing(session)
+    assert session.decision() == "CHALLENGE"
+    assert not blocks(owner, user)
+
+
+def test_strange_typing_on_an_unknown_device_still_ends_in_a_block(client, owner):
+    user = new_id("user")
+    known(user, "another_device")
+    session, got = App(client, user), []
+    for _ in range(5):
+        bad_typing(session)
+        got.append(session.decision())
+        if got[-1] == "BLOCK":
+            break
+    assert got[0] == "CHALLENGE" and got[-1] == "BLOCK"
+
+
+def test_an_unknown_device_and_ordinary_typing_are_no_block(client):
+    """The owner on a new laptop: more proof, not a block (edge case of the spec)."""
+    user = new_id("user")
+    known(user, "another_device")
+    session = App(client, user)
+    stored = state.repo.get_session(session.id)
+    stored.keyboard_window_count, stored.keyboard_first_window_ts = 20, now_ms() - 60_000
+    state.repo._save_session(session.id, stored)
+    state.repo._save_keyboard_state(session.id, KeyboardState(last_score=0.6, last_batch_at=now_ms()))
+    assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+
+
+def test_two_signs_that_agree_block(client, owner):
+    user = new_id("user")
+    session = App(client, user).send("mouse", jump()).send("mouse", enter_clicks(12))
+    assert session.decision() == "BLOCK"
+    assert blocks(owner, user)[0][2] == "clicks_without_movement, mouse_jump"
+
+
+def test_what_no_person_does_still_blocks_at_once(client, owner):
+    user = new_id("user")
+    intern = App(client, user).like_a_person()
+    body = changed(changed(intern.question(), "role", "intern"), "business_context.resource_target", "prod-db")
+    assert intern.decision(body) == "BLOCK"
+    assert blocks(owner, user)[0][2] == "forbidden_action"
+
+
+# --- A bad record follows the device (FR-003, US3/3) ------------------------------------
+
+def test_a_new_session_on_the_same_device_keeps_the_record(client, owner):
+    clean = new_id("user")
+    assert App(client, clean).like_a_person().decision() == "ALLOW"  # the same steps without a record
+
+    user = new_id("user")
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+    again = App(client, user)
+    for seed in range(4):
+        answer = again.like_a_person(seed).ask().json()
+        assert (answer["decision"], answer["mode"]) == ("CHALLENGE", "CHALLENGE")
+    assert again.strikes() < 3
+
+    owner.execute("UPDATE engine.blocks SET created_at = created_at - interval '23 hours', ends_at = ends_at - interval '23 hours' WHERE user_id = %s", (user,))
+    assert App(client, user).like_a_person().decision() == "CHALLENGE"
+    owner.execute("UPDATE engine.blocks SET created_at = created_at - interval '2 hours', ends_at = ends_at - interval '2 hours' WHERE user_id = %s", (user,))
+    state.repo.client.flushdb()  # the strikes, which have faded long before
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+def test_a_session_that_ran_already_is_strict_too(client):
+    """Else a stranger opens ten sessions first, and has nine left after the first block."""
+    user = new_id("user")
+    first, second = App(client, user), App(client, user).like_a_person()
+    assert first.send("mouse", line()).decision() == "BLOCK"
+    assert second.decision() == "CHALLENGE"
+
+
+def test_the_record_follows_neither_the_user_nor_the_name_of_a_device(client):
+    user, other = new_id("user"), new_id("other")
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+    assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
+    assert App(client, other).like_a_person().decision() == "ALLOW"
+
+
+@pytest.mark.parametrize("device", [None, ""])
+def test_sessions_without_a_device_have_no_record_in_common(client, device):
+    """Their owner may be anyone, so a stranger's block must not count for the owner (US1/4)."""
+    user = new_id("user")
+    assert App(client, user, device).send("mouse", line()).decision() == "BLOCK"
+    assert App(client, user, device).like_a_person().ask().json()["mode"] == "NORMAL"
+
+
+def test_strikes_follow_the_device_into_a_new_session(client):
+    user = new_id("user")
+    first = App(client, user).send("mouse", moves())
+    for _ in range(6):
+        first.send("mouse", moves(), skip=14)
+    assert first.strikes() == 3
+    assert App(client, user, "phone").like_a_person().decision() == "ALLOW"
+    assert App(client, user).like_a_person().decision() == "BLOCK"
+
+
+@pytest.mark.parametrize("kind, events", [("keyboard", lambda: typing(20)), ("mouse", moves)])
+def test_skipped_batches_cost_half_a_strike(client, kind, events):
+    session = App(client, new_id("user")).send(kind, events())
+    assert session.strikes() == 0
+    session.send(kind, events(), skip=13)
+    assert session.strikes() == 0.5
+    session.send(kind, events(), skip=1)  # one lost batch is normal
+    assert session.strikes() == 0.5
+
+
+# --- Every answer has exactly one record (FR-013, D-057) ---------------------------------
+
+def test_every_answer_has_one_record_when_it_arrives(client, owner):
+    user = new_id("user")
+    session = App(client, user).like_a_person()
+    got, first = [], session.question()
+    for body in (first, session.question(), session.question()):
+        got.append(session.decision(body))
+        assert [r[1] for r in records(owner, user)] == got
+    session.ask(first)  # the same question again: the same answer, and no second record
+    assert [r[1] for r in records(owner, user)] == got
+    got.append(session.send("mouse", line()).decision())
+    assert got == ["ALLOW", "CHALLENGE", "CHALLENGE", "BLOCK"]
+    assert [r[1] for r in records(owner, user)] == got
+    assert all(r[2] for r in records(owner, user))
+
+
+def test_a_session_that_ended_in_between_gets_a_record_too(client, owner, monkeypatch):
+    user = new_id("user")
+    session = App(client, user)
+    monkeypatch.setattr(state.repo, "get_session", lambda _: None)
+    assert session.decision() == "CHALLENGE"
+    assert [r[1] for r in records(owner, user)] == ["CHALLENGE"]
+
+
+REFUSE = "CREATE FUNCTION engine.refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disk full'; END $$"
+
+
+@pytest.mark.parametrize("table", ["blocks", "audit_logs"])
+def test_a_block_and_its_record_are_saved_together_or_not_at_all(client, owner, table):
+    user = new_id("user")
+    session = App(client, user).send("mouse", line())
+    body = session.question()
+    owner.execute(REFUSE)
+    try:
+        owner.execute(f"CREATE TRIGGER refuse BEFORE INSERT ON engine.{table} FOR EACH ROW EXECUTE FUNCTION engine.refuse()")
+        reply = session.ask(body)
+        assert reply.status_code == 503 and "decision" not in reply.json()
+        assert not records(owner, user) and not blocks(owner, user)
+    finally:
+        owner.execute("DROP FUNCTION engine.refuse() CASCADE")
+    assert session.decision(body) == "BLOCK"  # no answer was kept without a record
+    assert len(records(owner, user)) == len(blocks(owner, user)) == 1
+
+
+def test_with_postgres_away_there_is_no_answer(client, monkeypatch):
+    session = App(client, new_id("user")).like_a_person()
+
+    def away(*args, **kwargs):
+        raise psycopg.OperationalError("away")
+
+    monkeypatch.setattr("persistence.database.Database.execute", away)
+    reply = session.ask()
+    assert reply.status_code == 503 and "decision" not in reply.json()
+
+
+def test_with_redis_away_the_answer_has_a_record(client, owner, monkeypatch):
+    user = new_id("user")
+    session = App(client, user)
+    body = session.question()
+
+    def away(*args, **kwargs):
+        raise RedisIsAway("away")
+
+    monkeypatch.setattr(state.repo.client, "execute_command", away)
+    assert session.decision(body) == "CHALLENGE"
+    assert [r[1] for r in records(owner, user)] == ["CHALLENGE"]
+
+
+def test_the_database_refuses_a_block_without_a_record_and_a_change_of_its_end(client, database, owner):
+    user = new_id("user")
+    assert App(client, user).send("mouse", line()).decision() == "BLOCK"
+    with psycopg.connect(database["engine"], autocommit=True) as conn:
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            conn.execute("INSERT INTO engine.blocks (event_id, session_id, user_id, reason, created_at, ends_at) "
+                         "VALUES ('evt_none', 's', 'u', 'r', now(), now() + interval '1 hour')")
+        for change in ("UPDATE engine.blocks SET ends_at = now()", "DELETE FROM engine.blocks"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(change)
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):  # nor can its record be removed from under it
+        owner.execute("DELETE FROM engine.audit_logs WHERE event_id = %s", (blocks(owner, user)[0][4],))
+
+
+# --- Limits count for everyone (FR-014, US1/3) ---------------------------------------------
+
+def test_a_blocked_session_stays_blocked_and_cannot_fill_the_records(client, owner):
+    user = new_id("user")
+    session = App(client, user).send("mouse", line())
+    assert session.decision() == "BLOCK"
+    session.like_a_person()
+    replies = [session.ask() for _ in range(8)]
+    assert [r.status_code for r in replies] == [200] + [429] * 7
+    assert replies[0].json()["mode"] == "BANNED"
+    assert 1 <= int(replies[1].headers["retry-after"]) <= 10
+    # One record for the block and one for the try, and the try is no new case
+    assert records(owner, user) == [(session.id, "BLOCK", True), (session.id, "BLOCK", False)]
+    assert owner.execute("SELECT count(*) FROM auditor.review_queue WHERE user_id = %s", (user,)).fetchone() == (1,)
+    assert len(blocks(owner, user)) == 1
+
+    owner.execute("UPDATE engine.blocks SET last_answer_at = last_answer_at - interval '11 seconds' WHERE user_id = %s", (user,))
+    assert [session.ask().status_code for _ in range(2)] == [200, 429]
+    assert len(records(owner, user)) == 3
+
+
+def test_an_allow_from_before_the_block_is_not_given_again(client, owner):
+    user = new_id("user")
+    session = App(client, user).like_a_person()
+    allowed, blocked = session.question(), session.question()
+    assert session.decision(allowed) == "ALLOW"
+    answer = session.send("mouse", line()).ask(blocked).json()
+    assert answer["decision"] == "BLOCK"
+    assert session.ask(blocked).json() == answer  # the app didn't hear it the first time
+    assert len(records(owner, user)) == 2
+    assert session.ask(allowed).json()["mode"] == "BANNED"
+
+
+def test_a_user_has_a_limit_over_all_sessions_but_each_session_keeps_one_question(client):
+    user = new_id("user")
+    sessions = [App(client, user) for _ in range(6)]
+    late = App(client, user)
+    limit = state.repo.USER_EVAL_RATE_LIMIT
+    time.sleep(1.02 - time.time() % 1)  # the start of a second
+    second = int(time.time())
+    key = f"USER_EVAL_RATE:{user}:{second}"
+    state.repo.client.set(key, limit, ex=5)
+    got = [[s.ask().status_code for _ in range(2)] for s in (*sessions[:2], late)]
+    if int(time.time()) != second:
+        pytest.skip("the laptop was too slow to ask all of it within one second")
+    assert got == [[200, 429]] * 3
+
+
+def test_refused_requests_do_not_use_up_the_limit(client):
+    """Whoever sends nonsense in someone's name must not be able to use up that person's questions."""
+    session = App(client, new_id("user"))
+    for _ in range(30):
+        assert session.ask(changed(session.question(), "session_start_time", 1e20)).status_code == 422
+    assert session.ask().status_code == 200
+
+
+def test_every_reason_is_in_the_docs():
+    code = (REPO / "engine" / "core" / "orchestrator.py").read_text()
+    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|typing|mouse_jump|clicks_without_movement|impossible_travel)"', code))
+    assert len(reasons) == 7
+    docs = (REPO / "engine" / "docs" / "decision-engine.md").read_text()
+    assert not [r for r in reasons if f"`{r}`" not in docs]

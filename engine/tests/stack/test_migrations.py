@@ -10,6 +10,7 @@ ALLOWED = {
         "engine.user_context": "SELECT INSERT UPDATE",
         "engine.user_behavior_models": "SELECT INSERT UPDATE DELETE",
         "engine.audit_logs": "INSERT",
+        "engine.blocks": "SELECT INSERT",  # and one column to update, see test_blocks.py
     },
     "auditor": {
         "auditor.agent_traces": "SELECT INSERT",
