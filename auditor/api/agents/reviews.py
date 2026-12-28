@@ -9,6 +9,7 @@ from .database import execute
 
 MAX_TRIES = 3
 MAX_PER_USER = 5  # reviews by the AI per user in 60 seconds, counted apart for blocks and for the rest; what is over it waits
+CODE_LOOKS = (60, 600)  # seconds after a first login on a new device: was the code typed? After the last one it is reviewed as any other
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
 
 # Takes the next record: blocks first. The 5 seconds keep other auditors away until LOCK holds the record.
@@ -30,6 +31,7 @@ CLAIM = f"""
 # The lock ends with the connection. If the auditor stops during a review, the record is free again.
 LOCK = f"""
     SELECT id, event_id, user_id, tries, size, payload #>> '{{sentinel_analysis,decision}}' AS engine_decision,
+        extract(epoch FROM now() - created_at)::float AS waited,
         jsonb_build_object(
             'sentinel_analysis', payload->'sentinel_analysis',
             'actor', jsonb_build_object('role', payload #> '{{actor,role}}', 'session_age_seconds', payload #> '{{actor,session_age_seconds}}'),
@@ -42,6 +44,11 @@ LOCK = f"""
     WHERE id = %(id)s FOR UPDATE OF q
 """
 LATER = "UPDATE auditor.review_queue SET not_before = now() + %(seconds)s * interval '1 second' WHERE id = %(id)s"
+# No try is counted: nothing went wrong
+WAIT_FOR_CODE = """
+    UPDATE auditor.review_queue SET tries = tries - 1, not_before = created_at + %(look)s * interval '1 second' WHERE id = %(id)s
+"""
+NEW_DEVICE_PROVEN = "SELECT auditor.new_device_proven(%(event_id)s) AS proven"
 REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
 
 # The first result of a record stays
@@ -50,6 +57,11 @@ ADD_RESULT = """
     VALUES (%(event_id)s, %(user_id)s, %(engine_decision)s, %(outcome)s, %(recommendation)s, %(reason)s, %(model)s)
     ON CONFLICT (event_id) DO NOTHING
 """
+
+
+def new_device_proven(event_id: str) -> bool:
+    """Did the session of this record prove its new device with a code? db/migrations/0011_new_device_proven.sql"""
+    return bool(execute(NEW_DEVICE_PROVEN, {"event_id": event_id})[0]["proven"])
 
 
 def as_text(value: object, most: int = 1000) -> str:
