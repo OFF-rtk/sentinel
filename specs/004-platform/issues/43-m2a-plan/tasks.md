@@ -23,7 +23,7 @@
 | Acceptance criterion | Checked by |
 |---|---|
 | The plan says exactly what the developer has and hasn't confirmed | T006, by reading |
-| D-080, D-081 and D-083 stay open and are written as open | T006: all three are Proposed in `.claude/decisions.md`, with their options in the plan |
+| D-080, D-081 and D-083 stay open and are written as open, and so do D-085 and D-086, which also differ from the design | T006: all of them are Proposed in `.claude/decisions.md`, with their options in the plan |
 | Design and system spec unchanged where a decision is open | T007: the diff of both files has no line about the way of behaviour, Postgres outages, the admin screen or analysts |
 | Checks are green | T009, and the checks on GitHub |
 | Must not: an open decision is written down as accepted | T006 |
