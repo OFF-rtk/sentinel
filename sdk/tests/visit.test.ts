@@ -115,6 +115,14 @@ describe("a login, from start to end", () => {
     expect(second).not.toHaveProperty("user");
   });
 
+  it("a proof makes the session theirs, so another account's login after it is a new session", async () => {
+    await visitor.ask({ action: "login", user: "u-1", proof: "code" });
+    await visitor.ask({ action: "login", user: "u-1" });
+    expect(sentinel.to("sessions")).toHaveLength(1);
+    await visitor.ask({ action: "login", user: "u-2" });
+    expect(sentinel.to("sessions")).toHaveLength(2);
+  });
+
   it("somebody who was logged in already gets a session that is theirs from the start", async () => {
     await visitor.ask({ user: "u-9" });
     expect(sentinel.to("sessions")).toEqual([{ device: expect.any(String), user: "u-9" }]);
@@ -351,6 +359,13 @@ describe("a test key", () => {
     expect([answer.do, answer.test, sentinel.to("decisions")[0].test_answer]).toEqual(["stop", true, "block"]);
     await other.stop();
   });
+});
+
+it("a refused value: the log says which field, so that it can be corrected", async () => {
+  sentinel.replies.decisions = json(422, { error: { word: "bad_value", says: "x", where: ["client.address", "<b>secret</b>"], more: "x" } });
+  await visitor.ask({});
+  expect(shop.problems.join()).toMatch(/bad_value.*client\.address/);
+  expect(shop.problems.join()).not.toContain("secret");
 });
 
 it("settings with a mistake are noticed at the start", () => {

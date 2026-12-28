@@ -28,6 +28,7 @@ export class Shop {
       try {
         if (await this.sentinel.route(req, res)) return;
         const result = await this.handler(this.sentinel, req, res);
+        if (res.writableEnded) return;
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(result ?? null));
       } catch (error) {

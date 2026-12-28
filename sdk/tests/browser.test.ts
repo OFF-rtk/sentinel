@@ -5,19 +5,8 @@ import type { AddressInfo } from "node:net";
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BROWSERS, open } from "./browsers.js";
+import { PAGE } from "./fields.js";
 
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Fields</title><style>* { margin: 4px } #far { position: absolute; left: 500px; top: 400px }</style>
-<form action="/next" id="form"><label>Name <input id="text"></label><input id="search" type="search"><input id="email" type="email"><input id="tel" type="tel"><input id="url" type="url">
-<input id="number" type="number"><textarea id="area"></textarea><div id="rich" contenteditable>x</div>
-<input id="password" type="password"><input id="shown" type="password"><input id="once" autocomplete="one-time-code"><input id="card" autocomplete="billing cc-number">
-<input id="marked" data-sentinel-secret><button id="button" type="button">b</button><button id="send">send</button></form>
-<div id="open"></div><x-closed id="closed" tabindex="0"></x-closed><a id="far" href="/next">next</a>
-<script>
-  document.querySelector("#open").attachShadow({ mode: "open" }).innerHTML = '<input type="password"><input type="text">';
-  const root = document.querySelector("#closed").attachShadow({ mode: "closed" }); root.innerHTML = '<input type="password">';
-  window.focusClosed = () => root.firstChild.focus();
-</script>
-<script type="module">import { start } from "/sentinel/browser.js"; window.sentinel = start(); window.again = start(); window.ready = true;</script>`;
 const TYPED = "Az5 ?q"; // letter letter digit space punctuation letter
 
 const site = {
@@ -153,8 +142,8 @@ describe.each(BROWSERS)("%s", (name) => {
     await focus("text");
     await page.keyboard.down("Shift");
     await page.keyboard.down("KeyA");
-    await page.keyboard.up("Shift");
-    await page.keyboard.up("KeyA");
+    // Firefox's remote control never lets go of a key whose name changed with Shift, so there the A goes up first
+    for (const key of name === "firefox" ? ["KeyA", "Shift"] as const : ["Shift", "KeyA"] as const) await page.keyboard.up(key);
     await flush();
     expect(keys().map((k) => [k.kind, "up" in k])).toEqual([["other", true], ["letter", true]]);
   });
