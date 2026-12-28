@@ -19,6 +19,24 @@ Entry format:
 
 ## Open
 
+## P-098: The auditor isn't told why the engine blocked
+- **Status**: Open, for the developer: the record's format is frozen, and the auditor may not read `engine.blocks`.
+- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. Not shown by a test.
+- **What we saw**: a block for a robot's mouse line, or for strikes, saves its reason in `engine.blocks` only (`engine/core/orchestrator.py:487-503`). Its record can have no sign at all, so the review
+  sees a BLOCK with a risk of 1 and nothing that explains it. Such a case goes to the larger model.
+- **Fix**: none yet. Possible: the database tells the auditor the reason of a block, as it now does for a proven device.
+- **Lesson**: a decision and its reason belong in the same record.
+
+## P-097: The auditor's cases no longer look like what the engine writes
+- **Status**: Open, for issue 28. The cases and their labels were not changed.
+- **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
+- **What we saw**: 37 cases have a device whose number says "new", and none of them has the sign `unknown_device`, which the engine writes for each since issue 23. 6 of the 37 are allowed; the engine
+  allows a new device only after a proof, and then its clicks and risk differ. 5 cases have `infra_mismatch`, which the engine no longer writes. No case has any of the 9 words of P-096. A comment in
+  `genuine-new-device.yaml` still says that a new device gets no sign.
+- **Cause**: cases and engine were written side by side, and the cases follow the engine before M1.
+- **What follows**: a measurement on them says how a review judges older records. New cases should be made from records of the engine as it is.
+- **Lesson**: cases that copy a format by hand need a check against what the real program writes.
+
 ## P-092: The draft plan of M2a would have lifted blocks that come back at once
 - **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
 - **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code, not run: nothing can lift a block yet.
@@ -307,6 +325,16 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-096: The auditor didn't know 9 of the engine's 23 words, and every first login cost a model call
+- **Status**: Fixed (verified by `eval/auditor/tests/test_signs.py` and `auditor/api/tests/test_first_login.py`, `6afcf92`). What a real model makes of the explanations is not tested: no key.
+- **Found**: 2026-12-28, by the coordinator, when both chains came together; the agent of issue 45 counted the words.
+- **What we saw**: `unknown_device`, `strict_device`, `unreadable_typing`, `no_input`, `mouse_jump`, `damaged_model`, `storage_unreachable`, `error_rate_high` and `error_rate_low` reached the model without a word of what they
+  mean. The issue named four of them. The last two are older than M1. On 61 records that the engine wrote for ordinary use, 19 were reviewed, 6 of them for a first login that a code had settled.
+- **Cause**: M1's engine and M1b's auditor were built side by side, and nothing compared them. The words were a list in a prompt, written from memory.
+- **Fix**: agent, issue 45 (D-074): one list, a test that reads the engine's code, and a first login that was proven is cleared.
+- **How we know it's fixed**: the test fails for a word added, renamed or removed on one side. On the same 61 records 13 are reviewed, none of them of a first login.
+- **Lesson**: the issue asked for a rule about `unknown_device`. Real records showed that a phone also has clicks without movement, before and after the code. Look at real records before writing the rule.
 
 ## P-076: Quiet records that a policy forbids were never reviewed
 - **Status**: Fixed (verified by `eval/auditor/tests/test_quiet_records.py` and `auditor/api/tests/test_quiet_records.py` on `f0bf7eb`). The recommendation of a real model is not tested: no key.

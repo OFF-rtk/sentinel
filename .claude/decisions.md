@@ -73,6 +73,7 @@ developer), **Open** (not decided).
 | D-069 | How the auditor's review is measured | Proposed |
 | D-070 | What the auditor's AI gets, what it may answer, and which models | Proposed |
 | D-072 | Which records are cleared without a review | Proposed |
+| D-074 | How the auditor knows the engine's words, and when a first login on a new device needs no model | Proposed |
 | D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
@@ -841,6 +842,23 @@ developer), **Open** (not decided).
   - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
   - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
     still gets around it. Stopping the action itself would be the engine's work, not the auditor's.
+
+## D-074: How the auditor knows the engine's words, and when a first login needs no model
+- **Proposed**: agent, 2026-12-28, issue 45, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR. D-073 is left for another issue.
+- **One list in the auditor (`agents/signs.py`), and a test that reads the engine's code.** *Rejected*: a file that both import (they are two services with their own images and Python versions, and the engine
+  would get a new part only for this); a list written by hand in the test (it would be forgotten just as the prompt was). *Cost*: the test knows the ways in which the engine makes a sign, and stops at a new way.
+- **A first login on a new device is cleared once its session was allowed after it**, so after a code. *Rejected*: clearing every `unknown_device` at once: a stranger with a stolen password stops at exactly this
+  place, and no analyst would see it. *Rejected*: a higher limit for the risk (it would clear other records too).
+- **It waits up to 10 minutes for the code**, and is looked at after 0, 1 and 10 minutes. Agent assumption: a code is typed within 10 minutes. *Rejected*: looking every few seconds (a flood of stolen passwords would
+  keep the one worker busy with looking). *Cost*: a login without a code gets its review 10 minutes later.
+- **Only two signs count as answered**: the new device and clicks without movement. A tap on a phone is always one, so without it no first login on a phone would be cleared.
+  *Rejected*: all that the engine counts as answered (a strict device, no input, unreadable typing). Those are rarer, and a program looks like that.
+- **The database answers yes or no** (`auditor.new_device_proven`). *Rejected*: letting the auditor read the engine's records; a new field in the record (its format is frozen).
+- **What is missing is no sign** in the rules for hard cases, as in the engine (D-066). *Cost*: a block with one real sign on an unknown device now asks the larger model.
+- **For the developer: clear more of ordinary use?** On the engine's own 61 records 13 still reach a model.
+  - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.
+  - *Clear clicks without movement and typing signs when the engine allowed the action*: 9 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.
+  - The agent's advice: wait for issue 28 and M3, which show what these reviews find.
 
 ## D-080 to D-090: How M2a builds the platform
 - **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.

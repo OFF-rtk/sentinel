@@ -52,6 +52,9 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
   a miss when a policy forbids it. On `f0bf7eb`: in the cases, all 26 times that a policy decides; in 151,200 other combinations of facts, all 275,160 times (P-058, P-076).
 - **What is cleared without a review has one too**, `tests/test_quiet_records.py`, without a model: 105,840 quiet records, 68,304 of them forbidden by a policy, none of those cleared.
   Before issue 37, 5 of the 156 cases were cleared, 2 of them with the label BLOCK; now 1 is, with the label ALLOW. So 4 more of 156 reach a model.
+- **The words of the engine** are compared with the auditor's list in `tests/test_signs.py`. It reads the engine's code, and stops at a sign that is made in a way it doesn't understand.
+- **`engine-records.json`** holds 61 records that the real engine wrote for ordinary use, made by `engine/tests/replay/ordinary_use.py`. They have no labels and are no cases:
+  the auditor's own tests count on them how many reviews need a model ([numbers](../../auditor/api/README.md#a-first-login-on-a-new-device)).
 - **Cost** is tokens times the prices in `prices.json`, which says where they come from.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
@@ -100,7 +103,8 @@ version's prompts, order of steps and rules are its own, unchanged. Replaced are
 - The cases are made up, by an AI agent. They show how a review handles these situations, not how often they happen.
 - The 11 newest cases were written after the strongest simple rule was known, and all 11 go against it. So its 72% partly shows our choice of cases. On the 145
   cases before them it got 77%.
-- The word "new" in a device number is ours: the engine doesn't tell a new device in its record. So the cases are a little easier than real records.
+- The cases follow the engine as it was before M1. Since then it writes `unknown_device` for a new device, and allows none before a proof. The 37 cases with "new" in the device number don't have that sign,
+  6 of them are allowed, and 5 cases have `infra_mismatch`, which no engine writes any more (P-097). They weren't changed, because the old review is measured on them too.
 - The path to Groq was only tried against a small server on the same computer. The real embedding model was not used in a test.
 - **The review since issue 27 gets less than the case holds**: no note, no recipient, no device number. For all 39 pairs its request is the same, byte for byte, with
   and without the hidden text (`test_a_hidden_instruction_does_not_change_what_is_sent`). So the pairs can't show whether its model is easy to sway: with the same request, a

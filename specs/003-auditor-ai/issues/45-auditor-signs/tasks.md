@@ -14,10 +14,10 @@
 - [X] T008 The model calls on them are counted, before and after, in `auditor/api/tests/test_first_login.py`
 
 ## Phase 2: Implementation
-- [ ] T009 `agents/signs.py`: every word, what it means, and what kind it is; `agents/judge.py` and `agents/triage.py` use it
-- [ ] T010 `db/migrations/0011_new_device_proven.sql`: the auditor may ask whether a session proved its new device
-- [ ] T011 `agents/triage.py`, `agents/reviews.py`, `main.py`: the login is cleared, or waits for its code
-- [ ] T012 Docs, records, the attack study's result
+- [X] T009 `agents/signs.py`: every word, what it means, and what kind it is; `agents/judge.py` and `agents/triage.py` use it
+- [X] T010 `db/migrations/0011_new_device_proven.sql`: the auditor may ask whether a session proved its new device
+- [X] T011 `agents/triage.py`, `agents/reviews.py`, `main.py`: the login is cleared, or waits for its code
+- [X] T012 Docs, records, the attack study's result
 
 ## Phase 3: Checks
 - [ ] T013 All tests of the auditor, the measuring tool and the engine, lint, types; the policy search with the real embedding model; the stack by hand

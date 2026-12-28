@@ -75,7 +75,7 @@ flowchart LR
 
 | Component | Tech / Model | Role |
 |-----------|--------------|------|
-| **Triage** | Python (`triage.py`) | Clears a quiet record of a customer without a model ([when exactly](#what-is-cleared-without-a-review)). For the rest, search terms are made from the facts of the record. |
+| **Triage** | Python (`triage.py`) | Clears a quiet record of a customer, and a first login that was proven with a code, without a model ([when exactly](#what-is-cleared-without-a-review)). For the rest, search terms are made from the facts of the record. |
 | **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
 | **Judge** | `openai/gpt-oss-20b` (Groq) | The answer for a plain case, ALLOW or BLOCK, with the policies found. |
 | **CISO** | `openai/gpt-oss-120b` (Groq) | The answer for a hard case, or when the Judge's answer was thrown away. |
@@ -90,7 +90,7 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
 | `WAITS_FOR_PERSON` | An answer that was cut off; two answers in a row that aren't in the agreed form; 3 failed tries; no Groq key; or a record that is too large (over 64,000 characters) or has the wrong form |
-| `CLEARED` | A quiet record of a customer in an ordinary situation, see below. No AI was asked |
+| `CLEARED` | A quiet record of a customer in an ordinary situation, or their first login on a new device after they proved it, see below. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a block**: the engine keeps its blocks in `engine.blocks`, which the auditor's login can't read or
 change. A block ends by itself after an hour.
@@ -116,6 +116,44 @@ Most records are quiet, and asking a model about each would cost money and time.
   Real traffic was not measured.
 - **An app that calls its customers something else than `customer`** gets every record reviewed.
 - **A review is still only a recommendation.** No fixed rule forbids a sanctioned country: a model reads the policy, and may get it wrong.
+
+### A first login on a new device
+Every new device starts with a CHALLENGE, the sign `unknown_device` and a risk of 0.5. When the same session is allowed later, the user has typed a code, and
+the login ended well. Then no model is asked (issue 45, D-074). All of this has to be true:
+
+- The only signs are `unknown_device` and `mouse_teleportation`, which every tap on a phone gives. The engine counts both as answered by the code. The records of
+  that session after the code count too, when the engine allowed them with a risk under 0.5.
+- Role, country, action and age of the session are as in the table above. So what a policy may forbid is reviewed, however well it ended.
+- The engine blocked nothing in the session.
+
+**Without a code it is reviewed**: a stranger with the right password stops at exactly this place. The auditor looks at once, after 1 minute and after 10; then the record gets its
+review as any other. Until then its case has no result. The auditor can't read the engine's records. It may ask the database one question about a session, and gets yes or no
+(`db/migrations/0011_new_device_proven.sql`).
+
+**What ordinary use costs**, on 61 records that the real engine wrote (`eval/auditor/engine-records.json`; one person's recorded typing, made-up mouse and taps: examples, no rates).
+Counted by `tests/test_first_login.py` with fixed answers. Each review was one call:
+
+| Use | Records | Reviewed before | Now |
+|---|---|---|---|
+| First login with a code, on a laptop (2 people) | 6 | 2 | 0 |
+| First login with a password manager | 3 | 1 | 0 |
+| First login on a touch screen | 3 | 3 | 0 |
+| Second visit, on a laptop or with a password manager | 4 | 0 | 0 |
+| Visits 3 to 20 | 36 | 7 | 7 |
+| Second visit on a touch screen | 3 | 3 | 3 |
+| A VPN that moves the user to another continent | 3 | 2 | 2 |
+| A device that is strict after somebody else's block | 3 | 1 | 1 |
+| **All** | **61** | **19** | **13** |
+
+The other 13 are left as they are: the engine allowed the visits with a typing sign, and every later login on a touch screen still costs three calls. Whether to clear those is the developer's choice (D-074).
+
+### The signs
+`agents/signs.py` explains every word that the engine can write in `anomaly_vectors`: 23 today, and `infra_mismatch`, which only versions before M1 wrote and the policies still name. The model
+gets the whole list. `eval/auditor/tests/test_signs.py` reads the engine's code and fails when a word is on one side only.
+
+- **What was missing** (`unknown_device`, `strict_device`, `unreadable_typing`, `no_input`) and **Sentinel's own faults** (`damaged_model`, `storage_unreachable`) are no signs of an attack. They
+  don't count as signs in the rules for hard cases, and no policy is searched for them.
+- **A block for a robot's mouse line, or for strikes, has no word**: the engine keeps that reason with the block, where the auditor can't read it (P-098).
 
 ### What a model gets
 Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one
@@ -143,9 +181,9 @@ which names no policy that wasn't shown. Groq is asked to enforce that form, and
 
 ### Hard cases
 The larger model is asked at once when one of these is true. They use only what the engine measured and the second proof (`why_hard` in `judge.py`):
-- the engine blocked with fewer than two signs
+- the engine blocked with fewer than two signs; what was only missing, such as a known device, is none
 - a risk of 0.7 or more without any sign
-- a strong sign (travel, network, broken policy, typing anomaly, clicks without movement), but a risk below 0.5 or an ALLOW
+- a strong sign (travel, network, broken policy, typing anomaly, clicks without movement, a jump of the cursor), but a risk below 0.5 or an ALLOW
 - the engine blocked in spite of a second proof
 
 ### Taking new records
@@ -211,6 +249,7 @@ api/
 ├── agents/
 │   ├── triage.py        # What is cleared without a review, search terms
 │   ├── record.py        # The facts a model gets, and the marked block
+│   ├── signs.py         # Every word the engine writes as a sign, and what it means
 │   ├── intel.py         # Policy search with pgvector
 │   ├── policies.py      # The policies, and storing them at the start
 │   ├── judge.py         # The instructions, hard cases, the checked answer

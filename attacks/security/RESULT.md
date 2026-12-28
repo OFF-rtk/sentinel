@@ -328,6 +328,18 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: clear only what no policy can forbid.
 - **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
 - **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
+- **After issue 45**: the same 68,304 still reach a review.
+
+### P-096: the auditor's model isn't told what the engine saw (found after the study)
+- **What we did**: not run against the copy. The words that the engine's code can write as signs were compared with those that the auditor explains, and the engine's own records of ordinary use were given to the auditor.
+- **Expected**: every word is explained, and a customer who logs in on a new phone and types the code costs no review.
+- **Actual**: 9 of 23 words had no explanation, `unknown_device` among them. 19 of 61 records were reviewed, 6 of them of a first login that ended well.
+- **Control**: a quiet second visit is cleared, before and after the fix.
+- **Commit**: `e433397`. `v2.1` has the same kind of gap for `error_rate_high` and `error_rate_low` (read, not run)
+- **How bad**: low. A review only recommends. But reviews without a reason cost money, and hide those that matter.
+- **Suggested fix**: one list, compared with the engine's code by a test.
+- **Files**: `eval/auditor/tests/test_signs.py`, `auditor/api/tests/test_first_login.py`, `eval/auditor/engine-records.json`
+- **After the fix**: `6afcf92` (issue 45): all 23 are explained. 13 of the 61 are reviewed, none of a first login. A login on a new device without the code is still reviewed, after 10 minutes.
 
 ## Overloading it
 
