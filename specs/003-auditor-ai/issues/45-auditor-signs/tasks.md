@@ -28,6 +28,7 @@
 - [X] T016 The attacks on the auditor run again on the final code, PRIV-9 included (its setup was repaired by issue 43)
 - [X] T017 Tests on the real engine's blocks: the reason reaches the model, or "not known", in `auditor/api/tests/test_block_reason.py`, `eval/auditor/tests/test_signs.py`, `engine/tests/test_blocks.py`
 - [X] T018 `db/migrations/0012_block_reason.sql` and the reason in what the model gets (P-098)
+- [X] T019 The review of PR 49: only the login is cleared by a code, what the case says about it, and the uses of the lists that `test_signs.py` missed
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |

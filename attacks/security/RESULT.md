@@ -399,6 +399,8 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Suggested fix**: one list, compared with the engine's code by a test.
 - **Files**: `eval/auditor/tests/test_signs.py`, `auditor/api/tests/test_first_login.py`, `eval/auditor/engine-records.json`
 - **After the fix**: `6afcf92` (issue 45): all 23 are explained. 13 of the 61 are reviewed, none of a first login. A login on a new device without the code is still reviewed, after 10 minutes.
+- **After the review of PR 49**: `04827f4`. With a stolen code, a program that only clicks was allowed five withdrawals, and all six records were cleared. Now a code clears only the login: 14 of the 61 are reviewed,
+  the withdrawal in a first visit on a phone among them.
 
 ## Overloading it
 
