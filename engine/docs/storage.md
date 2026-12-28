@@ -20,15 +20,15 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
-| `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision. A session without a user can't be used |
+| `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision; from `/v1` also when each kind of proof was passed and a hash of the last batch. A session without a user can only be used at `/v1`, for a login |
 | `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and a mark for each key that is not up yet. Never which key it was (D-063). Only the session's own app and user can send the key up that fits a mark |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
-| `APP_STREAM_RATE:…`, `APP_EVAL_RATE:…`, `APP_SESSION_RATE:{second}` | Engine | 2 s | All batches, questions and new sessions of the app. Its limits are in `engine.apps` |
+| `APP_STREAM_RATE:…`, `APP_EVAL_RATE:…`, `APP_REPORT_RATE:…`, `APP_PROOF_RATE:…`, `APP_SESSION_RATE:{second}` | Engine | 2 s | All batches, questions, reports (`/v1/outcomes`), proofs and new sessions of the app. Its limits are in `engine.apps` |
 | `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
-| `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
+| `EVAL_DEDUP:{eval_id}` | Engine | 60 s; from `/v1` 5 min | The answer given, why, and a hash of the question it belongs to |
 | `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
@@ -66,7 +66,7 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
-| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `apps` and `app_keys` (read only) | |
+| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `outcomes` (add; read only whether a report came before); `apps`, `app_keys` and `app_settings` (read only) | |
 | `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: was this session's new device proven, and the session allowed? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
 | `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
 
@@ -80,7 +80,7 @@ mistake is not enough to mix them up (D-082):
 
 | Login | Sees |
 |---|---|
-| `sentinel_engine` | The app it serves. All rows of `apps` and `app_keys`, because it looks a key up before it knows the app |
+| `sentinel_engine` | The app it serves. All rows of `apps`, `app_keys` and `app_settings`, because it looks a key up before it knows the app |
 | `sentinel_auditor`, `sentinel_dashboard` | All apps, in the tables they may read: one auditor reviews for all, and there is one admin (D-083) |
 | A login without a rule of its own | Nothing, also with the right to read |
 
@@ -94,8 +94,8 @@ laptop the median question took 10.5 and 11.0 ms instead of 9.7 (two measurement
 `engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions and as many proofs unless changed). `engine.app_keys` has
 only the SHA-256 of each key, and when it was made and revoked. A key is 32 random bytes, so its hash can't be guessed back.
 
-Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits` and `use_key_from_settings`. No service may call them. `use_key_from_settings` runs at
-each start: a new key in `.env` replaces the one before, and one that was revoked or belongs to another app changes nothing. Each time there is a warning (`docker compose logs migrate`). The admin's command
+Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits`, `use_key_from_settings`, `add_test_key` and `add_settings`. No service may call them. `use_key_from_settings` runs at
+each start: a new key in `.env` replaces the one before, and one that was revoked, belongs to another app or is for tests changes nothing. Each time there is a warning (`docker compose logs migrate`). The admin's command
 [`db/apps.py`](../../db/apps.py) does, as the owner of the database (D-085):
 
 ```bash
@@ -104,7 +104,12 @@ docker compose run --rm migrate python /db/apps.py key shop      # a second key:
 docker compose run --rm migrate python /db/apps.py list          # apps, limits, and the number of each key
 docker compose run --rm migrate python /db/apps.py revoke 2      # by its number
 docker compose run --rm migrate python /db/apps.py limits shop --questions 100
+docker compose run --rm migrate python /db/apps.py key shop --test                         # a key for tests: fixed answers, nothing is kept
+docker compose run --rm -T migrate python /db/apps.py settings shop < settings.json        # what each action needs
 ```
+
+**Settings** ([what they mean](../../docs/api/settings.md)) get a new number each time, and every version stays, because records name the one they were made with. The rules for them are in one
+database function, `engine.settings_problem`. The engine reads them together with the keys, so they count within 60 seconds.
 
 The key in `.env` belongs to the app `first`, which also owns everything from before there were apps. Another key there takes the place of the one before at the next start.
 A key that was revoked stays revoked, also when it is still in `.env`; `migrate` then prints a warning.
@@ -120,11 +125,13 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 | `user_context` | app and user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
 | `user_behavior_models` | app, user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
 | `user_behavior_models_before_proof` | app, user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
-| `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
+| `audit_logs` | question that was answered | The full record as JSON. Beside it the number of the app's settings (`NULL` for `/evaluate`) and the version of the user's typing model that the last typing was compared with | `persistence/audit_logger.py` |
 
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts. Nothing can lift one yet: that comes in M2a (D-086) | `persistence/audit_logger.py` |
 | `apps` | app | Its name and limits | `persistence/app_keys.py` |
-| `app_keys` | key | Its app and hash, when it was made and revoked | `persistence/app_keys.py` |
+| `app_settings` | app and version | What each action needs: how strict, which proofs, what the app does without an answer | `persistence/app_keys.py` |
+| `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. **Nothing deletes it yet**: issue 5 of M2a has to, like records | `persistence/audit_logger.py` |
+| `app_keys` | key | Its app and hash, when it was made and revoked, whether it is for tests | `persistence/app_keys.py` |
 
 ### A block, from start to end
 1. **Start**: on a BLOCK decision one statement adds the record to `engine.audit_logs` and the block to `engine.blocks`. Neither can

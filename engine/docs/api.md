@@ -3,6 +3,9 @@
 **Base URL**: `http://127.0.0.1:8100` on the local stack (inside its container the engine listens on port 8000)
 **Version**: 2.1.0
 
+> **New apps use [`/v1`](../../docs/api/README.md)**: settings per action, sessions that start before a login, reasons, fixed error words, test keys. This page describes the older addresses. They stay as they
+> are for now and come to the same decisions through the same code. A session that started at `/v1` without a user doesn't exist here (404) until its login. A [test key](../../docs/api/README.md#try-it-with-a-test-key) gets a `403` here.
+
 ## Who may call
 
 **Only the backend of your app calls the engine, never a page in a browser** (D-055). Every request except `GET /health` carries a

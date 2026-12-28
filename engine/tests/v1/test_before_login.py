@@ -4,7 +4,8 @@ import pytest
 
 from main import state
 from tests.test_app_keys import ask as old_question
-from tests.v1.helpers import ANNA, BOB, Visit, word
+from tests.test_bad_input import moves
+from tests.v1.helpers import ANNA, BOB, Visit, pointer_of, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -107,6 +108,26 @@ def test_the_old_addresses_do_not_know_a_session_without_a_user(shop):
     assert shop.post(f"/sessions/{visit.id}/proof", {"user_id": ANNA}).status_code == 404
     visit.log_in()
     assert shop.post("/evaluate", old_question(visit.id, ANNA)).status_code == 200
+
+
+def test_a_login_in_the_same_moment(shop, monkeypatch):
+    """It comes after the first look at the session, and before its lock. So the engine looks again."""
+    def login_comes_first(name, visit):
+        real = getattr(state.repo, name)
+
+        def limit(*a):
+            monkeypatch.setattr(state.repo, name, real)
+            visit.log_in(ANNA)
+            visit.user = None
+            return real(*a)
+        monkeypatch.setattr(state.repo, name, limit)
+    visit = Visit(shop)
+    login_comes_first("check_stream_rate_limit", visit)
+    assert word(visit.send(pointer=pointer_of(moves()))) == (422, "bad_value")
+    assert state.repo.client.get(f"{shop.name}:MOUSE_STATE:{visit.id}") is None
+    visit = Visit(shop)
+    login_comes_first("check_eval_rate_limit", visit)
+    assert word(visit.ask("login", user=BOB)) == (403, "other_user")
 
 
 def test_after_the_login_a_batch_says_whose_it_is(shop):

@@ -19,6 +19,16 @@ Entry format:
 
 ## Open
 
+## P-107: Logins with invented names can fill the auditor's queue
+- **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
+- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
+- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
+  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
+- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
+- **Still open**: 5 of up to 3,000 a minute are reviewed; the rest stay in the queue for good. Blocks and other users aren't delayed by them, but the table grows. The same holds for real names, 5 a minute for each: there the first look (57 ms) comes back too.
+- **Possible**: one review for many such records, or an end for records that waited too long. Needs an issue. The app's own limit on logins helps most (M2b).
+- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
+
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
 - **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
@@ -327,6 +337,13 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-106: A test key in `.env` would have replaced the first app's real key
+- **Status**: Fixed in issue 52, before it could happen (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 52, while merging the fix of P-104 with the new test keys. Neither branch had the problem alone.
+- **What we saw**: the start took the test key for a new key of the first app and revoked the real one. Every login of that app would have got the fixed answer of a test key.
+- **Fix**: a test key there changes nothing, and `migrate` prints a warning.
+- **Lesson**: when two branches meet, read what each new kind of thing does in the other's rules. The merge itself had no conflict there.
 
 ## P-104: A key in `.env` could stop the first app without a word
 - **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`).

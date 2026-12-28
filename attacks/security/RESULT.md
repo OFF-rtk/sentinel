@@ -76,7 +76,25 @@ Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.
 
 The last row and a second run of the others are in `test_two_apps_after_review.txt` (Python's warnings about open sockets are left out). The rest of the study was not run again after the review.
 
-**What this doesn't show**: somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
+## The contract for apps, `/v1` (added with issue 52)
+Not one of the 33 holes: before issue 52 there was no `/v1`. `test_v1_contract.py`, on `ad9a5f2`. Output: `results/after-issue-52/`, with `test_two_apps.py` on the same copy (7 of 7 pass).
+
+| Attack | Result |
+|---|---|
+| Log in as yourself, then ask as the victim in the same session, or log in as them too | `other_user` both times. Control: the thief's own withdrawal is allowed |
+| Call a withdrawal `login` after the login, so that a code clears it (D-074) | `after_login`; `Login`, `log-in` and names outside the settings: `unknown_action`. No record |
+| The password and the mailbox are stolen: an email code, on the thief's device | The one action that takes email: allow. Withdraw: challenge, also on the next visit. The device isn't known |
+| A blocked robot tries another user name before the login, and a code | Block, and `blocked` |
+| Compare the login of a known and of an unknown name | The same answer |
+| 1,628 questions with a test key in a few seconds, asking for `allow` for a real user | No new row. The slowest real question of the same app meanwhile: 0.05 seconds. A real session: `no_session`; an old address: 403 |
+| Send a password as action, role, field name, key and outcome | It is in no error and not in the engine's log |
+
+**Found on the way and closed**: a test key put into `.env` as `SENTINEL_APP_KEY` would have taken the place of the first app's real key, without a word (P-106). Not attacked on the copy; shown by
+`test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed before.
+**What this doesn't show**: how long an app takes for an unknown name, which is up to the app. The rest of the study was not run again for issue 52.
+
+## What the two sections above don't show
+Somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
 
 ## Getting in without being checked
 

@@ -93,6 +93,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_priv09_what_the_ai_gets.py` | What the language model gets of a record (added with issue 27; needs its code) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_priv30_auditor_big_records.py` | Records of 6 MB in the auditor's queue (added with issue 24) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
+| `test_v1_contract.py` | The contract `/v1`: another user after the login, a withdrawal called a login, a thief with the mailbox, a blocked robot with other names, which accounts exist, a flood with a test key, what errors repeat (added with issue 52; needs its code) | `SECTEST_STACK`; adds an app to the copy |
 | `test_two_apps.py` | One app against another, with a good key of its own: sessions, proofs, blocks, SQL as the engine, a flood of new sessions, a revoked key (added with issue 44; needs its code) | `SECTEST_STACK`; adds apps to the copy |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |

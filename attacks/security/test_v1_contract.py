@@ -79,7 +79,7 @@ class Contract(unittest.TestCase):
         show("other names for a withdrawal after the login", got)
         show("control, its own name", v.ask("withdraw", user))
         self.assertEqual(list(got.values()), ["after_login"] + ["unknown_action"] * 4)
-        self.assertEqual(len(records(user)), 1)
+        self.assertEqual(records(user)[0], 1, "only the question with its own name has a record")
 
     def test_a_thief_with_the_mailbox(self):
         """The password and the mailbox are stolen. An email code is enough for the language, never for money, now or on the next visit."""

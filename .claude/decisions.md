@@ -965,3 +965,19 @@ developer), **Open** (not decided).
 - **Running sessions end once** at the update, because their names in Redis have no app. *Rejected*: renaming them during the update, for sessions of 30 minutes.
 - **No test keys yet**: a column for them now would let an engine that doesn't know them treat one as real. Issue 3 of M2a adds both together.
 - *Changes if* the developer decides otherwise on D-081 (one class and two tests), D-083 (the two rules for auditor and dashboard), D-085 (`db/apps.py`; the functions stay) or D-086 (one column and one condition).
+
+## D-094 to D-098: The contract for apps, as built
+- **Proposed**: agent, 2026-12-28, issue 52. **Status**: Proposed. They carry out D-080, D-081, D-084, D-085 and D-088, which the developer hasn't seen yet either.
+- **D-094, the form**. `/v1` translates and calls what `/evaluate` calls, so there is one decision path. **Different from the plan's table**: reports go to `/v1/outcomes`, because fraud is known weeks after the session ended and "went on
+  without an answer" may have no session; no address and browser at the start of a session, because nothing used them; no "question it follows" (the `reference` in a report does that) and no request number of the app
+  beside `question`; proofs aren't said in the question but reported when they happen, so the engine knows when. Reasons say why it isn't an allow, and `missing` what Sentinel didn't have. An unknown field is an error.
+  *Rejected*: `/v1` as a second set of rules; error texts that name the wrong value (it can be what somebody typed).
+- **D-095, a session before its login** belongs to nobody. The first login that worked, or the first proof, gives it its user for good. Before that only `login` can be asked, after it `login` can't: this closes D-074 for `/v1`.
+  Nothing is learned before a login, and what was typed is dropped at it. *Rejected*: learning it afterwards (nobody can say who typed it); counting questions before a login for the user they name (anybody could use up the owner's limit).
+- **D-096, a proof opens only the actions that take it.** Only a proof that every action of the app takes makes the device known and ends strikes. *Why*: with `email` allowed for a small action, somebody with the mailbox would
+  otherwise be the owner everywhere. *Cost*: one action in the settings that takes only `passkey` means a `code` makes no device known any more. *Rejected*: an order of proofs from weak to strong, which differs per app.
+- **D-097, a test key serves no app.** Its code has no access to the storage: reading or writing without an app is an error. Its usual answer is a challenge, every answer says `"test": true`, and it works on `/v1` only.
+  *Rejected*: a test app with its own rows, which would reach the auditor and the limits. *Known limit*: a wrong order, such as a repeated question, isn't noticed with a test key.
+- **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
+  The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
+- *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.

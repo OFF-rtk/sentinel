@@ -37,6 +37,7 @@ graph LR
     Client ==>|"POST /sessions/{id}/proof"| API
     Client ==>|"POST /stream/*"| API
     Client ==>|"POST /evaluate"| API
+    Client ==>|"POST /v1/..."| API
 
     %% Dotted lines for persistence/state
     API -.- Redis[(Redis)]:::storage
@@ -46,6 +47,8 @@ graph LR
 ```
 
 ## Core Components
+- **The contract for apps, `/v1`** (`v1/`, [explained here](../../docs/api/README.md)): translates into what `main.answer()` takes and its answer back. It decides nothing itself, so there is one decision path.
+  `desk.py` is for real keys, `trial.py` for test keys, `forms.py` and `errors.py` hold every field and word, `routes.py` says who may call what
 - **Client:** the backend of the app. It holds a key of its app, starts each session for one user and one device, passes on the events of its
   page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
