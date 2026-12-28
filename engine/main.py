@@ -351,9 +351,12 @@ def prove_session(session_id: Id, payload: ProofPayload):
 
 
 def refuse_if_blocked(session_id: str, user_id: str, session: SessionState) -> None:
-    block = state.audit_logger.find_block(session_id, user_id, session.device_id, any_user=session.open)
+    """Call it with the lock: when a person lifted the session's block, what led to it is forgotten here too."""
+    block, lifted = state.audit_logger.find_blocks(session_id, user_id, session.device_id, any_user=session.open)
     if block and block.stops:
         raise ALREADY_BLOCKED
+    if session_id in lifted:
+        state.repo.start_over(session_id, lifted[session_id])
 
 
 def prove(session_id: str, user_id: str, device_id: Optional[str], kind: Optional[str] = None, full: bool = True) -> None:
@@ -457,7 +460,7 @@ def stream_keyboard(payload: KeyboardStreamPayload):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
-    except (RedisError, psycopg.Error) as e:
+    except (RedisError, RecordError, psycopg.Error) as e:
         raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Keyboard stream error: {e}")
@@ -488,7 +491,7 @@ def stream_mouse(payload: MouseStreamPayload):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
-    except (RedisError, psycopg.Error) as e:
+    except (RedisError, RecordError, psycopg.Error) as e:
         raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Mouse stream error: {e}")
@@ -596,10 +599,13 @@ def judge(payload: EvaluatePayload) -> EvaluateResponse:
     with state.repo.locked(payload.session_id):  # the block is read inside: a question of the same moment may just have caused it
         if by_contract and not block:
             is_open = about_session(payload)
-        block = block or state.audit_logger.find_block(payload.session_id, user_id, device_id, any_user=is_open)
+        found, lifted = state.audit_logger.find_blocks(payload.session_id, user_id, device_id, any_user=is_open)
+        block = block or found
         if block and block.stops:
             return answer_blocked(payload, block)
-        return state.orchestrator.evaluate(payload, strict=block is not None)
+        if payload.session_id in lifted:
+            state.repo.start_over(payload.session_id, lifted[payload.session_id])
+        return state.orchestrator.evaluate(payload, strict=block is not None, lifted=lifted)
 
 
 def answer_blocked(payload: EvaluatePayload, block: Block) -> EvaluateResponse:

@@ -14,7 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import psycopg
 
@@ -48,14 +48,23 @@ INSERT_LOG_AND_BLOCK = """
     VALUES (%(app)s, %(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
 """
 
-# The block that stops this session, else the last one that makes it strict, else nothing. A lifted one doesn't count (D-086)
+# The block that stops this session, else the last one that makes it strict; its columns are NULL when there is none. A lifted one doesn't count.
+# With it, the sessions here whose newest block a person lifted, and that block's id (D-086). No row: there was no block at all
 SELECT_BLOCK = """
-    SELECT id, session_id = %(session_id)s AND (user_id = %(user_id)s OR %(any_user)s) AND ends_at > %(now)s AS stops,
-        ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
-    FROM engine.blocks
-    WHERE app = %(app)s AND (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
-        AND created_at > %(strict_since)s AND lifted_at IS NULL
-    ORDER BY stops DESC, ends_at DESC LIMIT 1
+    WITH here AS MATERIALIZED (
+        SELECT id, session_id, user_id, ends_at, lifted_at FROM engine.blocks
+        WHERE app = %(app)s AND (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
+            AND created_at > %(strict_since)s
+    ), newest AS (
+        SELECT DISTINCT ON (session_id) session_id, id, lifted_at FROM here ORDER BY session_id, id DESC
+    ), counts AS (
+        SELECT id, session_id = %(session_id)s AND (user_id = %(user_id)s OR %(any_user)s) AND ends_at > %(now)s AS stops,
+            ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
+        FROM here WHERE lifted_at IS NULL ORDER BY stops DESC, ends_at DESC LIMIT 1
+    )
+    SELECT counts.id, counts.stops, counts.seconds_left,
+        (SELECT coalesce(jsonb_object_agg(session_id, id), '{}') FROM newest WHERE lifted_at IS NOT NULL) AS lifted
+    FROM (SELECT WHERE EXISTS (SELECT FROM here)) AS any_block LEFT JOIN counts ON true
 """
 
 # No row is returned, and nothing is recorded, when the last answer is too fresh. A try is no new case: needs_review is false
@@ -125,16 +134,27 @@ class AuditLogger:
             "device_id": (payload.client_fingerprint.device_id if payload.client_fingerprint else None) or None, "reason": result.block_reason, "now": now, "ends_at": now + BLOCK_LASTS})
 
     def find_block(self, session_id: str, user_id: str, device_id: Optional[str], any_user: bool = False) -> Optional[Block]:
+        """The same without the lifted ones: whether the session is stopped, or strict."""
+        return self.find_blocks(session_id, user_id, device_id, any_user)[0]
+
+    def find_blocks(self, session_id: str, user_id: str, device_id: Optional[str], any_user: bool = False) -> Tuple[Optional[Block], Dict[str, int]]:
         """
-        The block that stops this session, or one of the last 24 hours that makes it strict.
+        The block that stops this session, or one of the last 24 hours that makes it strict. A lifted one is neither.
         
         An empty device name says as little as none: sessions without a device have nothing in common.
         any_user: before a login a session has no user, and a block in it stops it whatever name is tried next.
+        
+        Also the sessions, this one or others on the device, whose newest block a person lifted, each with that block's id. What they did
+        before the lift no longer counts: SessionRepository.start_over() and SessionState.is_strict().
         """
         now = self._now()
         rows = self._execute(SELECT_BLOCK, {
             "session_id": session_id, "user_id": user_id, "device_id": device_id or None, "any_user": any_user, "now": now, "strict_since": now - STRICT_FOR})
-        return Block(**rows[0]) if rows else None
+        if not rows:
+            return None, {}
+        block, lifted = dict(rows[0]), rows[0]["lifted"]
+        del block["lifted"]
+        return Block(**block) if block["id"] is not None else None, lifted
 
     def save_blocked_try(self, payload: Any, result: Any, block: Block) -> bool:
         """Save the record of a try during a block, at most one per 10 seconds. False: too soon, and nothing is saved."""

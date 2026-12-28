@@ -175,7 +175,7 @@ class SentinelOrchestrator:
         Raises RedisError, psycopg.Error or ReplayAttackError.
         """
         with self.repo.locked(session_id):
-            session = self.repo.get_open_session(session_id, before_login=True)
+            session = self._session_of_batch(session_id, before_login=True)
             last = max(session.last_keyboard_batch_id, session.last_mouse_batch_id)
             if number == last and fingerprint == session.last_batch:
                 return
@@ -188,6 +188,21 @@ class SentinelOrchestrator:
             strike = self._note_batch(session, max(gap, mouse_gap))
             self.repo.save(session_id, session, keyboard=keyboard_state, mouse=mouse_state, new_strikes=strike)
     
+    def _session_of_batch(self, session_id: str, before_login: bool = False) -> SessionState:
+        """
+        The session, to add a batch to it. Raises RecordError when it was blocked and the block can't be read.
+        
+        After a lift, what came before is forgotten first. Else the next question would do it, and forget this batch too: a robot could
+        go on right after the lift without being noticed.
+        """
+        session = self.repo.get_open_session(session_id, before_login)
+        if session.last_decision != SentinelDecision.BLOCK.value or not self.records:
+            return session
+        _, lifted = self.records.find_blocks(session_id, session.user_id or "", None, any_user=session.open)
+        if session_id in lifted and self.repo.start_over(session_id, lifted[session_id]):
+            return self.repo.get_open_session(session_id, before_login)
+        return session
+    
     @staticmethod
     def _note_batch(session: SessionState, gap: int) -> bool:
         """What every batch changes in the session. True: so many were skipped that it is half a strike."""
@@ -197,7 +212,7 @@ class SentinelOrchestrator:
         return gap > 10
     
     def _process_keyboard(self, payload: KeyboardStreamPayload) -> None:
-        session = self.repo.get_open_session(payload.session_id)
+        session = self._session_of_batch(payload.session_id)
         keyboard_state, gap = self._take_keys(session, payload.session_id, payload.user_id, payload.batch_id, payload.events)
         self.repo.save(payload.session_id, session, keyboard=keyboard_state, new_strikes=self._note_batch(session, gap))
     
@@ -299,7 +314,7 @@ class SentinelOrchestrator:
             self._process_mouse(payload)
     
     def _process_mouse(self, payload: MouseStreamPayload) -> None:
-        session = self.repo.get_open_session(payload.session_id)
+        session = self._session_of_batch(payload.session_id)
         mouse_state, gap = self._take_mouse(session, payload.session_id, payload.batch_id, payload.events)
         self.repo.save(payload.session_id, session, mouse=mouse_state, new_strikes=self._note_batch(session, gap))
     
@@ -403,21 +418,22 @@ class SentinelOrchestrator:
         if self.records:
             self.records.save(payload, response)
     
-    def evaluate(self, payload: EvaluatePayload, strict: bool = False) -> EvaluateResponse:
+    def evaluate(self, payload: EvaluatePayload, strict: bool = False, lifted: Optional[Dict[str, int]] = None) -> EvaluateResponse:
         """
         Evaluate session risk with full fusion pipeline, and save the record of the answer.
         
         strict: this device was blocked in the last 24 hours. It is asked for more proof every time (FR-003), and so is a new
         session while the strikes of earlier ones on its device last.
+        lifted: the sessions on this device whose block a person lifted (AuditLogger.find_blocks). Their strikes from before it don't count.
         
         Raises RedisError or psycopg.Error when something it needs can't be read or kept. Then no record exists yet.
         """
         with self.repo.locked(payload.session_id):
-            return self._evaluate(payload, strict)
+            return self._evaluate(payload, strict, lifted or {})
     
-    def _evaluate(self, payload: EvaluatePayload, strict: bool) -> EvaluateResponse:
+    def _evaluate(self, payload: EvaluatePayload, strict: bool, lifted: Dict[str, int]) -> EvaluateResponse:
         kept = self.kept_answer(payload)
-        if kept:
+        if kept and not (kept.decision == SentinelDecision.BLOCK and payload.session_id in lifted):  # a person took that one back
             return kept
         
         session = self.repo.get_session(payload.session_id)
@@ -437,7 +453,7 @@ class SentinelOrchestrator:
         rules = payload.rules
         proven_at = session.proven_at if rules.proofs is None else max((session.proofs.get(kind, 0.0) for kind in rules.proofs), default=0.0)
         fresh_proof = proven_at > 0 and time.time() * 1000.0 - proven_at <= PROOF_ANSWERS_FOR * 1000.0
-        strict = (strict or time.time() * 1000.0 < session.strict_until) and not proven_at
+        strict = (strict or session.is_strict(time.time() * 1000.0, lifted)) and not proven_at
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -628,8 +644,7 @@ class SentinelOrchestrator:
     @staticmethod
     def _nothing_came(keyboard_state: KeyboardState, mouse_state: MouseState) -> bool:
         """Not one key or mouse event of this session: there is no page, or its script is blocked."""
-        return not (keyboard_state.processor.get("keystroke_count") or mouse_state.pending_events or
-                    mouse_state.completed_strokes or mouse_state.total_clicks)
+        return not SessionRepository.any_input(keyboard_state, mouse_state)
     
     def _looks_strange_to_identity(self, user_id: str, keyboard_state: KeyboardState) -> bool:
         """The same rule with the identity model, over the windows that wait to be learned. Its effect is not proven (P-003)."""
