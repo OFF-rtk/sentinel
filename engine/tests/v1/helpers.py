@@ -64,7 +64,7 @@ class Shop:
         return number
 
     def post(self, path, body=None, key=None, **more):
-        more.setdefault("headers", {"Authorization": f"Bearer {key or self.key}"})
+        more.setdefault("headers", {"Authorization": f"Bearer {key or self.key}", "Content-Type": "application/json"})
         return self.http.post(path, **({"json": body} if body is not None else {}), **more)
 
     def records(self):

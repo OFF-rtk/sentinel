@@ -93,6 +93,7 @@ YOUNG_MODEL = 50   # up to here it learns in any mode
 JUDGES_FROM = 100  # from here on a score has at least 50 others to be compared with
 
 # So long a proof answers a CHALLENGE. The device stays known, and what is a trait of the device stays answered in the session
+WORTH_NAMING = 0.1  # a smaller part of the risk is no reason to tell. The parts of a risk of 0.40 can't all be smaller
 PROOF_ANSWERS_FOR = 300.0
 
 
@@ -581,7 +582,8 @@ class SentinelOrchestrator:
             missing.append("unreadable_typing")
         if not proven_at and not session.input_before_login and self._nothing_came(keyboard_state, mouse_state):
             missing.append("no_input")
-        clean = not missing and final_risk < thresholds["allow"]
+        too_risky = final_risk >= thresholds["allow"]
+        clean = not missing and not too_risky
         # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because
         # strict can come from someone else's session (US1/4)
         only_strict = strict and clean
@@ -596,8 +598,10 @@ class SentinelOrchestrator:
         
         # Why, in words. Only /v1 tells them, and only to the app's server
         causes = [m for m in missing]
-        causes += [cause for cause, part in (("unusual_typing", kb_weighted), ("unusual_mouse", ms_weighted),
-                                             ("fast_travel", nav_metrics["geo_velocity_mph"])) if part > 0]
+        if too_risky:
+            travel = min(nav_metrics["geo_velocity_mph"] / self.policy_engine.MAX_VELOCITY, 1.0) * weights["navigator"]
+            causes += [cause for cause, part in (("unusual_typing", kb_weighted), ("unusual_mouse", ms_weighted), ("fast_travel", travel))
+                       if part >= WORTH_NAMING]
         last_batch = max(session.last_keyboard_batch_id, session.last_mouse_batch_id)
         if session.missed_batches or last_batch < (rules.last_batch or 0):
             causes.append("behaviour_incomplete")

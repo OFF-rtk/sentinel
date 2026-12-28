@@ -67,9 +67,11 @@ def test_the_engine_says_itself_what_the_app_could_get_wrong(shop):
     assert 0 <= before["actor"]["session_age_seconds"] < 10
 
 
-def test_the_age_of_a_session_is_the_engines(shop, monkeypatch):
+def test_the_age_of_a_session_is_the_engines(shop):
     visit = Visit(shop, ANNA).like_a_person()
-    at(600, monkeypatch)
+    key = f"{shop.name}:SESSION:{visit.id}"
+    started = json.loads(state.repo.client.get(key))
+    state.repo.client.set(key, json.dumps({**started, "started_ts": started["started_ts"] - 600_000}), keepttl=True)
     visit.ask()
     assert 600 <= shop.records()[-1]["actor"]["session_age_seconds"] < 620
 
@@ -289,6 +291,17 @@ def test_an_error_inside_says_nothing_about_it(shop, monkeypatch):
     monkeypatch.setattr(type(state.orchestrator), "evaluate", broken)
     reply = visit.ask()
     assert word(reply) == (500, "internal") and SECRET not in reply.text
+
+
+@pytest.mark.parametrize("miles, reasons", [(3, ["unusual_mouse"]), (400, ["unusual_mouse", "fast_travel"])])
+def test_only_what_mattered_is_a_reason(shop, monkeypatch, miles, reasons):
+    """Who walked a little since yesterday isn't told to be a fast traveller."""
+    from core.processors.context import NavigatorContextProcessor
+    from tests.v1.test_settings import with_risk
+    monkeypatch.setattr(NavigatorContextProcessor, "_calc_geo_velocity", lambda *_: miles)
+    shop.known(ANNA)
+    assert with_risk(Visit(shop, ANNA), 0.55).answer()["reasons"] == reasons
+    assert Visit(shop, ANNA).like_a_person().answer()["reasons"] == ([] if miles == 3 else ["fast_travel"])
 
 
 # --- One decision path ---------------------------------------------------------------------

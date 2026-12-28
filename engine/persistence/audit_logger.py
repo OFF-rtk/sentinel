@@ -138,6 +138,19 @@ class AuditLogger:
         return bool(self._execute(INSERT_BLOCKED_TRY, {
             "settings_number": payload.rules.settings_number, "event_id": entry["event_id"], "payload": entry, "block_id": block.id, "now": now, "answered_before": now - BLOCKED_ANSWER_EVERY}))
 
+    def find_report(self, report: str) -> Optional[str]:
+        """The fingerprint of what the app sent before with this number (/v1/outcomes)."""
+        rows = self._execute("SELECT encode(fingerprint, 'hex') AS found FROM engine.outcomes WHERE app = %(app)s AND report = %(report)s", {"report": report})
+        return rows[0]["found"] if rows else None
+
+    def save_report(self, fingerprint: str, values: Dict[str, Any]) -> None:
+        """Keep what the app reported. The same one at the same moment is kept once."""
+        self._execute("""
+            INSERT INTO engine.outcomes (app, report, fingerprint, outcome, user_id, session_id, reference, action, proof, did)
+            VALUES (%(app)s, %(report)s, decode(%(fingerprint)s, 'hex'), %(outcome)s, %(user)s, %(session)s, %(reference)s, %(action)s, %(proof)s, %(did)s)
+            ON CONFLICT (app, report) DO NOTHING
+        """, {"fingerprint": fingerprint, **values})
+
     def _execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         if self.db is None:
             raise RecordError("DATABASE_URL is not set")

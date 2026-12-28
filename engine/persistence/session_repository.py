@@ -496,7 +496,7 @@ class SessionRepository:
         """20 batches a second per session, 60 per user."""
         return self._check_rate_limit("STREAM_RATE", session_id, self.STREAM_RATE_LIMIT, user_id, self.USER_STREAM_RATE_LIMIT)
     
-    def check_eval_rate_limit(self, session_id: str, user_id: str) -> bool:
+    def check_eval_rate_limit(self, session_id: str, user_id: Optional[str]) -> bool:
         """10 questions a second per session, 30 per user."""
         return self._check_rate_limit("EVAL_RATE", session_id, self.EVAL_RATE_LIMIT, user_id, self.USER_EVAL_RATE_LIMIT)
     

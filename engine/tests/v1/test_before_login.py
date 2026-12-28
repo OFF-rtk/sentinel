@@ -109,6 +109,23 @@ def test_the_old_addresses_do_not_know_a_session_without_a_user(shop):
     assert shop.post("/evaluate", old_question(visit.id, ANNA)).status_code == 200
 
 
+def test_after_the_login_a_batch_says_whose_it_is(shop):
+    visit = Visit(shop).log_in()
+    batch = visit.batch()
+    del batch["user"]
+    reply = visit.send_again(batch)
+    assert word(reply) == (422, "bad_value") and reply.json()["error"]["where"] == ["user"]
+
+
+def test_nobody_is_locked_out_by_logins_with_their_name(shop, monkeypatch):
+    """Anybody can try to log in as anybody. That must not use up the 30 questions a second of the real user."""
+    monkeypatch.setattr(state.repo, "USER_EVAL_RATE_LIMIT", 0)
+    stranger, owner = Visit(shop).like_a_person(), Visit(shop, ANNA)
+    assert {stranger.ask("login").status_code for _ in range(5)} == {200}
+    assert word([owner.ask() for _ in range(5)][-1]) == (429, "too_many")
+    assert state.repo.client.keys(f"{shop.name}:USER_EVAL_RATE:*") != []  # it is counted for the owner's own session only
+
+
 def test_an_unknown_name_can_not_log_in(shop):
     visit = Visit(shop).like_a_person()
     assert visit.decision("login", user=None) == "challenge"
