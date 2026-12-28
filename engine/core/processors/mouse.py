@@ -313,7 +313,7 @@ class MouseProcessor:
         distance = |cross(end - start, point - start)| / |end - start|
         
         Returns:
-            Mean perpendicular distance in pixels (linearity error).
+            Mean perpendicular distance in pixels (linearity error). When start and end are the same point, the mean distance from it.
             Returns 0.0 if fewer than 3 points (no intermediate points).
         """
         if len(segments) < 2:
@@ -335,7 +335,8 @@ class MouseProcessor:
         line_length = np.linalg.norm(line_vec)
         
         if line_length < 1e-9:
-            return 0.0  # Degenerate case: start == end
+            # It ends where it began, for example in a corner of the screen. No line to compare with, so: how far from that point (P-091)
+            return float(np.mean([math.dist(point, points[0]) for point in points[1:-1]]))
         
         # Calculate perpendicular distances for intermediate points
         distances: List[float] = []
