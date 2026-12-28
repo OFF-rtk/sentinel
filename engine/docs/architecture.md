@@ -37,6 +37,7 @@ graph LR
     Client ==>|"POST /sessions/{id}/proof"| API
     Client ==>|"POST /stream/*"| API
     Client ==>|"POST /evaluate"| API
+    Client ==>|"POST /v1/..."| API
 
     %% Dotted lines for persistence/state
     API -.- Redis[(Redis)]:::storage
@@ -46,6 +47,8 @@ graph LR
 ```
 
 ## Core Components
+- **The contract for apps, `/v1`** (`v1/`, [explained here](../../docs/api/README.md)): translates into what `main.answer()` takes and its answer back. It decides nothing itself, so there is one decision path.
+  `desk.py` is for real keys, `trial.py` for test keys, `forms.py` and `errors.py` hold every field and word, `routes.py` says who may call what
 - **Client:** the backend of the app. It holds a key of its app, starts each session for one user and one device, passes on the events of its
   page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
@@ -102,6 +105,7 @@ What is written first decides what is true when a part goes away in the middle:
 1. **A question**: the session in Redis, then the record with its block in Postgres, then the kept answer and the learning. So no ALLOW exists that isn't recorded.
    If the record can't be saved, the session and its strikes are put back as they were: a question that ends in a 503 changes nothing.
 2. **A proof**: the typing from before it is dropped, then the device is saved in Postgres, then the session counts as proven. Only then comes the 204.
+3. **A login or a proof reported at `/v1/outcomes`**: the session in Redis, then one statement in Postgres with the report, the known device and the damaged models that go. If that fails, the session is put back as it was.
 
 Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. One app gets at most 30 of them, so its waiting requests leave room for other apps. A request takes one only when its whole body is there. The time limits are in
 [storage.md](storage.md#connections-and-when-postgres-is-down), the measured times in

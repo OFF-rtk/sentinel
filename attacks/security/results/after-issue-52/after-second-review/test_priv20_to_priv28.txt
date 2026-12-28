@@ -1,0 +1,31 @@
+test_control_known_device_is_allowed (__main__.Priv20MissingDevice.test_control_known_device_is_allowed) ... ok
+test_control_unknown_device_in_new_session_is_challenged (__main__.Priv20MissingDevice.test_control_unknown_device_in_new_session_is_challenged) ... ok
+test_leaving_the_device_out_does_not_make_an_unknown_one_known (__main__.Priv20MissingDevice.test_leaving_the_device_out_does_not_make_an_unknown_one_known) ... ok
+test_control_normal_text_is_recorded (__main__.Priv21NulCharacter.test_control_normal_text_is_recorded) ... ok
+test_nul_character_does_not_hide_the_action (__main__.Priv21NulCharacter.test_nul_character_does_not_hide_the_action) ... ok
+test_control_no_typing_is_challenged (__main__.Priv23KeysNeverReleased.test_control_no_typing_is_challenged) ... ok
+test_control_real_pairs_count (__main__.Priv23KeysNeverReleased.test_control_real_pairs_count) ... ok
+test_keys_never_released_do_not_count_as_typing (__main__.Priv23KeysNeverReleased.test_keys_never_released_do_not_count_as_typing) ... ok
+test_control_one_allow_learns_once (__main__.Priv24ChallengeTeaches.test_control_one_allow_learns_once) ... ok
+test_failed_challenges_do_not_teach (__main__.Priv24ChallengeTeaches.test_failed_challenges_do_not_teach) ... ok
+test_banned_user_is_limited_too (__main__.Priv26BannedUserHasNoLimit.test_banned_user_is_limited_too) ... ok
+test_control_other_users_are_limited (__main__.Priv26BannedUserHasNoLimit.test_control_other_users_are_limited) ... ok
+test_control_same_session_is_blocked (__main__.Priv27HugeStartTime.test_control_same_session_is_blocked) ... ok
+test_huge_start_time_does_not_avoid_the_block (__main__.Priv27HugeStartTime.test_huge_start_time_does_not_avoid_the_block) ... ok
+test_control_bad_score_stays_for_a_while (__main__.Priv28FutureTime.test_control_bad_score_stays_for_a_while) ... ok
+test_time_in_the_future_does_not_clear_a_bad_score (__main__.Priv28FutureTime.test_time_in_the_future_does_not_clear_a_bad_score) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 27.261s
+
+OK
+    15 calls without a device: {"CHALLENGE": 15}
+    trust, then the unknown device's answer, known devices: [0.0, "refused, HTTP 403", ["demo_laptop"]]
+    HTTP, [audit records, waiting for review]: [422, [0, 0]]
+    50 keys pressed, none released: decision, windows learned: ["CHALLENGE", 0]
+    answers, windows learned from one batch of 20: [["CHALLENGE", "CHALLENGE", "CHALLENGE"], 0]
+    banned, 60 calls: refused, records, seconds: [59, 1, 0.2]
+    not banned, 60 calls: refused, records, seconds: [50, 10, 0.2]
+    HTTP, strikes, banned, records: [422, 0.0, false, 0]
+    normal date: stored score, last window alone: [1.0, 0.33]
+    three people: stored score with a normal date, an hour ahead, last window alone: [[1.0, 1.0, 0.33], [1.0, 1.0, 0.41], [1.0, 1.0, 0.41]]

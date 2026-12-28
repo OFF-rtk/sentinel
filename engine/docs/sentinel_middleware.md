@@ -3,6 +3,8 @@
 > **Purpose**: How an app sends typing and mouse events to the engine, asks for a decision and acts on it.
 > The code here is an example to start from, not a tested library. A tested SDK replaces this guide in M2.
 
+> **Connecting a new app? Use the contract [`/v1`](../../docs/api/README.md).** This guide is about the older addresses.
+
 ## Table of Contents
 1. [Architecture Overview](#1-architecture-overview)
 2. [Integration Flow](#2-integration-flow)

@@ -14,22 +14,30 @@ from typing import Any, Dict, List, Optional
 import anyio
 import psycopg
 
-from .apps import App
+from .apps import Action, App, Settings
 from .database import Database
 
 logger = logging.getLogger(__name__)
 
 SELECT_KEYS = """
-    SELECT key_hash, app, behaviour_per_second, questions_per_second, sessions_per_second
-    FROM engine.app_keys JOIN engine.apps USING (app) WHERE revoked_at IS NULL
+    SELECT key_hash, app, behaviour_per_second, questions_per_second, sessions_per_second, test, number, settings
+    FROM engine.app_keys JOIN engine.apps USING (app)
+        LEFT JOIN (SELECT DISTINCT ON (app) app, number, settings FROM engine.app_settings ORDER BY app, number DESC) AS newest USING (app)
+    WHERE revoked_at IS NULL
 """
+
+
+def app_from(row: Dict[str, Any]) -> App:
+    number, given = row.pop("number", None), row.pop("settings")
+    actions = {name: Action(**{**rules, "proofs": frozenset(rules["proofs"])}) for name, rules in given["actions"].items()} if given else {}
+    return App(**row, settings=Settings(number, actions) if given else None)
 
 
 class AppKeys:
     """
     Finds the app of a key. This is the only place that decides how long the engine trusts what it read (D-081).
     
-    It holds a copy of all keys that count (their hashes, there are few), and trusts it for 60 seconds. With Postgres away for longer
+    It holds a copy of all keys that count (their hashes, there are few) with the limits and settings of their apps, and trusts it for 60 seconds. With Postgres away for longer
     nobody is let in. The copy is renewed after 30 seconds beside the requests, so normally none waits for it.
     """
 
@@ -65,7 +73,7 @@ class AppKeys:
     async def _read(self) -> None:
         begun = monotonic()  # before the read: a key that is revoked during it may still be in the answer
         rows = await anyio.to_thread.run_sync(self._rows, limiter=self._thread)
-        self._apps = {bytes(row.pop("key_hash")): App(**row) for row in rows}
+        self._apps = {bytes(row.pop("key_hash")): app_from(row) for row in rows}
         self._read_at = begun
 
     async def _renew(self) -> None:

@@ -67,6 +67,9 @@ def use_first_key(conn, key_hash):
     elif result == "revoked":
         print("Warning: the SENTINEL_APP_KEY in .env was revoked, so it doesn't work. Nothing was changed. For a new one, delete its line and "
               "run scripts/create-env.sh.", file=sys.stderr)
+    elif result == "for tests":
+        print("Warning: the SENTINEL_APP_KEY in .env is a key for tests: it gets fixed answers. Nothing was changed. Put the first app's real key "
+              "there, or delete the line and run scripts/create-env.sh for a new one.", file=sys.stderr)
     elif result == "of another app":
         [app] = conn.execute("SELECT app FROM engine.app_keys WHERE key_hash = %s", (key_hash,)).fetchone()
         print(f"Warning: the SENTINEL_APP_KEY in .env belongs to the app {app}, not to the first app. Nothing was changed. Whoever uses this key "

@@ -29,6 +29,8 @@ All of this must be true:
 **Windows that look strange wait.** While a run of high scores is open, its windows are not learned. An ordinary window ends the run, and then they are
 learned with it. So nobody teaches the first part of a run before it is long enough to count.
 
+At `/v1` the ALLOW also has to be a full one: no proof that only some actions take, and a full proof or a risk under 0.40 ([why](decision-engine.md#three-levels-for-v1)).
+
 ### 2. Two models, the same samples
 The typing model (Half-Space Trees) and the identity model learn the same new windows, each once (FR-009, FR-011). Until issue 23 the identity model never
 learned anything (PRIV-4). The effect of the identity model is not proven: no test or number shows it yet (P-003).

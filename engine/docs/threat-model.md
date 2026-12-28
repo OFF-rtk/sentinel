@@ -25,6 +25,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     for one user and one device, and the engine refuses any other in it. No page in a browser may call.
 *   **Someone who reads Redis** sees marks for the keys that are down. To find a key they would have to send key ups into that same session and see
     which one fits. That needs the app key, which is not in Redis, and the session's own user (D-063, D-064).
+*   **A key for tests** gets fixed answers and reaches nothing real: no app is served, so a read or write of the storage is an error (`v1/trial.py`). Left in a real app it lets nobody in,
+    because its usual answer is CHALLENGE; put in `.env` as the first app's key, it changes nothing (P-106).
 *   **What the app must do**: check its own login on every request it passes on, and take the user, the device and the session from there, never
     from the page. The engine can't check this: it believes the user and the device the app names. An app that passes on a user name from the page
     lets anyone act as anyone. It must also never treat a refusal as "Sentinel is down" ([why](sentinel_middleware.md#a-refusal-is-not-a-missing-answer)).
@@ -65,6 +67,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     before, and nothing is learned. Measured on 10 test accounts, all taught from one recording:
     [RESULT.md](../../attacks/security/RESULT.md).
 *   **What the app must do**: report only a real second proof, never the password. The engine believes it.
+*   **The user is exchanged after the login** (`/v1`): a session that starts before a login belongs to the first user who logs in or passes a proof in it, and to no other after that. Before it only
+    the login can be asked about, nothing is learned, and a block counts whatever name is tried next.
+*   **A thief with the mailbox** (`/v1`): a proof that only some actions take opens only those. The device becomes known only by a proof that every action of the app takes.
 *   **What stays**:
     *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
         and types like people in general.
@@ -101,7 +106,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
     Strikes and blocks of other sessions only turn ALLOW into CHALLENGE. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
-    device, so sessions on other devices can't push out the owner's. Typing and travel never block.
+    device, so sessions on other devices can't push out the owner's. Typing and travel never block. A question before a login doesn't count for the user it names, because anybody can name anybody.
 *   **What stays**:
     *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
         The owner's sessions there then get CHALLENGE instead of ALLOW until a code is typed: one code per login, no BLOCK. A login that already has a proof isn't asked.
@@ -126,8 +131,15 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 9. A false name for an action
 *   **Attack**: a withdrawal that reaches Sentinel as `Login`. After a code, also a stolen one, the Auditor clears a login without a review, clicks without movement included ([when](../../auditor/api/README.md#a-first-login-on-a-new-device)).
-*   **What the code does**: nothing against it. `action_type` is a text of the app, which the engine only stores. The engine's own answer doesn't depend on it.
+*   **At `/v1`**: only the names in the app's settings count, `login` can't be asked about after the login, and no other name may look like it. An app can still call its withdrawal by the name of another action of its own.
+*   **At `/evaluate`**: nothing against it. `action_type` is a text of the app, which the engine only stores. The engine's own answer doesn't depend on it.
 *   **What the app has to do**: its server sets the name from what it is about to do, and never takes it from the page.
+
+### 10. Learning from the answers
+*   **Attack**: finding out which accounts exist, or what to change to be let in.
+*   **What the code does** (`/v1`): a login with a name that the app doesn't know gets the same form of answer as a real one on a new device. Reasons and errors are fixed words and never repeat what was sent.
+*   **What the app has to do**: not show the reasons, and take as long for an unknown name as for a real one.
+*   **What stays**: a real name whose device is known, or strict, gets another answer; that takes the owner's device number. Anybody can cause logins with invented names: 5 of an app's are reviewed per minute, the rest wait (P-107).
 
 ## Enforcement Pipeline
 
