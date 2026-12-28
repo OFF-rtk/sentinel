@@ -18,7 +18,7 @@
 - [x] T007 Three fixed sessions, and every changed decision (`engine/tests/replay/sessions.py`, `engine/tests/test_same_decisions.py`)
 - [x] T008 Other honest ways to make a straight or even line, measured and written down, not changed (`results.md`, P-091)
 - [x] T009 Docs that describe the rules, D-073, P-078, part 9 of the plan
-- [ ] T010 The tests, and the attack files about mouse, signals and the takeover, on the last commit; `attacks/security/RESULT.md`
+- [x] T010 The tests, and the attack files about mouse, signals and the takeover, on the last commit; `attacks/security/RESULT.md`
 
 ## Coverage
 

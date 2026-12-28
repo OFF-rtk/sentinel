@@ -5,7 +5,9 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 ## After the fixes
 The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of issues 19 to 25 in it: 20 of 21 test files pass, 81 of 82 tests. Outputs: `results/after-issue-25/`. The engine's own 775 tests passed in one run on the same commit.
 
-**28 of the 33 holes are closed, 5 are harder but not closed, 0 are as open as before.** "Closed" means that the attack we tried no longer works, not that no other way exists.
+Issue 42 came after that run. With it, on `6e9d7d0`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 814 tests passed in one run on `dc06eed`, with the same engine code.
+
+**29 of the 33 holes are closed, 4 are harder but not closed, 0 are as open as before.** Before issue 42 it was 28 and 5: P-013 is the difference. "Closed" means that the attack we tried no longer works, not that no other way exists.
 Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
 
 | Hole | What it was | Now | Test | Result on `e2ae2f3` |
@@ -23,7 +25,7 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-4 | It never learns who the user is | closed | `test_trained_by_stranger…` | 1 identity model stored. Not shown: that it tells people apart |
 | PRIV-24 | A failed challenge still teaches | closed | `test_priv20_to_priv28` | 0 windows learned |
 | PRIV-8 | Someone else's block locks the owner out | closed | `test_priv08_ban_locks_out_victim` | No BLOCK for the owner. Someone logged in as the owner who knows the device's name can still cost them one code per login for 24 hours |
-| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` | 2 clicks with Enter: ALLOW here, no block. Together with one jump of the cursor they still block (P-078) |
+| P-013 | People who use the keyboard get banned | closed (issue 42) | `test_p013_priv02_priv18_signals` on `6e9d7d0` | Clicks with Enter never block, also not together with a jump of the cursor: CHALLENGE, and ALLOW after one code. They can still cost that code |
 | PRIV-16 | Strangers keep analysts out of the dashboard | **harder** | `test_priv15_16_33_34_dashboard` | **This test still fails**: 429 from a new browser. 200 from one that logged in before |
 | PRIV-18 | An impossible mouse jump isn't noticed | closed | `test_p013_priv02_priv18_signals` | Score 1.0 |
 | PRIV-2 | Impossible travel can't be noticed | closed | `test_p013_priv02_priv18_signals`; `engine/tests/test_proof.py` for the travel | The last place is stored |
@@ -46,7 +48,7 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
+**Still open besides these**: a young model at the owner's own device (P-072), rare honest mouse lines that still count as a robot's (P-091), a mouse stroke over two batches (P-084),
 and starting sessions without a limit per second (until M2a). Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Getting in without being checked
@@ -234,6 +236,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Suggested fix**: ignore clicks made by the keyboard or a label, and never block on this rule alone.
 - **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `results/p013-checkbox-label-log.txt`, `p013-priv02-priv18.md`
 - **After the fix**: closed for the block. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. After the 2 clicks: CHALLENGE, no block and no strike; test unchanged. The clicks still count as a sign, also those on a label.
+- **After issue 42** (P-078): closed. Code `d9b745d`, run on `6e9d7d0`, `results/after-issue-42/`; `before/` is the same file on `ed50afc`. The owner with one jump of the cursor and 4 clicks with Enter: BLOCK before, now CHALLENGE, and ALLOW after one code. The owner along the edge of the screen, one of 40 points a pixel off: BLOCK before, now ALLOW. Control: a stranger's device that does either gets CHALLENGE, 6 of 6. *The price*: a robot that moves only level or upright isn't noticed by its mouse, and on the owner's proven device it can get an ALLOW (D-073).
 
 ### PRIV-16: strangers can keep analysts out of the dashboard
 - **What we did**: 3 wrong logins, then the analyst's correct one.

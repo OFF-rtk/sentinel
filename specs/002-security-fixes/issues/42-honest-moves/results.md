@@ -42,6 +42,10 @@ Counted as a robot, of 10 lines of 40 points each, `engine/tests/replay/honest_l
 
 In our recording of a person (`human_mouse_recording.csv`), 224 strokes are over 300 px. None is within 5 pixels of level or upright, and none ends within 10 pixels of its start.
 
+## The attack study
+The 8 files about the mouse, the signals and the takeover on an isolated copy of `6e9d7d0`: all pass (`attacks/security/results/after-issue-42/`). The takeover: stranger allowed 0 of 10, owner
+10 of 10. The two new tests failed on `ed50afc`, without this change. The other 13 files weren't run again; they don't touch these rules, except that some use the diagonal robot line, which still blocks.
+
 ## What it costs
 - A bot that jumps and clicks without movement gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict afterwards.
 - A bot that moves only level or upright (within 3 pixels) with uneven steps isn't noticed by its mouse. On an unknown device it never gets an ALLOW; on a known one it does, as did one with a slightly
