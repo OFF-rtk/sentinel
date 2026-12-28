@@ -91,6 +91,7 @@ class PartDown(unittest.TestCase):
         other = new_id("other")
         mine = start_session(other)
         askers = [(start_session(u), u) for u in (new_id("asker") for _ in range(waiting))]
+        time.sleep(1)  # an app may start 20 sessions in one second. These and the 20 below must not meet in the same one
         docker(*how, PG)
         slowest, stop = {}, threading.Event()
 

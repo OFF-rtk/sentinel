@@ -780,3 +780,50 @@ def test_a_crowd_that_waits_does_not_stop_the_others_for_long(client, relays, cr
     tries.clear()
     assert crowded(4, 503) < healthy + 1
     assert len(tries) <= 5, "one tries after each second, the others are told at once"
+
+
+# --- The moment a part is back (issue 62) -------------------------------------------------
+
+def back_after_a_failure(monkeypatch, slow_for):
+    """Postgres failed over a second ago and is back. The try of `slow_for` (an app, "" for the keys) takes 50 ms, so the others come during it."""
+    db, take, begun = state.audit_logger.db, Database._take, threading.Event()
+
+    def slow_take(self, app):
+        if app == slow_for and not begun.is_set():
+            begun.set()
+            time.sleep(0.05)
+        return take(self, app)
+
+    db.pause.failed()
+    db.pause._until = time.monotonic() - 0.01
+    monkeypatch.setattr(Database, "_take", slow_take)
+    return begun
+
+
+def test_the_reading_of_the_keys_does_not_cost_a_question_its_answer(client, monkeypatch):
+    """The copy of the keys is old, so it is read again beside this question, and that takes the one try after the failure."""
+    user = new_id("user")
+    known(user)
+    session = App(client, user).like_a_person()
+    keys_try = back_after_a_failure(monkeypatch, slow_for="")
+    find = state.audit_logger.find_blocks
+
+    def after_the_keys(*args, **kwargs):
+        assert keys_try.wait(5), "the keys were not read, so this shows nothing"
+        return find(*args, **kwargs)
+
+    monkeypatch.setattr(state.audit_logger, "find_blocks", after_the_keys)
+    monkeypatch.setattr(state.keys, "_read_at", time.monotonic() - state.keys.RENEWED - 1)
+    assert session.decision() == "ALLOW"
+
+
+def test_everybody_who_asks_at_once_after_an_outage_is_answered(client, crowd, monkeypatch):
+    sessions = []
+    for _ in range(10):
+        user = new_id("user")
+        known(user)
+        sessions.append(App(client, user).like_a_person())
+    back_after_a_failure(monkeypatch, slow_for="first")
+    replies = [q.result(20) for q in [crowd.submit(s.ask) for s in sessions]]
+    assert [r.status_code for r in replies] == [200] * 10
+    assert [r.json()["decision"] for r in replies] == ["ALLOW"] * 10
