@@ -156,13 +156,17 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
       add("script", { src: `${other}/a.js` });
       add("link", { rel: "stylesheet", href: `${other}/a.css` });
       add("iframe", { src: `${other}/a` });
+      add("object", { data: `${other}/a` });
+      add("base", { href: `${other}/` });
       add("style", {}, `@font-face { font-family: other; src: url(${other}/a.woff2) } body { font-family: other }`);
       fetch(`${other}/a.json`).catch(() => {});
       add("script", {}, "window.ranInline = true");
       document.body.insertAdjacentHTML("beforeend", '<img src="/none.png" onerror="window.ranInline = true">');
+      document.body.insertAdjacentHTML("beforeend", `<form action="${other}/a" method="post"><button id="led-away"></button></form>`);
+      document.getElementById("led-away")!.click();
     });
     await expect.poll(() => new Set(problems.map((p) => p.split(" ")[1])), { timeout: 10_000 })
-      .toEqual(new Set(["img-src", "script-src-elem", "style-src-elem", "frame-src", "font-src", "connect-src", "script-src-attr"]));
+      .toEqual(new Set(["img-src", "script-src-elem", "style-src-elem", "frame-src", "font-src", "connect-src", "script-src-attr", "object-src", "base-uri", "form-action"]));
     expect(await page.evaluate(() => (window as unknown as { ranInline?: boolean }).ranInline)).toBeUndefined();
     await page.close();
   });

@@ -185,8 +185,9 @@ No page asks another website for anything, and the browser would refuse it (issu
 | Styles | Our own files, and styles inside the page: the globe, the graph and the animations write some. A style can't run anything |
 | Pictures, fonts, data, frames | Our own address only |
 
-- `next.config.ts` sends the rule for every path, without a number. For pages `proxy.ts` sends it with one, in its place. So a path that `proxy.ts` doesn't see is stricter, never looser.
+- `next.config.ts` sends the rule for every path, without a number. Only Next.js's own redirects, such as `/login/` to `/login`, and its bare error for a `TRACE` request come without it; they show no page. For pages `proxy.ts` sends it with one, in its place. So a path that `proxy.ts` doesn't see is stricter, never looser.
 - **What the number costs**: every page is made for its visit, `/login` and `/invitation` too, which used to be made while building. On the laptop, half of 200 requests for `/login` were answered within 15 ms instead of 7 (D-129).
+- **What the rule doesn't stop**: if somebody got HTML into a page, a style in it could hide the form and show other text, and a `<meta http-equiv="refresh">` could lead the page to another address. We know of no way to get HTML into a page today: React shows every value as text. The rule is the second line, not the first.
 - The fonts come from Google while the dashboard is built, and are our own files from then on.
 - With `next dev`, scripts may also build code from texts (`unsafe-eval`), which Next.js needs to show errors.
 

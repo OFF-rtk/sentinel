@@ -16,6 +16,9 @@ test("every path has the rule, also those that proxy.ts never sees", async () =>
   expect(rule["default-src"]).toEqual(["'self'"]);
   expect(rule["script-src"]).toEqual(["'self'"]);
   expect(rule["frame-ancestors"]).toEqual(["'none'"]);
+  expect(rule["object-src"]).toEqual(["'none'"]);
+  expect(rule["base-uri"]).toEqual(["'none'"]); // default-src doesn't stand in for this one and the next
+  expect(rule["form-action"]).toEqual(["'self'"]);
   expect(JSON.stringify(rule)).not.toMatch(/https?:|\*|unsafe-eval/);
 });
 
