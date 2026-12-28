@@ -63,7 +63,7 @@ def proven(client, user, device="laptop"):
 
 def learned(user):
     """Windows in the typing model and in the identity model."""
-    return tuple(state.orchestrator.model_store.get_sample_count(user, kind) for kind in (ModelType.HST, ModelType.IDENTITY))
+    return tuple(state.orchestrator.model_store.models_of(user).count(kind) for kind in (ModelType.HST, ModelType.IDENTITY))
 
 
 def known_devices(user):

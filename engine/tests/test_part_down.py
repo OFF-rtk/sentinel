@@ -226,8 +226,8 @@ def query(sql, kind=None):
 READS = {
     "the session": redis_read(b":SESSION:"), "the typing": redis_read(b"KEYBOARD_STATE:"), "the mouse": redis_read(b"MOUSE_STATE:"),
     "the last place": redis_read(b"LAST_PLACE:"), "a kept answer": redis_read(b"EVAL_DEDUP:"),
-    "the known devices": query(repository.SELECT_DEVICES), "how much was learned": query(model_store.SELECT_COUNT),
-    "the identity model": query(model_store.SELECT_MODEL, ModelType.IDENTITY),
+    "the known devices": query(repository.SELECT_DEVICES),
+    "the models, and how much was learned": query(model_store.SELECT_MODELS),  # one read since issue 55
 }
 
 
@@ -252,7 +252,7 @@ def test_learning_that_fails_changes_no_answer_and_no_model(client, owner, model
     user = trained(client, visits=1)
     session = App(client, user).send("keyboard", typing(100, seed=3)).send("mouse", moves())  # too few windows to need the identity model
     before, models = len(records(owner, user)), learned(user)
-    with failing("postgres", at=1, on=True, only=query(model_store.SELECT_MODEL, model)[1]) as count:
+    with failing("postgres", at=1, on=True, only=query(model_store.UPDATE_MODEL, model)[1]) as count:
         reply = session.ask(session.question(eval_id=new_id("eval")))
     assert count.failed and reply.json()["decision"] == "ALLOW"
     assert [r[1] for r in records(owner, user)[before:]] == ["ALLOW"]

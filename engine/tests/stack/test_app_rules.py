@@ -11,11 +11,11 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from persistence import audit_logger, model_store, reports, repository
+from persistence import audit_logger, deletion, model_store, reports, repository
 from persistence.apps import App, serving
 from persistence.database import Database
 
-HIDDEN = {"engine.user_behavior_models_before_proof"}  # no service may read it at all
+HIDDEN = {"engine.user_behavior_models_before_proof", "engine.deletions"}  # no service may read it at all
 WITHOUT_AN_APP = {"auditor.documents"}  # Sentinel's own policies
 NOW = datetime.now(timezone.utc)
 
@@ -48,7 +48,7 @@ def two(owner):
         owner.execute("INSERT INTO auditor.agent_traces (app, event_id, agent_role, status) VALUES (%s, %s, 'JUDGE', 'COMPLETED')", (name, event))
     yield names
     for table in ("engine.blocks", "engine.audit_logs", "engine.user_context", "engine.user_behavior_models", "engine.user_behavior_models_before_proof",
-                  "auditor.review_queue", "auditor.reviews", "auditor.agent_traces", "engine.outcomes", "engine.app_settings", "engine.app_keys", "engine.apps"):
+                  "auditor.review_queue", "auditor.reviews", "auditor.agent_traces", "engine.outcomes", "engine.deletions", "engine.app_settings", "engine.app_keys", "engine.apps"):
         owner.execute(f"DELETE FROM {table} WHERE app = ANY(%s)", (names,))
 
 
@@ -65,7 +65,7 @@ def test_every_table_names_its_app_and_has_the_rule(owner):
         SELECT n.nspname || '.' || c.relname, c.relrowsecurity,
             EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'app' AND a.attnotnull AND NOT a.atthasdef)
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname IN ('engine', 'auditor')""").fetchall()
-    assert len(found) == 13
+    assert len(found) == 14
     assert {table for table, rule, app in found if not (rule and app)} == WITHOUT_AN_APP
 
 
@@ -73,12 +73,12 @@ def test_every_table_names_its_app_and_has_the_rule(owner):
 
 P = {"user_id": "anna", "device_id": "laptop", "session_id": "session", "model_type": "keyboard_hst", "most": 20}
 READS = {
-    "devices": (repository.SELECT_DEVICES, {}), "read model": (model_store.SELECT_MODEL, {}), "count": (model_store.SELECT_COUNT, {}),
+    "devices": (repository.SELECT_DEVICES, {}), "read model": (model_store.SELECT_MODEL, {}), "both models": (model_store.SELECT_MODELS, {}),
     "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24), "any_user": True}),
     "earlier report": (reports.SELECT_REPORT, {"report": "1"}),
 }
 USED = {"settings_number": 1, "typing_model_version": None}
-MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None}
+MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None, "signature": "", "replace": True}
 WRITES = {
     "device": (repository.SAVE_DEVICE, {"device_id": "phone"}), "new model": (model_store.INSERT_MODEL, MODEL),
     "model": (model_store.UPDATE_MODEL, {**MODEL, "expected_version": 1}), "delete model": (model_store.DELETE_MODEL, {}),
@@ -87,6 +87,7 @@ WRITES = {
     "try during a block": (audit_logger.INSERT_BLOCKED_TRY, {"payload": {}, **USED, "now": NOW, "answered_before": NOW}),
     "proof": (reports.INSERT_PROOF, {"report": "3", "fingerprint": "00", "outcome": "proof_passed", "device_id": "tablet", "damaged": ["hst"], **dict.fromkeys(
         ("user", "session", "reference", "action", "proof", "did"))}),
+    "delete a user": (deletion.DELETE_USER, {}),
     "report": (reports.INSERT_REPORT, {"report": "2", "fingerprint": "00", "outcome": "login_failed", **dict.fromkeys(
         ("user", "session", "reference", "action", "proof", "did"))}),
 }
@@ -99,7 +100,7 @@ def engine(database):
 
 def test_every_statement_of_the_engine_is_tried():
     """A statement that comes later is not forgotten: all of them are tried below."""
-    written = {value for module in (repository, model_store, audit_logger, reports) for name, value in vars(module).items()
+    written = {value for module in (repository, model_store, audit_logger, reports, deletion) for name, value in vars(module).items()
                if isinstance(value, str) and name.split("_")[0] in ("SELECT", "INSERT", "UPDATE", "DELETE", "SAVE")}
     assert written == {sql for sql, _ in (READS | WRITES).values()}
     assert all("app = %(app)s" in sql or "%(app)s" in sql for sql in written)  # the first check

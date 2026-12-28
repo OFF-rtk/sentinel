@@ -62,6 +62,22 @@ test("a case that waits for a person says so, with the reason", async () => {
   expect(text()).not.toContain("The AI saw"); // it recommended nothing
 });
 
+test("a record that nobody reviewed says so, and that nothing was cleared", async () => {
+  const review = { outcome: "NOT_REVIEWED", recommendation: null, reason: "Too many records of this user waited. They are one case: evt_9" };
+  await openCase(() => Response.json({ log: strange, traces: [], review }));
+  expect(text()).toContain("Nobody reviewed this record, and it was not cleared.");
+  expect(text()).toContain("They are one case: evt_9");
+  await act(async () => root.render(<LogFeed logs={[{ ...strange, review: { outcome: "NOT_REVIEWED", recommendation: null } }]} waiting={false} onWaiting={() => {}} />));
+  expect(text()).toContain("NOT REVIEWED");
+});
+
+test("a record of a deleted user can be opened and shows what is left", async () => {
+  const payload = { actor: { user_id: "deleted_0a1b", role: "customer" }, action_context: { action_type: "withdraw" },
+    sentinel_analysis: { decision: "BLOCK", risk_score: 1, anomaly_vectors: ["mouse_jump"] } };
+  await openCase(() => Response.json({ log: { ...strange, payload }, traces, review: null }));
+  expect(text()).toContain("deleted_0a1b");
+});
+
 test("a recommendation is shown as one, and not as something that was done", async () => {
   await openCase(() => Response.json({ log: strange, traces, review: { outcome: "RECOMMENDED", recommendation: "ALLOW", reason: "fine" } }));
   expect(text()).toContain("The AI recommends ALLOW");
