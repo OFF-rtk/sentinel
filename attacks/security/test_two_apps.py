@@ -92,6 +92,7 @@ class TwoApps(unittest.TestCase):
             s = socket.create_connection((address.hostname, address.port), timeout=30)
             s.sendall(f"POST /sessions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{{".encode())
             halves.append(s)
+            self.addCleanup(s.close)
         time.sleep(1)
         at = time.time()
         login = post("/sessions", {"user_id": "u", "device_id": "x"}, key, timeout=20).status_code
