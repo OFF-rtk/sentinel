@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from main import state
-from tests.test_bad_input import BROKEN, LONE, LONG, NUL, changed, stored
+from tests.test_bad_input import BROKEN, LONE, LONG, NUL, changed, empty_redis, stored  # noqa: F401 (a fixture for each test here)
 from tests.v1.helpers import ANNA, BOB, Shop, Visit, at, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]

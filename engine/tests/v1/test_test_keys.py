@@ -7,7 +7,7 @@ import pytest
 
 from main import state
 from tests.test_app_keys import requests_of
-from tests.test_bad_input import stored
+from tests.test_bad_input import empty_redis, stored  # noqa: F401 (a fixture for each test here)
 from tests.v1.helpers import ANNA, BROWSER, Visit, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]

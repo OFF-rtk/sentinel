@@ -7,18 +7,16 @@ big action gets milder (P-108). What was typed is compared and forgotten.
 
 import json
 import logging
-import os
 import time
 import uuid
 
 import psycopg
 import pytest
-import redis
 
 from conftest import REPO
 from core.sentences import COUNTS_FOR, FASTEST, SENTENCES, TRIES
 from main import state
-from tests.test_bad_input import stored as everything_stored
+from tests.test_bad_input import empty_redis, stored as everything_stored  # noqa: F401 (a fixture for each test here)
 from tests.v1.helpers import ANNA, BOB, SETTINGS, Shop, Visit, action, at, word
 from tests.v1.test_full_allow import EVIDENCE, LONDON, NEW_YORK, assert_not_milder, from_place, map_of_places, on_a_new_device, silent, stored, strange_typing, strict_device, twin  # noqa: F401 (a fixture)
 
@@ -26,12 +24,6 @@ pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
 HARMLESS = {**action("relaxed", "go_on", ("code", "email", "passkey")), "sentence": True}
 WITH_IT = {"actions": {**SETTINGS["actions"], "language": HARMLESS, "theme": HARMLESS}}
-
-
-@pytest.fixture(autouse=True)
-def empty_redis(local_stack):
-    """One test reads all of Redis, so nothing of an earlier test may expire in between."""
-    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
 
 
 @pytest.fixture
@@ -303,15 +295,26 @@ def test_after_a_sentence_a_withdrawal_still_needs_a_code(shop):
 @pytest.mark.parametrize("name", [
     "Refund", "refund order", "send funds", "Send-Funds", "cash out", "CashOut", "cash_out", "add beneficiary", "Add-Beneficiary", "change card", "wallet address",
     "sign in", "Sign-In", "sign_on", "log on", "two factor", "turn off 2FA", "recovery phone", "close account", "delete account", "change I B A N", "e_mail", "pass word",
-    "with-draw", "new api key", "buy credit", "reset PIN code", "change phone number", "crypto out", "change address", "add authenticator", "gift voucher",
+    "with-draw", "new api key", "buy credit", "reset PIN code", "change phone number", "crypto out", "change address", "add authenticator", "gift voucher", "repay loan", "pre-pay",
 ])
 def test_the_settings_know_such_names_in_every_spelling(shop, name):
     with pytest.raises(psycopg.Error, match="sentence"):
         shop.use({"actions": {name: HARMLESS}})
 
 
+@pytest.mark.parametrize("name, word", [("change pin", "pin"), ("Log-On page", "logon"), ("send OTP", "otp"), ("changePassword", "password"), ("changepassword", "password"),
+                                        ("PassWord", "password"), ("cash_out", "cash"), ("e-mail", "email"), ("close my card", "card"), ("i b a n", "iban")])
+def test_the_refusal_names_the_word(shop, name, word):
+    """So whoever reads it knows what to change."""
+    with pytest.raises(psycopg.Error, match=f'"{name}".* "{word}" in it.*another name'):
+        shop.use({"actions": {name: HARMLESS}})
+
+
 @pytest.mark.parametrize("name", ["change language", "theme", "discard draft", "design interface", "assign inbox", "profile picture", "time zone", "sort order", "mute notifications",
-                                  "newsletter", "shopping list", "display name", "opinion", "spin the wheel"])
+                                  "newsletter", "shopping list", "display name", "opinion", "spin the wheel",
+                                  # words that are only there when the spaces are taken out, or inside of another word (review of PR 65)
+                                  "change logo name", "do not push", "print footprint", "compass widget", "confirm family", "mute microphone", "mini banner", "blog index",
+                                  "sign input", "wildcard search", "fundamentals", "ChangeLogoName"])
 def test_the_settings_take_harmless_names(shop, name):
     assert shop.use({"actions": {name: HARMLESS}})
 

@@ -302,6 +302,77 @@ describe.each(BROWSERS)("the box in %s", (name) => {
     }
   });
 
+  describe("somebody who has moved on to another field", () => {
+    const at = (id: string) => page.$eval(id, (e) => (e as HTMLInputElement).value);
+    const wrong = json(200, { passed: false, tries_left: 4 });
+    beforeEach(async () => {
+      await page.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<input id="secret" type="password"><button id="ask" type="button">Change</button>'); });
+    });
+
+    it.each([["wrong", wrong], ["no answer", refuse(503, "not_kept")], ["no try left", json(200, { passed: false, tries_left: 0 })], ["passed", json(200, { passed: true, tries_left: 4 })]])(
+      "keeps the keyboard when the answer comes late: %s", async (what, reply) => {
+        sentinel.replies.sentence = what === "no answer" ? [later(300, reply), later(300, reply)] : later(400, reply);
+        await page.type(field, "x");
+        await page.keyboard.press("Enter");
+        await page.focus("#secret");
+        await page.keyboard.type("hunter2", { delay: 150 });
+        expect(await at("#secret")).toBe("hunter2");
+        if (await page.$(field)) expect(await at(field)).toBe("x");
+        else expect(await result()).toBe(what === "passed");
+      });
+
+    it("keeps it also when the box opens late", async () => {
+      for (const where of ["#secret", "#open", "#frame"]) {
+        await page.evaluate((s) => {
+          document.querySelector("#place")!.replaceChildren();
+          if (!document.querySelector("#open")) {
+            document.body.insertAdjacentHTML("beforeend", '<div id="open"></div><iframe id="frame" srcdoc="<input>"></iframe>');
+            document.querySelector("#open")!.attachShadow({ mode: "open" }).innerHTML = "<input type=password>";
+          }
+          setTimeout(() => (window as any).show(s), 300);
+        }, SENTENCE);
+        await page.evaluate((w) => { const e = document.querySelector<HTMLElement>(w)!; (e.shadowRoot?.querySelector("input") ?? e).focus(); }, where);
+        await page.waitForSelector(field);
+        expect(await page.evaluate(() => "#" + document.activeElement!.id)).toBe(where);
+      }
+    });
+
+    it("the box takes it from the button that asked", async () => {
+      await page.evaluate((s) => { document.querySelector<HTMLElement>("#ask")!.focus(); (window as any).show(s); }, SENTENCE);
+      expect(await focused()).toContain('<input type="text"');
+    });
+
+    it("and stays on \"I can't type this\" for somebody who is there", async () => {
+      sentinel.replies.sentence = later(200, wrong);
+      await page.type(field, "x");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await says("not the whole sentence");
+      expect(await page.evaluate(() => document.activeElement!.textContent)).toBe("I can't type this");
+    });
+
+    it.each(["can't", "passed"])("Enter held down presses nothing after the box is gone: %s", async (way) => {
+      await page.evaluate((s) => {
+        const ask = document.querySelector<HTMLElement>("#ask")!;
+        (window as any).clicks = 0;
+        ask.addEventListener("click", () => { (window as any).clicks++; });
+        ask.focus();
+        (window as any).show(s);
+      }, SENTENCE);
+      await page.type(field, "x");
+      if (way === "can't") await page.focus("#place button:last-of-type");
+      await page.keyboard.down("Enter");
+      await page.waitForFunction("!document.querySelector('#place input')", { timeout: 5000 });
+      for (let i = 0; i < 3; i++) await page.keyboard.down("Enter"); // the keyboard repeats it
+      expect(await page.evaluate("window.result")).toBeUndefined(); // the app goes on when the key is up, else the repeats land in its own form
+      await page.keyboard.up("Enter");
+      expect(await result()).toBe(way === "passed");
+      expect(await page.evaluate("window.clicks")).toBe(0);
+      expect(await focused()).toContain('id="ask"');
+    });
+  });
+
   it("a key that goes down outside and up in the box is one whole press, and holding Enter sends nothing", async () => {
     await page.evaluate((s) => {
       document.querySelector("#place")!.replaceChildren();
