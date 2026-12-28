@@ -37,6 +37,7 @@ and not being the first one of an account (D-066).
   stroke is not forgotten.
 - **For the whole session** it answers what comes from the device itself and would only ask again and again: clicks without movement
   (touch, the Enter key), typing that can't be read, and no input at all. It also answers that the device is strict.
+  A BLOCK ends the proof: if the app keeps the session after the hour, it needs a new code.
 - **From then on** the device is known. Later sessions there need no proof.
 
 ### What is missing asks for proof

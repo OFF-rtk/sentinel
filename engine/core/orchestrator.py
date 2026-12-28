@@ -675,6 +675,7 @@ class SentinelOrchestrator:
             session.strikes += 2
             session.consecutive_allows = 0
             session.trust_score = 0  # Always reset trust on block
+            session.proven_at = 0.0  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
         elif decision == SentinelDecision.CHALLENGE:
             session.consecutive_allows = 0
         else:

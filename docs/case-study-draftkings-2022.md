@@ -122,6 +122,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-28 | Issue 21: only the app's backend may ask, in sessions it starts for one user and device. The thief of the case is logged in to the app, so this alone doesn't stop them: the takeover test still fails until issue 23. |
 | 2026-12-28 | Issue 22: a thief who gets blocked no longer locks the owner out of the account (`attacks/security/results/after-issue-22/`, run on `ea6c8c0`). The block stops the thief's session for an hour; a new session on the same device is asked for more proof. |
 | 2026-12-28 | Issue 23: the takeover is closed for a stranger on their own device: 0 of 10 test accounts instead of 10 (`attacks/security/results/after-issue-23/`). The stranger is asked for the app's second proof, and their typing is no longer learned. |
+| 2026-12-28 | Issue 25, the last of M1: the whole attack study again, on `e2ae2f3` (`attacks/security/RESULT.md`, "After the fixes"). The logged-in stranger is accepted on 0 of 10 test accounts, before 10 of 10; the owner on 10 of 10. Stopping, freezing or filling Redis or Postgres gives nobody an ALLOW. Not a rate for real people. |
 
 ---
 
