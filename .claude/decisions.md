@@ -718,7 +718,7 @@ developer), **Open** (not decided).
   owner's own place locks them out just the same). *The price*: a far-away stranger with a copied number who clicks without movement gets CHALLENGE, no BLOCK.
 - **On a strict device, one code is enough for a login.** *Chosen for the developer by the coordinator, 2026-12-28; the developer has to confirm it*, because they want one code, typed
   once. Before: a code every 5 minutes, 10 an hour, for 24 hours. The device stays strict for every other login. *The price*: whoever takes over that login after the code is
-  no longer asked every 5 minutes, but judged as on any known device; and a login proven before the block isn't asked at all. *Rejected*: lifting strict for the whole
+  no longer asked every 5 minutes, but judged as on any known device; and a login proven before someone else's block isn't asked at all. A block of the login itself ends its proof. *Rejected*: lifting strict for the whole
   device after a code (the owner's code would let the stranger in too).
 - **For the developer to choose: may a jump and clicks without movement still block together?** They are the last pair, and a person can cause both (P-078). *The other way*: they only ask
   for proof. The bot that does it then gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict. The agent recommends that way. The same question, for M3: a cursor pushed

@@ -369,13 +369,15 @@ def test_the_limit_holds_for_sessions_in_use_for_a_long_time(client):
 
 # --- An answer that nobody got leaves nothing behind (review of PR 41) -------------------------
 
-@pytest.mark.parametrize("wanted", ["ALLOW", "CHALLENGE", "BLOCK"])
-def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted):
+@pytest.mark.parametrize("wanted, is_proven", [("ALLOW", False), ("CHALLENGE", False), ("BLOCK", False), ("BLOCK", True)])
+def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted, is_proven):
     """Reading works, saving the record doesn't, as with a full disk. Asking again added a strike each time, until the owner was blocked."""
     user = trained(client) if wanted == "CHALLENGE" else new_id("user")
     if wanted == "ALLOW":
         known(user)
     session = App(client, user, "new-laptop" if wanted == "CHALLENGE" else "laptop")
+    if is_proven:
+        assert prove(session).status_code == 204
     if wanted == "BLOCK":
         session.send("mouse", line())
     elif wanted == "ALLOW":
@@ -397,6 +399,7 @@ def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted):
     assert not blocks(owner, user)
     assert session.decision(body) == wanted
     assert session.strikes() == {"ALLOW": 0, "CHALLENGE": 0, "BLOCK": 2}[wanted]  # as after one question
+    assert state.repo.get_session(session.id).proven_at == 0  # the block ends the proof, a block that nobody got does not
 
 
 # --- A damaged model (review of PR 41) ----------------------------------------------------------

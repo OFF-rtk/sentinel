@@ -24,9 +24,9 @@
 - [x] T011 A limit on the sessions of a user that locks nobody out
 
 ## Phase 5: Records and checks
-- [ ] T012 The attack tests before and after; the whole study once on the last commit; all 33 holes in `attacks/security/RESULT.md`
+- [x] T012 The attack tests before and after; the whole study once on the last commit; all 33 holes in `attacks/security/RESULT.md`
 - [x] T013 Docs, problems from P-081, decision D-068
-- [ ] T014 Engine tests in one run, types, lint, method tests
+- [x] T014 Engine tests in one run, types, lint, method tests
 
 ## Coverage
 
