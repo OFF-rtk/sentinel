@@ -11,7 +11,7 @@
 - [x] T003 Each decision and problem number once: `engine/tests/stack/test_numbers.py`
 - [x] T004 The screens show and keep the setting `sentence`: `auditor/dashboard/tests/admin.test.ts`. They needed no change (D-116)
 - [x] T005 All migrations in order on an empty database (every suite) and on one from `main` with data: `engine/tests/test_update.py`
-- [ ] T006 All suites, each once in one run
+- [x] T006 All suites, each once in one run: engine 1444 (89% covered), SDK 314 and 27 with the real engine, dashboard 256 and 25 in two browsers, auditor 378, its measuring tool 278 and 2 with the real embedding model, method 642; lint and types clean
 
 ### How each conflict was solved
 No conflict was in code. All were text or lists that both sides had extended at the same place.
