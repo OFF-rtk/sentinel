@@ -16,6 +16,8 @@ const ERRORS: Record<string, string> = {
     judged_before: "Somebody else judged this case before you. The first verdict stays.",
     over: "This block has no effect any more, so there is nothing to lift.",
 };
+/** As in ../apps/useSend.ts: Postgres may have saved it although its answer got lost. */
+const UNKNOWN = "Maybe it was saved: look at this case again before you repeat it.";
 const BUTTON = "px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-default";
 const GREEN = `${BUTTON} bg-green-600 hover:bg-green-500 text-white`;
 const GREY = `${BUTTON} bg-zinc-800 hover:bg-zinc-700 text-zinc-200`;
@@ -42,12 +44,13 @@ export default function PersonStrip({ url, ofCase, verdict, block, looks, onDone
                 body: JSON.stringify(open === "lift" ? { reason } : { verdict: open, reason }),
             });
             if (answer.ok) return choose(null);
+            if (answer.status >= 500) return setError(`The server had a problem. ${UNKNOWN}`);
             const { error } = await answer.json().catch(() => ({}));
             if (answer.status === 409) choose(null); // there is nothing left to send
             setError(answer.status === 401 ? "Your login has ended. Nothing was saved. Log in again."
                 : ERRORS[error] ?? "That didn't work. Nothing was saved.");
         } catch {
-            setError("The server didn't answer. Maybe nothing was saved: look here again before you repeat it.");
+            setError(`The server didn't answer. ${UNKNOWN}`);
         } finally {
             setSending(false);
             onDone();
