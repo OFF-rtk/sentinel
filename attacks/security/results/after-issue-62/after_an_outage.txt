@@ -33,3 +33,7 @@ Issue 62: what happens in the moment Postgres is back. One laptop, one copy, 202
    A first run with 4 stops of exactly 3.2 s showed 0.44 before and 1.68 after (medians). With ten different lengths that was gone.
 
 5. test_others_go_on_while_20_questions_wait, started 0.03 s before a new second: 429 before its correction, OK after. The engine had no part in it.
+
+6. engine/tests/test_part_down.py::test_a_postgres_that_hangs_ends_in_a_503, which failed once on GitHub (branch 56-sdk, b56bcce) and once in the review of PR 53.
+   The copy of the keys was made 27 or 5 seconds old at its start, so it is over or under 30 when Postgres is back:
+   before, 27 s: 4 of 4 failed;   before, 5 s: 3 of 3 passed;   after, 27 s: 10 of 10 passed

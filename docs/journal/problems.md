@@ -335,6 +335,7 @@ Entry format:
 - **What we saw**: the attack file failed in most runs, always in the setup of the test after an outage. It never let anybody in.
 - **Cause**: after a failure one request tries Postgres and all others are refused until it is done. That try works within about 10 milliseconds, but whoever came in between already had a 503. A log line for each try showed who took it: the reading of the app keys, which starts beside a
   question once their copy is 30 seconds old. The question came 2 milliseconds after it.
+- **The same fault failed a check on GitHub**: `test_a_postgres_that_hangs_ends_in_a_503`, once on the branch of issue 56. With the copy of the keys made old on purpose it fails 4 of 4 times without the fix and passes 10 of 10 with it.
 - **The guess was right, and too small**: with a young copy of the keys, 10 users who asked at the same moment after an outage got one answer and nine 503s.
 - **Fix**: whoever comes during the one try waits for its result, at most in its first 0.25 seconds (D-112).
 - **Lesson**: when the suspect is confirmed, look for others who can do the same. A fix for the keys alone would have made the test pass and left the fault.
