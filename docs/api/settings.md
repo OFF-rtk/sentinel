@@ -18,7 +18,7 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 |---|---|---|
 | The name | Letters, digits, spaces, `_` and `-`, at most 60, starting with a letter | `login` is always the login: before it, it is the only action, after it, it can't be asked. No other name may look like it, and no two may differ only in capitals, spaces, `_` or `-` |
 | `strictness` | `strict`, `normal`, `relaxed` | From which risk Sentinel asks for a proof. It never changes who is blocked, and a new device always needs a proof |
-| `without_answer` | `ask_for_proof`, `hold`, `go_on` | What **your server** does when Sentinel is away, slow or gives an error. Sentinel only keeps it. `go_on` means that an outage lets everybody through |
+| `without_answer` | `ask_for_proof`, `hold`, `go_on` | What **your server** does when Sentinel is away, slow or gives an error. Sentinel only keeps it. `go_on` means that an outage lets everybody through. The [ready-made code](../../sdk/README.md) holds such an action when Sentinel *refuses* the question (4xx) |
 | `proofs` | `code`, `email`, `passkey`; at least one | Which of your second proofs count for this action. A thief often has the mailbox too, so leave `email` out where money moves. See below |
 
 **A weak proof opens only what takes it.** Only a proof that every action of the app takes makes a device known. With `email` allowed for `change language` alone, somebody who passed it can change the
