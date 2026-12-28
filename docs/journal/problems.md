@@ -25,6 +25,7 @@ Entry format:
 - **What we saw**: 37 cases have a device whose number says "new", and none of them has the sign `unknown_device`, which the engine writes for each since issue 23. 6 of the 37 are allowed; the engine
   allows a new device only after a proof, and then its clicks and risk differ. 5 cases have `infra_mismatch`, which the engine no longer writes. No case has any of the 9 words of P-096. A comment in
   `genuine-new-device.yaml` still says that a new device gets no sign.
+  And no blocked case has the reason that the auditor now asks the database for (P-098).
 - **Cause**: cases and engine were written side by side, and the cases follow the engine before M1.
 - **What follows**: a measurement on them says how a review judges older records. New cases should be made from records of the engine as it is.
 - **Lesson**: cases that copy a format by hand need a check against what the real program writes.
