@@ -31,7 +31,8 @@ async function textOf(request: Request): Promise<string | null> {
 
 async function bodyOf(request: Request): Promise<Body | Response> {
   const text = await textOf(request);
-  if (text === null) return refuse("too_large", 422);
+  // The rest of the body stays unread, so the connection must end: the browser's next request on it would get no answer
+  if (text === null) return Response.json({ error: "too_large" }, { status: 422, headers: { ...NO_STORE, Connection: "close" } });
   const body = fromText(text);
   return body !== null && typeof body === "object" ? body as Body : {};
 }

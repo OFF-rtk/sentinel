@@ -15,6 +15,8 @@ Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the 
 Compared with issue 52's run, no answer of the engine changed. New are the 5 tests about lifts, and a line on the case page about the block.
 After that run the review of PR 64 changed when an old proof counts and what a late lift forgets (P-112, P-113). On `5f6027c`, with those fixes, the 13 files about lifts, blocks, proof, `/v1`, two apps and outages ran again: 70 of 71 tests pass, outputs in
 `results/after-issue-54/after-review/`. The one that fails got the 503 described above in its setup, right after the file that takes Postgres down. The other 12 files were not run again on it.
+After the second review, on `2d1a49b`, where every report is noted when it comes, 11 files about lifts, blocks, proof, `/v1`, two apps and outages ran again: 57 of 58 tests pass, outputs in `results/after-issue-54/after-second-review/`. The one is a 503 in a test's setup in the file that takes
+Postgres down; `test_part_down` passed whole this time.
 
 **The whole run before it** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
 Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.

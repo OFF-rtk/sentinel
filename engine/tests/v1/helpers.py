@@ -145,6 +145,10 @@ class Visit:
     def state(self):
         return json.loads(state.repo.client.get(f"{self.shop.name}:SESSION:{self.id}"))
 
+    def notes(self):
+        """The reports of this session that came and are not settled."""
+        return state.repo.client.hgetall(f"{self.shop.name}:FIRST_TRIES:{self.id}")
+
 
 def word(reply):
     """The error's fixed word, after a look at its form."""

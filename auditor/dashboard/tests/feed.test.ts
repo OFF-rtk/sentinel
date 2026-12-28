@@ -11,6 +11,7 @@ const investigation = (id: string, cookie: string) =>
   getCase(request(`/api/logs/${id}`, cookie), { params: Promise.resolve({ id }) });
 
 beforeAll(async () => {
+  await owner.query("TRUNCATE engine.audit_logs, engine.blocks, auditor.review_queue, auditor.reviews, auditor.agent_traces"); // other files leave newer records, and the order of the files changes
   admin = await login("admin2@example.com", await analyst("admin2@example.com", "admin"));
   viewer = await login("viewer@example.com", await analyst("viewer@example.com", "viewer"));
   for (let i = 10; i < 40; i++) await addRecord(`evt_${i}`, `2026-01-01T00:00:${i}Z`);

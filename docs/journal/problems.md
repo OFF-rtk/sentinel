@@ -141,7 +141,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
+- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
   Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
@@ -371,6 +371,7 @@ Entry format:
 - **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
 - **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
 - **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
+- **Found by the second review, in the fix itself**: after "too large" the rest of the body stayed unread on an open connection, and the browser's next request on it could wait for ever. That answer now closes the connection.
 - **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
 
 ## P-126: Of two people who change an app's settings, the second undid the first without a word
@@ -390,7 +391,11 @@ Entry format:
 - **The first fix was not enough** (found by the reviewer of PR 64): the note was written only when the change itself failed. With Postgres away from the start (503), or a report during the block (409), there was none, and after the lift the old code opened an unproven phone.
   Now every error of a proof report leaves the note. It also says whether a change was taken back: else a repeat that fails would renew a proof that had already counted. Shown by `test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift` and
   `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
-- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And a fix for "it fails" has to look at every place where it can fail, not at the one that was seen.
+- **The second fix was not enough either** (found by the second review of PR 64): the note lasted 30 minutes and a block can be lifted for 24 hours; and a 429, which a stranger can cause with many wrong logins, left none. Now every report is noted when it comes and not when it fails, for as long as the session
+  lasts. `test_a_proof_stays_ended_wherever_its_first_report_failed` lets every call to Redis and Postgres fail in turn, in three ways.
+- **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
+  (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
 
 ## P-113: What a robot did after a late lift was forgotten once
 - **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
