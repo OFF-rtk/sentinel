@@ -86,7 +86,7 @@ def test_more_than_one_round_of_old_records(owner, app):
     for _ in range(3):
         fill(owner, app[0], 100, "u-many")
     rounds = 0
-    while owner.execute("SELECT engine.remove_old_data(1)").fetchone()[0]:
+    while owner.execute("SELECT engine.remove_old_data('expired', 1, 1)").fetchone()[0]:
         rounds += 1
         assert rounds < 100
     assert rounds > 3 and left(owner, app[0]) == {}
@@ -105,20 +105,20 @@ def test_a_record_whose_case_is_missing_a_part_goes_too(owner, app):
 def test_only_one_runs_at_a_time(database, owner, app):
     fill(owner, app[0], 100)
     with psycopg.connect(database["owner"]) as first:
-        assert first.execute("SELECT engine.remove_old_data(1)").fetchone()[0] > 0
-        assert owner.execute("SELECT engine.remove_old_data(1)").fetchone() == (None,)  # not 0: that would mean that nothing is left
+        assert first.execute("SELECT engine.remove_old_data('expired', 1, 1)").fetchone()[0] > 0
+        assert owner.execute("SELECT engine.remove_old_data('expired', 1, 1)").fetchone() == (None,)  # not 0: that would mean that nothing is left
         first.rollback()
     work(owner)
     assert left(owner, app[0]) == {}
 
 
 def test_the_engine_may_call_it_and_nobody_else(database):
-    for call in ("engine.remove_old_data(1)", "engine.forget_user('first', 'x')"):
+    for call in ("engine.remove_old_data('expired', 1, 1)", "engine.forget_user('first', 'x')"):
         for service in ("auditor", "dashboard"):
             with psycopg.connect(database[service]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(f"SELECT {call}")
     with psycopg.connect(database["engine"], autocommit=True) as conn:
-        conn.execute("SELECT engine.remove_old_data(1)")
+        conn.execute("SELECT engine.remove_old_data('expired', 1, 1)")
         for wrong in ("SELECT * FROM engine.deletions", "DELETE FROM engine.audit_logs", "SELECT engine.forget_user('first', 'x')"):  # it serves no app
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(wrong)
@@ -151,11 +151,11 @@ def test_every_hour_means_every_hour():
 def test_a_job_that_fails_is_tried_again(owner, app, cleaner, monkeypatch, caplog):
     real, failed = type(cleaner.db).execute_for_no_app, []
 
-    def fails_once(self, sql):
+    def fails_once(self, sql, params):
         if not failed:
             failed.append(1)
             raise psycopg.OperationalError("away")
-        return real(self, sql)
+        return real(self, sql, params)
     monkeypatch.setattr(type(cleaner.db), "execute_for_no_app", fails_once)
     monkeypatch.setattr(Cleaner, "FIRST_AFTER", 0.05)
     monkeypatch.setattr(Cleaner, "EVERY", 0.1)
@@ -166,6 +166,24 @@ def test_a_job_that_fails_is_tried_again(owner, app, cleaner, monkeypatch, caplo
             break
         threading.Event().wait(0.05)
     assert left(owner, app[0]) == {} and "Old data could not be removed" in caplog.text
+
+
+def test_a_queue_that_is_too_slow_stops_neither_deletions_nor_old_data(owner, app, cleaner, monkeypatch, caplog):
+    """The review of PR 72: strangers who only try to log in could keep a deleted user's name in the records."""
+    event, _ = fill(owner, app[0], 100)
+    _, user = fill(owner, app[1], 1)
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name, deleted_at) VALUES (%s, %s, 'deleted_1', now() - interval '3 hours')", (app[1], user))
+    real = type(cleaner.db).execute_for_no_app
+
+    def slow_queue(self, sql, params):
+        if params["part"] == "waiting":
+            raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
+        return real(self, sql, params)
+    monkeypatch.setattr(type(cleaner.db), "execute_for_no_app", slow_queue)
+    cleaner.remove_old_data()
+    assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall()
+    assert not owner.execute("SELECT FROM engine.audit_logs WHERE payload #>> '{actor,user_id}' = %s", (user,)).fetchall()
+    assert "Old data could not be removed (waiting)" in caplog.text
 
 
 def test_the_examples_are_young_enough_to_stay(database, owner):

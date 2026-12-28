@@ -1,8 +1,8 @@
 """
 Records that wait for a review have an end (P-107). No model is asked.
 
-- Of one user at most 300 wait, those with the highest risk. The rest gets no review: it becomes one case for a person, and nothing is cleared
-- After 24 hours without a review a record goes to a person by itself
+- Of one user at most 300 blocks, 300 challenges and 300 allowed actions wait. The rest gets no review: it becomes one case for a person, and nothing is cleared
+- After 24 hours without a review a record goes to a person by itself, or many of one user as one case
 """
 
 import psycopg
@@ -14,16 +14,22 @@ FLOOD, MOST = "sentinel:no-account", 300
 
 
 def job(most=500):
-    while query("SELECT engine.remove_old_data(%s)", (most,))[0][0]:
+    place = 1
+    while place := query("SELECT engine.remove_old_data('waiting', %s, %s)", (most, place))[0][0]:
         pass
 
 
-def flood(count, user=FLOOD, app="first", decision="CHALLENGE", risk="0.5"):
+def flood(count, user=FLOOD, app="first", decision="CHALLENGE", risk="0.5", signs='["unknown_device"]', action="login"):
     """Many records at once, as the trigger adds them."""
     query("""INSERT INTO engine.audit_logs (app, event_id, payload)
              SELECT %s, 'evt_' || gen_random_uuid(), jsonb_build_object('actor', jsonb_build_object('user_id', %s::text),
-                 'sentinel_analysis', jsonb_build_object('decision', %s::text, 'risk_score', %s::jsonb)) FROM generate_series(1, %s)""",
-          (app, user, decision, risk, count))
+                 'action_context', jsonb_build_object('action_type', %s::text),
+                 'sentinel_analysis', jsonb_build_object('decision', %s::text, 'risk_score', %s::jsonb, 'anomaly_vectors', %s::jsonb)) FROM generate_series(1, %s)""",
+          (app, user, action, decision, risk, signs, count))
+
+
+def a_day_later():
+    query("UPDATE auditor.review_queue SET created_at = created_at - interval '25 hours'")
 
 
 def waiting(user=FLOOD, app="first"):
@@ -67,6 +73,69 @@ def test_a_flood_of_challenges_takes_no_block_along():
     flood(500, decision="BLOCK", risk="1.0")
     job()
     assert sorted(n for n, _ in case()) == [203, 700]  # blocks are a case of their own
+
+
+def test_a_flood_that_already_waited_at_the_update_becomes_one_case():
+    """Until this version nothing took them out. The limit comes before the 24 hours, else each is a case of its own."""
+    flood(3000)
+    flood(2, user="maker")
+    a_day_later()
+    job()
+    assert (waiting(), results()) == (0, {"WAITS_FOR_PERSON": 1, "NOT_REVIEWED": 2999})
+    assert [n for n, _ in case()] == [3000]
+    assert results("maker") == {"WAITS_FOR_PERSON": 2}  # a few are no flood
+
+
+def test_many_late_records_of_one_user_are_one_case_also_below_the_limit():
+    flood(200)
+    a_day_later()
+    job()
+    assert results() == {"WAITS_FOR_PERSON": 1, "NOT_REVIEWED": 199} and case()[0][0] == 200
+
+
+def test_what_was_let_in_is_never_pushed_out_by_what_was_refused():
+    """The review of PR 72: failed logins in the victim's name, then a thief with a code takes the money. Its risk is lower than that of the logins."""
+    flood(330, user="victim")
+    flood(1, user="victim", decision="ALLOW", risk="0.0", signs='["mouse_teleportation_1.00"]', action="withdraw")
+    flood(330, user="victim")
+    job()
+    assert query("SELECT payload #>> '{action_context,action_type}' FROM auditor.review_queue WHERE payload #>> '{sentinel_analysis,decision}' = 'ALLOW'") == [("withdraw",)]
+    assert results("victim") == {"WAITS_FOR_PERSON": 1, "NOT_REVIEWED": 359}
+
+
+def test_what_was_let_in_does_not_wait_for_the_reviews_of_what_was_refused(monkeypatch):
+    """A flood that goes on uses up its 5 reviews every minute. Else the withdrawal would wait until its day is over."""
+    import main
+    asked = []
+    monkeypatch.setattr(main, "review", lambda record: asked.append(record["engine_decision"]) or main.save_result(record, "RECOMMENDED", "x", "ALLOW") or True)
+    flood(20, user="victim")
+    flood(1, user="victim", decision="ALLOW", risk="0.0", signs='["mouse_teleportation_1.00"]', action="withdraw")
+    while main.review_next_record():
+        pass
+    assert asked == ["CHALLENGE"] * 5 + ["ALLOW"]
+
+
+def test_too_many_allowed_actions_are_a_case_that_says_so():
+    """First those without a sign go, and of them logins first."""
+    flood(1, user="u", decision="ALLOW", risk="0.0", signs='["mouse_teleportation_1.00"]', action="withdraw")
+    flood(1, user="u", decision="ALLOW", risk="0.0", signs="[]", action="change payout account")
+    flood(400, user="u", decision="ALLOW", risk="0.3", signs="[]")
+    job()
+    kept = dict(query("SELECT payload #>> '{action_context,action_type}', count(*) FROM auditor.review_queue GROUP BY 1"))
+    assert kept == {"withdraw": 1, "change payout account": 1, "login": 298}
+    [(n, reason)] = case("u")
+    assert n == 102 and "102 records" in reason and "engine allowed all of them" in reason
+    assert query("SELECT DISTINCT engine_decision FROM auditor.reviews") == [("ALLOW",)]
+
+
+def test_a_flood_behind_many_others_is_found():
+    """The job looks at a part of the queue at a time."""
+    query("""INSERT INTO engine.audit_logs (app, event_id, payload) SELECT 'first', 'evt_' || gen_random_uuid(),
+             jsonb_build_object('actor', jsonb_build_object('user_id', 'u' || i)) FROM generate_series(1, 300) AS i""")
+    flood(310)
+    job(20)  # looks at 40 records in a round
+    assert waiting() == MOST and case()[0][0] == 10
+    assert query("SELECT count(*) FROM auditor.review_queue") == [(600,)]
 
 
 def test_other_users_and_apps_are_not_touched():

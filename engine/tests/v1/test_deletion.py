@@ -20,6 +20,7 @@ import pytest
 from main import state
 from persistence.apps import App, serving
 from persistence.connection import KINDS, name_of
+from persistence.deletion import PARTS
 from tests.v1.helpers import BROWSER, Shop, Visit, action, at, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -41,21 +42,28 @@ def tables(owner):
 
 def work(owner):
     """The hourly job, until nothing is left to do. The engine's own may just run: then this waits for it."""
-    for _ in range(1000):
-        done = owner.execute("SELECT engine.remove_old_data(500)").fetchone()[0]
-        if done == 0:
-            return
-        if done is None:
-            time.sleep(0.05)
-    raise AssertionError("the job never ends")
+    owner.execute("UPDATE engine.deletions SET next_look = '-infinity'")  # the last look at them was an hour ago
+    for part in PARTS:
+        place = 1
+        for _ in range(5000):
+            next_place = owner.execute("SELECT engine.remove_old_data(%s, 500, %s)", (part, place)).fetchone()[0]
+            if next_place == 0:
+                break
+            if next_place is None:
+                time.sleep(0.05)
+            place = next_place or place
+        else:
+            raise AssertionError(f"{part} never ends")
 
 
 def later(owner, shop, minutes=2):
-    """Time passes for this app's deletions and blocks, and not for its other rows: call work() first for what belongs to the deletion."""
+    """Time passes for this app's deletions, its blocks and their records, and not for its other rows: call work() first for what belongs to the deletion."""
+    ago = (minutes, shop.name)
     with owner.transaction():  # at once, because the job may be running
-        owner.execute("UPDATE engine.deletions SET deleted_at = deleted_at - %s * interval '1 minute' WHERE app = %s", (minutes, shop.name))
+        owner.execute("UPDATE engine.deletions SET deleted_at = deleted_at - %s * interval '1 minute' WHERE app = %s", ago)
+        owner.execute("UPDATE engine.audit_logs SET created_at = created_at - %s * interval '1 minute' WHERE event_id IN (SELECT event_id FROM engine.blocks WHERE app = %s)", ago)
         owner.execute("UPDATE engine.blocks SET created_at = created_at - %s * interval '1 minute', ends_at = ends_at - %s * interval '1 minute' WHERE app = %s",
-                      (minutes, minutes, shop.name))
+                      (minutes, *ago))
 
 
 def in_postgres(owner, *words):
@@ -293,6 +301,48 @@ def test_a_deletion_ends_no_block(shop, owner, person, monkeypatch):
     work(owner)
     assert in_postgres(owner, *person.words) == set()
     assert shop.rows("blocks", "device_id, reason") == [(None, "robot_mouse")]
+
+
+@pytest.mark.parametrize("ahead", [90, -90])
+def test_the_engines_clock_may_differ_from_that_of_postgres(shop, owner, person, monkeypatch, ahead):
+    """A block's times come from the engine, everything else's from Postgres (review of PR 72)."""
+    at(ahead, monkeypatch)
+    robot = Visit(shop, person.name, person.device).like_a_robot()
+    assert robot.answer(user=person.name)["decision"] == "block"
+    delete(shop, person.name)
+    work(owner)
+    later(owner, shop, 59)
+    work(owner)
+    assert "engine.blocks" in in_postgres(owner, person.name)  # for the engine whose clock is behind it still runs
+    later(owner, shop, 3)
+    work(owner)
+    assert in_postgres(owner, *person.words) == set()
+
+
+def test_the_warning_about_a_flood_stays_without_the_name(shop, owner):
+    """Else a thief who floods and then lets the account be deleted takes the warning away (review of PR 72)."""
+    owner.execute("""INSERT INTO engine.audit_logs (app, event_id, payload) SELECT %s, 'evt_' || gen_random_uuid(), jsonb_build_object('actor',
+        jsonb_build_object('user_id', 'u-flood'), 'sentinel_analysis', jsonb_build_object('decision', 'CHALLENGE', 'risk_score', 0.5)) FROM generate_series(1, 310)""", (shop.name,))
+    work(owner)
+    texts = "SELECT event_id, reason, stands_for FROM auditor.reviews WHERE app = %s ORDER BY event_id"
+    before = owner.execute(texts, (shop.name,)).fetchall()
+    assert len(before) == 10 and delete(shop, "u-flood").status_code == 204
+    work(owner)
+    assert owner.execute(texts, (shop.name,)).fetchall() == before
+    assert not in_postgres(owner, "u-flood") - {"engine.deletions"}
+
+
+def test_many_deletions_that_cannot_end_yet_stop_no_other(shop, owner):
+    """Each run looks at every one of them, and a round only at some."""
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name) SELECT %s, 'gone' || i, 'deleted_x' || i FROM generate_series(1, 450) AS i", (shop.name,))
+    owner.execute("INSERT INTO engine.audit_logs (app, event_id, payload, created_at) VALUES (%s, %s, '{\"actor\": {\"user_id\": \"gone450\"}}', now() - interval '1 day')",
+                  (shop.name, f"evt_{secrets.token_hex(8)}"))
+    work(owner)
+    assert in_postgres(owner, '"gone450"') == {"engine.deletions"}
+    assert shop.rows("deletions", "count(*)") == [(450,)]
+    later(owner, shop)
+    work(owner)
+    assert shop.rows("deletions", "count(*)") == [(0,)]
 
 
 # --- The address ------------------------------------------------------------------------------
