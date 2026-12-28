@@ -191,3 +191,27 @@ def test_an_update_that_fails_leaves_m1s_database_as_it_was(old, tmp_path, break
         with pytest.raises(psycopg.Error):
             load_migrate().migrate(old, {}, folder=folder)
         assert content(conn) == before
+
+
+# --- From main as it was before M1 (issue 74) ----------------------------------------------
+
+@pytest.mark.parametrize("old", [6], indirect=True)
+def test_what_an_installation_from_before_m1_kept_is_still_there(old):
+    """All migrations of M1, M1b and M2a at once, as the merge of issue 74 brings them. What was kept is the first app's, and the admin stays one."""
+    migrate, key = load_migrate().migrate, hashlib.sha256(b"the key from the settings").digest()
+    payload = json.dumps({"event_id": "evt_old", "actor": {"user_id": "old_user", "session_id": "old_session"}, "sentinel_analysis": {"decision": "CHALLENGE"}})
+    teach(old, "old_user", [1])
+    with psycopg.connect(old, autocommit=True) as conn:
+        conn.execute("INSERT INTO engine.audit_logs (event_id, payload) VALUES ('evt_old', %s)", (payload,))
+        conn.execute("INSERT INTO engine.user_context (user_id, known_devices) VALUES ('old_user', '{laptop}')")
+        conn.execute("INSERT INTO auditor.agent_traces (event_id, agent_role, status) VALUES ('evt_old', 'JUDGE', 'COMPLETED')")
+        conn.execute("INSERT INTO dashboard.users (email, role) VALUES ('admin@example.com', 'admin')")
+        before = rows(old, "user_behavior_models")
+        assert migrate(old, {}, first_key=key)[0].startswith("0007")
+        assert conn.execute("SELECT app, event_id, payload, typed_sentence FROM engine.audit_logs").fetchall() == [("first", "evt_old", json.loads(payload), False)]
+        assert conn.execute("SELECT app, user_id FROM engine.user_context").fetchall() == [("first", "old_user")]
+        assert conn.execute("SELECT app, event_id, agent_role FROM auditor.agent_traces").fetchall() == [("first", "evt_old", "JUDGE")]
+        assert conn.execute("SELECT email, role FROM dashboard.users").fetchall() == [("admin@example.com", "admin")]
+        assert rows(old, "user_behavior_models_before_proof") == before  # taught without a proof, so set aside
+        assert conn.execute("SELECT app, key_hash FROM engine.app_keys").fetchall() == [("first", key)]
+        assert migrate(old, {}, first_key=key) == []

@@ -9,7 +9,7 @@ import { POST as postRevoke } from "@/app/api/apps/[app]/keys/[key]/revoke/route
 import { POST as postLimits } from "@/app/api/apps/[app]/limits/route";
 import { POST as postSettings } from "@/app/api/apps/[app]/settings/route";
 import { pool } from "@/lib/database";
-import { EXAMPLE, STRICTNESS } from "@/lib/settings";
+import { EXAMPLE, STRICTNESS, withStrictness } from "@/lib/settings";
 
 const ANNA = "anna.apps@example.com", BEN = "ben.apps@example.com", VIEWER = "viewer.apps@example.com";
 let anna = "", ben = "", viewer = "";
@@ -182,6 +182,30 @@ describe("settings", () => {
       await owner.query("DELETE FROM engine.app_settings");
       await owner.query(code);
     }
+  });
+
+  // Built side by side with the screens (issue 57), so it is tried here with the database's real rule
+  test("the typed sentence is shown and kept, also when the strictness changes, and refused where it could do harm (issue 74)", async () => {
+    await add("shop");
+    const language = { strictness: "relaxed", without_answer: "go_on", proofs: ["code"], sentence: true };
+    const settings = { actions: { pay: PAY, "change language": language } };
+    expect((await save("shop", settings)).status).toBe(200);
+    expect((await show("shop")).settings.settings).toEqual(settings);
+
+    const normal = withStrictness((await show("shop")).settings.settings, "change language", "normal"); // what the menu does
+    expect((await save("shop", normal, 1)).status).toBe(200);
+    expect((await show("shop")).settings.settings).toEqual({ actions: { pay: PAY, "change language": { ...language, strictness: "normal" } } });
+
+    for (const [wrong, says] of [
+      [withStrictness(normal, "change language", "strict"), "strictness not strict"],
+      [{ actions: { withdraw: language } }, "withdraw"],
+      [{ actions: { pay: { ...PAY, sentence: true } } }, "go_on"],
+    ] as const) {
+      const answer = await save("shop", wrong, 2);
+      expect(answer.status).toBe(422);
+      expect((await answer.json()).problem).toContain(says);
+    }
+    expect((await show("shop")).settings.number).toBe(2);
   });
 
   test("whoever started from older settings doesn't undo what somebody else saved", async () => {
