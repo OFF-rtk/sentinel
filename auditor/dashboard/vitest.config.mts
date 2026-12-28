@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+/** `--mode browser`: the built dashboard in Firefox and Chromium instead (`pnpm run test:browser`, which builds it first). */
+export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
@@ -9,8 +10,9 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/**/*.test.{ts,tsx}"],
+    include: mode === "browser" ? ["tests/browser/*.browser.ts"] : ["tests/**/*.test.{ts,tsx}"],
+    ...(mode === "browser" && { testTimeout: 60_000, hookTimeout: 60_000 }),
     globalSetup: "tests/database.ts",
     fileParallelism: false, // they share one test database
   },
-});
+}));

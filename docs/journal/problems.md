@@ -19,12 +19,6 @@ Entry format:
 
 ## Open
 
-## P-127: The dashboard loads a picture from somebody else's website
-- **Status**: Open. Not part of issue 58; the redesign (D-054) replaces these pages.
-- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
-- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
-- **Possible**: leave the grain out, or keep a file of our own in `public/`. The new screens for apps don't use it.
-
 ## P-107: Logins with invented names can fill the auditor's queue
 - **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
 - **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
@@ -346,6 +340,15 @@ Entry format:
   after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
 - **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
 - **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+
+## P-127: The dashboard loads a picture from somebody else's website
+- **Status**: Fixed in issue 67 (verified by `auditor/dashboard/tests/browser/pages.browser.ts` in Firefox and Chromium, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
+- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
+- **Cause**: a picture's address was copied from an example. Nothing said what a page may load, so nobody noticed.
+- **Fix**: the grain is a small file of our own, `public/noise.svg`, drawn after the old look in `assets/Holo-globe.png`. And a rule that every page brings makes the browser refuse files of others, and scripts that don't carry the page's number (D-129).
+- **How we know it's fixed**: the test opens every page and lists what it asks for. Before, 4 of 10 visits in each browser asked the other website; now none does. It runs on every pull request, and a page that isn't in its list fails it.
+- **Lesson**: "we load nothing from others" holds only as long as something checks it. The browser can.
 
 ## P-137: A second invitation in the same tab saved the password for the first person
 - **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).

@@ -12,6 +12,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Every page is made for its visit: one made while building has no number for its scripts, and the browser would run none (lib/rule.ts)
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Sentinel Auditor | Dashboard",
   description: "AI-Powered Security Monitoring and Audit Intelligence Platform",

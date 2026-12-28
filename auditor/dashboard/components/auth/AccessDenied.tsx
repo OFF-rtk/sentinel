@@ -28,7 +28,7 @@ export default function AccessDenied({ adminsOnly = false }: { adminsOnly?: bool
             />
 
             {/* Noise overlay */}
-            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10" />
+            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('/noise.svg')] opacity-10" />
 
             <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}

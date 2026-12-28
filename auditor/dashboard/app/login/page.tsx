@@ -59,7 +59,7 @@ export default function LoginPage() {
             />
 
             {/* Noise overlay */}
-            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10" />
+            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('/noise.svg')] opacity-10" />
 
             {/* Radial glow effect */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-green-500/5 rounded-full blur-[120px]" />

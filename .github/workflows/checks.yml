@@ -148,3 +148,9 @@ jobs:
           npx eslint --max-warnings 0
           npx tsc --noEmit
           npx vitest run --silent
+      - name: Test the built pages in Firefox and Chromium
+        working-directory: auditor/dashboard
+        run: |
+          npx playwright install --with-deps chromium firefox
+          npx next build
+          npx vitest run --mode browser --silent
