@@ -309,9 +309,50 @@ describe("the route that passes behaviour on", () => {
     const largest = { keys: Array(500).fill(BATCH.keys[0]), pointer: Array(1000).fill(BATCH.pointer[0]) };
     const all = await Promise.all(Array.from({ length: 12 }, (_, i) => new Visitor(other).behave(largest, { "x-from": `10.0.0.${i}` })));
     expect(most).toBe(3);
-    expect(all.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(6);
+    const refused = all.filter((r) => r.status === 429).length;
+    expect(refused).toBeGreaterThanOrEqual(6);
+    const said = other.problems.filter((p) => p.includes("whole app"));
+    expect(said).toHaveLength(1); // the app hears of it, once and not for each batch
+    expect(said[0]).not.toMatch(/10\.0\.0|u-1/);
     await other.stop();
   });
+
+  it("the limit of one address isn't told as one of the whole app", async () => {
+    sentinel.replies.behaviour = later(300, taken);
+    const largest = { keys: Array(500).fill(BATCH.keys[0]), pointer: Array(1000).fill(BATCH.pointer[0]) };
+    const all = await Promise.all(Array.from({ length: 4 }, () => new Visitor(shop).behave(largest)));
+    expect(all.filter((r) => r.status === 429)).toHaveLength(2);
+    expect(shop.problems.join()).not.toContain("whole app");
+  });
+
+  it.each(["load", "save"])("a storage of the app that hangs once at the %s gives everything back when it is well again", async (at) => {
+    const kept = new Map<string, any>(), calls = new Map<string, number>(), never = new Promise<never>(() => {});
+    let hangs = false;
+    const store = {
+      get: async (id: string) => {
+        calls.set(id, (calls.get(id) ?? 0) + 1);
+        return hangs && at === "load" && calls.get(id)! % 2 === 0 ? never : structuredClone(kept.get(id)); // the first call of a batch only looks whether the visit exists
+      },
+      set: async (id: string, visit: any) => (hangs && at === "save" ? never : void kept.set(id, structuredClone(visit))),
+      delete: async (id: string) => void kept.delete(id),
+    };
+    const other = await new Shop(sentinel.url, { store, address: (req: any) => req.headers["x-from"] }).start();
+    const visitors = Array.from({ length: 18 }, () => new Visitor(other));
+    const send = (i: number) => visitors[i]!.behave(BATCH, { "x-from": `10.0.0.${i}` });
+    for (let i = 0; i < 18; i++) expect((await send(i)).status).toBe(204);
+    calls.clear();
+    hangs = true;
+    const hung = Array.from({ length: 17 }, (_, i) => send(i).then((r) => r.status, () => 0));
+    await new Promise((done) => setTimeout(done, 300));
+    hangs = false;
+    const during = (await send(17)).status;
+    await new Promise((done) => setTimeout(done, 2_200));
+    const after = [(await send(17)).status, (await send(0)).status]; // everybody else, and the visit that hung
+    await other.stop();
+    expect([during, after]).toEqual([429, [204, 204]]);
+    expect(await Promise.all(hung)).toEqual(expect.arrayContaining([503]));
+    expect(other.problems.join()).toMatch(/storage.*too slow/i);
+  }, 15_000);
 
   describe("a batch that comes again because its answer got lost", () => {
     const own = (batch: unknown) => ({ ...BATCH, batch });
