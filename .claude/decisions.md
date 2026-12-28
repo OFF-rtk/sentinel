@@ -887,7 +887,7 @@ developer), **Open** (not decided).
   place, and no analyst would see it. *Rejected*: a higher limit for the risk (it would clear other records too).
 - **It waits up to 10 minutes for the code**, and is looked at after 0, 1 and 10 minutes. Agent assumption: a code is typed within 10 minutes. *Rejected*: looking every few seconds (a flood of stolen passwords would
   keep the one worker busy with looking). *Cost*: a login without a code gets its review 10 minutes later.
-- **Only two signs count as answered**: the new device and clicks without movement. A tap on a phone is always one, so without it no first login on a phone would be cleared.
+- **Only two signs count as answered**: the new device and clicks without movement. The case names those it had, from the same table as the rule. A tap on a phone is always one, so without it no first login on a phone would be cleared.
   *Rejected*: all that the engine counts as answered (a strict device, no input, unreadable typing). Those are rarer, and a program looks like that.
 - **The database answers yes or no** (`auditor.new_device_proven`). *Rejected*: letting the auditor read the engine's records; a new field in the record (its format is frozen).
 - **The reason of a block comes from the database** (`auditor.block_reason`, migration 0012; P-098). *The coordinator's choice, for the developer to confirm.* The auditor gets the reason of the one block that was saved with
@@ -899,6 +899,8 @@ developer), **Open** (not decided).
   - *Everything ordinary in that session* (as first built): 13 of 61. The reviewer of PR 49 did exactly that attack, and all six records were cleared. That is the attack Sentinel is for.
   - Neither the engine nor the app has a list of sensitive actions. So only the action `Login` is cleared, and every other name is reviewed, harmless ones too when they have a sign. *Rejected*: a new list in the
     auditor; an action it forgets would be cleared. M2a's settings per app (D-085) could hold one.
+  - *The limit*: whatever an app sends as `Login` is cleared after a proof, a withdrawal too, and nothing in Sentinel can notice it. So the app's server sets the name, never the page (threat model, 9). The contract `/v1`
+    of M2a (D-084) should fix the names of actions.
 - **For the developer: clear more of ordinary use?** On the engine's own 61 records 14 still reach a model.
   - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.
   - *Clear clicks without movement and typing signs when the engine allowed the action*: 10 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.

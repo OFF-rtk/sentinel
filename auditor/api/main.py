@@ -14,7 +14,7 @@ from agents.policies import store_policies
 from agents.reviews import (
     CLAIM, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, WAIT_FOR_CODE, as_text, block_reason, new_device_proven, save_result
 )
-from agents.triage import CLEARED, CLEARED_BY_CODE, asks_for_code, is_harmless, is_settled_by_code
+from agents.triage import CLEARED, asks_for_code, cleared_by_code, is_harmless, is_settled_by_code
 from agents.utils import log_trace
 
 load_dotenv()
@@ -97,8 +97,8 @@ def review(record: DictRow) -> bool:
     known = record["for_triage"]
     if is_settled_by_code(known):
         if new_device_proven(record["event_id"]):
-            log_trace(record["event_id"], "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": CLEARED_BY_CODE})
-            save_result(record, "CLEARED", CLEARED_BY_CODE)
+            log_trace(record["event_id"], "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": cleared_by_code(known)})
+            save_result(record, "CLEARED", cleared_by_code(known))
             return True
         if asks_for_code(known) and record["waited"] < CODE_LOOKS[-1]:
             return False

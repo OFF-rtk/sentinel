@@ -15,7 +15,7 @@ from conftest import REPO
 from test_cases import PLAIN
 
 ENGINE = REPO / "engine"
-LISTS = {"anomaly_vectors", "vectors"}  # what the engine calls the lists that end in a record
+LISTS = {"anomaly_vectors", "vectors", "missing"}  # what the engine calls the lists that end in a record
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -78,7 +78,7 @@ class Words:
                     case ast.Return() | ast.Assign(targets=[_], value=ast.Call(func=ast.Attribute(attr="score_one"))):
                         return True
                 return False
-        return isinstance(parent, (ast.AnnAssign, ast.AugAssign, ast.Dict, ast.Compare, ast.BoolOp, ast.If, ast.For, ast.comprehension, ast.FormattedValue))
+        return isinstance(parent, (ast.AnnAssign, ast.AugAssign, ast.Dict, ast.Compare, ast.BoolOp, ast.UnaryOp, ast.If, ast.For, ast.comprehension, ast.FormattedValue))
 
     def filled(self, function, names):
         """Everything that is put in a list of one of these names."""

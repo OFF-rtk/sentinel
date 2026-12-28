@@ -8,8 +8,12 @@ HIGH_RISK = 0.7
 LOW_RISK = 0.5  # below it
 
 CLEARED = "A customer with a low risk, no signs, and nothing that a policy names."
-CLEARED_BY_CODE = ("A customer's login on a new device, with no other sign. The device was proven with a code, in this session or in another of the same user, "
-                   "and this session was allowed.")
+
+# The signs that a code answers, and what a person reads about each on a cleared case. A sign without such a text is reviewed
+ANSWERED_BY_CODE = {
+    "unknown_device": "the device was new, and that is what the code was for",
+    "mouse_teleportation_#": "clicks without movement, as every tap on a phone is, but a program clicks like that too",
+}
 
 
 def letters(action: str) -> str:
@@ -49,9 +53,16 @@ def is_settled_by_code(log_entry: dict) -> bool:
     risk, decision, signs = known.get("risk_score"), known.get("engine_decision"), known.get("anomaly_vectors")
     return (isinstance(risk, (int, float)) and (decision == "CHALLENGE" and 0 <= risk <= 1 or decision == "ALLOW" and 0 <= risk < LOW_RISK)
             and isinstance(signs, list) and signs != []
-            and all(word_of(sign) in ("unknown_device", "mouse_teleportation_#") for sign in signs)
+            and all(word_of(sign) in ANSWERED_BY_CODE for sign in signs)
             and letters(known.get("action_type", "")) == "login"
             and is_ordinary(known))
+
+
+def cleared_by_code(log_entry: dict) -> str:
+    """What the case says. It names the signs that the record really has, so it can't leave one out."""
+    signs = "; ".join(f"{sign} ({ANSWERED_BY_CODE[word_of(sign)]})" for sign in facts(log_entry)["anomaly_vectors"])
+    return ("A customer's login on a new device. The device was proven with a code, in this session or in another of the same user, "
+            f"and this session was allowed. What Sentinel noticed: {signs}.")
 
 
 def asks_for_code(log_entry: dict) -> bool:
