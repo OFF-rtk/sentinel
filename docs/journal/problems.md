@@ -329,6 +329,14 @@ Entry format:
 
 ## Fixed
 
+## P-146: The type check's cache got into a commit
+- **Status**: Fixed in issue 74 (verified: `git check-ignore auditor/api/.mypy_cache` names the rule, and `git ls-files` lists no cache).
+- **Found**: 2026-12-29, by the agent of issue 74, in `git status` after the type check had ended.
+- **What we saw**: commit `73fae0c`, a small rename, also held 48 files of `auditor/api/.mypy_cache`, 0.8 MB. They hold no home folder and no names of people.
+- **Cause**: the agent committed everything (`git add -A`) while the type check ran beside it. mypy keeps its cache out of git with a file of its own in that folder, but writes that file last. Our `.gitignore` didn't name the cache.
+- **Fix**: agent, issue 74. A new commit removes the files, and `.gitignore` names `.mypy_cache/`. They stay in the history, because our guard lets no session rewrite commits.
+- **Lesson**: look at `git status` right before each commit, and add files by name while other programs run.
+
 ## P-137: A second invitation in the same tab saved the password for the first person
 - **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).
 - **Found**: 2026-12-28, by the reviewer of PR 71, in Firefox and Chromium.
