@@ -52,7 +52,7 @@ test.each(Object.entries(FILES))("the page %s has every heading, table row and e
   const examples = [...source.matchAll(/^( *)```[^\n]*\n([^]*?)^ *```$/gm)].map(([, indent, code]) => code.replaceAll(new RegExp(`^${indent}`, "gm"), "").trimEnd());
   expect(examples.length).toBeGreaterThan(0);
   for (const example of examples) expect(codes()).toContain(example);
-  const plain = (markdown: string) => markdown.replaceAll(/<[^>]+>|\*\*|`|(?<!\w)\*|\*(?!\w)/g, "").replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+  const plain = (markdown: string) => markdown.replaceAll(/<a [^>]+>|<\/a>|\*\*|`|(?<!\w)\*|\*(?!\w)/g, "").replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
   const outside = source.replaceAll(/^ *```[^]*?^ *```$/gm, "");
   const headings = [...document.querySelectorAll("h1, h2, h3")].map((h) => h.textContent);
   for (const [, heading] of outside.matchAll(/^#+ (.*)$/gm)) expect(headings).toContain(plain(heading));
@@ -120,7 +120,7 @@ test("a test key gets the answer, what it means, and the request without the key
   expect(sent[0].url).toBe("/api/console");
   expect(sent[0].body.key).toBe(TEST_KEY);
   expect(sent[0].body.question.test_answer).toBe("block");
-  expect(place().textContent).toMatch(/200.*"decision": "block".*Don't do it\. The session is blocked/);
+  expect(place().textContent).toMatch(/200[^]*"decision": "block"[^]*Don't do it\. The session is blocked/);
   const command = [...place().querySelectorAll("pre")].map((p) => p.textContent!).find((c) => c.startsWith("curl"))!;
   expect(command).toContain("http://127.0.0.1:8100/v1/decisions");
   expect(command).toContain('"Authorization: Bearer $SENTINEL_KEY"');

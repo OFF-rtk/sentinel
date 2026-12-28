@@ -4,6 +4,7 @@ import { useState } from "react"
 import { motion } from "framer-motion"
 import { Shield, Fingerprint, Eye, EyeOff, AlertCircle, Loader2 } from "lucide-react"
 import { authClient } from "@/lib/authClient"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 
 export default function LoginPage() {
@@ -236,6 +237,10 @@ export default function LoginPage() {
                         </div>
                     </motion.div>
                 </div>
+
+                <p className="mt-4 text-center text-xs text-zinc-400">
+                    Building an app? <Link href="/connect" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">How to connect</Link>
+                </p>
 
                 {/* Terminal-style security info */}
                 <motion.div

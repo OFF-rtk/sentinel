@@ -112,6 +112,7 @@ services:
       BETTER_AUTH_SECRET: ${DASHBOARD_AUTH_SECRET:?run scripts/create-env.sh first}
       BETTER_AUTH_URL: http://127.0.0.1:3100
       BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3100
+      SENTINEL_ENGINE_URL: http://engine:8000 # only for the console on /connect, which takes test keys
     ports:
       - "127.0.0.1:3100:3000"
     healthcheck:

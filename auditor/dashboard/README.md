@@ -138,6 +138,25 @@ flowchart LR
 | **Function** | Summaries of the newest 25 audit records, or of 25 that wait for a person, blocks first. |
 | **UX** | New logs appear in the stack; clicking one opens its investigation. |
 
+### 6. How to connect (issue 60)
+`/connect`, open to everybody, linked from the login page and from the keys of an app:
+
+| Address | Shows |
+|---|---|
+| `/connect` | [docs/quickstart.md](../../docs/quickstart.md), and the console |
+| `/connect/contract`, `/connect/settings`, `/connect/errors` | The three docs of [docs/api/](../../docs/api/README.md) |
+
+- **The text is that of `docs/`**, from a copy in `lib/docs.json`, because the image is built from this folder alone. After a change in one of the four files: `npx pnpm@10.34.10 run docs`. A test fails while the copy is old. Other parts of the page come from there too: the console's example, and what to do after each answer and error.
+- **A doc may use** headings, lists, tables, code, links and bold. Anything else, such as a picture, is an error in the test until `components/connect/Doc.tsx` can show it.
+- **The console** sends one question with a test key, and shows the answer and the same question as a command for a terminal, with `$SENTINEL_KEY` where the key goes.
+
+**What keeps the console harmless** (`lib/console.ts`, D-141):
+1. The page and then the server refuse a key that doesn't look like a test key. The server sends it nowhere.
+2. The server sends only questions with a `test_answer`. The engine, which alone knows whether a key is for tests, refuses that from a real key before it judges anything. So nothing real can be asked, whatever a key looks like.
+3. It reaches one address, `POST /v1/decisions`, and follows no redirect.
+4. Until a key has worked once, everybody shares 10 tries in 10 seconds. A key that worked has 20 of its own. *Limit*: strangers can use up the shared ones, and then a new key has to wait.
+5. The key is in the field and in the one request, nowhere else: not in the address, a log or the browser's storage. It is gone when the page is left or loaded again.
+
 ## Core Features
 
 ### Login
@@ -145,12 +164,12 @@ flowchart LR
   hashes (scrypt) are in the `dashboard` schema. Nobody can sign up: an analyst needs an invitation.
 - **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`), except `/login` and `/invitation`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
+- **Pages** need a session (`proxy.ts`), except `/login`, `/invitation` and `/connect`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
   Somebody who is logged in can get around that, but then sees an empty page. **Data routes** check the person themselves: they protect the data.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
   tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts
   of its own at that account, so strangers can't use them up. At any other account it counts as a stranger. **Limit**: an analyst on a new browser still shares the attempts with strangers.
-- The only login addresses open to the outside are `sign-in/email` and `sign-out`. The one other route that needs no login is `/api/invitation`: there the link is the proof.
+- The only login addresses open to the outside are `sign-in/email` and `sign-out`. Two other routes need no login: `/api/invitation`, where the link is the proof, and `/api/console`, which needs a test key.
 
 ### Live feed
 **Whose cases somebody sees** (D-037, D-124): an admin those of all apps, an analyst those of their apps. That holds for the feed, the waiting list and its total, each case with its steps, looks, verdict and block, and for judging and lifting. It is checked twice:
@@ -195,7 +214,7 @@ No page asks another website for anything, and the browser would refuse it (issu
 1. **Files**: pictures, icons, fonts and videos go into `public/` or are imported, never named with another address. A font comes through `next/font`.
 2. **Scripts**: write components as usual. No `<script>` in the page, no `onclick="..."` as text, no script of another website: the browser runs none of them.
 3. **Data**: the browser asks only `/api/...` of the dashboard. When a page needs the engine or another service, such as a console that tries out the API, a route of ours asks it. Don't add an address to the rule for it.
-4. **Without a login**: a page that everybody may see, like `/invitation`, is named in `proxy.ts` and ends there with `show(request)`, not with `NextResponse.next()`, or its scripts get no number.
+4. **Without a login**: a page that everybody may see, like `/invitation` or `/connect`, is named in `isOpen()` in `proxy.ts` and ends there with `show(request)`, not with `NextResponse.next()`, or its scripts get no number.
 5. **Never "static"**: `app/layout.tsx` makes every page for its visit. A page that sets `dynamic = "force-static"` stays without a number, and nothing on it works.
 6. **Test**: add a line to `PAGES` in [`tests/browser/pages.browser.ts`](tests/browser/pages.browser.ts): the address, who opens it, and a text that is there when it works. A page without a line fails the test.
 
@@ -219,17 +238,23 @@ dashboard/
 │   │   └── error.tsx         # Takes the place of a page that fails
 │   ├── login/page.tsx        # Login UI
 │   ├── invitation/page.tsx   # Where the link of an invitation leads
+│   ├── connect/              # How to connect: the quickstart with the console, and [doc]/ for docs/api/. Without a login
 │   ├── api/invitation/       # The same, without a login
+│   ├── api/console/          # A question to the engine with a test key, without a login
 │   ├── api/people/           # People: list, invite, new link, apps, remove
 │   ├── api/auth/             # Sign in, sign out
 │   ├── api/logs/             # The data: feed, and one investigation
 │   ├── api/apps/             # Apps: list, add, keys, limits, settings
 │   └── layout.tsx            # Root layout with fonts
-├── components/               # Globe, feed, investigation graph, "Access denied"
+├── components/               # Globe, feed, investigation graph, "Access denied"; connect/: docs as pages, and the console
 ├── lib/
 │   ├── auth.ts               # Login settings
 │   ├── access.ts             # Who is logged in, what may they see, and the one way to the cases
 │   ├── browser.ts            # The mark and the login limit of a known browser
+│   ├── limit.ts              # So many tries in 10 seconds
+│   ├── console.ts            # The one way from the dashboard to the engine: test keys only
+│   ├── testKey.ts            # What a test key looks like
+│   ├── docs.ts, docs.json    # The docs of "How to connect", and their copy
 │   ├── rule.ts               # What a browser may load for a page: our own files
 │   ├── person.ts             # What a person sends: verdict and lift. Which pages may send at all
 │   ├── apps.ts               # The one place that reads and changes apps and people (server only)
@@ -241,6 +266,7 @@ dashboard/
 │   ├── authClient.ts         # Login calls from the browser
 │   └── usePolling.ts         # Asks for new data every 2 seconds
 ├── scripts/set-password.mjs  # Makes a new password for an analyst
+├── scripts/copy-docs.mjs     # Makes lib/docs.json from docs/
 ├── tests/                    # Login and data routes, on the local stack. browser/: the built pages in Firefox and Chromium
 ├── proxy.ts                  # Sends visitors without a session to the login page, and gives each page its number
 └── Dockerfile
@@ -288,6 +314,7 @@ Every pull request runs all of this ([the checks](../../engine/docs/testing.md#r
 | `BETTER_AUTH_SECRET` | Signs the login cookies |
 | `BETTER_AUTH_URL` | The address analysts open |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | Other addresses that may log in |
+| `SENTINEL_ENGINE_URL` | The engine, for the console only. Without it the console says that Sentinel gave no answer |
 
 ## Container Architecture
 

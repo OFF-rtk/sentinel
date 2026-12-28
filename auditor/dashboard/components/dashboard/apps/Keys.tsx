@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { CELL, Done, GREEN, GREY, NewKey, Problem, RED, Section, when, type FreshKey } from "./parts";
+import Link from "next/link";
+import { CELL, Done, GREEN, GREY, LINK, NewKey, Problem, RED, Section, when, type FreshKey } from "./parts";
 import { useSend } from "./useSend";
 import type { Key } from "@/lib/apps";
 
@@ -31,7 +32,7 @@ export default function Keys({ url, app, keys, onDone }: { url: string; app: str
     const real = keys.filter((key) => !key.test && !key.revoked_at);
     return (
         <Section title="Keys">
-            <p>To change a key without a break: make a new one, use it everywhere, then revoke the old one.</p>
+            <p>To change a key without a break: make a new one, use it everywhere, then revoke the old one. <Link href="/connect" className={LINK}>How to connect</Link> has a place to try a key for tests.</p>
             <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => add(false)} disabled={sending || !!fresh} className={GREEN}>NEW KEY</button>
                 <button type="button" onClick={() => add(true)} disabled={sending || !!fresh} className={GREY}>NEW KEY FOR TESTS</button>
