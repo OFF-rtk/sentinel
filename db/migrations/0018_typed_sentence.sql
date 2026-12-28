@@ -1,7 +1,7 @@
 -- A sentence to type instead of a code (issue 57, FR-018, D-107). An app allows it for each action, and only for what is harmless (D-043).
 
 -- As in 0016, and an action may have "sentence". Sentinel can't know what an action does, so two things have to agree: the app lets it happen when
--- Sentinel is away, so nothing is lost by it, and its name is none of money, payout, email or login. The names are only a net below the first rule.
+-- Sentinel is away, so nothing is lost by it, and its name is none of money, payout, email or login. The names only catch mistakes: such a list is never complete, and the app answers for what it calls harmless.
 CREATE OR REPLACE FUNCTION engine.settings_problem(given jsonb) RETURNS text
 LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
 DECLARE
@@ -47,8 +47,11 @@ BEGIN
         IF rules -> 'sentence' = 'true' AND (rules -> 'without_answer' <> '"go_on"' OR rules -> 'strictness' = '"strict"') THEN
             RETURN format('"%s": a typed sentence is only for something harmless, so without_answer has to be go_on and strictness not strict', named);
         END IF;
-        IF rules -> 'sentence' = 'true' AND plain ~ 'login|password|passkey|withdraw|pay|transfer|money|bank|iban|mail' THEN
-            RETURN format('"%s": a typed sentence never counts for money, a payout method, an email address or a login. Set sentence to false, or give the action a clearer name', named);
+        IF rules -> 'sentence' = 'true' AND plain ~ (
+            'log[io]n|(?<!as|de)sign[io]n|passw|passkey|passcode|passphrase|credential|authenticat|twofactor|twostep|2fa|mfa|otp|onetime|pincode|recover|apikey|token'
+            || '|withdraw|pay|transfer|money|fund|cash|beneficiar|recipient|wallet|crypto|bitcoin|(?<!dis)card|credit|debit|bank|iban|voucher|purchase|checkout|buy'
+            || '|mail|phone|address|(close|delete|remove)account') THEN
+            RETURN format('"%s": a typed sentence never counts for money, a payout method, an email address or a login, and this name sounds like one. Set sentence to false, or give the action a clearer name', named);
         END IF;
     END LOOP;
     RETURN NULL;

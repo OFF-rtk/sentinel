@@ -27,6 +27,7 @@
       if (answer.do !== "ask_for_proof") return;
       if (answer.sentence && await typeSentence(document.querySelector("#sentence"), answer.sentence)) return change(); // right: ask again
       code.hidden = false; // the other way, for everybody who can't type it
+      form.elements.code.focus();
     }
     form.addEventListener("submit", (event) => { event.preventDefault(); void change(); });
   </script>

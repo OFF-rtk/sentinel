@@ -535,7 +535,8 @@ class SentinelOrchestrator:
         nav_metrics["anomaly_vectors"] = nav_analysis.anomaly_vectors
         logger.info(f"[EVAL DEBUG] Navigator: risk={navigator_risk:.4f}, decision={nav_analysis.decision}")
         
-        if not weak_proof and not typed:
+        pause = session.learning_suspended_until, session.last_clean_activity_ts
+        if not weak_proof:
             self._update_learning_suspension(session, navigator_risk)
         self._apply_strike_decay(session)
         
@@ -621,6 +622,8 @@ class SentinelOrchestrator:
         full_proof = fresh_proof and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
         typed_answers = typed and not clean and not fresh_proof  # it answers this one question. Everything else stays as if it had not been asked
         full = rules.every_action(final_risk, full_proof, weak_proof) and not typed_answers
+        if typed_answers:  # not whenever one was typed: beside a code it must not end a pause that the code alone would leave
+            session.learning_suspended_until, session.last_clean_activity_ts = pause
         nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])

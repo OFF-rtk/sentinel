@@ -76,8 +76,11 @@ function collect(): Collector {
 
   function onKey(event: KeyboardEvent): void {
     if (!event.isTrusted || event.repeat) return; // made by a script, or by holding the key
-    if ((event.composedPath()[0] as Element).closest?.("[data-sentinel-sentence]")) return; // typing Sentinel's sentence teaches it nothing
     const name = event.code || "no code"; // stays in the page, only to find the press again when it ends
+    if (event.type === "keydown" && (event.composedPath()[0] as Element).closest?.("[data-sentinel-sentence]")) {
+      held.delete(name); // typing Sentinel's sentence teaches it nothing. But a key that went down before the box came still ends here
+      return;
+    }
     if (event.type === "keydown") {
       const kind = mayTellKind(event) ? kindOf(event.key) : undefined;
       const press = presses++;
@@ -211,13 +214,14 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
     for (const [name, value] of Object.entries(more)) element.setAttribute(name, value);
     return element;
   };
-  const box = make("div", "", { "data-sentinel-sentence": "" });
+  const box = make("div", "", { "data-sentinel-sentence": "", lang: "en" }); // the sentences are English too, whatever the page is in
   const label = make("label", "Type this sentence: ");
   const field = make("input", "", { type: "text", autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false" });
   const send = make("button", "Done", { type: "button" }), other = make("button", "I can't type this", { type: "button" });
   const status = make("p", "", { role: "status" });
   label.append(make("strong", sentence), document.createElement("br"), field);
   box.append(label, " ", send, " ", other, status);
+  const before = document.activeElement;
   place.replaceChildren(box);
   field.focus();
 
@@ -240,10 +244,16 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
   });
 
   return new Promise((resolve) => {
-    const finish = (passed: boolean) => { box.remove(); resolve(passed); };
+    let busy = false; // the button stays on: a focused one that is switched off loses the keyboard
+    const finish = (passed: boolean) => {
+      const inside = box.contains(document.activeElement);
+      box.remove();
+      if (inside && before instanceof HTMLElement) before.focus();
+      resolve(passed);
+    };
     const check = async () => {
-      if (send.disabled) return;
-      send.disabled = true;
+      if (busy) return;
+      busy = true;
       const right = [...sentence], now = [...field.value];
       const body = JSON.stringify({ typed: now.slice(0, 200).map((c, i) => ({ character: typed[i]?.one && c === right[i] ? c : null, at: typed[i]?.at ?? 0 })) });
       let answer: { passed?: unknown; tries_left?: unknown } | undefined;
@@ -251,17 +261,18 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
         const reply = await fetch(SENTENCE_ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin", signal: AbortSignal.timeout(ONE_TRY) });
         if (reply.ok) answer = await reply.json();
       } catch { /* said below */ }
-      send.disabled = false;
-      if (answer?.passed === true) finish(true);
-      else if (answer?.tries_left === 0) finish(false);
-      else status.textContent = answer ? "That is not the whole sentence yet. Please compare it, and type it key by key." : "That didn't work. Please try again.";
+      busy = false;
+      if (answer?.passed === true) return finish(true);
+      if (answer?.tries_left === 0) return finish(false);
+      field.focus();
+      status.textContent = answer ? "That is not the whole sentence yet. Please compare it, and type it key by key." : "That didn't work. Please try again.";
     };
     send.addEventListener("click", () => void check());
     other.addEventListener("click", () => finish(false));
     field.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault(); // else it sends the app's form
-      void check();
+      if (!event.repeat) void check(); // the Enter that brought the box may still be down
     });
   });
 }

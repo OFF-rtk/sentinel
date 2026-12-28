@@ -1076,7 +1076,7 @@ developer), **Open** (not decided).
 
 ## D-107 to D-109: A typed sentence instead of a code, as built
 - **Proposed**: agent, 2026-12-28, issue 57. **Status**: Proposed. They carry out D-032, D-042, D-043 and D-080 (Accepted).
-- **D-107, where it counts and what is checked.** An app sets `sentence: true` for an action. The database refuses that unless the action goes on without Sentinel (`go_on`) and isn't strict, and refuses names that sound like money, a payout method, email or a login.
+- **D-107, where it counts and what is checked.** An app sets `sentence: true` for an action. The database refuses that unless the action goes on without Sentinel (`go_on`) and isn't strict, and refuses names that sound like money, a payout method, contact data or a login, in every spelling. That list only catches mistakes: the app answers for what it calls harmless, and the docs say so.
   **Never the login**, although the approved system design said "login and other actions": whoever has a stolen password can type a sentence too. All characters have to be there, at least 0.04 seconds each by the page's times and by the engine's clock; 5 tries, 5 minutes.
   *Rejected*: the sentence as one more kind of `proofs` (in an app where every action takes it, it would make devices known); the existing typing score, which the plan named (it needs 20 strange windows in a row, D-066, and says who types, not that somebody types now);
   trusting the app's word alone. *Chosen, not measured*: 0.04 seconds, 5 tries. *Limits*: Sentinel can't know what an action does, so an app can still mark a harmful one with a harmless name; a program that reads the page can type it; the sentences are English.

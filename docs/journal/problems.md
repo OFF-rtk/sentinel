@@ -329,6 +329,13 @@ Entry format:
 
 ## Fixed
 
+## P-122: A sentence and a code together ended a pause in learning
+- **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
+- **Found**: 2026-12-29, by the review of PR 65. After impossible travel, a code alone left the pause running (20 windows learned, then 20). With a typed sentence beside it the pause was over (20, then 40).
+- **Cause**: the engine skipped the pause whenever a sentence was used up, not only when the sentence was what gave the answer. No test had both together.
+- **Fix**: the pause is worked out as for any other question, and put back as it was only when the sentence is what answers. The review's shorter fix covers a code; this one also covers a question that is allowed without either.
+- **Lesson**: "it changes nothing" has to be tested beside everything that does change something. Now each of the 13 kinds of evidence runs with a code, with and without a sentence, and the results have to be equal.
+
 ## P-121: Second tries and lifts: five gaps in the typed sentence
 - **Status**: Fixed in issue 57, before the PR was ready. Verified by tests for the first four: `test_a_try_whose_answer_got_lost_counts_once`, `test_a_sentence_from_before_a_lift_does_not_count`, `test_tries_never_use_up_the_apps_reports` and "a block that it hears of here counts" in `sdk/tests/sentence.test.ts`. The fifth has no test of its own.
 - **Found**: 2026-12-29, by the agent, going through what the reviews of PR 63 and 64 kept finding: a second try, a repeat at the same moment, and each way out after an error.

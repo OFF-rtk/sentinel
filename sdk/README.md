@@ -85,6 +85,7 @@ Only for [an action that harms nobody](../docs/api/settings.md#a-typed-sentence)
 - **What leaves the page**: a character only where it is the one that the sentence has there. Any other goes as "wrong". Your server passes it on and keeps nothing; Sentinel compares it and forgets it.
 - Text that comes in several characters at once (pasted, dropped, a whole suggested word) or from a script doesn't count. So a phone's keyboard that swipes words doesn't work here; the other button does.
 - What they type in the box isn't sent as behaviour, so Sentinel learns nothing from it.
+- The keyboard stays in the box after a wrong try. When the box goes, it is back where it was before; after `false`, put it into the field of your own proof. The box is marked as English (`lang`), like its sentences.
 - **Limit**: a program that reads the page can type the sentence too. It is no proof of a person, and never one of *which* person.
 
 Not seen: what happens inside an iframe. A phone's keyboard often doesn't say which kind a key is; then it is `other`.

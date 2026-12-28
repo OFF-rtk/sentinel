@@ -183,14 +183,17 @@ Say, "change payout account". In this order:
 5. **Restart your server**: it reads the settings when it starts.
 
 ## 7. Something small: a sentence instead of a code
-For an action that harms nobody, such as `change language`, you can set `"sentence": true`. Then somebody whom Sentinel doesn't know can type a short sentence instead of a code. It shows that a person types now, **not who**. So it is refused in
-the settings of an action that matters ([when it is allowed](api/settings.md#a-typed-sentence)), and it never makes a browser known.
+For an action that harms nobody, such as `change language`, you can set `"sentence": true`. Then somebody whom Sentinel doesn't know can type a short sentence instead of a code. It shows that somebody types now, **not who**; a program that reads
+your page can type it too. It never makes a browser known.
+
+**You are responsible for choosing only actions that harm nobody.** Sentinel can't know what your action does. It refuses the setting for names that sound like money, a payout method, email or a login, but that only catches mistakes ([when it is allowed](api/settings.md#a-typed-sentence)).
+
 1. **Your server** gives `answer.sentence` to the page, beside `answer.do`. It is `null` when no sentence is enough.
 2. **The page** shows the box, and sends the action again when it was right:
    ```text
    import { start, typeSentence } from "/sentinel/browser.js";
    if (await typeSentence(document.querySelector("#sentence"), answer.sentence)) sendAgain();
-   else showYourOwnCodeField();
+   else showYourOwnCodeField(); // and put the keyboard into it
    ```
 Try it: in the folder `sdk` of this repo, with the real key of step 5, `npm run example:sentence`. In a browser that hasn't typed a code yet, press Change and type the sentence. Press Change again and paste it: that is not enough.
 
