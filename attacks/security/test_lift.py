@@ -24,11 +24,11 @@ def as_service(login, statement):
 class Lift(unittest.TestCase):
     def setUp(self):
         self.people = {}
-        for role in ("admin", "viewer"):
+        for name, role, lasts in (("admin", "admin", "1 hour"), ("viewer", "viewer", "1 hour"), ("ended", "admin", "-1 second")):
             token = uuid.uuid4().hex
-            sql(f"WITH p AS (INSERT INTO dashboard.users (email, role) VALUES ('{new_id(role)}@example.com', '{role}') RETURNING id) "
-                f"INSERT INTO dashboard.sessions (user_id, token, expires_at) SELECT id, '{token}', now() + interval '1 hour' FROM p")
-            self.people[role] = token
+            sql(f"WITH p AS (INSERT INTO dashboard.users (email, role) VALUES ('{new_id(name)}@example.com', '{role}') RETURNING id) "
+                f"INSERT INTO dashboard.sessions (user_id, token, expires_at) SELECT id, '{token}', now() + interval '{lasts}' FROM p")
+            self.people[name] = token
         self.user = new_id("owner")
         own_session(self.user)
         self.session = block(self.user)
@@ -48,13 +48,11 @@ class Lift(unittest.TestCase):
     def test_only_an_admin_who_is_logged_in_lifts(self):
         got = {"nobody": self.lift(cookies={}), "a viewer": self.lift("viewer"), "a made-up cookie": self.lift(cookies={"better-auth.session_token": "made.up"}),
                "an admin, from another page on this computer": self.lift(origin="http://127.0.0.1:9999"), "an admin, from no page": self.lift(origin=None),
-               "the engine's address, with the app's key": post(f"/api/logs/{self.event}/lift", {"reason": "x"}).status_code}
-        sql(f"UPDATE dashboard.sessions SET expires_at = now() - interval '1 second' WHERE token = '{self.people['admin']}'")
-        got["an admin whose login has ended"] = self.lift()
+               "the engine's address, with the app's key": post(f"/api/logs/{self.event}/lift", {"reason": "x"}).status_code,
+               "an admin whose login has ended": self.lift("ended")}
         show("tries to lift", got)
         self.assertEqual(list(got.values()), [401, 403, 401, 403, 403, 404, 401])
         self.assertTrue(self.is_blocked())
-        sql(f"UPDATE dashboard.sessions SET expires_at = now() + interval '1 hour' WHERE token = '{self.people['admin']}'")
         control = self.lift()
         show("control, the admin", control)
         self.assertEqual((control, self.is_blocked()), (200, False))

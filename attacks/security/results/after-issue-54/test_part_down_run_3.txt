@@ -1,0 +1,41 @@
+test_a_full_redis_accepts_nothing_and_allows_nobody (__main__.PartDown.test_a_full_redis_accepts_nothing_and_allows_nobody) ... ok
+test_one_account_cannot_fill_redis_with_sessions (__main__.PartDown.test_one_account_cannot_fill_redis_with_sessions) ... ok
+test_others_go_on_while_20_questions_wait (__main__.PartDown.test_others_go_on_while_20_questions_wait) ... ok
+test_others_go_on_while_one_question_waits (__main__.PartDown.test_others_go_on_while_one_question_waits) ... ok
+test_postgres_frozen (__main__.PartDown.test_postgres_frozen) ... ok
+test_postgres_stopped (__main__.PartDown.test_postgres_stopped) ... FAIL
+test_redis_frozen (__main__.PartDown.test_redis_frozen) ... ok
+test_redis_stopped (__main__.PartDown.test_redis_stopped) ... ok
+
+======================================================================
+FAIL: test_postgres_stopped (__main__.PartDown.test_postgres_stopped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 82, in test_postgres_stopped
+    self.back()
+    ~~~~~~~~~^^
+  File "test_part_down.py", line 67, in back
+    self.assertEqual(r, "ALLOW")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 'refused, HTTP 503' != 'ALLOW'
+- refused, HTTP 503
++ ALLOW
+
+
+----------------------------------------------------------------------
+Ran 8 tests in 61.211s
+
+FAILED (failures=1)
+    redis full: {"batch": 503, "new session": 503, "questions": ["CHALLENGE", "CHALLENGE", "CHALLENGE"]}
+    300 sessions of one account: {"kept in Redis": {"SESSION": 20, "KEYBOARD_STATE": 20}, "more memory, KB": 195}
+    postgres pause, 20 waiting: the slowest of 20 others, seconds: {"health": 0.0, "new session": 0.01, "mouse batch": 0.01}
+    postgres stop, 1 waiting: the slowest of 20 others, seconds: {"health": 0.0, "new session": 0.0, "mouse batch": 0.01}
+    postgres pause, 1 waiting: the slowest of 20 others, seconds: {"health": 0.0, "new session": 0.01, "mouse batch": 0.01}
+    postgres pause: {"first question": "refused, HTTP 503", "seconds": 2.51, "batch": 503, "batch seconds": 0.01, "next questions": ["refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503"]}
+    the part is back, the engine was not restarted: ALLOW
+    postgres stop: {"first question": "refused, HTTP 503", "seconds": 2.01, "batch": 503, "batch seconds": 0.01, "next questions": ["refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503"]}
+    the part is back, the engine was not restarted: refused, HTTP 503
+    redis pause: {"first question": "CHALLENGE", "seconds": 1.01, "batch": 503, "batch seconds": 1.0, "next questions": ["CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE"]}
+    the part is back, the engine was not restarted: ALLOW
+    redis stop: {"first question": "CHALLENGE", "seconds": 2.01, "batch": 503, "batch seconds": 0.0, "next questions": ["CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE"]}
+    the part is back, the engine was not restarted: ALLOW

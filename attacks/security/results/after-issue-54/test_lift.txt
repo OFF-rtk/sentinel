@@ -1,0 +1,19 @@
+test_a_robot_gets_one_new_start_and_no_more (__main__.Lift.test_a_robot_gets_one_new_start_and_no_more) ... ok
+test_only_an_admin_who_is_logged_in_lifts (__main__.Lift.test_only_an_admin_who_is_logged_in_lifts) ... ok
+test_ten_lifts_at_once_are_one (__main__.Lift.test_ten_lifts_at_once_are_one) ... ok
+test_the_known_limit_whoever_has_the_dashboards_database_login_makes_an_admin (__main__.Lift.test_the_known_limit_whoever_has_the_dashboards_database_login_makes_an_admin)
+Not closed: D-086 says so. This shows that the limit is real. ... ok
+test_the_services_own_database_logins_can_not_lift (__main__.Lift.test_the_services_own_database_logins_can_not_lift)
+Somebody who can run SQL as a service: our routes are not there. ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.988s
+
+OK
+    the session after the lift, then after a new robot's line: ["ALLOW", "BLOCK"]
+    a batch from before the lift, sent again: 400
+    tries to lift: {"nobody": 401, "a viewer": 403, "a made-up cookie": 401, "an admin, from another page on this computer": 403, "an admin, from no page": 403, "the engine's address, with the app's key": 404, "an admin whose login has ended": 401}
+    control, the admin: 200
+    ten lifts at once: [200, 409, 409, 409, 409, 409, 409, 409, 409, 409]
+    an admin made with the dashboard's database login, then the lift: ["made", "lifted"]
+    SQL as each service: {"engine, the row": "ERROR:  permission denied for table blocks", "engine, the function": "ERROR:  permission denied for schema dashboard", "auditor, the row": "ERROR:  permission denied for schema engine", "auditor, the function": "ERROR:  permission denied for schema dashboard", "dashboard, the row": "ERROR:  permission denied for table blocks", "dashboard, the function": "no_login"}

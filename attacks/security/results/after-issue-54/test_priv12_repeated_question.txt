@@ -1,0 +1,9 @@
+test_control_new_id_is_judged (__main__.RepeatedQuestion.test_control_new_id_is_judged) ... ok
+test_same_id_for_another_action_is_judged_or_refused (__main__.RepeatedQuestion.test_same_id_for_another_action_is_judged_or_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.605s
+
+OK
+    view_balance, then withdraw: ["ALLOW", "BLOCK", "new ID"]
+    view_balance, then withdraw: ["ALLOW", "refused, HTTP 409", "same ID"]
