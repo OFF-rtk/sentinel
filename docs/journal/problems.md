@@ -349,6 +349,14 @@ Entry format:
 - **Fix**: blocks, challenges and allowed actions are counted apart, also in the auditor's 5 reviews a minute. The limit comes before the 24 hours.
 - **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
 
+## P-138: The job that ends a long queue was stopped by the long queue
+- **Status**: Fixed in issue 55, before it was merged (measured with `engine/tests/replay/old_data_cost.py --queue 800000`).
+- **Found**: 2026-12-29, by the review of PR 72, and twice more by the agent of issue 55 when it measured its own fix.
+- **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
+  were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
+- **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
+
 ## P-132: An end for waiting records would have buried the analysts
 - **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).
 - **Found**: 2026-12-29, by the agent of issue 55, in its own first version.

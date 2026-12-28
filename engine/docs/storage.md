@@ -179,8 +179,9 @@ stops no other and takes nothing back from it. Several engines may run: a lock l
 
 **Clocks**: a block's times come from the engine, everything else's from Postgres. The deletion takes from a block only how long it lasts, and its record's time for the rest, so the two clocks may differ.
 
-Measured on our laptop, with other work beside it (`72a4f39`, one run of `tests/replay/old_data_cost.py`): with 100,000 records and 25,000 old profiles the longest round took 1.0 seconds, the first one; of all others in that run 0.3. A statement may take 2, and a round that takes
-longer is tried again an hour later. Deleting a user with 5,300 records took 22 rounds, 2.4 seconds in all; 6,000 records older than 90 days 2.2 seconds.
+Measured on our laptop, with other work beside it (`tests/replay/old_data_cost.py`, one run each). A statement may take 2 seconds, and a part with a round that takes longer is tried again an hour later.
+- **800,000 waiting records** (`39f8b6e`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,429 rounds, the longest 0.37 seconds, 107 in all. 200,101 were left, and 101 cases.
+- **100,000 records and 25,000 old profiles** (`ca9d832`): the longest round 0.2 seconds. Deleting a user with 5,300 records took 13 rounds, 1.8 seconds in all; 6,000 records older than 90 days 1.6 seconds. With nothing to do, looking through 100,000 waiting records takes 4.5 seconds.
 
 ### When models are read and written
 - **Read**: on every keyboard batch, and once for a question, from judging to learning. They are not cached in Redis or in memory.
