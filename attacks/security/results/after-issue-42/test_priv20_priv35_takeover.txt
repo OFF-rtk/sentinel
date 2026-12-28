@@ -1,7 +1,7 @@
 test_stranger_with_own_device_cannot_withdraw (__main__.Takeover.test_stranger_with_own_device_cannot_withdraw) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 5.485s
+Ran 1 test in 4.878s
 
 OK
     windows learned by the owner's model: 100

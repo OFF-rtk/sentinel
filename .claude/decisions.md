@@ -777,9 +777,17 @@ developer), **Open** (not decided).
   *Rejected*: only at x or y = 0 (the right and the lower edge depend on the window, which the engine doesn't know); a new field with the window's size (the format is frozen,
   D-008, and a bot would fill it in); a width that grows with the line (a longer edge doesn't make a hand leave it further); dropping the straight-line rule (it is what stops the
   simple bots of the attack study).
-  *The price*: this rule no longer catches a robot that moves level or upright with uneven steps. What still stops it on an unknown device: it gets no ALLOW without the app's proof.
-  On a known device: the context rule, a proof for strange typing (once the owner's model has 100 windows), for clicks without movement, for a jump and for impossible travel. If it
-  avoids all of these, for example types nothing, **nothing stops it: ALLOW where it was a BLOCK**. The same bot got that ALLOW before by moving in a slightly shaky line.
-- **Such a line with even times and an even speed is still a robot's** (3 signs of the second tier together). The issue doesn't name this case. *Rejected*: exempting it too (the
-  edge explains straightness, not the same step 20 times). The one honest way we found is the number pad as a mouse with a very fine browser clock (0.005 ms; not with 0.1 ms).
-- **Nothing else changes.** Exactly 45 degrees, a loop that ends on its first pixel, and one point 4 to 6 pixels off the edge still block: P-091, for the developer and M3.
+  *The price*: **the simplest robot passes this rule too, if it moves level or upright.** Its steps may be exactly even: with a clock that is off by 0.05 ms or more it isn't noticed.
+  Level, a pause of half a second, then upright reaches any target. Measured, 6 of 6 each (`results.md` of issue 42):
+  - on an unknown device: BLOCK before, now CHALLENGE, and no ALLOW without the app's proof;
+  - **on the owner's known device, or with a copied number of it: BLOCK before, now ALLOW.** What can still stop it there: the context rule, and a proof for strange typing (once the
+    owner's model has 100 windows), clicks without movement, a jump or impossible travel. A robot that types nothing and moves before its click shows none of these.
+  A robot whose line shakes a little got the same ALLOW before.
+- **A level or upright line with even steps on a nearly perfect clock (a spread under 0.02 ms) is still a robot's**, by the 3 signs of the second tier together. That stops only a robot with
+  invented times. *Rejected*: exempting it too, as the edge explains straightness and not such times. *Rejected here*: a wider limit for even steps, which could stop the robot above. It
+  is a new threshold and needs M3's numbers: the number pad as a mouse makes even steps too.
+- **A loop that ends on the pixel it began on is measured from that pixel.** Until now its distance from a straight line was given as 0, perfectly straight, because there is no line between a
+  point and itself. That was a mistake in the rule and no sign of a robot, and a corner of the screen, which holds the cursor, brings a person back to the same pixel (P-091). *Rejected*:
+  measuring from the line to the farthest point (a push up and down the edge with one bump stays a BLOCK). *The price*: a robot's exact diagonal out and back to the same pixel isn't caught any
+  more. It wasn't when it ended one pixel beside it, and such a loop doesn't bring the cursor to a new target.
+- **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.

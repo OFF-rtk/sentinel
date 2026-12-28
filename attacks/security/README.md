@@ -84,7 +84,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py` | What the auditor does with a fixed AI answer | `SECTEST_STACK` |
 | `test_p012_forged_telemetry.py` | Invented events; a session of one's own making; another user or device in a session; a new session after challenges | |
 | `test_priv12_repeated_question.py` | An old answer reused for another question | |
-| `test_p013_priv02_priv18_signals.py` | Clicks made with Enter, also with a jump of the cursor; the edge of the screen; impossible mouse jump; last location (two tests and a control added with issue 42) | |
+| `test_p013_priv02_priv18_signals.py` | Clicks made with Enter, also with a jump of the cursor; the edge of the screen; impossible mouse jump; last location (three tests and a control added with issue 42) | |
 | `test_priv15_16_33_34_dashboard.py` | Page check, login limit, strange amount, login length | Firefox (opened without a window) |
 | `test_priv17_skipped_batches.py` | Skipped batch numbers | |
 | `test_priv20_to_priv28.py` | PRIV-20, 21, 23, 24, 26, 27, 28 | |

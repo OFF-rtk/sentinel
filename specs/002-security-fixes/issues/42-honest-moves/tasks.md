@@ -20,6 +20,10 @@
 - [x] T009 Docs that describe the rules, D-073, P-078, part 9 of the plan
 - [x] T010 The tests, and the attack files about mouse, signals and the takeover, on the last commit; `attacks/security/RESULT.md`
 
+## Phase 4: After the review of PR 48
+- [x] T012 A loop that ends on its first pixel: out of a corner, and up and down the edge with a bump (P-091)
+- [x] T013 The price in all records: even robots pass too, and a copied device number counts as the known device
+
 ## Coverage
 
 | Acceptance criterion | Test task | Implementation task |

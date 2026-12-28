@@ -20,22 +20,24 @@ Entry format:
 ## Open
 
 ## P-091: Other honest lines still count as a robot's
-- **Status**: Open for the lines below. The first part, a hand that leaves the edge of the screen by up to 3 pixels, is fixed in issue 42 (D-073).
+- **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
-- **Fixed part**: along the edge, but 1 or 2 of 40 points 1 to 3 pixels off it, or 4 points 1 pixel off: 10 of 10 BLOCK. Now 0 of 10, also with 10 points.
-- **What still is a BLOCK**, on every device:
-  - **A loop that ends exactly on the pixel it began on**: 10 of 10, however shaky. The code measures the distance from the line between the first and the last point; if they are the same
-    it says 0. *How likely*: by chance rare: 0 of the 224 strokes over 300 px in our recording of a person end within even 10 pixels of their start. More likely in a corner of the
-    screen, which holds the cursor on one pixel: out of the corner and back into it without a pause of half a second. Not measured.
+- **Fixed, a hand that leaves the edge of the screen by up to 3 pixels**: with 1 or 2 of 40 points 1 to 3 pixels off, or 4 points 1 pixel off, it was 10 of 10 BLOCK. Now 0 of 10.
+- **Fixed, a loop that ends exactly on the pixel it began on**: 10 of 10 BLOCK, however shaky; now 0 of 10. The code measures the distance from the line between the first and the last
+  point, and gave 0, perfectly straight, when they are the same. A mistake, as nothing can be straight there. The reviewer of PR 48 showed how a person does it: out of a corner of the screen and
+  back, which holds the cursor on one pixel, or up and down the edge with a bump (8 of 8 BLOCK each).
+- **Still a BLOCK**, on every device:
   - **Exactly 45 degrees**: 10 of 10. *How likely*: by hand hardly, as every point must be on the line; at 44 degrees it is 0 of 10. With the number pad as a mouse, an assistive
     tool, it is what its diagonal keys do: likely for the few who use it, with more than 300 px in one go. Not measured.
-  - **Along the edge, but one of 40 points 4 or 6 pixels off**: 10 of 10. With two such points, or one 8 pixels off: 0 of 10. *How likely*: unknown.
+  - **Along the edge with one bump of more than 3 pixels.** The rule uses an average, so a longer push hides a bigger bump: up to about 0.2 pixels times the number of points. One point off, in 3 of
+    3 lines: 4 to 7 pixels with 40 points, 4 to 11 with 60, 4 to 19 with 100, 4 to 29 with 150. The reviewer also got it with 3 points in a row 4 to 6 pixels off, in a line of 100.
+    *How likely*: unknown. 100 points are under 2 seconds of pushing.
   - **The number pad along the screen with a very fine browser clock** (0.005 ms; not with 0.1 ms).
 - **Looked at, not measured**: a remote desktop and a page that hung give jumps, which only ask for proof now. A touch screen gives taps without a line. A trackpad can make a level
   line, which is fine now. A small screen seldom has room for 300 px.
-- **Fix**: none yet. Possible: treat "ends where it began" as not straight, and judge 45 degrees by its steps and times. Both change what the rules see for robots too, so
-  they need their own tests.
-- **Lesson**: an average hides one point. "Nearly always on the edge" is as honest as "always".
+- **Fix**: none yet for the open ones. Possible: judge 45 degrees by its steps and times, and count how many points are off instead of the average. Both change what the rules see for robots
+  too, so they need their own tests.
+- **Lesson**: an average hides one point. And a special case that returns 0 must say what 0 means to the one who reads it: here it meant "robot".
 
 ## P-084: A mouse stroke that runs over two batches loses its start
 - **Status**: Open, for M3, because it changes what the mouse rules see.

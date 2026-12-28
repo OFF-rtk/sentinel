@@ -10,8 +10,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Characteristics**: Perfect straight-line mouse movements, instant keystrokes (0ms dwell time), fixed timing intervals, cursor teleportation (click events with no preceding mouse movement).
 *   **What the code does**:
     *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a stroke. A level or upright line is no sign of a robot,
-        because the edge of the screen makes one too (D-073). So a bot that moves only like that, with uneven steps, isn't noticed by its mouse. On an unknown
-        device it still needs the app's proof. On a known one, if it also types nothing and makes no other sign, it gets an ALLOW.
+        because the edge of the screen makes one too (D-073). **So the simplest bot, which moves level, pauses, and moves upright, reaches any target without being
+        noticed by its mouse**, also with exactly even steps, unless its clock is nearly perfect (a spread under 0.02 ms). On an unknown device it still needs the app's proof. On the
+        owner's known device, or with a copied number of it (below), it gets an ALLOW if it types nothing and makes no other sign.
     *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks is a risk of its
         own, from the second click on. Alone it is no BLOCK, because the Enter key does the same.
     *   **Jump of the cursor**: a step faster than a hand can make. It is no BLOCK either, also not together with such clicks (D-073). A bot that does
@@ -64,7 +65,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
         under the 100 miles that don't count, and each moves the last place. From 3,000 miles away, 12 hours without the owner are enough. A VPN near the
         owner does it at once. Far away *and* clicking without movement was a BLOCK for a while and is a CHALLENGE now, because the owner can cause both.
     *   **A copied device number.** With the password and that number, someone is at the owner's device as far as the engine can tell: ALLOW on the first
-        question, and a young model learns from them (P-072). So the number must be random, made by the app's server, and out of reach of scripts in the page
+        question, and a young model learns from them (P-072). A bot with that number passes as well, if it moves level and upright (D-073). So the number must be random, made by the app's server, and out of reach of scripts in the page
         ([guide](sentinel_middleware.md#41a-start-a-session)). The engine can't see whether the app does that, nor whether a code was used twice, was
         made for another login, or came from a second factor that the thief set up a minute ago.
     *   A bot on the owner's own device is allowed until about 145 keys look strange **in one session**. Whoever logs in again before that is never stopped
