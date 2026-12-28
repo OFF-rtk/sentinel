@@ -5,7 +5,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 ## After the fixes
 The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of issues 19 to 25 in it: 20 of 21 test files pass, 81 of 82 tests. Outputs: `results/after-issue-25/`. The engine's own 775 tests passed in one run on the same commit.
 
-**28 of the 33 holes are closed, 5 are harder but not closed, 0 are as open as before.** "Closed" means that the attack we tried no longer works, not that no other way exists.
+**27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** "Closed" means that the attack we tried no longer works, not that no other way exists.
 Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
 
 | Hole | What it was | Now | Test | Result on `e2ae2f3` |
@@ -23,14 +23,14 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-4 | It never learns who the user is | closed | `test_trained_by_stranger…` | 1 identity model stored. Not shown: that it tells people apart |
 | PRIV-24 | A failed challenge still teaches | closed | `test_priv20_to_priv28` | 0 windows learned |
 | PRIV-8 | Someone else's block locks the owner out | closed | `test_priv08_ban_locks_out_victim` | No BLOCK for the owner. Someone logged in as the owner who knows the device's name can still cost them one code per login for 24 hours |
-| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` | 2 clicks with Enter: ALLOW here, no block. Together with one jump of the cursor they still block (P-078) |
+| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` | 2 clicks with Enter no longer block. ALLOW here only because the session passed a proof just before; in a login without one they are a CHALLENGE. Together with one jump of the cursor they still block (P-078) |
 | PRIV-16 | Strangers keep analysts out of the dashboard | **harder** | `test_priv15_16_33_34_dashboard` | **This test still fails**: 429 from a new browser. 200 from one that logged in before |
 | PRIV-18 | An impossible mouse jump isn't noticed | closed | `test_p013_priv02_priv18_signals` | Score 1.0 |
-| PRIV-2 | Impossible travel can't be noticed | closed | `test_p013_priv02_priv18_signals`; `engine/tests/test_proof.py` for the travel | The last place is stored |
+| PRIV-2 | Impossible travel can't be noticed | closed | `test_p013_priv02_priv18_signals`; `engine/tests/test_proof.py` for the travel | The last place is stored, and travel asks for proof. It is easy to avoid with many small steps: [threat model](../../engine/docs/threat-model.md) |
 | PRIV-21 | A hidden character keeps an action out of the log | closed | `test_priv20_to_priv28` | 422 |
 | PRIV-27 | A nonsense date avoids the block | closed | `test_priv20_to_priv28` | 422 |
 | A-2 | Five harmless requests hide an attack | closed | `test_priv29_31_32_a2_auditor` | The attack is reviewed first |
-| PRIV-29 | Junk requests hold up real reviews | closed | `test_priv29_31_32_a2_auditor` | 0 model calls before the attack's turn; 30 tries in a blocked session leave 1 record |
+| PRIV-29 | Junk requests hold up real reviews | **harder** | `test_priv29_31_32_a2_auditor` | 0 model calls before the attack's turn; 30 tries in a blocked session leave 1 record. But every new session can cause one more block, and those are reviewed first if they are older: with 6 blocked sessions of the same user the attack waited for the limit of 5 reviews a minute. A delay only: nothing is dropped, and the engine's block doesn't wait for a review |
 | P-011, PRIV-11, PRIV-19 | The AI's answer alone lifts and sets bans | closed | `test_p011_priv11_priv19_auditor` | No answer changes a ban. Not tested: a real language model |
 | PRIV-31 | An unclear AI answer lifts a ban | closed | `test_priv29_31_32_a2_auditor` | Ban kept, 3 of 3 |
 | PRIV-32 | Pardoned, then banned by your own retries | closed | `test_priv29_31_32_a2_auditor` | The block stays as the engine set it |
@@ -49,7 +49,7 @@ In the A-2 test the five harmless records now get a review too, 6 model calls in
 
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
+**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
 and starting sessions without a limit per second (until M2a). Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Getting in without being checked
@@ -320,9 +320,10 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
 - **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
-- **After issue 45**: harder, not closed, and that is **the accepted price of the limit** of 5 reviews of blocks per user and minute. New test, run on `096870d`, `results/after-issue-45/`: 6 sessions of one user get blocked,
+- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. Issue 45 added a test for the last of the three.
+- **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `096870d`, `results/after-issue-45/`: 6 sessions of one user get blocked,
   then the one that matters. At the first look 5 are reviewed and 2 wait, the real one among them, and its session stays blocked. Its review came after 64 seconds, and all 7 were done: nothing is lost.
-  Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
+  Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
 
 ## The AI reviewer
 

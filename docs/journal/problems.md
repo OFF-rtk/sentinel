@@ -21,7 +21,8 @@ Entry format:
 
 ## P-098: The auditor isn't told why the engine blocked
 - **Status**: Open, for the developer: the record's format is frozen, and the auditor may not read `engine.blocks`.
-- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. Not shown by a test.
+- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. The agent of issue 43 saw it in the output of PRIV-9's attack test.
+  Shown by `test_the_record_of_a_block_says_why` in `engine/tests/test_blocks.py`, which is expected to fail until this is fixed. The auditor loses no sign: `eval/auditor/tests/test_signs.py`, on 61 real records.
 - **What we saw**: a block for a robot's mouse line, or for strikes, saves its reason in `engine.blocks` only (`engine/core/orchestrator.py:487-503`). Its record can have no sign at all, so the review
   sees a BLOCK with a risk of 1 and nothing that explains it. Such a case goes to the larger model.
 - **Fix**: none yet. Possible: the database tells the auditor the reason of a block, as it now does for a proven device.
@@ -141,8 +142,8 @@ Entry format:
 - **PRIV-26**: fixed in issues 21 and 22, see below.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
-- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with one
-  limit: PRIV-16 is only harder. The engine refuses PRIV-30's records since issue 20. What the real language model
+- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
+  limits: PRIV-16 is only harder, and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when

@@ -134,6 +134,16 @@ def test_the_owner_goes_on_while_another_session_is_blocked(client, owner):
     assert [b[:2] for b in blocks(owner, user)] == [(stranger.id, "strangers_device")]
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P-098: the reason of a block is only in engine.blocks, so the auditor never sees it")
+def test_the_record_of_a_block_says_why(client, owner):
+    user = new_id("user")
+    session = App(client, user).send("mouse", line())
+    if session.decision() != "BLOCK":
+        pytest.fail("setup: no block", pytrace=False)
+    [[analysis]] = owner.execute("SELECT payload->>'sentinel_analysis' FROM engine.audit_logs WHERE payload->'actor'->>'user_id' = %s", [user]).fetchall()
+    assert "robot_mouse" in analysis
+
+
 def test_a_block_has_a_reason_an_end_and_its_record(client, owner):
     user = new_id("user")
     session = App(client, user).send("mouse", line())

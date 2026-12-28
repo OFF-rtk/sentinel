@@ -5,6 +5,7 @@ without running it, because it needs other packages than the auditor.
 """
 
 import ast
+import json
 import re
 import sys
 
@@ -165,6 +166,15 @@ def test_every_word_reaches_the_model_and_is_explained_to_it(signs):
         assert facts(changed)["anomaly_vectors"] == [example(word)]
         assert signs.word_of(example(word)) == word
         assert f"- {re.sub('#', 'X', word, count=1).replace('#', 'Y')}: " in prepare(changed, []).instructions, word
+
+
+def test_no_sign_of_a_real_record_gets_lost_on_the_way_to_the_model(signs):
+    """The records that the engine wrote itself, not signs made up here. A block's reason is not in its record at all: P-098."""
+    from agents.record import facts
+    records = [entry["record"] for entry in json.loads((REPO / "eval" / "auditor" / "engine-records.json").read_text())]
+    written = [record["sentinel_analysis"]["anomaly_vectors"] for record in records]
+    assert sum(map(bool, written)) > 10, "too few records with a sign to show anything"
+    assert [facts(record)["anomaly_vectors"] for record in records] == written
 
 
 def test_what_is_missing_is_no_sign_of_an_attack(signs):
