@@ -4,6 +4,7 @@ A block stops the attacker, not the owner (FR-003, FR-005, FR-006, FR-013, FR-01
 Everything goes through the real API, Redis and Postgres. The typing and the mouse events are made up.
 """
 
+import random
 import re
 import time
 
@@ -15,6 +16,7 @@ from redis.exceptions import ConnectionError as RedisIsAway
 from conftest import REPO
 from main import app, state
 from persistence.session_repository import KeyboardState
+from tests.replay.sessions import _corner
 from tests.test_app_keys import KEY, ask, batch, start
 from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
 
@@ -47,6 +49,19 @@ def line(points=60):
         events += [{"x": 100 + i * 10, "y": 100 + i * 10, "event_type": "MOVE", "timestamp": start_at + i * 10} for i in range(points)]
         events.append({**events[-1], "event_type": "CLICK", "timestamp": start_at + 1000})
     return events
+
+
+def edge(side="left", length=600, off=0):
+    """The cursor pushed along an edge of the screen by a hand: uneven steps. Every tenth point is `off` pixels away from the edge."""
+    events, done, at = [], 0, now_ms() - 5000
+    for step in range(200):
+        done, at = done + 5 + step * 7 % 19, at + 15 + step * 5 % 9
+        if done > length:
+            break
+        away = off if step % 10 == 5 else 0
+        x, y = {"left": (away, done), "right": (1919 - away, done), "top": (done, away), "bottom": (done, 1079 - away)}[side]
+        events.append({"x": x, "y": y, "event_type": "MOVE", "timestamp": at})
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 120}]
 
 
 def enter_clicks(count=2):
@@ -278,11 +293,47 @@ def test_an_unknown_device_and_ordinary_typing_are_no_block(client):
     assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
 
 
-def test_two_signs_that_agree_block(client, owner):
+@pytest.mark.parametrize("order", ["jump first", "clicks first"])
+def test_a_jump_and_clicks_without_movement_ask_and_never_block(client, owner, order):
+    """A stranger's device: asked for proof each time, never allowed. A person can cause both signs (P-078)."""
     user = new_id("user")
-    session = App(client, user).send("mouse", jump()).send("mouse", enter_clicks(12))
+    session = App(client, user)
+    for events in (jump(), enter_clicks(12)) if order == "jump first" else (enter_clicks(12), jump()):
+        session.send("mouse", events)
+    assert [session.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert session.strikes() == 0 and not blocks(owner, user)
+
+
+@pytest.mark.parametrize("off", [0, 1, 3])
+@pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
+def test_the_cursor_along_the_edge_of_the_screen_is_no_robot(client, owner, side, off):
+    user = new_id("user")
+    known(user, "laptop")
+    assert App(client, user).send("mouse", edge(side, off=off)).decision() == "ALLOW"
+    stranger = App(client, user, "strangers_device").send("mouse", edge(side, off=off))
+    assert [stranger.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert not blocks(owner, user)
+
+
+def test_out_of_a_corner_and_back_into_it_is_no_robot(client, owner):
+    """The corner holds the cursor, so the loop ends on the pixel it began on (P-091)."""
+    user = new_id("user")
+    known(user, "laptop")
+    loop = [{**e, "timestamp": e["timestamp"] + now_ms() - 5000} for e in _corner(random.Random(1))]
+    assert App(client, user).send("mouse", loop).decision() == "ALLOW"
+    stranger = App(client, user, "strangers_device").send("mouse", loop)
+    assert [stranger.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert not blocks(owner, user)
+
+
+@pytest.mark.parametrize("edge_first", [True, False])
+def test_the_edge_does_not_hide_a_robots_line(client, edge_first):
+    user = new_id("user")
+    known(user, "laptop")
+    session = App(client, user)
+    for events in (edge(), line()) if edge_first else (line(), edge()):
+        session.send("mouse", events)
     assert session.decision() == "BLOCK"
-    assert blocks(owner, user)[0][2] == "clicks_without_movement, mouse_jump"
 
 
 def test_what_no_person_does_still_blocks_at_once(client, owner):
@@ -645,7 +696,7 @@ def test_refused_requests_do_not_use_up_the_limit(client):
 
 def test_every_reason_is_in_the_docs():
     code = (REPO / "engine" / "core" / "orchestrator.py").read_text()
-    reasons = set(re.findall(r'"(robot_mouse|forbidden_action|strikes|mouse_jump|clicks_without_movement)"', code))
-    assert len(reasons) == 5
+    reasons = set(re.findall(r'block_reason = "(\w+)"', code))
+    assert reasons == {"strikes", "robot_mouse", "forbidden_action"}  # each a thing that no person does by chance
     docs = (REPO / "engine" / "docs" / "decision-engine.md").read_text()
     assert not [r for r in reasons if f"`{r}`" not in docs]
