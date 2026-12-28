@@ -29,6 +29,12 @@ BLOCK_LASTS = timedelta(hours=1)
 STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of the same user on the same device
 BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
 
+SELECT_REPORT = "SELECT encode(fingerprint, 'hex') AS found FROM engine.outcomes WHERE app = %(app)s AND report = %(report)s"
+INSERT_REPORT = """
+    INSERT INTO engine.outcomes (app, report, fingerprint, outcome, user_id, session_id, reference, action, proof, did)
+    VALUES (%(app)s, %(report)s, decode(%(fingerprint)s, 'hex'), %(outcome)s, %(user)s, %(session)s, %(reference)s, %(action)s, %(proof)s, %(did)s)
+    ON CONFLICT (app, report) DO NOTHING
+"""
 INSERT_LOG = """
     INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version)
     VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s)
@@ -140,16 +146,12 @@ class AuditLogger:
 
     def find_report(self, report: str) -> Optional[str]:
         """The fingerprint of what the app sent before with this number (/v1/outcomes)."""
-        rows = self._execute("SELECT encode(fingerprint, 'hex') AS found FROM engine.outcomes WHERE app = %(app)s AND report = %(report)s", {"report": report})
+        rows = self._execute(SELECT_REPORT, {"report": report})
         return rows[0]["found"] if rows else None
 
     def save_report(self, fingerprint: str, values: Dict[str, Any]) -> None:
         """Keep what the app reported. The same one at the same moment is kept once."""
-        self._execute("""
-            INSERT INTO engine.outcomes (app, report, fingerprint, outcome, user_id, session_id, reference, action, proof, did)
-            VALUES (%(app)s, %(report)s, decode(%(fingerprint)s, 'hex'), %(outcome)s, %(user)s, %(session)s, %(reference)s, %(action)s, %(proof)s, %(did)s)
-            ON CONFLICT (app, report) DO NOTHING
-        """, {"fingerprint": fingerprint, **values})
+        self._execute(INSERT_REPORT, {"fingerprint": fingerprint, **values})
 
     def _execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         if self.db is None:

@@ -41,11 +41,14 @@ def two(owner):
         owner.execute("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%s, %s, %s)", (name, event, Jsonb({"actor": {"user_id": "anna"}})))
         owner.execute("INSERT INTO engine.blocks (app, event_id, session_id, user_id, device_id, reason, created_at, ends_at) "
                       "VALUES (%s, %s, 'session', 'anna', 'laptop', 'strikes', %s, %s)", (name, event, NOW, NOW + timedelta(hours=1)))
+        owner.execute("INSERT INTO engine.outcomes (app, report, fingerprint, outcome) VALUES (%s, '1', '', 'login_failed')", (name,))
+        owner.execute("INSERT INTO engine.app_settings (app, number, settings) VALUES (%s, 1, %s)", (name, Jsonb(
+            {"actions": {"pay": {"strictness": "strict", "without_answer": "hold", "proofs": ["code"]}}})))
         owner.execute("INSERT INTO auditor.reviews (app, event_id, user_id, outcome) VALUES (%s, %s, 'anna', 'CLEARED')", (name, event))
         owner.execute("INSERT INTO auditor.agent_traces (app, event_id, agent_role, status) VALUES (%s, %s, 'JUDGE', 'COMPLETED')", (name, event))
     yield names
     for table in ("engine.blocks", "engine.audit_logs", "engine.user_context", "engine.user_behavior_models", "engine.user_behavior_models_before_proof",
-                  "auditor.review_queue", "auditor.reviews", "auditor.agent_traces", "engine.app_keys", "engine.apps"):
+                  "auditor.review_queue", "auditor.reviews", "auditor.agent_traces", "engine.outcomes", "engine.app_settings", "engine.app_keys", "engine.apps"):
         owner.execute(f"DELETE FROM {table} WHERE app = ANY(%s)", (names,))
 
 
@@ -62,7 +65,7 @@ def test_every_table_names_its_app_and_has_the_rule(owner):
         SELECT n.nspname || '.' || c.relname, c.relrowsecurity,
             EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'app' AND a.attnotnull AND NOT a.atthasdef)
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname IN ('engine', 'auditor')""").fetchall()
-    assert len(found) == 11
+    assert len(found) == 13
     assert {table for table, rule, app in found if not (rule and app)} == WITHOUT_AN_APP
 
 
@@ -71,15 +74,19 @@ def test_every_table_names_its_app_and_has_the_rule(owner):
 P = {"user_id": "anna", "device_id": "laptop", "session_id": "session", "model_type": "keyboard_hst", "most": 20}
 READS = {
     "devices": (repository.SELECT_DEVICES, {}), "read model": (model_store.SELECT_MODEL, {}), "count": (model_store.SELECT_COUNT, {}),
-    "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24)}),
+    "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24), "any_user": True}),
+    "earlier report": (audit_logger.SELECT_REPORT, {"report": "1"}),
 }
+USED = {"settings_number": 1, "typing_model_version": None}
 MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None}
 WRITES = {
     "device": (repository.SAVE_DEVICE, {"device_id": "phone"}), "new model": (model_store.INSERT_MODEL, MODEL),
     "model": (model_store.UPDATE_MODEL, {**MODEL, "expected_version": 1}), "delete model": (model_store.DELETE_MODEL, {}),
-    "record": (audit_logger.INSERT_LOG, {"payload": {}}),
-    "record and block": (audit_logger.INSERT_LOG_AND_BLOCK, {"payload": {}, "reason": "strikes", "now": NOW, "ends_at": NOW + timedelta(hours=1)}),
-    "try during a block": (audit_logger.INSERT_BLOCKED_TRY, {"payload": {}, "now": NOW, "answered_before": NOW}),
+    "record": (audit_logger.INSERT_LOG, {"payload": {}, **USED}),
+    "record and block": (audit_logger.INSERT_LOG_AND_BLOCK, {"payload": {}, **USED, "reason": "strikes", "now": NOW, "ends_at": NOW + timedelta(hours=1)}),
+    "try during a block": (audit_logger.INSERT_BLOCKED_TRY, {"payload": {}, **USED, "now": NOW, "answered_before": NOW}),
+    "report": (audit_logger.INSERT_REPORT, {"report": "2", "fingerprint": "00", "outcome": "login_failed", **dict.fromkeys(
+        ("user", "session", "reference", "action", "proof", "did"))}),
 }
 
 
@@ -123,7 +130,7 @@ def test_the_engine_writes_nothing_of_another_app(engine, owner, two, sql, more)
 
 def test_without_any_filter_the_engine_sees_only_the_app_it_serves(engine, two):
     mine, theirs = two
-    for table in ("engine.user_context", "engine.user_behavior_models", "engine.blocks"):
+    for table in ("engine.user_context", "engine.user_behavior_models", "engine.blocks", "engine.outcomes"):
         for name in (mine, theirs):  # over the same kept connection
             with serving(App(name)):
                 assert {r["app"] for r in engine.execute(f"SELECT app FROM {table}", {})} == {name}, table
