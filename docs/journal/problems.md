@@ -329,12 +329,15 @@ Entry format:
 ## Fixed
 
 ## P-104: A key in `.env` could stop the first app without a word
-- **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`).
+- **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` and `test_the_key_in_the_settings_in_every_order` in `engine/tests/test_app_keys.py`).
 - **Found**: 2026-12-28, by the review of PR 51, from reading; confirmed with a test.
 - **What we saw**: with the key of another app in `.env`, the start revoked the first app's key and said nothing. The same with a key that was revoked before: the working one stopped too.
 - **Cause**: the database function first revoked every other key, and only then looked whether the new one could take their place.
 - **Fix**: it looks first. A key that can't be the first app's changes nothing, and there is a warning, also when a new key replaces the old one.
-- **Lesson**: check that the new one works before the old one goes, also when it is only one line of settings.
+- **Not complete at first**: the second review found one more order. A key made by the command and then put in `.env` went on working after another key replaced it there, because only
+  keys that `.env` itself had brought were ended. For somebody who replaces a leaked key, that is the worst case. Now the key counts as one of `.env` from then on, and a test goes through all
+  11,110 orders of up to four steps.
+- **Lesson**: check that the new one works before the old one goes, also when it is only one line of settings. When a small function depends on the order of things, test every order, not the ones that were reported.
 
 ## P-103: Thirty requests that never ended stopped a whole app
 - **Status**: Fixed in issue 44, before the merge (verified by `test_bodies_that_never_end_do_not_stop_their_own_app` in `engine/tests/test_apps.py` and, over real connections, by `attacks/security/test_two_apps.py`).
