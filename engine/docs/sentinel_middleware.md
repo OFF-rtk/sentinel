@@ -539,6 +539,7 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 | `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
 | `409` | This `eval_id` was used for another question, or a proof for a blocked session | Use a new `eval_id` for each question. A block stays: see [6.3](#63-after-a-block) |
 | `400` | Bad Request | `batch_id` is not higher than the last one: see [Sending again](#sending-again) |
+| `408` | The body took longer than 10 seconds to arrive | Read the whole body on your server first, then send it to Sentinel |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
 | `429` | Rate limited (the session, the user, or your whole app), or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
@@ -613,6 +614,7 @@ batch_id: 1 → 2 → 3 → 4 → ...
 |----------|-------|-------|
 | `/stream/keyboard` and `/stream/mouse` together | 20/sec, 60/sec, 300/sec | Per session, per user, per app |
 | `POST /sessions` | 20/sec | Per app. A login that gets a 429 can try again a second later |
+| `POST /sessions/{id}/proof` | 20/sec | Per app, the same number as for new sessions. After a 429, send the proof again a second later |
 | `/evaluate` | 10/sec, 30/sec, 50/sec | Per session, per user, per app. The first of a session in a second is never refused for the user's limit |
 
 ### 8.4 Data Minimization

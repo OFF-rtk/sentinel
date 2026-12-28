@@ -91,10 +91,11 @@ forgotten filter, not against a taken-over engine.
 laptop the median question took 10.5 and 11.0 ms instead of 9.7 (two measurements of 640 questions per version, `f508bc4` against `bea88d2`: `engine/tests/replay/question_cost.py`). With a Postgres further away, count 3 more trips.
 
 ### Apps, keys and limits
-`engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions unless changed). `engine.app_keys` has
+`engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions and as many proofs unless changed). `engine.app_keys` has
 only the SHA-256 of each key, and when it was made and revoked. A key is 32 random bytes, so its hash can't be guessed back.
 
-Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits` and `use_key_from_settings`. No service may call them. The admin's command
+Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits` and `use_key_from_settings`. No service may call them. `use_key_from_settings` runs at
+each start: a new key in `.env` replaces the one before, and one that was revoked or belongs to another app changes nothing. Each time there is a warning (`docker compose logs migrate`). The admin's command
 [`db/apps.py`](../../db/apps.py) does, as the owner of the database (D-085):
 
 ```bash

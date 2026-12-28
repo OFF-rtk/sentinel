@@ -57,6 +57,7 @@ A user has at most 20 sessions. One more ends the one that wasn't used for the l
 
 *   `404` and `403`: as above.
 *   `409 Conflict`: the session is blocked. A proof doesn't end a block.
+*   `429 Too Many Requests`: the app sent more than 20 proofs in this second, as many as it may start sessions. Send it again in the next one.
 *   `503 Service Unavailable`: it could not be saved completely. Send it again. Until it worked, don't count on it: the session is not proven, but the device
     may be known already, when Postgres saved it and Redis then failed. That does no harm, because the user did pass the proof.
 
@@ -176,6 +177,7 @@ A request outside these limits is refused before anything is stored (D-063). The
 | What | Limit | Answer |
 |---|---|---|
 | The whole body | 1 MB (1,048,576 bytes) | 413 |
+| The time until the whole body has arrived | 10 seconds | 408, and the connection is closed |
 | Events in a batch | 2,000 for the keyboard, 5,000 for the mouse | 422 |
 | `user_agent`, `endpoint`, `resource_target` | 2,048 characters | 422 |
 | `key` | 64 characters | 422 |

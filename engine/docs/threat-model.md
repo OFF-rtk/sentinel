@@ -34,7 +34,8 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 1b. One app reaching another one's data
 *   **Attack**: an app uses its own good key and another app's user, device or session names; or our own code forgets to ask for the right app.
 *   **What the code does**: the key decides the app, never the request. Every row and every name in Redis carries it, and Postgres checks a second time
-    ([how](storage.md#two-apps-in-one-database)). Each app has its own limits per second and at most 30 of the engine's 40 threads.
+    ([how](storage.md#two-apps-in-one-database)). Each app has its own limits per second and at most 30 of the engine's 40 threads. The engine
+    is one process, though: an app that floods it, also with refused requests, makes the others' answers slower.
 *   **What stays**: someone who runs their own code as the engine can name any app. Two apps that both wait on a part that hangs can use up all threads. All apps share one
     Redis: one that keeps starting sessions for new users can still fill it, more slowly.
 *   **A stolen key** works until the admin revokes it, and up to 60 seconds longer. While Postgres is away nobody can revoke one, but then no key works for longer than 60 seconds either.

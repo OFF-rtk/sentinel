@@ -1,5 +1,5 @@
 """Two apps on one Sentinel (issue 44): what one app can reach of another one, with its own good key. Needs the code of issue 44."""
-import concurrent.futures, unittest
+import concurrent.futures, socket, unittest, urllib.parse
 from common import *
 from common import _exec
 
@@ -82,6 +82,31 @@ class TwoApps(unittest.TestCase):
         self.assertLessEqual(started, 20 * (int(seconds) + 2))
         self.assertLess(started, 600)
         self.assertLess(max(took), 1)
+
+    def test_bodies_that_never_end_stop_nobody(self):
+        """An app's server that drops 40 connections halfway, with a good key: more than an app's 30 places."""
+        name, key = new_app()
+        address = urllib.parse.urlparse(ENGINE)
+        begun, halves = time.time(), []
+        for _ in range(40):
+            s = socket.create_connection((address.hostname, address.port), timeout=30)
+            s.sendall(f"POST /sessions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{{".encode())
+            halves.append(s)
+        time.sleep(1)
+        at = time.time()
+        login = post("/sessions", {"user_id": "u", "device_id": "x"}, key, timeout=20).status_code
+        took = time.time() - at
+        ends = []
+        for s in halves:
+            said = s.recv(1000)
+            while part := s.recv(1000):  # until the engine closes it
+                said += part
+            ends.append(said.split()[1].decode())
+        show("40 bodies that never end: a login of the same app, seconds", [login, round(took, 2)])
+        show("what the 40 got, seconds until the last was closed", [sorted(set(ends)), round(time.time() - begun, 1)])
+        self.assertEqual((login, set(ends)), (201, {"408"}))
+        self.assertLess(took, 1)
+        self.assertLess(time.time() - begun, 15)
 
     def test_a_revoked_key_stops_within_60_seconds(self):
         name, key = new_app()

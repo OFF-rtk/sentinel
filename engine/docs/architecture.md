@@ -103,6 +103,6 @@ What is written first decides what is true when a part goes away in the middle:
    If the record can't be saved, the session and its strikes are put back as they were: a question that ends in a 503 changes nothing.
 2. **A proof**: the typing from before it is dropped, then the device is saved in Postgres, then the session counts as proven. Only then comes the 204.
 
-Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. One app gets at most 30 of them, so its waiting requests leave room for other apps. The time limits are in
+Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. One app gets at most 30 of them, so its waiting requests leave room for other apps. A request takes one only when its whole body is there. The time limits are in
 [storage.md](storage.md#connections-and-when-postgres-is-down), the measured times in
 [RESULT.md](../../attacks/security/RESULT.md). The engine needs Redis to start, and goes on by itself when a part is back.
