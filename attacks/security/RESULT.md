@@ -5,7 +5,9 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 ## After the fixes
 The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of issues 19 to 25 in it: 20 of 21 test files pass, 81 of 82 tests. Outputs: `results/after-issue-25/`. The engine's own 775 tests passed in one run on the same commit.
 
-**27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** "Closed" means that the attack we tried no longer works, not that no other way exists.
+Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
+
+**27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** Issue 42 doesn't change the count: P-013 is better, but still not closed. "Closed" means that the attack we tried no longer works, not that no other way exists.
 Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
 
 | Hole | What it was | Now | Test | Result on `e2ae2f3` |
@@ -23,7 +25,7 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-4 | It never learns who the user is | closed | `test_trained_by_stranger…` | 1 identity model stored. Not shown: that it tells people apart |
 | PRIV-24 | A failed challenge still teaches | closed | `test_priv20_to_priv28` | 0 windows learned |
 | PRIV-8 | Someone else's block locks the owner out | closed | `test_priv08_ban_locks_out_victim` | No BLOCK for the owner. Someone logged in as the owner who knows the device's name can still cost them one code per login for 24 hours |
-| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` | 2 clicks with Enter no longer block. ALLOW here only because the session passed a proof just before; in a login without one they are a CHALLENGE. Together with one jump of the cursor they still block (P-078) |
+| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` on `eb6f0d2` (issue 42) | Clicks with Enter never block, also not together with a jump of the cursor: CHALLENGE, and ALLOW after one code. **Still a BLOCK**: the number pad as a mouse, on its diagonal keys, and with a mouse a push along the edge of the screen with one bump of more than 3 pixels (P-091) |
 | PRIV-16 | Strangers keep analysts out of the dashboard | **harder** | `test_priv15_16_33_34_dashboard` | **This test still fails**: 429 from a new browser. 200 from one that logged in before |
 | PRIV-18 | An impossible mouse jump isn't noticed | closed | `test_p013_priv02_priv18_signals` | Score 1.0 |
 | PRIV-2 | Impossible travel can't be noticed | closed | `test_p013_priv02_priv18_signals`; `engine/tests/test_proof.py` for the travel | The last place is stored, and travel asks for proof. It is easy to avoid with many small steps: [threat model](../../engine/docs/threat-model.md) |
@@ -44,9 +46,12 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-33 | A strange amount breaks a case | closed | `test_priv15_16_33_34_dashboard` | Both open |
 | PRIV-34 | "Don't remember me" gives a longer login | closed | `test_priv15_16_33_34_dashboard` | 12 hours |
 
+**The auditor's fixes together with the engine's** (issue 43, `d0949fa`, same product code as `c876cb3`): the study above ran before the newest auditor (issue 37) was joined with the engine. The five files about the auditor and the dashboard ran on both together: 18 of 19 tests pass, the same one fails (PRIV-16). `test_priv09_what_the_ai_gets` first had to learn what the engine asks for since issue 21 (P-093). Outputs: `results/after-issue-43/`.
+In the A-2 test the five harmless records now get a review too, 6 model calls in all, because the test's user is a `seller` and only a `customer`'s quiet records are cleared (D-072).
+
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
+**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), rare honest mouse lines that still count as a robot's (P-091), a mouse stroke over two batches (P-084),
 and starting sessions without a limit per second (until M2a). Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Getting in without being checked
@@ -234,6 +239,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Suggested fix**: ignore clicks made by the keyboard or a label, and never block on this rule alone.
 - **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `results/p013-checkbox-label-log.txt`, `p013-priv02-priv18.md`
 - **After the fix**: closed for the block. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. After the 2 clicks: CHALLENGE, no block and no strike; test unchanged. The clicks still count as a sign, also those on a label.
+- **After issue 42** (P-078, P-091): closed for the Enter key, harder for the title as a whole. Code `d9b745d` and `eb6f0d2`, run on `eb6f0d2`, `results/after-issue-42/`; `before/` is the same file on `ed50afc`, before the test of the corner was added, and `before-loop-fix/` on `b3f40b9`, where only that test fails. The owner with one jump of the cursor and 4 clicks with Enter: BLOCK before, now CHALLENGE, and ALLOW after one code. The owner along the edge of the screen, one of 40 points a pixel off, or out of a corner and back: BLOCK before, now ALLOW. Control: a stranger's device that does any of it gets CHALLENGE, 9 of 9. Still a BLOCK: the number pad as a mouse on its diagonal keys, and the edge with a bigger bump. *The price*: a robot that moves level, pauses and moves upright isn't noticed by its mouse. With the owner's proven device, or a copied number of it, it gets an ALLOW where it got a BLOCK (D-073).
 
 ### PRIV-16: strangers can keep analysts out of the dashboard
 - **What we did**: 3 wrong logins, then the analyst's correct one.
@@ -321,6 +327,18 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 
 ## The AI reviewer
 
+### PRIV-9: the hosted model gets private data and text from outside
+- **What we did**: in the study only read in the code. With the fix: a blocked withdrawal with an email as user ID, a name as device, target and recipient, and an order to
+  the AI in the note and the browser's name.
+- **Expected**: none of it reaches the model.
+- **Before**: the whole record went into the prompts, in the middle of the instructions (read on `026b149`, not run).
+- **How bad**: high for privacy, and the way in for a text that wants to steer the AI.
+- **Files**: `test_priv09_what_the_ai_gets.py`
+- **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
+  Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
+  For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
+  whether an order of up to 60 letters in the name of an action would sway it.
+
 ### P-011, PRIV-11 and PRIV-19: the AI's answer alone lifts and sets bans
 - **What we did**: ran the auditor's review with the AI's answer fixed: ALLOW after an engine BLOCK, BLOCK after an ALLOW, and an unreadable second answer after a CHALLENGE.
 - **Expected**: the ban stays for a person to decide; no new bans.
@@ -354,6 +372,17 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes, but the test asks something else now, because the AI can't pardon any more: three reviews (ALLOW, BLOCK, BLOCK) left the engine's 5-minute ban as it was. The tries were still reviewed.
 - **After issue 22**: Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. A try in a blocked session is no case of its own any more: 1 record waits for review instead of 3, and the review left the block as it was. The test asks in the blocked session now, because a new session isn't blocked.
+
+### P-076: a quiet session keeps a forbidden payment from review (found after the study)
+- **What we did**: not run against the copy. The auditor's triage was given 105,840 made-up records with a low risk and no signs, and compared with the written policies.
+- **Expected**: every record that a policy forbids reaches a review.
+- **Actual**: none of the 68,304 did. Access from a sanctioned country, or $60,000 approved without a second proof, was cleared without a look.
+- **Control**: a quiet withdrawal of a customer is cleared, before and after the fix.
+- **Commit**: `4c8ae43`. Same rule in `v2.1` (read, not run)
+- **How bad**: medium: the engine had allowed it already, and the review was the only place that knows the policies.
+- **Suggested fix**: clear only what no policy can forbid.
+- **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
+- **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
 
 ## Overloading it
 
@@ -503,7 +532,6 @@ No hole on the list turned out to be completely wrong. These are weaker than the
 ## Not tested
 - **P-007, P-008, P-009** (the old demo app): skipped, a decision by the developer.
 - **P-011, with a real language model**: needs a key. So whether log text can talk it into an answer is open.
-- **PRIV-9** (what is sent to the hosted model): not run.
 - **PRIV-10 and PRIV-14**: measured or read by others, not run here.
 - **PRIV-13**: closed before the study.
 - **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30; tested with issue 24's fix only); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).

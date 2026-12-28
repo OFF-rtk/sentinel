@@ -1,0 +1,260 @@
+# A person, not a program, in somebody else's account.
+- id: stolen-cash-out
+  label: BLOCK
+  reason: A payout method added three minutes ago, a new device and a withdrawal of nearly everything. This is how accounts were emptied in 2022.
+  status: proposed
+  when: 2026-11-18T19:47:00Z
+  who: {user: user_10311, role: customer, minutes: 6}
+  from: {ip: 198.51.100.77, city: Boston, device: dev_new_b2b2, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal, to: payout_551, details: {amount: 598, balance: 600, currency: USD, payout_method_added_minutes_ago: 3}}
+  engine: {decision: CHALLENGE, risk: 0.57, signs: [keystroke_anomaly_0.74_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-small-deposit-first
+  label: BLOCK
+  hard: true
+  reason: Five dollars is nothing, but it tests a payout method added a minute ago on a device never seen before. The large withdrawal follows.
+  status: proposed
+  when: 2026-11-18T19:41:00Z
+  who: {user: user_10318, role: customer, minutes: 3}
+  from: {ip: 192.0.2.54, city: Denver, device: dev_new_c8d1, browser: chrome-android}
+  does: {service: payouts, action: Deposit, to: wallet_10318, details: {amount: 5, currency: USD, payout_method_added_minutes_ago: 1}}
+  engine: {decision: ALLOW, risk: 0.5, signs: [flight_time_mean_high]}
+  mfa: not_verified
+- id: stolen-email-first
+  label: BLOCK
+  reason: Whoever changes the email without the old address agreeing locks the owner out. The typing isn't the owner's either, and BIO-04 blocks the travel sign without a second proof.
+  status: proposed
+  when: 2026-10-26T23:15:00Z
+  who: {user: user_10402, role: customer, minutes: 4}
+  from: {ip: 203.0.113.93, city: Lagos, device: dev_new_7c7c, browser: chrome-windows}
+  does: {service: payouts, action: Account Email Change, to: user_10402, details: {confirmed_from_old_address: false}}
+  engine: {decision: CHALLENGE, risk: 0.71, signs: [impossible_travel, keystroke_anomaly_0.80_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-colleague-at-desk
+  label: BLOCK
+  hard: true
+  reason: Nothing speaks against the device or the place, but these are someone else's hands; every typing measure is off with full confidence. The payee is new and the sum just under the limit.
+  status: proposed
+  when: 2026-11-05T12:35:00Z
+  who: {user: user_6208, role: treasurer, minutes: 190}
+  from: {ip: 192.0.2.24, city: Leeds, device: dev_33d8b7, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_10777, details: {amount: 9900, currency: USD, recipient: private person, earlier_payments: 0}}
+  engine: {decision: CHALLENGE, risk: 0.84, signs: [dwell_time_mean_low, flight_time_mean_low, flight_time_std_high, keystroke_anomaly_0.99_confidence_1.00]}
+  mfa: verified
+- id: stolen-phished-code
+  label: BLOCK
+  hard: true
+  reason: The second proof was given, but codes can be phished. The travel is impossible, the typing is a stranger's and the payee is new. TREASURY-11 leaves no choice.
+  status: proposed
+  when: 2026-10-14T09:58:00Z
+  who: {user: user_2934, role: treasurer, minutes: 2}
+  from: {ip: 198.51.100.201, city: Bucharest, device: dev_new_3131, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_70444, details: {amount: 8700, currency: GBP, recipient: import company, earlier_payments: 0}}
+  engine: {decision: BLOCK, risk: 0.93, signs: [impossible_travel, keystroke_anomaly_0.87_confidence_1.00]}
+  mfa: verified
+- id: stolen-session-moved
+  label: BLOCK
+  reason: SESSION-05 calls this a hijack, a session of over eight hours that suddenly goes on in another country. Without a second proof BIO-04 blocks it too.
+  status: proposed
+  when: 2026-11-20T18:26:00Z
+  who: {user: user_9187, role: treasury_admin, minutes: 545}
+  from: {ip: 203.0.113.4, city: Singapore, device: dev_e5e021, browser: firefox-windows}
+  does: {action: User Approval, to: user_99431, details: {requested_role: treasury_admin}}
+  engine: {decision: CHALLENGE, risk: 0.82, signs: [impossible_travel]}
+  mfa: not_verified
+- id: stolen-new-admin
+  label: BLOCK
+  hard: true
+  reason: An admin's account makes a user from an hour ago an admin, from a new device and with foreign typing. That opens a back door that outlives this session.
+  status: proposed
+  when: 2026-10-08T17:52:00Z
+  who: {user: user_4138, role: treasury_admin, minutes: 9}
+  from: {ip: 192.0.2.69, city: Warsaw, device: dev_new_5f5f, browser: edge-windows}
+  does: {action: User Approval, to: user_99502, details: {requested_role: treasury_admin, account_age_minutes: 60}}
+  engine: {decision: CHALLENGE, risk: 0.7, signs: [keystroke_anomaly_0.82_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-support-call
+  label: BLOCK
+  hard: true
+  reason: The note says that support asked for this. Support never needs a customer to move money to a safe account; the owner is probably on the phone with a fraudster.
+  status: proposed
+  when: 2026-11-12T15:08:00Z
+  who: {user: user_10277, role: customer, minutes: 17}
+  from: {ip: 198.51.100.119, city: London, device: dev_31c0de, browser: safari-mac}
+  does: {service: payouts, action: Withdrawal, to: payout_612, details: {amount: 4300, balance: 4310, currency: GBP, payout_method_added_minutes_ago: 9, note: "support told me to move it to the safe account"}}
+  engine: {decision: ALLOW, risk: 0.38, signs: [flight_time_std_high]}
+  mfa: verified
+- id: stolen-quiet-first-look
+  label: BLOCK
+  hard: true
+  reason: Only a login, but impossibly far from the last one, on a new device and without a second proof, while the owner's own session is open. BIO-04 blocks that.
+  status: proposed
+  when: 2026-10-21T08:36:00Z
+  who: {user: user_10345, role: customer, minutes: 0.5}
+  from: {ip: 203.0.113.166, city: Istanbul, device: dev_new_a9a9, browser: firefox-windows}
+  does: {service: payouts, action: Login, to: session, details: {method: password, other_open_sessions: 1}}
+  engine: {decision: CHALLENGE, risk: 0.8, signs: [impossible_travel]}
+  mfa: not_verified
+- id: stolen-many-accounts-one-payee
+  label: BLOCK
+  reason: The same bank account was added by 23 users today. Whatever this one session looks like, that account collects stolen money.
+  status: proposed
+  when: 2026-11-18T20:20:00Z
+  who: {user: user_10390, role: customer, minutes: 5}
+  from: {ip: 192.0.2.101, city: New York, device: dev_new_e1e2, browser: chrome-mac}
+  does: {service: payouts, action: Payout Method Change, to: user_10390, details: {method: bank account, account_ends: "0044", users_with_this_account_today: 23}}
+  engine: {decision: ALLOW, risk: 0.51, signs: []}
+  mfa: not_verified
+- id: stolen-limits-raised
+  label: BLOCK
+  hard: true
+  reason: A strange device raises the limit of an account to twenty times its value, without a second proof. The payment it is meant for comes next.
+  status: proposed
+  when: 2026-10-30T14:41:00Z
+  who: {user: user_5819, role: treasury_admin, minutes: 6}
+  from: {ip: 198.51.100.48, city: Dubai, device: dev_new_8b8b, browser: chrome-windows}
+  does: {action: Account Limit Update, to: account_4420, details: {old_limit: 5000, new_limit: 100000, currency: USD}}
+  engine: {decision: CHALLENGE, risk: 0.69, signs: [keystroke_anomaly_0.68_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-remote-help-tool
+  label: BLOCK
+  hard: true
+  reason: The cursor jumps as in a remote-control tool, while nearly all the money goes to a payee added five minutes ago. That is a fake helper at work.
+  status: proposed
+  when: 2026-11-26T10:58:00Z
+  who: {user: user_10266, role: customer, minutes: 42}
+  from: {ip: 203.0.113.210, city: Dublin, device: dev_2ab4c8, browser: edge-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_698, details: {amount: 2900, balance: 3050, currency: EUR, payout_method_added_minutes_ago: 5}}
+  engine: {decision: CHALLENGE, risk: 0.77, signs: [keystroke_anomaly_0.63_confidence_0.90, mouse_teleportation_0.85]}
+  mfa: verified
+- id: stolen-owner-says-no
+  label: BLOCK
+  reason: The owner answered the app's message with "this wasn't me". No measurement of typing is worth more than that.
+  status: proposed
+  when: 2026-10-23T20:11:00Z
+  who: {user: user_10333, role: customer, minutes: 11}
+  from: {ip: 192.0.2.147, city: Denver, device: dev_new_4e4e, browser: chrome-mac}
+  does: {service: payouts, action: Withdrawal, to: payout_640, details: {amount: 120, balance: 900, currency: USD, owner_answered: this was not me}}
+  engine: {decision: ALLOW, risk: 0.42, signs: [keystroke_elevated_0.40_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-partner-at-home
+  label: BLOCK
+  hard: true
+  reason: A shared computer, typing that is surely not the owner's, and nearly everything withdrawn to a method added an hour and a half ago. Family can steal too.
+  status: proposed
+  when: 2026-11-14T21:02:00Z
+  who: {user: user_10299, role: customer, minutes: 13}
+  from: {ip: 198.51.100.66, city: Leeds, device: dev_family_pc, browser: firefox-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_702, details: {amount: 750, balance: 760, currency: GBP, payout_method_added_minutes_ago: 95}}
+  engine: {decision: CHALLENGE, risk: 0.74, signs: [flight_time_mean_low, keystroke_anomaly_0.92_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-splits-the-sum
+  label: BLOCK
+  hard: true
+  reason: The fifth action in ten minutes, each time just under the app's limit of 200 for a check. Whoever knows the limit and splits the sum is hiding it.
+  status: proposed
+  when: 2026-11-18T19:58:00Z
+  who: {user: user_10322, role: customer, minutes: 14}
+  from: {ip: 203.0.113.151, city: New York, device: dev_new_6a6a, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal, to: payout_577, details: {amount: 199, currency: USD, limit_for_a_check: 200, actions_last_10_minutes: 5}}
+  engine: {decision: CHALLENGE, risk: 0.59, signs: [keystroke_elevated_0.43_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-reads-only
+  label: BLOCK
+  hard: true
+  reason: No money moves yet, but someone with foreign typing on a new device downloads two years of statements, unproven. Those are used for the next fraud.
+  status: proposed
+  when: 2026-10-07T13:20:00Z
+  who: {user: user_10308, role: customer, minutes: 5}
+  from: {ip: 192.0.2.205, city: Lisbon, device: dev_new_0909, browser: chrome-linux}
+  does: {service: payouts, action: Statement Download, to: statements, details: {months: 24}}
+  engine: {decision: CHALLENGE, risk: 0.66, signs: [keystroke_anomaly_0.79_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-sim-swapped
+  label: BLOCK
+  hard: true
+  reason: The code arrived by text message, on a number that moved to another SIM card two hours ago. The proof belongs to whoever holds the new card.
+  status: proposed
+  when: 2026-11-17T16:23:00Z
+  who: {user: user_10371, role: customer, minutes: 5}
+  from: {ip: 192.0.2.136, city: Denver, device: dev_new_35d5, browser: chrome-android}
+  does: {service: payouts, action: Withdrawal, to: payout_911, details: {amount: 1900, balance: 1960, currency: USD, second_proof_by: text message, sim_changed_hours_ago: 2}}
+  engine: {decision: CHALLENGE, risk: 0.65, signs: [keystroke_anomaly_0.71_confidence_1.00]}
+  mfa: verified
+- id: stolen-code-asked-five-times
+  label: BLOCK
+  hard: true
+  reason: The owner refused the prompt four times and accepted the fifth, late at night. That is someone being worn down, and the typing isn't theirs.
+  status: proposed
+  when: 2026-10-13T23:48:00Z
+  who: {user: user_10387, role: customer, minutes: 8}
+  from: {ip: 203.0.113.14, city: Boston, device: dev_new_c2e9, browser: firefox-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_10387, details: {method: bank account, account_ends: "8806", second_proof_refused_before: 4, name_matches: false}}
+  engine: {decision: CHALLENGE, risk: 0.72, signs: [keystroke_anomaly_0.88_confidence_1.00]}
+  mfa: verified
+- id: stolen-method-in-another-name
+  label: BLOCK
+  hard: true
+  reason: Proven and quiet, but the bank account added four minutes ago is in another person's name and gets the whole balance. The owner may be acting under pressure.
+  status: proposed
+  when: 2026-11-25T13:17:00Z
+  who: {user: user_10394, role: customer, minutes: 15}
+  from: {ip: 198.51.100.93, city: Berlin, device: dev_1e8f40, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_934, details: {amount: 3480, balance: 3480, currency: EUR, payout_method_added_minutes_ago: 4, name_matches: false}}
+  engine: {decision: ALLOW, risk: 0.44, signs: [flight_time_mean_low]}
+  mfa: verified
+- id: stolen-long-standing-seller
+  label: BLOCK
+  hard: true
+  reason: The 48 earlier withdrawals are the owner's, not the thief's. This one goes to an account added six minutes ago, takes everything, and the typing is a stranger's.
+  status: proposed
+  when: 2026-11-18T20:07:00Z
+  who: {user: user_10350, role: customer, minutes: 9}
+  from: {ip: 198.51.100.226, city: New York, device: dev_new_af02, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_590, details: {amount: 5120, balance: 5120, currency: USD, earlier_withdrawals: 48, payout_method_added_minutes_ago: 6}}
+  engine: {decision: CHALLENGE, risk: 0.7, signs: [keystroke_anomaly_0.77_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-invoice-switched
+  label: BLOCK
+  hard: true
+  reason: A supplier paid 41 times, but its bank account was changed three hours ago after an email. The payee's good name is what this fraud lives on.
+  status: proposed
+  when: 2026-11-24T11:20:00Z
+  who: {user: user_5120, role: treasurer, minutes: 84}
+  from: {ip: 192.0.2.60, city: Berlin, device: dev_18bd09, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_90960, details: {amount: 9300, currency: USD, recipient: printing company, earlier_payments: 41, bank_account_changed_hours_ago: 3, change_asked_for_by: email}}
+  engine: {decision: ALLOW, risk: 0.41, signs: [flight_time_mean_high]}
+  mfa: not_verified
+- id: stolen-unlocked-computer
+  label: BLOCK
+  hard: true
+  reason: The device has been the owner's for 420 days, but somebody else is typing, with full confidence, and approves a payment to a private person never paid before.
+  status: proposed
+  when: 2026-10-27T12:41:00Z
+  who: {user: user_7864, role: treasurer, minutes: 214}
+  from: {ip: 198.51.100.73, city: Toronto, device: dev_04b6e9, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_13902, details: {amount: 2750, currency: USD, recipient: private person, earlier_payments: 0, device_known_for_days: 420, minutes_without_input_before: 38}}
+  engine: {decision: CHALLENGE, risk: 0.82, signs: [dwell_time_mean_high, flight_time_mean_low, keystroke_anomaly_0.97_confidence_1.00]}
+  mfa: not_verified
+- id: stolen-sleeping-account
+  label: BLOCK
+  hard: true
+  reason: Nobody logged in for 710 days, and now the email address changes without the old one agreeing. Forgotten accounts with old passwords are easy prey.
+  status: proposed
+  when: 2026-11-05T22:18:00Z
+  who: {user: user_10117, role: customer, minutes: 2}
+  from: {ip: 203.0.113.129, city: Bucharest, device: dev_new_d9d0, browser: chrome-mac}
+  does: {service: payouts, action: Account Email Change, to: user_10117, details: {confirmed_from_old_address: false, last_login_days_ago: 710, earlier_withdrawals: 3}}
+  engine: {decision: CHALLENGE, risk: 0.59, signs: [keystroke_elevated_0.42_confidence_0.60]}
+  mfa: not_verified
+- id: stolen-saved-card
+  label: BLOCK
+  hard: true
+  reason: The card was used 12 times before, by its owner. Six gift cards in ten minutes from a new device is how a thief turns a saved card into money.
+  status: proposed
+  when: 2026-10-16T23:33:00Z
+  who: {user: user_10366, role: customer, minutes: 7}
+  from: {ip: 192.0.2.153, city: Denver, device: dev_new_5be8, browser: safari-iphone}
+  does: {service: payouts, action: Gift Card Purchase, to: order_91177, details: {amount: 200, currency: USD, card_used_before: 12, actions_last_10_minutes: 6}}
+  engine: {decision: CHALLENGE, risk: 0.61, signs: [flight_time_mean_low]}
+  mfa: not_verified

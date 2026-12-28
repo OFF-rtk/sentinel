@@ -23,7 +23,7 @@ flowchart LR
     D -->|asked every 2 seconds| B[Analyst's browser]
 ```
 
-The auditor recommends and changes nobody's access: it has no connection to Redis, where the bans are.
+The auditor recommends and changes nobody's access: the engine keeps its blocks in `engine.blocks`, which the auditor's login can't read or change.
 
 The tables are in [`db/migrations/`](../db/migrations); each service has its own database login
 ([storage](../engine/docs/storage.md)).

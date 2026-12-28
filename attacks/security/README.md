@@ -84,12 +84,13 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py` | What the auditor does with a fixed AI answer | `SECTEST_STACK` |
 | `test_p012_forged_telemetry.py` | Invented events; a session of one's own making; another user or device in a session; a new session after challenges | |
 | `test_priv12_repeated_question.py` | An old answer reused for another question | |
-| `test_p013_priv02_priv18_signals.py` | Clicks made with Enter; impossible mouse jump; last location | |
+| `test_p013_priv02_priv18_signals.py` | Clicks made with Enter, also with a jump of the cursor; the edge of the screen; impossible mouse jump; last location (three tests and a control added with issue 42) | |
 | `test_priv15_16_33_34_dashboard.py` | Page check, login limit, strange amount, login length | Firefox (opened without a window) |
 | `test_priv17_skipped_batches.py` | Skipped batch numbers | |
 | `test_priv20_to_priv28.py` | PRIV-20, 21, 23, 24, 26, 27, 28 | |
 | `test_priv22_25_30_size.py` | Size limits, in small steps | empties the copy's Redis; stops its dashboard |
 | `test_priv29_31_32_a2_auditor.py`, `auditor_queue_inside.py` | The review queue, with a stand-in for the AI | `SECTEST_STACK`; empties the copy's review queue |
+| `test_priv09_what_the_ai_gets.py` | What the language model gets of a record (added with issue 27; needs its code) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_priv30_auditor_big_records.py` | Records of 6 MB in the auditor's queue (added with issue 24) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
@@ -144,3 +145,7 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - `known_devices()` reads the proven devices from Postgres, or the old list where a version has that one.
   - PRIV-2's test sends an address with a place, and also looks under the new key for the last place.
   - PRIV-23's control asks on a known device, so that only the typing decides. "No typing" is asked on an unknown one.
+- **Changed with issue 27**, which removed LangChain from the auditor: the stand-ins for the AI in `auditor_inside.py` and `auditor_queue_inside.py`, and the number of model calls that
+  `test_priv30_auditor_big_records.py` expects (1 instead of 2, because search terms no longer need a model). What the tests ask is the same. They passed on `5271375`, and (run on `73e0492`)
+  `results/after-issue-27/must-fail-without-a-real-review.txt` shows that PRIV-29, PRIV-32 and A-2 fail when no real review happens. For the code before issue 27, use
+  the versions in `f011982`.

@@ -1,0 +1,22 @@
+test_a2_control_attack_alone_is_reviewed (__main__.Queue.test_a2_control_attack_alone_is_reviewed) ... ok
+test_a2_five_harmless_records_do_not_hide_the_attack (__main__.Queue.test_a2_five_harmless_records_do_not_hide_the_attack) ... ok
+test_priv29_a_blocked_session_cannot_fill_the_queue (__main__.Queue.test_priv29_a_blocked_session_cannot_fill_the_queue)
+The part that needs a session of the app: get blocked, and ask on. Each try used to be a new BLOCK record for review. ... ok
+test_priv29_strangers_records_do_not_delay_an_attack (__main__.Queue.test_priv29_strangers_records_do_not_delay_an_attack) ... ok
+test_priv31_control_block_keeps_the_ban (__main__.Queue.test_priv31_control_block_keeps_the_ban) ... ok
+test_priv31_other_words_do_not_lift_the_ban (__main__.Queue.test_priv31_other_words_do_not_lift_the_ban) ... ok
+test_priv32_retries_do_not_ban_again_after_a_pardon (__main__.Queue.test_priv32_retries_do_not_ban_again_after_a_pardon) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 42.075s
+
+OK
+    5 harmless, then the attack: model calls, results of the reviews: [6, [["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"], ["RECOMMENDED", "BLOCK"]]]
+    30 more tries in a blocked session: answered, refused: [1, 29]
+    its records that wait for a review, reviews before the attack's turn: [1, 1]
+    6 made-up records, then the attack; 2 s per model call: {"model calls": 7, "calls before the attack's turn": 0, "seconds before its turn": 0, "attack done at": 2.1}
+    AI's word for an engine BLOCK: {"CHALLENGE": "ban kept", "block": "ban kept", "": "ban kept"}
+    the 2 tries while blocked: ["BANNED", 429]
+    records that wait for a review: 1
+    results of the reviews: [["RECOMMENDED", "ALLOW"]]
+    block before and after them: [["robot_mouse", 3599], ["robot_mouse", 3597]]

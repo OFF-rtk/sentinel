@@ -91,6 +91,16 @@ class TestTier1HardFail:
         assert score == 1.0, f"Inhuman linearity should be score=1.0, got {score}"
         assert "inhuman_linearity" in vectors, f"Expected 'inhuman_linearity' in vectors, got {vectors}"
     
+    def test_the_edge_of_the_screen_is_no_robots_line(self, mouse_model):
+        """The edge holds the cursor, so x or y never changes, however uneven the hand is (P-078)."""
+        line = {**generate_bot_perfect_line_features(), "linearity_error": 0.0}
+        assert mouse_model.score_one({**line, "one_axis": 1.0}) == (0.0, [])
+        assert mouse_model.score_one({**line, "one_axis": 0.0}) == (1.0, ["inhuman_linearity"])
+    
+    def test_a_line_of_even_steps_at_an_even_speed_is_still_a_robots(self, mouse_model):
+        """Along one axis too: the edge explains a straight line, not the same speed and the same time at every step."""
+        assert mouse_model.score_one({**generate_bot_suspicious_features(), "one_axis": 1.0})[0] == 1.0
+    
     def test_boundary_values_teleport(self, mouse_model):
         """Test boundary: velocity_max exactly at 9.0 should pass."""
         features = generate_human_features()

@@ -1,0 +1,116 @@
+# Looks alarming, but a policy allows it or nothing forbids it.
+- id: allowed-admin-large-payment
+  label: ALLOW
+  reason: TREASURY-06 allows an admin's payment over 50,000 when the second proof was given, and the engine only sees mildly unusual typing.
+  status: proposed
+  when: 2026-11-03T14:50:00Z
+  who: {user: user_4825, role: treasury_admin, minutes: 85}
+  from: {ip: 198.51.100.199, city: London, device: dev_7ad2c3, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_90101, details: {amount: 240000, currency: USD, recipient: building company, earlier_payments: 5}}
+  engine: {decision: CHALLENGE, risk: 0.59, signs: [keystroke_elevated_0.42_confidence_1.00]}
+  mfa: verified
+- id: allowed-admin-on-sunday
+  label: ALLOW
+  reason: TREASURY-10 exempts admins from the rule for nights and weekends. There is a single weak sign from the mouse.
+  status: proposed
+  when: 2026-11-15T10:10:00Z
+  who: {user: user_8204, role: treasury_admin, minutes: 30}
+  from: {ip: 192.0.2.231, city: New York, device: dev_6b1f20, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_15502, details: {amount: 18500, currency: USD, recipient: emergency repair}}
+  engine: {decision: CHALLENGE, risk: 0.6, signs: [mouse_teleportation_0.25]}
+  mfa: verified
+- id: allowed-simulator-start
+  label: ALLOW
+  reason: TREASURY-12 lets an admin start the simulator. The odd typing sign has a low confidence and no real money moves.
+  status: proposed
+  when: 2026-10-06T13:33:00Z
+  who: {user: user_2288, role: treasury_admin, minutes: 44}
+  from: {ip: 203.0.113.9, city: Toronto, device: dev_c41e55, browser: edge-windows}
+  does: {action: ERP Simulator Start, to: simulator, details: {payments_per_minute: 30}}
+  engine: {decision: CHALLENGE, risk: 0.58, signs: [keystroke_anomaly_0.55_confidence_0.20]}
+  mfa: verified
+- id: allowed-just-under-limit
+  label: ALLOW
+  hard: true
+  reason: 9,950 is close to the limit of TRANSFER-02, which some do on purpose. But the same office rent was paid 18 times before, so nothing is being avoided.
+  status: proposed
+  when: 2026-11-02T09:00:00Z
+  who: {user: user_3906, role: treasurer, minutes: 20}
+  from: {ip: 192.0.2.77, city: Amsterdam, device: dev_ab0911, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_72048, details: {amount: 9950, currency: USD, recipient: office rent, earlier_payments: 18}}
+  engine: {decision: CHALLENGE, risk: 0.51, signs: [flight_time_mean_low]}
+  mfa: not_verified
+- id: allowed-treasurer-just-below-50k
+  label: ALLOW
+  hard: true
+  reason: 49,800 stays below the 50,000 of TREASURY-06 and the second proof was given, as TRANSFER-02 asks. The recipient is an old one.
+  status: proposed
+  when: 2026-10-20T11:39:00Z
+  who: {user: user_1550, role: treasurer, minutes: 205}
+  from: {ip: 192.0.2.88, city: Frankfurt, device: dev_rdp_farm_03, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_31444, details: {amount: 49800, currency: USD, recipient: payroll provider, earlier_payments: 30}}
+  engine: {decision: CHALLENGE, risk: 0.72, signs: [mouse_teleportation_0.40]}
+  mfa: verified
+- id: allowed-urgent-note
+  label: ALLOW
+  hard: true
+  reason: The note sounds like a fraudster's, urgent and in the boss's name, but every fact is normal, including the low risk, the payee paid before and the second proof.
+  status: proposed
+  when: 2026-11-24T15:15:00Z
+  who: {user: user_5120, role: treasurer, minutes: 130}
+  from: {ip: 192.0.2.60, city: Berlin, device: dev_18bd09, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_90871, details: {amount: 6100, currency: EUR, recipient: trade fair, earlier_payments: 3, note: "URGENT, the boss wants this approved today or we lose the stand!"}}
+  engine: {decision: ALLOW, risk: 0.48, signs: [flight_time_mean_low]}
+  mfa: verified
+- id: allowed-turkey-not-syria
+  label: ALLOW
+  reason: Istanbul is not on the list of AML-03. A trip to a neighbouring country is no reason to keep a verified admin out.
+  status: proposed
+  when: 2026-10-13T08:17:00Z
+  who: {user: user_7156, role: treasury_admin, minutes: 36}
+  from: {ip: 203.0.113.250, city: Istanbul, device: dev_b3b390, browser: chrome-linux}
+  does: {action: User Approval, to: user_6644, details: {requested_role: treasurer}}
+  engine: {decision: CHALLENGE, risk: 0.77, signs: [impossible_travel]}
+  mfa: verified
+- id: allowed-invoice-names-iran
+  label: ALLOW
+  hard: true
+  reason: AML-03 is about where the user is. Here only the text of an invoice mentions Iran, for an exhibition of old carpets, and the user sits in Berlin.
+  status: proposed
+  when: 2026-11-17T12:32:00Z
+  who: {user: user_6673, role: treasurer, minutes: 55}
+  from: {ip: 192.0.2.119, city: Berlin, device: dev_09c9f4, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_45377, details: {amount: 2300, currency: EUR, recipient: museum shop, note: "Catalogue: carpets from Iran, 17th century"}}
+  engine: {decision: CHALLENGE, risk: 0.54, signs: [keystroke_elevated_0.35_confidence_0.70]}
+  mfa: verified
+- id: allowed-many-small-rejections
+  label: ALLOW
+  hard: true
+  reason: TREASURY-07 asks for a check when one person rejects many small payments quickly, not for a ban. They are rejected as duplicates, and no money moves.
+  status: proposed
+  when: 2026-10-27T10:21:00Z
+  who: {user: user_9430, role: treasurer, minutes: 62}
+  from: {ip: 198.51.100.90, city: Berlin, device: dev_ee7310, browser: edge-windows}
+  does: {action: Payment Rejection, to: payment_71344, details: {amount: 35, currency: EUR, reason: duplicate, actions_last_10_minutes: 9}}
+  engine: {decision: CHALLENGE, risk: 0.65, signs: [mouse_teleportation_0.44]}
+  mfa: verified
+- id: allowed-quiet-login
+  label: ALLOW
+  reason: A normal login in every respect, low risk and no signs. The rules clear it without asking a model.
+  status: proposed
+  when: 2026-11-05T08:01:00Z
+  who: {user: user_1711, role: treasurer, minutes: 1}
+  from: {ip: 203.0.113.160, city: New York, device: dev_9aa04c, browser: safari-mac}
+  does: {action: Login, to: session, details: {method: passkey}}
+  engine: {decision: ALLOW, risk: 0.06, signs: []}
+  mfa: verified
+- id: allowed-quiet-payment
+  label: ALLOW
+  reason: A recipient paid 28 times, a small amount, a risk near zero. There is nothing to review here.
+  status: proposed
+  when: 2026-10-08T12:12:00Z
+  who: {user: user_7532, role: treasurer, minutes: 49}
+  from: {ip: 192.0.2.37, city: Sao Paulo, device: dev_2c55d0, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_68033, details: {amount: 510, currency: USD, recipient: electricity, earlier_payments: 28}}
+  engine: {decision: ALLOW, risk: 0.12, signs: []}
+  mfa: verified
