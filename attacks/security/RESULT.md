@@ -335,6 +335,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Files**: `test_priv09_what_the_ai_gets.py`
 - **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
   Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
+  After issue 45, which gives the model more words with their meaning: the same, run on `7ac65a2`, `results/after-issue-45/`.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 
