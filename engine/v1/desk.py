@@ -170,7 +170,7 @@ class Desk(Checks):
                     raise main.SESSION_ENDED
                 take_back.append(proven)
                 if full:
-                    main.state.orchestrator.context_processor.repo.save_proof(fingerprint(outcome), outcome.model_dump(mode="json"), device_id, damaged)
+                    main.state.reports.save_proof(fingerprint(outcome), outcome.model_dump(mode="json"), device_id, damaged)
                 else:
                     self._keep(outcome)
         except Exception:
@@ -181,7 +181,7 @@ class Desk(Checks):
 
     @staticmethod
     def _came_before(outcome: Outcome) -> bool:
-        earlier = main.state.audit_logger.find_report(outcome.report)
+        earlier = main.state.reports.find(outcome.report)
         if earlier is not None and earlier != fingerprint(outcome):
             raise Refusal("report_used")
         return earlier is not None
@@ -189,4 +189,4 @@ class Desk(Checks):
     @staticmethod
     def _keep(outcome: Outcome) -> None:
         values = outcome.model_dump(mode="json")
-        main.state.audit_logger.save_report(fingerprint(outcome), values)
+        main.state.reports.save(fingerprint(outcome), values)

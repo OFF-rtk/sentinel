@@ -11,7 +11,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from persistence import audit_logger, model_store, repository
+from persistence import audit_logger, model_store, reports, repository
 from persistence.apps import App, serving
 from persistence.database import Database
 
@@ -75,7 +75,7 @@ P = {"user_id": "anna", "device_id": "laptop", "session_id": "session", "model_t
 READS = {
     "devices": (repository.SELECT_DEVICES, {}), "read model": (model_store.SELECT_MODEL, {}), "count": (model_store.SELECT_COUNT, {}),
     "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24), "any_user": True}),
-    "earlier report": (audit_logger.SELECT_REPORT, {"report": "1"}),
+    "earlier report": (reports.SELECT_REPORT, {"report": "1"}),
 }
 USED = {"settings_number": 1, "typing_model_version": None}
 MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None}
@@ -85,9 +85,9 @@ WRITES = {
     "record": (audit_logger.INSERT_LOG, {"payload": {}, **USED}),
     "record and block": (audit_logger.INSERT_LOG_AND_BLOCK, {"payload": {}, **USED, "reason": "strikes", "now": NOW, "ends_at": NOW + timedelta(hours=1)}),
     "try during a block": (audit_logger.INSERT_BLOCKED_TRY, {"payload": {}, **USED, "now": NOW, "answered_before": NOW}),
-    "proof": (repository.INSERT_PROOF, {"report": "3", "fingerprint": "00", "outcome": "proof_passed", "device_id": "tablet", "damaged": ["hst"], **dict.fromkeys(
+    "proof": (reports.INSERT_PROOF, {"report": "3", "fingerprint": "00", "outcome": "proof_passed", "device_id": "tablet", "damaged": ["hst"], **dict.fromkeys(
         ("user", "session", "reference", "action", "proof", "did"))}),
-    "report": (audit_logger.INSERT_REPORT, {"report": "2", "fingerprint": "00", "outcome": "login_failed", **dict.fromkeys(
+    "report": (reports.INSERT_REPORT, {"report": "2", "fingerprint": "00", "outcome": "login_failed", **dict.fromkeys(
         ("user", "session", "reference", "action", "proof", "did"))}),
 }
 
@@ -99,7 +99,7 @@ def engine(database):
 
 def test_every_statement_of_the_engine_is_tried():
     """A statement that comes later is not forgotten: all of them are tried below."""
-    written = {value for module in (repository, model_store, audit_logger) for name, value in vars(module).items()
+    written = {value for module in (repository, model_store, audit_logger, reports) for name, value in vars(module).items()
                if isinstance(value, str) and name.split("_")[0] in ("SELECT", "INSERT", "UPDATE", "DELETE", "SAVE")}
     assert written == {sql for sql, _ in (READS | WRITES).values()}
     assert all("app = %(app)s" in sql or "%(app)s" in sql for sql in written)  # the first check

@@ -10,11 +10,8 @@ What outlives a session of a user: their known devices, in Postgres (engine.user
 import json
 import logging
 import time
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
-import psycopg
-
-from .audit_logger import INSERT_REPORT
 from .connection import get_redis_client, name_of, one_of
 from .database import get_database
 
@@ -32,13 +29,6 @@ SAVE_DEVICE = """
         proven_devices = (array_remove(saved.proven_devices, %(device_id)s::text) || %(device_id)s::text)
             [greatest(1, cardinality(array_remove(saved.proven_devices, %(device_id)s::text)) + 2 - %(most)s):],
         updated_at = now()
-"""
-
-# The report of a full proof with what it changes here, saved together or not at all: the device is known, and damaged models are gone
-INSERT_PROOF = f"""
-    WITH device AS ({SAVE_DEVICE}), models AS (
-        DELETE FROM engine.user_behavior_models WHERE app = %(app)s AND user_id = %(user_id)s AND model_type = ANY(%(damaged)s::text[])
-    ) {INSERT_REPORT}
 """
 
 
@@ -75,13 +65,6 @@ class SentinelStateRepository:
         """Raises psycopg.Error: the app must know that the proof was not kept."""
         if self.db is not None:
             self.db.execute(SAVE_DEVICE, {"user_id": user_id, "device_id": device_id, "most": MAX_KNOWN_DEVICES})
-    
-    def save_proof(self, fingerprint: str, report: Dict[str, Any], device_id: Optional[str], damaged: List[str]) -> None:
-        """What the app reported at /v1 for a proof that every action takes, together with the known device. Raises psycopg.Error: then neither is saved."""
-        if self.db is None:
-            raise psycopg.OperationalError("DATABASE_URL is not set")
-        self.db.execute(INSERT_PROOF, {"fingerprint": fingerprint, **report, "user_id": report["user"], "device_id": device_id, "damaged": damaged,
-                                       "most": MAX_KNOWN_DEVICES})
     
     # -------------------------------------------------------------------------
     # The last place (FR-022), per device: a phone and a laptop may be in two places

@@ -48,6 +48,7 @@ from persistence.session_repository import SessionEnded, SessionRepository, Sess
 from persistence.app_keys import AppKeys
 from persistence.apps import App, current_app, serving
 from persistence.audit_logger import AuditLogger, Block, RecordError
+from persistence.reports import Reports
 from persistence.database import get_database
 from persistence.model_store import DamagedModel
 from v1 import errors as v1
@@ -72,6 +73,7 @@ class AppState:
     orchestrator: SentinelOrchestrator
     repo: SessionRepository
     audit_logger: AuditLogger
+    reports: Reports
     keys: AppKeys
     places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppPlaces
     test_places: asyncio.Semaphore  # of all test keys together
@@ -95,6 +97,7 @@ async def lifespan(app: FastAPI):
     state.test_places = asyncio.Semaphore(TESTS_AT_ONCE)
     state.repo = SessionRepository()
     state.audit_logger = AuditLogger()
+    state.reports = Reports()
     state.orchestrator = SentinelOrchestrator(repo=state.repo, records=state.audit_logger)
     logger.info("Sentinel Orchestrator ready")
     

@@ -49,6 +49,7 @@ def test_answers_look_like_real_ones(shop, trial):
 
 
 def test_nothing_is_left_anywhere(shop, trial, database):
+    state.repo.client.flushdb()  # what earlier tests left ends by itself, perhaps just now
     real = Visit(shop, ANNA)
     time.sleep(1.05 - time.time() % 1)  # the counters of the visit are those of the second before
     state.repo.client.delete(*state.repo.client.keys("*_RATE:*"))
