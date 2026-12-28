@@ -6,6 +6,7 @@ enough for every level. Only then something may grow or be forgotten: the table 
 """
 
 import json
+import time
 
 import psycopg
 import pytest
@@ -284,6 +285,45 @@ def test_a_report_whose_saving_got_no_answer_works_when_sent_again(shop, monkeyp
     assert shop.post("/v1/outcomes", body).status_code == 204
     assert visit.state()["proofs"] == after["proofs"]  # once more is not a newer proof
     assert len(shop.rows("outcomes")) == 1
+
+
+def lose_answers(monkeypatch, kept):
+    """Postgres goes away while a report is saved: with the report (kept) or before it had it."""
+    execute = Database.execute
+
+    def lost(self, sql, params):
+        if "engine.outcomes" not in sql or "INSERT" not in sql:
+            return execute(self, sql, params)
+        if kept:
+            execute(self, sql, params)
+        raise psycopg.OperationalError("the connection was lost")
+    monkeypatch.setattr(Database, "execute", lost)
+
+
+@pytest.mark.parametrize("newer", [False, True], ids=["the only one", "after a newer one"])
+@pytest.mark.parametrize("proof", ["code", "email"])
+def test_a_proof_sent_again_is_as_old_as_at_its_first_try(shop, monkeypatch, proof, newer):
+    """Else the same code would get 5 new minutes, up to half an hour after it was typed."""
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = {"report": "r-1", "outcome": "proof_passed", "proof": proof, "session": visit.id, "user": ANNA}
+    begun = time.time() * 1000.0
+    with monkeypatch.context() as broken:
+        lose_answers(broken, kept=True)
+        for _ in range(2):
+            assert shop.post("/v1/outcomes", body).status_code == 503
+    first_try = time.time() * 1000.0
+    at(200, monkeypatch)
+    if newer:
+        visit.prove(proof=proof)
+    before = visit.state()["proofs"]
+    at(200, monkeypatch)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    after = visit.state()
+    if newer:
+        assert after["proofs"] == before
+    else:
+        assert begun <= after["proofs"][proof] <= first_try
+    assert after["proven_at"] == (after["proofs"]["code"] if proof == "code" else 0.0)
 
 
 # --- The rule itself: a small action before it never makes "withdraw" milder ---

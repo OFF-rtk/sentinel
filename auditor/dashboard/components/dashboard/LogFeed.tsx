@@ -91,7 +91,7 @@ export default function LogFeed({ logs, waiting, onWaiting }:
                                     </div>
                                 )}
 
-                                {log.review?.outcome === "WAITS_FOR_PERSON" && (
+                                {log.review?.outcome === "WAITS_FOR_PERSON" && !log.judged && (
                                     <div className="mb-2 text-[9px] font-bold text-amber-400">WAITS FOR A PERSON</div>
                                 )}
 

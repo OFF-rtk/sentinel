@@ -27,6 +27,9 @@ ALLOWED = {
         "dashboard.sessions": "SELECT INSERT UPDATE DELETE",
         "dashboard.accounts": "SELECT INSERT UPDATE DELETE",
         "dashboard.verifications": "SELECT INSERT UPDATE DELETE",
+        "dashboard.verdicts": "SELECT INSERT",  # what a person did is never changed
+        "dashboard.looks": "SELECT INSERT",
+        "dashboard.lifts": "SELECT",  # only the function that lifts a block adds one. And some columns of engine.blocks, see test_app_rules.py
         "engine.audit_logs": "SELECT",
         "auditor.agent_traces": "SELECT",
         "auditor.reviews": "SELECT",

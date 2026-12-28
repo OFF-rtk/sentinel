@@ -1,0 +1,17 @@
+test_part_down.py, the whole file, on one copy with two engines in turns (2026-12-28). base: f0978d9 (issue 52, without lifts).
+sectest-54-engine:base run 1: OK
+sectest-54-engine:64f79ba run 1: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:base run 2: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:64f79ba run 2: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:base run 3: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:64f79ba run 3: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:base run 4: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:64f79ba run 4: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:base run 5: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:64f79ba run 5: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:base run 6: FAILED (errors=1) test_postgres_frozen
+sectest-54-engine:64f79ba run 6: FAILED (errors=1) test_postgres_frozen
+
+test_others_go_on_while_20_questions_wait alone, 12 times each:
+  d6c8191 (issue 52):  10 OK, 2 'No proof (HTTP 503)'
+  dd88769 (issue 54):  11 OK, 1 'No proof (HTTP 503)'

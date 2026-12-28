@@ -26,10 +26,10 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
 | `APP_STREAM_RATE:…`, `APP_EVAL_RATE:…`, `APP_REPORT_RATE:…`, `APP_PROOF_RATE:…`, `APP_SESSION_RATE:{second}` | Engine | 2 s | All batches, questions, reports (`/v1/outcomes`), proofs and new sessions of the app. Its limits are in `engine.apps` |
-| `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
+| `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof: for each earlier session with strikes apart, at most 20, so that a lift ends only the part of its own. **Going back to an engine from before issue 54**: it can't read this, so a new session on a strict device gets a 500 until the name has run out. Delete the `STRICT` names then, or wait. The other way round is fine |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s; from `/v1` 5 min | The answer given, why, and a hash of the question it belongs to |
-| `TAKEN_BACK:{session_id}:{report}` | Engine | 30 min | A report from `/v1/outcomes` whose change was taken back because Postgres gave no answer. Sent again, it still brings its change |
+| `FIRST_TRIES:{session_id}` | Engine | As long as the session | Logins and proofs reported at `/v1/outcomes` that are not settled yet, at most 20: for each its number, when it first came, the lift the session had then, and whether its change was taken back. One more entry, `""`, says that there was no room. Removed when the report is settled. Why: D-099 |
 | `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
@@ -69,7 +69,7 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `outcomes` (add; read only whether a report came before); `apps`, `app_keys` and `app_settings` (read only) | |
 | `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: was this session's new device proven, and the session allowed? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
-| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
+| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications`; `verdicts` and `looks` (add only); `lifts` (read only: `dashboard.lift_block()` adds to it) | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews`; `engine.blocks` without its user, device and last answer |
 
 ### Two apps in one database
 Every table of `engine` and `auditor` has the column `app`, except `auditor.documents`, which holds Sentinel's own policies. Two checks keep apps apart, so one
@@ -128,7 +128,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 | `user_behavior_models_before_proof` | app, user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
 | `audit_logs` | question that was answered | The full record as JSON. Beside it the number of the app's settings (`NULL` for `/evaluate`) and the version of the user's typing model that the last typing was compared with | `persistence/audit_logger.py` |
 
-| `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts. Nothing can lift one yet: that comes in M2a (D-086) | `persistence/audit_logger.py` |
+| `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts | `persistence/audit_logger.py` |
 | `apps` | app | Its name and limits | `persistence/app_keys.py` |
 | `app_settings` | app and version | What each action needs: how strict, which proofs, what the app does without an answer | `persistence/app_keys.py` |
 | `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. **Nothing deletes it yet**: issue 5 of M2a has to, like records | `persistence/reports.py` |
@@ -141,6 +141,10 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
    `needs_review = false`, so it is no new case for the auditor. Tries in between get a 429 and no record.
 3. **24 hours**: sessions of the same user on the same device are strict ([decision-engine.md](decision-engine.md#modes)).
 4. **Review** (Auditor): recommends, and can't change a block. The engine's login can't lengthen or delete one either. It ends by itself.
+5. **Lifted by a person**, at any time in these 24 hours. The dashboard calls `dashboard.lift_block()`, the only thing that can do it. The function checks by itself that the login is open and an admin's,
+   and writes down who, when and why, in the same transaction. A second person is told that it was lifted before.
+6. **The engine notices** at the session's next question, proof or batch, under the session's lock (`start_over()` in `persistence/session_repository.py`). [What it forgets](decision-engine.md#after-a-person-lifted-a-block).
+   The record, the block's row and the review stay as they were.
 
 A new record goes to `auditor.review_queue` by a trigger, unless its `needs_review` is false. It leaves the queue when it has a result in
 `auditor.reviews`.
