@@ -15,7 +15,8 @@ export async function readFromAdmin(request: Request): Promise<{ email: string; 
   const admin = await getAdmin(request.headers);
   if (admin instanceof Response) return admin;
   const text = await textOf(request);
-  if (text === null) return refuse("too_large", 422);
+  // The rest of the body stays unread, so the connection must end: the browser's next request on it would get no answer
+  if (text === null) return Response.json({ error: "too_large" }, { status: 422, headers: { ...NO_STORE, Connection: "close" } });
   const body = fromText(text);
   return { ...admin, body: body !== null && typeof body === "object" ? body as Record<string, unknown> : {} };
 }
