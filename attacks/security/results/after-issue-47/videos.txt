@@ -8,6 +8,12 @@ devices now known for the owner: ['owners_device'] | trust in the stranger's ses
 the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'withdraw', 403], ['other', 'withdraw', 'CHALLENGE']] | batches it didn't take: []
 recorded takeover-unknown-device-after.mp4 49.5 seconds
 
+The takeover's first take, on e5d0640, same answers. Not kept: the laptop was a little too busy when it began (load 4.01, our limit was 4).
+
+devices now known for the owner: ['owners_device'] | trust in the stranger's sessions: [0.0, 0.0]
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'withdraw', 403], ['other', 'withdraw', 'CHALLENGE']] | batches it didn't take: []
+recorded the first take, 49.6 seconds
+
 The same script on the attacked version, 026b149: no video saved.
 
 the stranger's block: ('provisional_sentinel_block', 273)

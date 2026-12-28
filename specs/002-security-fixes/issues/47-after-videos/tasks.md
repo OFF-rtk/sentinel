@@ -8,7 +8,7 @@
 - [x] T003 The backend between page and engine in `record.py` and `page.html`; new captions with the commit, read from the copy
 - [x] T004 The new check on the attacked version (`026b149`): both scenes refused
 - [x] T005 Both videos on `e5d0640`, looked at frame by frame; a note for each in `attacks/security/videos/`
-- [x] T006 `README.md`, `RESULT.md`, problems
+- [x] T006 `README.md` and `RESULT.md`. No new problem, so `problems.md` isn't changed
 
 ## Coverage
 

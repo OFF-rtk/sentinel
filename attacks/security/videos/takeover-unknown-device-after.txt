@@ -12,7 +12,7 @@
 - **"Leave out the device ID"** and **"New session"** are buttons for the video. An attacker would do the same by changing what their browser sends.
 - **"Open 15 pages"** sends 15 real questions to the engine; no pages open.
 - **Repeated without the browser**: on `e2ae2f3`, 0 of 10 accounts taken over, the owner allowed 10 of 10 (results/after-issue-25/test_takeover_10_accounts.txt). All 10 accounts were taught from the same recording, so this is not a success rate for real people.
-- **Takes**: three on this version's kit, two of this scene, all with the same answers. This one was chosen because the laptop was less busy when it began.
+- **Takes**: two, with the same answers from the engine; this is the second. The first was not kept because the laptop was a little too busy when it began (load 4.01, our limit was 4). What both printed: results/after-issue-47/videos.txt.
 - **Don't claim**: that the stranger's typing gave them away; the unknown device did. Nor that no takeover works: with a young typing model, a stranger at the owner's own device is still allowed (P-072), and whoever also gets the owner's code counts as the owner.
 - **Make it again**: in attacks/security, with a test copy of `e5d0640` running: python3 -B recording/record.py takeover <output.mp4> (README.md, "How the videos were made")
 - **The script's last check**: it saves the video only if every answer of the engine, in order, is the one the captions tell. On the attacked version `026b149` it saved none: there the same steps still gave the old, bad answers (results/after-issue-47/videos.txt).
