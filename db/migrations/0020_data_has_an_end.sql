@@ -158,6 +158,7 @@ ALTER TABLE auditor.review_queue
         + CASE jsonb_typeof(payload #> '{sentinel_analysis,risk_score}')
             WHEN 'number' THEN greatest(0, least(1, (payload #> '{sentinel_analysis,risk_score}')::numeric)) ELSE 1 END) STORED;
 CREATE INDEX review_queue_user ON auditor.review_queue (app, user_id, priority, weight, id DESC);
+CREATE INDEX review_queue_event ON auditor.review_queue (event_id); -- for remove_expired(): else 500 old records cost a look at the whole queue
 
 -- Many records of one user become one case for a person: a new one each hour, or when the last one was judged. The first of them stands for all.
 -- Blocks, challenges and allowed actions (priority 1, 2 and 3) are never in one case
@@ -307,7 +308,8 @@ $$;
 
 -- One round of one part of the hourly job, for all apps. The engine calls each part until it gives 0, every time from the place that it gave last,
 -- first 1. Each round is a transaction of its own, so a part that fails takes nothing from the others.
--- NULL: another engine does it right now.
+-- One round at a time, whichever part and engine: the parts change the same rows in another order, so side by side they could stop each other.
+-- A deletion waits for the round that runs. For the others NULL: another engine has its turn, so try again.
 CREATE FUNCTION engine.remove_old_data(part text, most integer, place bigint) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -316,7 +318,11 @@ DECLARE
     looked boolean := false;
     d engine.deletions;
 BEGIN
-    IF NOT pg_try_advisory_xact_lock(hashtext('engine.remove_old_data')) THEN RETURN NULL; END IF;
+    IF part = 'deleted users' THEN
+        PERFORM pg_advisory_xact_lock(hashtext('engine.remove_old_data'));
+    ELSIF NOT pg_try_advisory_xact_lock(hashtext('engine.remove_old_data')) THEN
+        RETURN NULL;
+    END IF;
     IF part = 'waiting' THEN RETURN engine.end_waiting(most, place); END IF;
     IF part = 'expired' THEN RETURN least(1, engine.remove_expired(most)); END IF;
     IF part <> 'deleted users' THEN RAISE EXCEPTION 'No such part: %', part; END IF;
