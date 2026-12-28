@@ -179,27 +179,34 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 ### How data ends
 Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), and `persistence/deletion.py` calls them.
 
-**Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` again and again until nothing is left to do. Several engines may run: a lock lets one work at a time.
+**Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
+stops no other and takes nothing back from it. Several engines may run: a lock lets one work at a time.
 
 | What | Ends |
 |---|---|
 | A record, with its block, review, steps, verdict, lift and looks | 90 days after it was made, all in one transaction |
 | Reports of an app | After 90 days |
 | Models and proven devices | 90 days after the user's last visit: their last record, proof or learning, whichever is newest |
-| A record that waits for its review | After 24 hours, or when more than 300 of one user wait ([how](../../auditor/api/README.md#too-many-records-of-one-user)) |
+| A record that waits for its review | After 24 hours, or when more than 300 of one kind and user wait ([how](../../auditor/api/README.md#too-many-records-of-one-user)) |
 
 **When an app deletes a user** ([what it hears](../../docs/api/README.md#deleting-a-user)):
 1. **Before the 204**: models, devices and models set aside are deleted in Postgres, then the sessions and everything else under the user's name in Redis.
-2. **Right after**, by the same job: records lose the person. `engine.without_person()` names what *stays*, so whatever is added to a record later goes too. Reviews, steps, verdicts, lifts and reports lose their texts and the name.
+2. **Right after**, by the same job: records lose the person. `engine.without_person()` names what *stays*, so whatever is added to a record later goes too. Reviews, steps, verdicts, lifts and reports lose their texts and the name. Only the warning that [nobody looked](../../auditor/api/README.md#too-many-records-of-one-user) stays: it names nobody.
 3. **What was on its way**: a request or a review may still write the name after the deletion. What came in the first minute after it counts as part of it, and the job looks again until nothing is left.
 4. **A block** keeps the name and the device until it has ended, because it needs both to stop its session. So the last trace goes within about 2 hours: the block's hour, and the next run of the job.
 
 **A new table or a new kind of key** has to be added there. `tests/v1/test_deletion.py` fails for one that nobody thought about.
 
-**Not covered**: backups, and the space in Postgres' files until it is used again. There are no backups yet.
+**Not covered**:
+- **The name in what belongs to somebody else**: a verdict on another user that says "same thief as anna", or another user's `details`. It stays with that record, up to 90 days. We don't search texts for names: "anna" is also a word in other sentences, and a search in all texts would
+  either miss some or destroy what others wrote.
+- Backups, and the space in Postgres' files until it is used again. There are no backups yet.
 
-Measured on our laptop, with other work beside it (`72a4f39`, one run of `tests/replay/old_data_cost.py`): with 100,000 records and 25,000 old profiles the longest round took 1.0 seconds, the first one; of all others in that run 0.3. A statement may take 2, and a round that takes
-longer is tried again an hour later. Deleting a user with 5,300 records took 22 rounds, 2.4 seconds in all; 6,000 records older than 90 days 2.2 seconds.
+**Clocks**: a block's times come from the engine, everything else's from Postgres. The deletion takes from a block only how long it lasts, and its record's time for the rest, so the two clocks may differ.
+
+Measured on our laptop, with other work beside it (`tests/replay/old_data_cost.py`, one run each). A statement may take 2 seconds, and a part with a round that takes longer is tried again an hour later.
+- **800,000 waiting records** (`39f8b6e`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,429 rounds, the longest 0.37 seconds, 107 in all. 200,101 were left, and 101 cases.
+- **100,000 records and 25,000 old profiles** (`ca9d832`): the longest round 0.2 seconds. Deleting a user with 5,300 records took 13 rounds, 1.8 seconds in all; 6,000 records older than 90 days 1.6 seconds. With nothing to do, looking through 100,000 waiting records takes 4.5 seconds.
 
 ### When models are read and written
 - **Read**: on every keyboard batch, and once for a question, from judging to learning. They are not cached in Redis or in memory.

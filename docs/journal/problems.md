@@ -353,6 +353,29 @@ Entry format:
 - **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round. An index by user and time finds it without reading the user's other records: with 1,050 records for each of 50 users the longest round went from 2.4 to 0.4 seconds.
 - **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
 
+## P-134: A flood of failed logins would have hidden the withdrawal after it
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_what_was_let_in_is_never_pushed_out_by_what_was_refused` in `auditor/api/tests/test_too_many.py` and `attacks/security/test_flood.py`).
+- **Found**: 2026-12-29, by the review of PR 72.
+- **What we saw**: when too many records of a user waited, those with the lowest risk went first. A failed login from a strange device has 0.5, a withdrawal that was allowed after a stolen code 0.0. So 330 failed logins pushed the withdrawal out, and our docs said that
+  nothing let in could be lost that way. A flood from before the update also became one case per record, because the 24 hours were checked before the limit.
+- **Cause**: the risk says how sure the engine was, not how much a mistake costs. What was refused can wait; what was let in has happened.
+- **Fix**: blocks, challenges and allowed actions are counted apart, also in the auditor's 5 reviews a minute. The limit comes before the 24 hours.
+- **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
+
+## P-139: A test of the test keys can fail when an earlier test's counters run out
+- **Status**: Open. The test is from issue 52, and issue 55 didn't change it.
+- **Found**: 2026-12-29, by the agent of issue 55: `test_a_test_key_works_on_v1_only` failed once in a run of the whole engine suite. Alone, and with all of `engine/tests/v1`, it passed.
+- **What we saw**: the test compares everything in Redis before and after, also the counters per second. Those of the tests before it live for 2 seconds. When they ran out between the two looks, the two lists differed.
+- **A fix**: ask only that no counter was added.
+
+## P-138: The job that ends a long queue was stopped by the long queue
+- **Status**: Fixed in issue 55, before it was merged (measured with `engine/tests/replay/old_data_cost.py --queue 800000`).
+- **Found**: 2026-12-29, by the review of PR 72, and twice more by the agent of issue 55 when it measured its own fix.
+- **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
+  were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
+- **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
+
 ## P-132: An end for waiting records would have buried the analysts
 - **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).
 - **Found**: 2026-12-29, by the agent of issue 55, in its own first version.
@@ -367,8 +390,8 @@ Entry format:
   all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
 - **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
 - **What was left after issue 52**: 5 of up to 3,000 a minute are reviewed, and the rest stayed in the queue for good.
-- **Fixed in issue 55** (D-122): of one user at most 300 wait, those with the highest risk. The rest becomes one case for a person that says how many there were; none is cleared. After 24 hours a record ends too. With 3,000 records in the test: 300 wait, 1 case, 2,699 `NOT_REVIEWED`.
-- **What stays**: an attack with the same risk as the flood can be among those that nobody reviewed. The app's own limit on logins helps most (M2b).
+- **Fixed in issue 55** (D-122): of one user at most 300 of a kind wait, those with the highest risk. The rest becomes one case for a person that says how many there were; none is cleared. After 24 hours a record ends too. With 3,000 records in the test: 300 wait, 1 case, 2,699 `NOT_REVIEWED`.
+- **What stays**: an attack that was refused like the flood, with the same risk, can be among those that nobody reviewed. What was let in keeps its place (P-134). The app's own limit on logins helps most (M2b).
 - **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
 
 ## P-123: After an outage, one request came back and refused the others

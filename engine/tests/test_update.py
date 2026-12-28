@@ -129,7 +129,7 @@ APP_TABLES = ("engine.user_context", "engine.user_behavior_models", "engine.user
 
 
 SINCE_V1 = ("settings_number", "typing_model_version")  # beside each record (issue 52)
-SINCE_DELETION = ("signature", "risk", "stands_for")  # of a model, a waiting record, a case (issue 55)
+SINCE_DELETION = ("signature", "quiet", "weight", "stands_for")  # of a model, a waiting record, a case (issue 55)
 
 
 def content(conn, without=()):
