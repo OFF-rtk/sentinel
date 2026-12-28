@@ -7,7 +7,7 @@ class Signals(unittest.TestCase):
     def test_person_using_the_keyboard_is_not_blocked(self):
         """Enter on a focused button makes the browser report a click without any mouse movement."""
         u = new_id("u")
-        s = start_session(u)
+        s = own_session(u)
         stream("keyboard", s, u, typing(145, seed=77))
         first = evaluate(s, u).json()["decision"]
         stream("keyboard", s, u, typing(145, seed=78), batch=2)
@@ -36,10 +36,10 @@ class Signals(unittest.TestCase):
     def test_last_location_is_saved_after_an_allow(self):
         """Impossible travel compares with the last place, so that must be stored somewhere it is read from."""
         u = new_id("u")
-        s = start_session(u)
+        s = own_session(u)
         stream("keyboard", s, u, typing(145, seed=79))
-        d = evaluate(s, u).json()["decision"]
-        saved = redis("GET", f"SESSION:{u}")
+        d = evaluate(s, u, ip_address="81.2.69.142").json()["decision"]  # London in the location file that setup.sh adds
+        saved = redis("GET", f"SESSION:{u}") or redis("GET", "LAST_PLACE:" + hashlib.sha256(json.dumps([u, "demo_laptop"]).encode()).hexdigest())
         show("decision, stored last visit of the user", [d, saved or None])
         self.assertEqual(d, "ALLOW", "setup")
         self.assertTrue(saved, "nothing to compare the next visit with")

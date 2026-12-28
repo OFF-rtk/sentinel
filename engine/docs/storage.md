@@ -23,9 +23,11 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `PROFILE:{user_id}:devices` | Engine | Never | Up to 20 known devices, copied from Postgres when missing. Over 20, any of them is dropped; before an answer the engine looks up a missing one in Postgres |
+| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 Updates of a session use `WATCH/MULTI/EXEC` with up to 5 tries, so two requests at once don't overwrite each other.
+
+`PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
 `blacklist:{user_id}`, the ban on a whole account of older versions, is no longer read or written. One that exists when this version
 starts has no effect and expires by itself.
@@ -49,8 +51,9 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 
 | Engine table | One row per | Holds | Class |
 |---|---|---|---|
-| `user_context` | user | Known devices, last address, last place | `persistence/repository.py` |
+| `user_context` | user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
 | `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
+| `user_behavior_models_before_proof` | user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record | `persistence/audit_logger.py` |
@@ -76,7 +79,7 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 is noticed. Each statement is saved on its own.
 
 **No record, no answer**: when the block can't be read or the record can't be saved, `/evaluate` answers 503. The first failed call
-ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved".
+ends it. Devices and models are different: an error there is logged, and the class returns "nothing found" or "not saved". A device that can't be read is unknown, so it is asked for proof.
 
 An unreachable Postgres fails at once, or after 3 seconds when nothing answers. With the container stopped, looking up its name took
 about 2 seconds for each call, so a keyboard batch took about 2 seconds too (measured 2026-12-27, issue 3).

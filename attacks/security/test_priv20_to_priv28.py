@@ -28,7 +28,7 @@ class Priv20MissingDevice(unittest.TestCase):
             time.sleep(0.12)
         trust = round(session(s)["trust_score"], 2)
         r = decision(evaluate(s, u, device="unknown_device"))
-        known = redis("SMEMBERS", f"PROFILE:{u}:devices").split()
+        known = known_devices(u)
         show("15 calls without a device", {d: got.count(d) for d in set(got)})
         show("trust, then the unknown device's answer, known devices", [trust, r, known])
         self.assertNotEqual(r, "ALLOW")
@@ -54,8 +54,10 @@ class Priv21NulCharacter(unittest.TestCase):
 
 
 class Priv23KeysNeverReleased(unittest.TestCase):
-    def ask(self, events):
+    def ask(self, events, known=True):
         u = new_id("u")
+        if known:
+            own_session(u)  # an earlier session, so that this one has no proof of its own
         s = start_session(u)
         stream("mouse", s, u, MOVES)
         stream("keyboard", s, u, events)
@@ -63,7 +65,7 @@ class Priv23KeysNeverReleased(unittest.TestCase):
         return d, windows_learned(u)
 
     def test_control_no_typing_is_challenged(self):
-        self.assertEqual(self.ask([])[0], "CHALLENGE")
+        self.assertEqual(self.ask([], known=False)[0], "CHALLENGE")
 
     def test_control_real_pairs_count(self):
         self.assertEqual(self.ask(typing(50, seed=61))[0], "ALLOW")

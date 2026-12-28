@@ -50,6 +50,7 @@ def send(orchestrator, user, session, events, batch=1):
 
 
 def ask(orchestrator, user, session):
+    orchestrator.context_processor.repo.save_known_device(user, "laptop")  # only proven sessions teach (FR-009)
     return orchestrator.evaluate(EvaluatePayload(
         session_id=session, role="seller", mfa_status="verified", session_start_time=time.time() * 1000 - 60_000,
         client_fingerprint={"device_id": "laptop"},

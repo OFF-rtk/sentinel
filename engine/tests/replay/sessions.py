@@ -12,6 +12,9 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 LONDON, MILTON = "81.2.69.142", "216.160.83.56"  # both are in MaxMind's test file
 TRAINED_USER = "trained_owner"
+# Whose laptop was proven before. The bots with accounts of their own ("typist_*", "mouse_*" with a made-up line) never prove anything
+HONEST = {"person", TRAINED_USER, "mouse_person", "traveller", "quiet", "script", "intern", "o'brien \"%s\" ключ", "repeat", "replayer",
+          "gapper", "hurry"}
 EPOCH_MS = 1_770_400_000_000.0
 
 

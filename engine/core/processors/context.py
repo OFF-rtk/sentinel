@@ -16,23 +16,13 @@ from user_agents import parse as parse_user_agent
 
 from core.schemas.inputs import EvaluationRequest
 from persistence.location_file import open_location_file
-from persistence.repository import SentinelStateRepository
+from persistence.repository import Place, SentinelStateRepository
 
 
 logger = logging.getLogger(__name__)
 
-
-# =============================================================================
-# ASN Reputation Scoring (MANDATORY)
-# =============================================================================
-
-ASN_REPUTATION: Dict[str, float] = {
-    "residential": 0.0,
-    "mobile": 0.1,
-    "unknown": 0.3,
-    "hosting": 0.9,
-    "vpn": 0.9,
-}
+# The place of an address is often wrong by tens of miles, and phones change address all the time
+SAME_AREA_MILES = 100.0
 
 
 # =============================================================================
@@ -45,9 +35,8 @@ class NavigatorContextProcessor:
     
     This processor is responsible for:
     1. GeoIP lookup and velocity calculation
-    2. Device identity verification
-    3. Session state analysis
-    4. Policy violation detection
+    2. Policy violation detection
+    3. Unknown user agents
     
     All outputs are numeric metrics - no decisions are made here.
     """
@@ -68,82 +57,28 @@ class NavigatorContextProcessor:
             
         Returns:
             Dictionary of metric names to values:
-            - geo_velocity_mph: Travel speed between last and current location
-            - time_since_last_seen: Seconds since last activity
-            - device_ip_mismatch: 1.0 if Desktop UA + VPN/hosting ASN
-            - is_new_device: 1.0 if device_id is unknown
-            - simultaneous_sessions: Count of active sessions
+            - geo_velocity_mph: Travel speed since this device was last seen
             - policy_violation: 1.0 if role violates resource access
-            - ip_reputation: Risk score based on IP type
-            - current_geo_data: Raw geo dict {city, country, coords, asn_type}
+            - is_unknown_user_agent: 1.0 if it is no known browser
+            - current_geo_data: Raw geo dict {city, country, coords}
+            Whether the device is known is up to the orchestrator: a proof in the session counts too.
         """
-        user_id = request.user_session.user_id
-        current_time = time.time()
+        place = self._resolve_ip(request.network_context.ip_address)
+        fingerprint = request.network_context.client_fingerprint
+        device_id = fingerprint.device_id if fingerprint else None
+        last = self.repo.get_last_place(request.user_session.user_id, device_id) if device_id else None
         
-        # Get user history from repository
-        history = self.repo.get_user_context(user_id)
-        
-        # Resolve current IP location
-        current_ip = request.network_context.ip_address
-        current_geo = self._resolve_ip(current_ip)
-        
-        # Get device_id from client fingerprint if available
-        # Note: This expects the EvaluationRequest to have client_fingerprint
-        device_id = self._get_device_id(request)
-        
-        # Calculate all metrics
-        metrics: Dict[str, Any] = {
-            "geo_velocity_mph": self._calc_geo_velocity(
-                history.get("last_geo_coords"),
-                current_geo.get("coords"),
-                history.get("last_seen_timestamp"),
-                current_time
-            ),
-            "time_since_last_seen": self._calc_time_since_last_seen(
-                history.get("last_seen_timestamp"),
-                current_time
-            ),
-            "device_ip_mismatch": self._calc_device_ip_mismatch(
-                request.network_context.user_agent,
-                current_geo.get("asn_type", "unknown")
-            ),
-            "is_new_device": self._calc_is_new_device(
-                device_id,
-                history.get("known_device_hashes", [])
-            ),
-            "simultaneous_sessions": float(history.get("active_session_count", 0)),
+        return {
+            "geo_velocity_mph": self._calc_geo_velocity(last, place["coords"], time.time()),
             "policy_violation": self._calc_policy_violation(
                 request.user_session.role,
                 request.business_context.resource_target
             ),
-            "ip_reputation": ASN_REPUTATION.get(
-                current_geo.get("asn_type", "unknown"),
-                0.3
-            ),
             "is_unknown_user_agent": self._calc_is_unknown_user_agent(
                 request.network_context.user_agent
             ),
-            # Raw geo data for persistence (used by orchestrator/TOFU)
-            "current_geo_data": {
-                "city": current_geo.get("city", "Unknown"),
-                "country": current_geo.get("country", "XX"),
-                "coords": current_geo.get("coords"),
-            },
+            "current_geo_data": place,
         }
-        
-        return metrics
-    
-    def _get_device_id(self, request: EvaluationRequest) -> Optional[str]:
-        """Extract device_id from request, if available."""
-        # The spec says device identity = request.client_fingerprint.device_id
-        # We need to check if client_fingerprint is available in network_context
-        if hasattr(request.network_context, 'client_fingerprint'):
-            fingerprint = request.network_context.client_fingerprint
-            if fingerprint is not None and hasattr(fingerprint, 'device_id'):
-                return fingerprint.device_id
-        
-        # Fallback: generate from user agent if no device_id
-        return None
     
     def _resolve_ip(self, ip_address: str) -> Dict[str, Any]:
         """
@@ -153,14 +88,13 @@ class NavigatorContextProcessor:
             ip_address: IPv4 or IPv6 address
             
         Returns:
-            Dict with coords, asn_type, city, country
+            Dict with coords, city, country
             Returns neutral defaults for private IPs or on GeoIP failure
         """
         # Check for private/reserved IP ranges
         if self._is_private_ip(ip_address):
             return {
                 "coords": None,
-                "asn_type": "unknown",
                 "city": "Unknown",
                 "country": "XX",
             }
@@ -169,7 +103,6 @@ class NavigatorContextProcessor:
         if self.geoip is None:
             return {
                 "coords": None,
-                "asn_type": "unknown",
                 "city": "Unknown",
                 "country": "XX",
             }
@@ -181,12 +114,8 @@ class NavigatorContextProcessor:
             if response.location.latitude and response.location.longitude:
                 coords = (response.location.latitude, response.location.longitude)
             
-            # Determine ASN type (simplified classification)
-            asn_type = self._classify_asn(response)
-            
             return {
                 "coords": coords,
-                "asn_type": asn_type,
                 "city": response.city.name or "Unknown",
                 "country": response.country.iso_code or "XX",
             }
@@ -194,7 +123,6 @@ class NavigatorContextProcessor:
             logger.debug(f"GeoIP lookup failed for {ip_address}: {e}")
             return {
                 "coords": None,
-                "asn_type": "unknown",
                 "city": "Unknown",
                 "country": "XX",
             }
@@ -215,16 +143,6 @@ class NavigatorContextProcessor:
             "fe80:",
         )
         return ip_address.startswith(private_prefixes)
-    
-    def _classify_asn(self, geoip_response: Any) -> str:
-        """
-        Classify ASN type from GeoIP response.
-        
-        Returns one of: residential, mobile, hosting, vpn, unknown
-        """
-        # In production, this would use additional ASN databases
-        # For now, return unknown and let external enrichment handle it
-        return "unknown"
     
     def _haversine(
         self,
@@ -265,104 +183,17 @@ class NavigatorContextProcessor:
     
     def _calc_geo_velocity(
         self,
-        last_coords: Optional[Tuple[float, float]],
-        current_coords: Optional[Tuple[float, float]],
-        last_timestamp: Optional[float],
-        current_timestamp: float
+        last: Optional[Place],
+        coords: Optional[Tuple[float, float]],
+        now: float
     ) -> float:
-        """
-        Calculate geographic velocity in mph.
-        
-        CRITICAL FIX:
-        - Returns 0.0 if no history (last_coords is None)
-        - Returns 0.0 if time delta < 1.0 second (prevents division issues)
-        - Otherwise returns miles / hours
-        """
-        # No history - no velocity
-        if last_coords is None:
+        """Miles per hour since the device was last seen. 0.0 without two places, or when they are too close to say."""
+        if last is None or coords is None:
             return 0.0
-        
-        # No current location - no velocity
-        if current_coords is None:
+        miles = self._haversine(*last.coords, *coords)
+        if miles < SAME_AREA_MILES:
             return 0.0
-        
-        # No timestamp history - no velocity
-        if last_timestamp is None:
-            return 0.0
-        
-        # Calculate time since last seen in seconds
-        time_since_last_seen = current_timestamp - last_timestamp
-        
-        # Guard against very small time deltas (< 1 second)
-        if time_since_last_seen < 1.0:
-            return 0.0
-        
-        # Calculate distance in miles
-        miles = self._haversine(
-            last_coords[0], last_coords[1],
-            current_coords[0], current_coords[1]
-        )
-        
-        # Convert time to hours
-        hours = time_since_last_seen / 3600.0
-        
-        return miles / hours
-    
-    def _calc_time_since_last_seen(
-        self,
-        last_timestamp: Optional[float],
-        current_timestamp: float
-    ) -> float:
-        """Calculate seconds since last activity."""
-        if last_timestamp is None:
-            return 0.0
-        
-        return current_timestamp - last_timestamp
-    
-    def _calc_device_ip_mismatch(
-        self,
-        user_agent: str,
-        asn_type: str
-    ) -> float:
-        """
-        Detect desktop user agent connecting from hosting/VPN IP.
-        
-        Returns 1.0 if Desktop UA AND ASN in {"hosting", "vpn"}, else 0.0
-        """
-        # Parse user agent
-        ua = parse_user_agent(user_agent)
-        
-        # Check if desktop
-        is_desktop = ua.is_pc
-        
-        # Check if suspicious ASN
-        is_suspicious_asn = asn_type in {"hosting", "vpn"}
-        
-        if is_desktop and is_suspicious_asn:
-            return 1.0
-        
-        return 0.0
-    
-    def _calc_is_new_device(
-        self,
-        device_id: Optional[str],
-        known_devices: list
-    ) -> float:
-        """
-        Check if device is new (unknown device_id).
-        
-        Returns 1.0 if new device, 0.0 if known or indeterminate.
-        """
-        if device_id is None:
-            # No device_id means fingerprinting is not available.
-            # Treat as neutral (0.0) to avoid permanent CHALLENGE loop
-            # for clients that don't send client_fingerprint.
-            return 0.0
-        
-        if device_id not in known_devices:
-            return 1.0
-        
-        return 0.0
+        return miles / (max(now - last.seen_at, 1.0) / 3600.0)
     
     def _calc_policy_violation(
         self,

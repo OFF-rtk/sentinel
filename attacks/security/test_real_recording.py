@@ -11,7 +11,7 @@ class RealRecording(unittest.TestCase):
         ev = [{"key": r["key"], "event_type": r["event_type"], "timestamp": float(r["timestamp"])} for r in csv.DictReader(CSV.read_text().splitlines())]
         u = new_id("real")
         for i in range(4):
-            s = start_session(u)
+            s = start_session(u) if i else own_session(u)
             stream("keyboard", s, u, ev[i * 300:(i + 1) * 300])
             evaluate(s, u)
         learned = windows_learned(u)

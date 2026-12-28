@@ -40,6 +40,18 @@ Changed by issue 22: a block stops a session, one sign never blocks, and missing
 - "too-fast": no typing, so 10 times CHALLENGE instead of a ban after the third.
 - "same-eval": the same answer as before, with one record instead of two.
 - Without a database there is no answer (503): it could not be recorded. v2.1 answered, without a record.
+
+Changed by issue 23: a device is known only after a proof, typing is strange only after a long run, and only proven sessions teach. The
+laptops of the honest people were proven on an earlier day (HONEST in replay/sessions.py). No session here gets a proof of its own.
+- "typing-*", "empty-device", "no-device", "mouse-speed", "new-device": no known device, so never an ALLOW. Nothing is learned or saved.
+- "person-*": the recorded person is allowed. The 3 CHALLENGEs of "person-1" come from the mouse: the replay cuts that recording in
+  pieces, so clicks lose the movement before them.
+- "owner": 5 of 12 are a CHALLENGE. The start of the recording has many corrections, and here it looks strange for 20 windows in a row.
+- "takeover-bot", "other-typist-*", at the owner's own desk: challenged once 20 windows were strange. "close" types like people in
+  general and is allowed: nothing here tells it from the owner. Before, both were challenged, the owner too.
+- "travel-milton": London to Milton (Washington) in two minutes. The last place is saved now, so it is noticed.
+- "limits-*" above the upper limit: no risk alone blocks any more, so these made-up mouse scores (no mouse rule gives 0.95) are a CHALLENGE.
+- "mouse-only", "script", "old-batch": who doesn't type needs no extra proof on a known device.
 """
 
 import io
@@ -57,32 +69,38 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from tests.replay.sessions import all_sessions
+from tests.replay.sessions import HONEST, all_sessions
 
 ENGINE = Path(__file__).resolve().parents[1]
 MAXMIND_TEST_FILE = ENGINE / "tests" / "assets" / "location" / "GeoLite2-City-Test.mmdb"
 
 # Session: (decisions on v2.1, decisions now), one letter per question: Allow, Challenge, Block, - for refused (429).
 CHANGED_DECISIONS = {
-    "person-0": ("AAAAAAAAAAAA", "AAAAAACCCCCC"),
-    "person-1": ("CCCBBBBBBBBB", "CCCCCCCCCCCC"),
-    "person-2": ("BBBBBBBBBBBB", "ACCCCCCCCCCC"),
-    "owner": ("AAAAAAAABBBB", "AACCCCCCCCCC"),
-    "other-typist-steady": ("CBBBB", "CCCCC"),
-    "other-typist-close": ("CBBBB", "CCCCC"),
-    "other-typist-slow": ("BBBBB", "CCCCC"),
-    "mouse-only": ("CCCCBBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCCCCCC"),
-    "takeover-bot": ("AAAAACCCC", "AAACCCCCC"),
-    **{f"travel-{place}": ("CACA", "CAAA") for place in ("london", "milton", "london-again")},
-    **{f"typing-{n}": ("CACACACB", "CAAAAAAA") for n in range(8)},
+    "person-0": ("AAAAAAAAAAAA", "AAAAAAAAAAAA"),
+    "person-1": ("CCCBBBBBBBBB", "CCCAAAAAAAAA"),
+    "person-2": ("BBBBBBBBBBBB", "AAAAAAAAAAAA"),
+    "owner": ("AAAAAAAABBBB", "AAAAACCCCCAA"),
+    "other-typist-steady": ("CBBBB", "AACCC"),
+    "other-typist-slow": ("BBBBB", "AACCC"),
+    "other-typist-close": ("CBBBB", "AAAAA"),
+    "mouse-only": ("CCCCBBBBBBBBBBBBBBBB", "AAAAAAAAAAAAAAAAAAAA"),
+    "takeover-bot": ("AAAAACCCC", "AACCCCCCC"),
+    "new-device": ("C", "C"),
+    "travel-london": ("CACA", "AAAA"),
+    "travel-milton": ("CACA", "CCCC"),
+    "travel-london-again": ("CACA", "AAAA"),
+    **{f"typing-{n}": ("CACACACB", "CCCCCCCC") for n in range(8)},
     "mouse-jump": ("CBBBBB", "CCCCCC"),
     "mouse-line": ("BBBBBB", "BB--B-"),
+    "mouse-speed": ("CCCCCC", "CCCCCC"),
     "nothing-streamed": ("CC", "CC"),
+    "no-device": ("C", "C"),
+    "empty-device": ("AC", "CC"),
+    "script": ("C", "A"),
     "same-eval": ("AA", "AA"),
+    "old-batch": ("C", "A"),
     "too-fast": ("CCCBBBBBBBBB", "CCCCCCCCCC--"),
 }
-# Their sessions now end calmly, so the device is saved as known. No other account gets or loses one.
-SAVED_DEVICE_NOW = {f"typist_{n}" for n in range(8)}
 
 
 def old_engine(folder):
@@ -136,22 +154,36 @@ def test_the_sessions_cover_what_matters(runs):
     assert {"GB", "US"} <= {log["network_context"]["geo_location"]["country"] for log in old["logs"]}
 
 
+def above_the_upper_limit(runs):
+    """The sessions that decide_around_the_limits made and v2.1 blocked for their risk alone."""
+    return {f"limits-{name}-{hundredths}" for name, hundredths, answer in runs["old"]["limits"] if answer["decision"] == "BLOCK"}
+
+
 def unchanged(part, entries, changed):
     """The entries of a part that have nothing to do with the changed sessions."""
     names = {s: steps[0]["body"] for s, steps in all_sessions().items() if s in changed}
+    if part == "limits":
+        return [e for e in entries if f"limits-{e[0]}-{e[1]}" not in changed]
     users = {body.get("user_id") or body["request_context"]["user_id"] for body in names.values()}
     session_of = {"answers": lambda e: e[0], "logs": lambda e: e["actor"]["session_id"],
                   "stored_logs": lambda e: e[1]["actor"]["session_id"]}
     if part in session_of:
         return [e for e in entries if session_of[part](e) not in changed]
-    return [e for e in entries if part == "limits" or e[0] not in users]
+    return [e for e in entries if e[0] not in users]
 
 
-@pytest.mark.parametrize("before, after, changed", [
-    ("old", "new", CHANGED_DECISIONS), ("new", "postgres", {})], ids=["old-new", "new-postgres"])
-@pytest.mark.parametrize("part", ["answers", "limits", "logs", "stored_logs", "models", "contexts"])
+PARTS = ["answers", "limits", "logs", "stored_logs", "models"]
+
+
+@pytest.mark.parametrize("before, after, changed, part", [
+    *[("old", "new", CHANGED_DECISIONS, part) for part in PARTS],
+    *[("new", "postgres", {}, part) for part in (*PARTS, "contexts")]], ids=lambda v: v if isinstance(v, str) else "")
 def test_identical(runs, before, after, changed, part):
+    if before == "old":
+        changed = {*changed, *above_the_upper_limit(runs)}
     old, new = (unchanged(part, runs[run][part], changed) for run in (before, after))
+    if (before, part) == ("old", "models"):
+        new = [m for m in new if m[1] != "keyboard_identity"]  # v2.1 never made this model in normal use (PRIV-4)
     different = [(o, n) for o, n in zip_longest(old, new) if o != n]
     evaluations = sum(path == "/evaluate" for _, path, *_ in runs[before]["answers"])
     print(f"\n{before} -> {after}: {len(old)} {part}, {len(different)} different"
@@ -159,6 +191,15 @@ def test_identical(runs, before, after, changed, part):
     assert len(old) == len(new)
     assert old or not runs[before][part], "nothing is left to compare"
     assert not different, different[:3]
+
+
+def test_no_risk_alone_blocks_any_more(runs):
+    was, now = ([a for *_, a in runs[run]["limits"]] for run in ("old", "new"))
+    assert Counter(a["decision"] for a in was)["BLOCK"] == len(above_the_upper_limit(runs)) > 0
+    assert "BLOCK" not in {a["decision"] for a in now}
+    for old, new in zip(was, now, strict=True):
+        if old["decision"] == "BLOCK":
+            assert (new["decision"], new["risk"]) == ("CHALLENGE", old["risk"])
 
 
 def answers_of(runs, run, name):
@@ -191,6 +232,15 @@ def test_without_a_database_nobody_gets_an_answer(runs):
     assert not runs["down"]["contexts"] and not runs["down"]["models"]
 
 
-def test_only_the_listed_accounts_get_a_known_device(runs):
-    old, new = ({user: (devices, *rest) for user, devices, *rest in runs[run]["contexts"]} for run in ("old", "new"))
-    assert {user for user in old.keys() | new.keys() if old.get(user) != new.get(user)} == SAVED_DEVICE_NOW
+def test_only_proven_devices_are_known(runs):
+    """v2.1 also remembered the bots' own devices."""
+    assert {user for user, _ in runs["old"]["contexts"]} - HONEST
+    assert dict(runs["new"]["contexts"]) == {user: ["laptop"] for user in HONEST}
+
+
+def test_a_bot_at_the_owners_desk_teaches_nothing(runs):
+    def learned(run, user):
+        return {m[1]: m[2] for m in runs[run]["models"] if m[0] == user}
+
+    assert len(set(learned("new", "person").values())) == 1  # both models learn the same windows
+    assert not [m for m in runs["new"]["models"] if m[0] not in HONEST]

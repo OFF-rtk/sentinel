@@ -7,6 +7,7 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 
 - [x] **Redis-backed Rate Limiting**: limits per session and second, counted in Redis.
 - [x] **Blocks**: a BLOCK stops one session for an hour, never the user (issue 22). The Auditor recommends, and no longer confirms, lengthens or lifts one (issue 24).
+- [x] **Proven devices**: a device is known only after the app's own second proof, and only proven sessions teach the models (issue 23).
 - [x] **Admin Dashboard**: a globe, a live feed, and a replay of each review.
 - [x] **Audit Logging**: Every `/evaluate` call produces a structured audit log entry in Postgres.
 - [x] **GeoIP Resolution**: IP → city/country via GeoLite2-City for audit logs and dashboard. Optional: the file is not in the repo.
@@ -17,9 +18,9 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 *   **Mobile Support**: The mouse rules are written for a desktop mouse or trackpad. Touch is not handled.
 *   **No measured results**: how often it is right or wrong, and how fast it is, come with the baseline (M3).
 *   **Session Handoff**: Cross-device sessions are treated as separate sessions with separate trust scores.
-*   **Cold start**: until 50 typing windows are learned, a user is challenged on every action without new typing.
-    That is about 300 keystrokes in one session.
-*   **Strict with its own user**: once a typing model has 50 windows, it often gives its own user a high risk (P-039).
+*   **One proof per device**: every user passes the app's own second proof once on each device. An app without one leaves new devices at CHALLENGE.
+*   **Someone at the owner's own device**: strange typing is noticed after about 145 keys in one session, and only from 100 learned windows on. Someone who types like
+    people in general isn't noticed. The numbers rest on one recording (P-039); M3 measures.
 
 ## Older Ideas (not planned)
 

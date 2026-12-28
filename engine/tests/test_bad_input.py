@@ -281,6 +281,7 @@ def test_typed_text_is_nowhere(client, database, caplog, capfd):
         events += [(t + i * 100, "DOWN", key), (t + i * 100 + 130, "UP", key)]
     events = [{"key": key, "event_type": kind, "timestamp": at} for at, kind, key in sorted(events)]
     body, unusual = batch([]), {c for c in typed if ord(c) > 127}
+    state.orchestrator.context_processor.repo.save_known_device(body["user_id"], "laptop")  # else nothing is learned
     escaped = {json.dumps(c)[1:-1] for c in unusual}
 
     def look(where, text):

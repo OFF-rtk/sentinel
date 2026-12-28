@@ -6,7 +6,7 @@ from common import *
 
 def use(i):
     u = new_id("user")
-    s = start_session(u)
+    s = own_session(u)
     events, counts, errors = typing(51 * 60, seed=900 + i), [], []
     for b in range(0, len(events) // 6):
         code = stream("keyboard", s, u, events[b * 6:b * 6 + 6], batch=b + 1).status_code

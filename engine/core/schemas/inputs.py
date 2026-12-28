@@ -213,6 +213,11 @@ class SessionPayload(BaseModel):
     device_id: Optional[Text] = Field(None, description="The device they use; leave it out when the app doesn't know it")
 
 
+class ProofPayload(BaseModel):
+    """The app says that this user passed a second proof in the session, such as a code. How is up to the app."""
+    user_id: Id = Field(..., description="The user of the session")
+
+
 class KeyboardStreamPayload(BaseModel):
     """
     Stream payload for keyboard events with anti-replay protection.

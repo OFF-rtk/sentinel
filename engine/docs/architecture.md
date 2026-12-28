@@ -34,6 +34,7 @@ graph LR
     %% 3. Connections
     %% Thick arrows for main traffic
     Client ==>|"POST /sessions"| API
+    Client ==>|"POST /sessions/{id}/proof"| API
     Client ==>|"POST /stream/*"| API
     Client ==>|"POST /evaluate"| API
 
@@ -46,7 +47,7 @@ graph LR
 
 ## Core Components
 - **Client:** the backend of the app. It holds the app key, starts each session for one user and one device, passes on the events of its
-  page, and asks for decisions. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
+  page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
 - **State Store (Redis):** sessions for 30 minutes after their last use, and for how long a device is strict
@@ -70,12 +71,12 @@ Statistical and ML models that analyze behavior.
 *   **Typing model** (`KeyboardAnomalyModel`): Half-Space Trees from River, which score how unusual a window of 50
     keystrokes is. Two per user, in Postgres: one for typing in general (HST), and one meant for the user's identity,
     whose effect is not proven (P-003).
-*   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rules about the context of the request, such as a new device. It includes TOFU (Trust On First
-    Use): the first device is remembered, and a new device raises the risk. An unknown user agent is noted in
-    the audit log and adds no risk.
+*   **Navigator Policy Engine** (`NavigatorPolicyEngine`): Stateless rules about the context of the request, such as an unknown device or
+    impossible travel. A device is known only after the app's own proof, the first one of an account too (D-066). An unknown user agent is noted
+    in the audit log and adds no risk.
 
 ### Persistence Layer (Memory)
-*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes and rate limits. Only the engine uses it. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
+*   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes, each device's last place and rate limits. Only the engine uses it. Uses optimistic locking (WATCH/MULTI/EXEC) for consistency under concurrent requests.
 *   **Postgres (Cold Storage)**: Persists learned models, known devices, audit logs and blocks. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy

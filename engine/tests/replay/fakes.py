@@ -102,8 +102,8 @@ class FakeDatabase:
         self._blocks = []
         self._down = down
         self._answers = {
-            repository.SELECT_CONTEXT: self._select_context,
-            repository.SAVE_CONTEXT: self._save_context,
+            repository.SELECT_DEVICES: self._select_context,
+            repository.SAVE_DEVICE: self._save_device,
             model_store.SELECT_MODEL: self._select_model,
             model_store.SELECT_COUNT: self._select_model,
             model_store.INSERT_MODEL: self._insert_model,
@@ -144,16 +144,13 @@ class FakeDatabase:
     def _select_context(self, p):
         return [r for r in self._contexts if r["user_id"] == p["user_id"]]
 
-    def _save_context(self, p):
+    def _save_device(self, p):
         found = self._select_context(p)
-        if found:
-            row = found[0]
-            if p["device_id"] not in row["known_devices"]:
-                row["known_devices"].append(p["device_id"])
-        else:
-            row = {"user_id": p["user_id"], "known_devices": [p["device_id"]] if p["device_id"] else []}
-            self._contexts.append(row)
-        row.update(last_ip=p["ip"], last_geo_data=_copy(p["geo"]))
+        if not found:
+            found = [{"user_id": p["user_id"], "proven_devices": []}]
+            self._contexts += found
+        others = [d for d in found[0]["proven_devices"] if d != p["device_id"]]
+        found[0]["proven_devices"] = [*others, p["device_id"]][-p["most"]:]
         return []
 
     def _select_model(self, p):

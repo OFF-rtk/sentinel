@@ -28,7 +28,9 @@ The app's backend starts a session with `POST /sessions`. Data then enters via `
 *   **What is kept of a key**: its times, and whether it is a correction (Backspace or Delete). While a key is down, a mark
     stands for it, so that its key up can be found. The mark is made with a random secret of the running engine, and is
     different in every session (D-063).
-*   **Fading**: a bad typing score fades by the engine's clock. Only the time between two events comes from the client (PRIV-28).
+*   **Strange run**: how many windows in a row had a score of 0.75 or more. It counts windows, not time, so it neither fades nor depends on the size of
+    the batches. The session's typing score, shown in the record, fades by the engine's clock (PRIV-28), once for the time that passed (P-071).
+*   **Typing that can't be read**: when 50 keys bring no usable window, the session remembers it, and the next question asks for proof (P-041).
 *   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
     efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
 
@@ -43,8 +45,7 @@ The feature vector is passed to multiple models:
 *   **HST Anomaly**: River Half-Space Trees (`KeyboardAnomalyModel`) score each typing window against what the user's
     model learned. One per user, in Postgres.
 *   **Identity**: a second model per user, meant to tell the user's typing from someone else's. Its effect is not proven
-    (P-003). It scores the latest 3 to 5 typing windows of the session and takes the average. Its confidence is meant to
-    grow with what it learned: windows / 150, at most 1.
+    (P-003). It scores the windows that wait to be learned, by the same rule: 20 in a row are strange, from 100 learned windows on.
 
 ## 4. Orchestration
 **File**: `core/orchestrator.py`
@@ -52,20 +53,17 @@ The feature vector is passed to multiple models:
 The `SentinelOrchestrator` class manages the lifecycle:
 *   Retrieves the current `SessionState` from Redis (optimistic locking via WATCH/MULTI/EXEC).
 *   Computes `NavigatorPolicyEngine` risk from the context of the request (such as a new device).
-*   Applies keyboard confidence gating (geometric mean of time and count maturity).
-*   Evaluates hard-block priority chain: strikes ≥ 3 → mouse rule → navigator BLOCK → identity contradiction → immature identity guard (a CHALLENGE).
-*   Fuses remaining signals using Weighted SUM (keyboard + mouse + navigator + identity, clamped to [0.0, 1.0]).
+*   Checks whether the device is known or this session has a proof. Without either there is no trust and no ALLOW.
+*   Evaluates hard-block priority chain: strikes ≥ 3 → mouse rule → forbidden action.
+*   Fuses remaining signals using Weighted SUM (strange typing + mouse + navigator, clamped to [0.0, 1.0]).
 *   Updates trust score using the linear delta stabilizer.
 
 ## 5. Learning
 **Files**: `persistence/model_store.py`, `core/orchestrator.py`
 
-*   **HST, first 50 windows**: an action without new typing windows gets a CHALLENGE instead of an ALLOW. The model learns
-    the session's windows after an ALLOW and after a CHALLENGE, in any mode. Until then every action needs a
-    new window: 50 keystrokes for the first one of a session, then 5.
-*   **HST after that**: learns only after an ALLOW in NORMAL mode.
-*   **Identity**: has stricter conditions ([learning-safety.md](learning-safety.md)). Its effect is not proven (P-003).
-*   After an ALLOW, neither learns while learning is suspended ([learning-safety.md](learning-safety.md)).
+*   **When**: after an ALLOW without any bad sign, on a known device or in a proven session. Never after a CHALLENGE, and never from an open run of
+    strange windows ([learning-safety.md](learning-safety.md)).
+*   **What**: the typing model and the identity model learn the same new windows, each once.
 *   **Saving**: at once, with `learn_with_retry()`. A later BLOCK in the same session does not undo what was learned.
 
 ## 6. Decision Output
@@ -75,23 +73,23 @@ When `POST /evaluate` is called:
     under its `eval_id` gets the same answer; another question with that `eval_id` gets a 409. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.
-4.  Apply TOFU (Trust On First Use): a new device of a user without a remembered context adds no risk.
-5.  Apply keyboard confidence gating (geometric mean).
+4.  Look up whether the device is known. A proof in this session counts too.
+5.  See whether the typing is strange: a run of 20 windows, by either model.
 6.  Check hard-block priority chain.
-7.  Apply Weighted SUM Fusion across all four components.
-8.  Compare **final risk** against mode-specific thresholds. A BLOCK also needs [the right signs](decision-engine.md#what-it-takes-to-block); without them a higher risk is a CHALLENGE:
+7.  Apply Weighted SUM Fusion. What is missing (a known device, readable typing, any input) sets the risk to at least 0.50.
+8.  Compare **final risk** against mode-specific thresholds. No risk alone is a BLOCK: that needs [the right signs](decision-engine.md#what-it-takes-to-block).
 
-    | Mode      | ALLOW         | CHALLENGE           | BLOCK        |
-    |-----------|---------------|---------------------|--------------|
-    | NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85  | risk ≥ 0.85  |
-    | CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75  | risk ≥ 0.75  |
-    | Trusted*  | risk < 0.60   | 0.60 ≤ risk < 0.92  | risk ≥ 0.92  |
+    | Mode      | ALLOW         | CHALLENGE    |
+    |-----------|---------------|--------------|
+    | NORMAL    | risk < 0.50   | risk ≥ 0.50  |
+    | CHALLENGE | risk < 0.40   | risk ≥ 0.40  |
+    | Trusted*  | risk < 0.60   | risk ≥ 0.60  |
 
-    *Trusted is not a mode: in either mode, a session with a trust score of 0.75 or more uses these limits.
+    *Trusted is not a mode: in either mode, a session on a known device with a trust score of 0.75 or more uses these limits.
 
-9.  Apply HST cold start override (force CHALLENGE if <50 windows and no fresh typing data).
+9.  A CHALLENGE becomes an ALLOW when the app reported a proof for this session in the last 5 minutes.
 10. Update trust score, strikes, and mode.
-11. Trigger selective learning (HST and identity) if conditions are met.
+11. After an ALLOW without a bad sign: both models learn the new windows. After any ALLOW: save the device's place.
 12. Save the audit record in the Postgres table `engine.audit_logs`. If that fails: 503, and no answer.
 13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour.
 14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
