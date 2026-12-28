@@ -357,3 +357,13 @@ def test_an_honest_user_needs_one_code_for_each(shop, map_of_places, monkeypatch
     for name in ("withdraw", "language"):
         do(name, "code")
     assert codes.count("email") <= 1 and codes.count("code") <= 1, codes
+
+
+def test_a_full_proof_replaces_a_damaged_model_and_a_weak_one_does_not(shop):
+    visit = Visit(shop, ANNA).like_a_person()
+    assert visit.decision("withdraw") == "allow" and len(shop.rows("user_behavior_models")) == 2
+    shop.owner.execute("UPDATE engine.user_behavior_models SET model_blob = 'damaged' WHERE app = %s", (shop.name,))
+    later = Visit(shop, ANNA)
+    assert later.prove(proof="email").shop.rows("user_behavior_models", "model_blob") == [("damaged",)] * 2
+    later.prove(proof="code")
+    assert shop.rows("user_behavior_models") == []

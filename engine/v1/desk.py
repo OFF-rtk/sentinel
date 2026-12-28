@@ -170,7 +170,7 @@ class Desk(Checks):
                     raise main.SESSION_ENDED
                 take_back.append(proven)
                 if full:
-                    main.state.audit_logger.save_proof(fingerprint(outcome), outcome.model_dump(mode="json"), device_id, damaged)
+                    main.state.orchestrator.context_processor.repo.save_proof(fingerprint(outcome), outcome.model_dump(mode="json"), device_id, damaged)
                 else:
                     self._keep(outcome)
         except Exception:
