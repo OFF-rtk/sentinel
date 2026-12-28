@@ -20,7 +20,7 @@ const sentinel = new Sentinel({ url, key, settings });
 |---|---|
 | `url`, `key`, `settings` | Needed. `settings` is the same file that Sentinel has. A mistake in it is an error at the start |
 | `address` | Gives the visitor's own address. Needed behind a proxy, else all visitors seem to be in one place, and share the limits of one address: 20 new visits in 10 seconds, two large batches at once. Take only a header that your proxy sets itself. When it gives no single address, the connection's counts and `onProblem` says so |
-| `store` | Where visits are kept. Needed when your app runs in several processes: `get`, `set` (with the seconds to keep it) and `delete`. Keep the whole object, also fields that come later, such as `taken`: the last batches that Sentinel took, so that one that comes again counts once. Without it they are in memory, and a restart asks some users for a proof again |
+| `store` | Where visits are kept. Needed when your app runs in several processes: `get`, `set` (with the seconds to keep it) and `delete`. Keep the whole object, also fields that come later, such as `taken`: the last batches that Sentinel took, so that one that comes again counts once. Each call ends after 2 seconds, and `onProblem` hears of it. Without it they are in memory, and a restart asks some users for a proof again |
 | `secureCookies` | `false` only on your own computer |
 | `onProblem` | Gets each problem as a text, without keys or users. Without it, `console.warn` |
 
@@ -62,7 +62,8 @@ Ask also when the password was wrong. Else the time your answer takes tells whic
 | **A visitor**: a value that Sentinel refuses or stumbles over. More questions or new sessions than the app may send in a second. Or many of their requests stood before it, and each was quick | `hold` | `hold`, also with a proof. A moment later it works | `hold` |
 
 Whoever really slows Sentinel down causes an outage too, and that can't be told from others. Then `go_on` opens, and at a login a stolen code is enough. So choose `go_on` only where a wrong yes costs nothing.
-To make that hard, `POST /sentinel/behaviour` lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again.
+To make that hard, `POST /sentinel/behaviour` lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again. When the whole app reaches its limit, `onProblem` says so.
+One person with two addresses can use up the limit of the whole app. Nothing opens then, but others are asked for a proof more often: 24 of 48 withdrawals on known devices in our try, none of 48 with one address (D-103).
 
 ## In the page
 ```js

@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { type Action, type Decision, type Proof, type Role, type Said, type Settings, checkSettings, isAnswer } from "./contract.js";
 import { Line, ONE_TRY, type Result } from "./line.js";
 import { Reports } from "./reports.js";
-import { type Browser, Cookies, KEPT_FOR, Memory, Queue, type Store, type Visit, newVisit } from "./visits.js";
+import { type Browser, Cookies, InTime, KEPT_FOR, Memory, Queue, type Store, type Visit, newVisit } from "./visits.js";
 
 export type { Action, Proof, Role, Settings, WithoutAnswer } from "./contract.js";
 export type { Store, Visit } from "./visits.js";
@@ -106,7 +106,7 @@ export class Sentinel {
     if (this.test && process.env.NODE_ENV === "production") throw new Error("Sentinel: this is a test key. It protects nothing, so a real app doesn't start with it");
     this.settings = options.settings;
     this.line = new Line(options.url, options.key);
-    this.store = options.store ?? new Memory();
+    this.store = options.store ? new InTime(options.store) : new Memory();
     this.tell = options.onProblem ?? ((problem) => console.warn(`Sentinel: ${problem}`));
     this.cookies = new Cookies(options.secureCookies ?? true, (text) => this.problem(text));
     this.reports = new Reports(this.line, (text) => this.problem(text));
@@ -227,7 +227,12 @@ export class Sentinel {
     if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > MOST_KEYS || pointer.length > MOST_POINTS) return 400;
     const browser = await this.browser(req, res);
     const home = homeOf(this.addressOf(req)), before = this.underWay.get(home) ?? 0, cost = COST + keys.length + pointer.length;
-    if (before + cost > UNDER_WAY || this.allUnderWay + cost > ALL_UNDER_WAY || this.queue.length(browser.visit) >= MOST_WAITING || (browser.isNew && !this.mayStart(home))) return 429; // the page sends it again
+    if (before + cost > UNDER_WAY) return 429; // the page sends it again, here and below
+    if (this.allUnderWay + cost > ALL_UNDER_WAY) {
+      this.problem("the whole app has too much behaviour under way, so some of it waits and more users are asked for a proof. A flood, or has your app grown?");
+      return 429;
+    }
+    if (this.queue.length(browser.visit) >= MOST_WAITING || (browser.isNew && !this.mayStart(home))) return 429;
     this.underWay.set(home, before + cost);
     this.allUnderWay += cost;
     const number = typeof batch === "string" && PAGES_NUMBER.test(batch) ? batch : undefined; // from the page: it counts in this visit only, and goes nowhere

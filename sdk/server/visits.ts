@@ -21,6 +21,24 @@ export interface Store {
 }
 export const KEPT_FOR = 2 * 3600; // longer than a session without use (30 minutes) and a block (1 hour)
 
+/**
+ * The app's own storage, with an end to each call. One that hangs would else hold up its visit, and its share of what may be under way, until a restart.
+ * A `set` that was given up can still arrive later and bring back an older visit. Sentinel itself knows the block and the last batch.
+ */
+export class InTime implements Store {
+  constructor(private readonly store: Store, private readonly most = 2_000) {}
+
+  get(id: string): Promise<Visit | undefined> { return this.ends(async () => this.store.get(id)); }
+  set(id: string, visit: Visit, seconds: number): Promise<void> { return this.ends(async () => this.store.set(id, visit, seconds)); }
+  delete(id: string): Promise<void> { return this.ends(async () => this.store.delete(id)); }
+
+  private async ends<T>(call: () => Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(Object.assign(new Error(), { name: "your own storage was too slow" })), this.most); });
+    try { return await Promise.race([call(), late]); } finally { clearTimeout(timer); }
+  }
+}
+
 export class Memory implements Store {
   private readonly visits = new Map<string, { visit: Visit; ends: number }>(); // the one used last is last
   constructor(private readonly most = 100_000) {}

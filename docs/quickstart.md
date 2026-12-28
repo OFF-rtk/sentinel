@@ -196,6 +196,7 @@ Say, "change payout account". In this order:
 - Leave out `secureCookies: false`. Then the cookies need https.
 - Behind a proxy, say where the visitor's own address is: `address: (req) => req.headers["x-real-ip"]`. Only when your proxy sets that itself.
 - Mark fields for a PIN, a card or a code, and PIN pads: `data-sentinel-secret` on them or around them. Then not even the kind of a key, a click or a move leaves that area. A mark inside a closed component isn't seen: put it on the component.
+- Limit login tries yourself, for each address and each user, before you ask Sentinel. It takes only so many questions a second from an app, and then every login has to wait: in our try one stranger with 60 tries a second held up 15 of 20 honest logins. They worked again at most half a second after it stopped ([D-103](../.claude/decisions.md)).
 - Ask at the login too, and call `sentinel.loggedIn(req, res, user)` when it worked.
 
 All of this is in [the ready-made code](../sdk/README.md). Another language than JavaScript? [The contract](api/README.md) is all you need.
