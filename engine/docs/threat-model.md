@@ -112,7 +112,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     | No device | **ALLOW** → CHALLENGE | **ALLOW** → CHALLENGE |
 
 *   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
-*   **With Redis away** a blocked session gets CHALLENGE instead of BLOCK, because the block in Postgres isn't read then. Issue 25 closes this.
+*   **With Redis away** a blocked session stays BLOCK: the block is read from Postgres (issue 25, `engine/tests/test_part_down.py`).
 
 ## Enforcement Pipeline
 

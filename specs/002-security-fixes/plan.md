@@ -81,6 +81,8 @@ code from an authenticator app (D-039). How often people get challenged is measu
 | P-011, PRIV-11, 19, 31, 32, A-2, PRIV-29 the review | 7 | Closed. Talking the AI into a bad *recommendation*: M1b |
 | PRIV-15, 16, 33, 34 dashboard | 7 | Closed, but PRIV-16 (strangers use up the login limit) is only made harder |
 
+**What came out differently**: PRIV-22, P-013 and PRIV-29 are harder, not closed. The result for each hole: "After the fixes" in `attacks/security/RESULT.md`.
+
 All of them were run and are real, some weaker than they sounded: `attacks/security/RESULT.md`. PRIV-2 is only partly shown.
 
 ## Test Approach
