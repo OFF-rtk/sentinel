@@ -194,6 +194,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
 $$;
 
 -- One round over a part of the queue: the records from this id on, twice as many as "most". Gives the id to go on from, 0 at the end.
+-- It also ends after 20 times as many ids: between the few that stay of a flood and the next record there can be 400,000 just deleted, and Postgres
+-- still has to step over each of them
 -- 1. Of one user of an app at most 300 blocks, 300 challenges and 300 allowed actions wait: an hour of the auditor's work at 5 a minute for each. Those
 --    with the least weight become one case. They are counted apart, so that what was refused never pushes out what was let in
 -- 2. Only when nobody here has too many: what waited for 24 hours goes to a person by itself, or as one case when it is more than 5 of one user.
@@ -204,13 +206,16 @@ CREATE FUNCTION engine.end_waiting(most integer, place bigint) RETURNS bigint
 LANGUAGE plpgsql SET search_path = '' SET enable_seqscan = off SET enable_bitmapscan = off AS $$
 DECLARE
     late CONSTANT timestamptz := now() - interval '24 hours';
-    last bigint := (SELECT max(id) FROM (SELECT id FROM auditor.review_queue WHERE id >= place ORDER BY id LIMIT 2 * most) AS part);
+    last bigint;
     done integer := 0;
     n integer;
     many record;
     ended text[];
 BEGIN
-    IF last IS NULL THEN RETURN 0; END IF;
+    IF place <= 1 THEN place := (SELECT min(id) FROM auditor.review_queue); END IF;
+    IF place IS NULL OR place > pg_sequence_last_value('auditor.review_queue_id_seq') THEN RETURN 0; END IF;
+    last := (SELECT max(id) FROM (SELECT id FROM auditor.review_queue WHERE id >= place AND id < place + 20 * most ORDER BY id LIMIT 2 * most) AS part);
+    IF last IS NULL THEN RETURN place + 20 * most; END IF;
     FOR many IN SELECT DISTINCT app, user_id, priority FROM auditor.review_queue WHERE id BETWEEN place AND last LOOP
         EXIT WHEN done >= most;
         SELECT count(*) INTO n FROM (SELECT FROM auditor.review_queue
