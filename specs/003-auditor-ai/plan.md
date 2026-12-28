@@ -34,6 +34,7 @@ Lines as on `f0b568c`, before issue 24 moved them.
 | 2 | **A review that text from outside can't steer** | FR-004 to 007, US2, US3 | 1 |
 | 3 | **Measure the old and the new review** | SC-001 to 003 | 2, a Groq key, and the developer's check of the labels |
 | 4 | **Quiet records that a policy forbids get a review** (issue 37) | US3 | 2 |
+| 5 | **The auditor knows the engine's new signs** (issue 45) | US3 | 4, and issue 23 of M1 |
 
 Issue 3 waits for the developer. Nothing else depends on it.
 
@@ -43,6 +44,13 @@ Not in the plan that was approved. Found by the review of PR 36; the coordinator
   the rule is in `auditor/api/README.md`, the choice in D-072.
 - No model, prompt or outcome changes. More records reach a model, so issue 3 has to measure after this one.
 - **For the developer**: whether a sanctioned country should be forbidden by a fixed rule, without a model (D-072).
+
+### Part 5: added 2026-12-28, for the developer to confirm
+Not in the plan that was approved. M1's issues and M1b's were built side by side, and the coordinator made issue 45 of the gap between them.
+- The engine writes 23 different words as signs, and the auditor explained 14. Now it has one list of all of them, and a test reads the engine's code and compares.
+- A first login on a new device is cleared without a model once the same session has been proven with a code. Without a code it is reviewed after 10 minutes (D-074).
+- The instructions to the model change, and fewer records reach it, so issue 3 has to measure after this one.
+- **For the developer**: whether other ordinary use should be cleared too, such as every later login on a touch screen (D-074).
 
 ## Decisions (small ones the developer can still change)
 - **Build before the baseline**: *rejected* waiting for the key, because the old version doesn't go away.

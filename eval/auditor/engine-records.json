@@ -1,0 +1,2850 @@
+[
+ {
+  "use": "a first login with a code",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-06T17:46:59.301854+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770400000000",
+    "session_age_seconds": 19
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.5,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "unknown_device"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a first login with a code",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-06T17:47:24.301854+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770400000000",
+    "session_age_seconds": 44
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a first login with a code",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-06T17:48:00.137310+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770400000000",
+    "session_age_seconds": 80
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a second visit",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-07T05:48:36.430809+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770443300137",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a second visit",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-07T05:49:16.950536+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770443300137",
+    "session_age_seconds": 56
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-07T17:49:53.228518+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770486576951",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-07T17:50:29.682769+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770486576951",
+    "session_age_seconds": 52
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-08T05:51:05.332637+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770529849683",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-08T05:51:40.746305+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770529849683",
+    "session_age_seconds": 51
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-08T17:52:15.846162+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770573120746",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-08T17:52:50.943089+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770573120746",
+    "session_age_seconds": 50
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-09T05:53:26.463702+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770616390943",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-09T05:54:01.989225+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770616390943",
+    "session_age_seconds": 51
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-09T17:54:42.127962+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770659661989",
+    "session_age_seconds": 20
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-09T17:55:22.601526+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770659661989",
+    "session_age_seconds": 60
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-10T05:55:58.849116+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770702942602",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-10T05:56:35.300875+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770702942602",
+    "session_age_seconds": 52
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-10T17:57:11.558653+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770746215301",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-10T17:57:48.102048+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770746215301",
+    "session_age_seconds": 52
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "error_rate_high"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-11T05:58:23.684861+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770789488102",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-11T05:58:59.452419+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770789488102",
+    "session_age_seconds": 51
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-11T17:59:35.932988+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770832759452",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "error_rate_high"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-11T18:00:12.807036+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770832759452",
+    "session_age_seconds": 53
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-12T06:00:53.252069+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770876032807",
+    "session_age_seconds": 20
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "keystroke_anomaly_0.82_confidence_0.40"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-12T06:01:29.971720+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770876032807",
+    "session_age_seconds": 57
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-12T18:02:07.079802+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770919309972",
+    "session_age_seconds": 17
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-12T18:02:43.921531+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770919309972",
+    "session_age_seconds": 53
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "keystroke_anomaly_1.00_confidence_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-13T06:03:20.302418+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770962583922",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "error_rate_high"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-13T06:03:56.785927+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1770962583922",
+    "session_age_seconds": 52
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "flight_time_mean_low",
+     "flight_time_std_high",
+     "error_rate_high"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-13T18:04:32.766042+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771005856786",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-13T18:05:09.230742+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771005856786",
+    "session_age_seconds": 52
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-14T06:05:45.886119+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771049129231",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-14T06:06:22.828607+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771049129231",
+    "session_age_seconds": 53
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-14T18:07:00.556592+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771092402829",
+    "session_age_seconds": 17
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-14T18:07:36.447095+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771092402829",
+    "session_age_seconds": 53
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-15T06:08:11.268527+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771135676447",
+    "session_age_seconds": 14
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-15T06:08:51.557264+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771135676447",
+    "session_age_seconds": 55
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-15T18:09:28.775458+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771178951557",
+    "session_age_seconds": 17
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-15T18:10:04.712507+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771178951557",
+    "session_age_seconds": 53
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-16T06:10:41.085020+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771222224713",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "error_rate_high"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "visits 3 to 20",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-16T06:11:20.116634+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771222224713",
+    "session_age_seconds": 55
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a VPN",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-16T07:11:56.403833+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771225900117",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "US",
+     "lat": 40.71,
+     "lng": -74.01,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 1.0,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "impossible_travel",
+     "keystroke_elevated_0.47_confidence_0.50"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a VPN",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-16T07:12:21.403833+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771225900117",
+    "session_age_seconds": 41
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "US",
+     "lat": 40.71,
+     "lng": -74.01,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 1.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "impossible_travel"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a VPN",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-16T07:12:56.866729+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "regular",
+    "role": "customer",
+    "session_id": "regular-1771225900117",
+    "session_age_seconds": 76
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "US",
+     "lat": 40.71,
+     "lng": -74.01,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, first login",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-16T19:13:31.152318+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771269196867",
+    "session_age_seconds": 14
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 1.0,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "unknown_device",
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, first login",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-16T19:13:56.152318+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771269196867",
+    "session_age_seconds": 39
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, first login",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-16T19:14:32.216802+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771269196867",
+    "session_age_seconds": 75
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, second visit",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-17T07:15:06.856361+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771312492217",
+    "session_age_seconds": 14
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.9,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, second visit",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-17T07:15:31.856361+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771312492217",
+    "session_age_seconds": 39
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a touch screen, second visit",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-17T07:16:07.080879+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "touch",
+    "role": "customer",
+    "session_id": "touch-1771312492217",
+    "session_age_seconds": 74
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "phone",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": [
+     "mouse_teleportation_1.00"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a password manager, first login",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-17T19:16:34.730514+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "manager",
+    "role": "customer",
+    "session_id": "manager-1771355787081",
+    "session_age_seconds": 7
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.5,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "unknown_device"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a password manager, first login",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-17T19:16:59.730514+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "manager",
+    "role": "customer",
+    "session_id": "manager-1771355787081",
+    "session_age_seconds": 32
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a password manager, first login",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-17T19:17:27.470341+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "manager",
+    "role": "customer",
+    "session_id": "manager-1771355787081",
+    "session_age_seconds": 60
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a password manager, second visit",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-18T07:17:55.122916+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "manager",
+    "role": "customer",
+    "session_id": "manager-1771399067470",
+    "session_age_seconds": 7
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a password manager, second visit",
+  "step": "Withdrawal",
+  "record": {
+   "timestamp": "2026-02-18T07:18:22.885652+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "manager",
+    "role": "customer",
+    "session_id": "manager-1771399067470",
+    "session_age_seconds": 35
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a first login with a code",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-18T19:18:59.500361+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771442322886",
+    "session_age_seconds": 16
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.5,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "unknown_device"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a first login with a code",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-18T19:19:24.500361+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771442322886",
+    "session_age_seconds": 41
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a first login with a code",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-18T19:20:03.501935+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771442322886",
+    "session_age_seconds": 80
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a strict device",
+  "step": "Login",
+  "record": {
+   "timestamp": "2026-02-19T07:20:40.025132+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771485624102",
+    "session_age_seconds": 15
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.5,
+    "decision": "CHALLENGE",
+    "anomaly_vectors": [
+     "strict_device"
+    ]
+   },
+   "security_enforcement": {
+    "mfa_status": "not_verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a strict device",
+  "step": "Login after the code",
+  "record": {
+   "timestamp": "2026-02-19T07:21:05.025132+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771485624102",
+    "session_age_seconds": 40
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Login",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ },
+ {
+  "use": "a strict device",
+  "step": "Withdrawal after the code",
+  "record": {
+   "timestamp": "2026-02-19T07:21:41.852321+00:00",
+   "environment": "production",
+   "actor": {
+    "user_id": "strict",
+    "role": "customer",
+    "session_id": "strict-1771485624102",
+    "session_age_seconds": 77
+   },
+   "network_context": {
+    "ip_address": "192.168.1.100",
+    "geo_location": {
+     "country": "NL",
+     "lat": 52.37,
+     "lng": 4.9,
+     "city": "unknown"
+    },
+    "client_fingerprint": {
+     "device_id": "laptop",
+     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    }
+   },
+   "action_context": {
+    "service": "payouts",
+    "action_type": "Withdrawal",
+    "resource_target": "account_123",
+    "details": {
+     "amount": 100.0,
+     "currency": "USD"
+    }
+   },
+   "sentinel_analysis": {
+    "engine_version": "v2.1.0",
+    "risk_score": 0.0,
+    "decision": "ALLOW",
+    "anomaly_vectors": []
+   },
+   "security_enforcement": {
+    "mfa_status": "verified",
+    "policy_applied": "POLICY_SENTINEL_ML"
+   }
+  }
+ }
+]
