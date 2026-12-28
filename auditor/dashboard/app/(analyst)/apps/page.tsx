@@ -31,13 +31,13 @@ export default function AppsPage() {
     return (
         <Page title="APPS" back="/" backTo="Back to the feed">
             <Section title="Add an app">
-                <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name && !sending && !fresh) add(); }}>
-                    <div>
-                        <label htmlFor="name" className="block mb-1">Its name: small letters, digits and &quot;-&quot;, for example my-shop</label>
+                <form onSubmit={(e) => { e.preventDefault(); if (name && !sending && !fresh) add(); }}>
+                    <label htmlFor="name" className="block mb-1">Its name: small letters, digits and &quot;-&quot;, for example my-shop</label>
+                    <div className="flex flex-wrap items-center gap-2">
                         <input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" autoCapitalize="none" spellCheck={false}
                             className={`w-72 max-w-full ${FIELD}`} />
+                        <button type="submit" disabled={!name || sending || !!fresh} className={GREEN}>ADD THIS APP</button>
                     </div>
-                    <button type="submit" disabled={!name || sending || !!fresh} className={GREEN}>ADD THIS APP</button>
                 </form>
                 <Problem text={error} />
                 {fresh && <NewKey fresh={fresh} onGone={putAway} />}

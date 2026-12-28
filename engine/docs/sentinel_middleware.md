@@ -201,7 +201,7 @@ GET /health
 ### 4.1a Start a Session
 
 Every request from here on needs the header `Authorization: Bearer <your app's key>`. On a laptop that is `SENTINEL_APP_KEY`
-in `.env`. The admin makes more apps and keys with [one command](storage.md#apps-keys-and-limits). To change a key, get a second one, use it everywhere, then have the first one revoked.
+in `.env`. The admin makes more apps and keys with [one command](storage.md#apps-keys-and-limits) or in the dashboard. To change a key, get a second one, use it everywhere, then have the first one revoked.
 
 ```http
 POST /sessions

@@ -191,3 +191,13 @@ test("a server that doesn't answer is no success, and a key may have been made",
   expect(alert()).toMatch(/didn't answer/i);
   expect(alert()).toMatch(/list/i);
 });
+
+test("what was wrong with dropped changes is dropped too", async () => {
+  await openApp();
+  await write(/pay/i, "strict");
+  reply = () => Response.json({ error: "wrong_settings", problem: "later is missing" }, { status: 422 });
+  await click(/save settings/i);
+  expect(alert()).toContain("later is missing");
+  await click(/drop my changes/i);
+  expect(alert()).toBe("");
+});

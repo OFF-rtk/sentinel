@@ -85,6 +85,7 @@ developer), **Open** (not decided).
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
+| D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
 
 ---
 
@@ -1000,3 +1001,16 @@ developer), **Open** (not decided).
   (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
 - **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
 - *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.
+
+## D-115 to D-117: The admin's screens for apps, keys and settings, as built
+- **Proposed**: agent, 2026-12-28, issue 58. **Status**: Proposed. That the screens are built in M2a is the developer's word (D-083, 2026-12-28). How a change travels carries out D-085, which is open.
+- **D-115, each change is a database function that finds the admin's open login itself**, like `lift_block()` (D-086), and then calls the function that the command calls. Who is an admin is said in one place in the database, `dashboard.admin_of()`, which `lift_block()` now asks too, and in one place in the
+  dashboard, `getAdmin()`. The dashboard's database login can't even read the tables of apps without such a login. *Rejected*: giving the dashboard's login the right to call `engine.add_key()` (a mistake in one route would be enough to make a key); the closed port of the engine (D-085).
+  *Known limit*, as in D-086: whoever has that database login can also write a login for an admin, and use it.
+- **The key is made by the dashboard's server**, as the command makes it, and the database gets its hash. *Rejected*: made in the browser (a page's script would decide how good a key is); made in the database (it could end up in the database's log). The page forgets it when it is left, because browsers
+  keep whole pages for the "back" button.
+- **D-116, no second list of settings.** The page shows all settings as one text (JSON), and the database says what is wrong with them. A menu changes how strict an action is, the one setting the issue names; its three words are the only ones that the dashboard repeats, and a test compares them with the
+  database. *Rejected*: a form with a field for each setting. It would drop a setting it doesn't know, such as the `sentence` of issue 57. *Cost*: whoever adds an action writes JSON.
+- **Settings are saved only on top of those they were made from.** *Why*: they are saved whole, so the second of two people would undo what the first one saved. The command doesn't check this: it loads a file that somebody keeps.
+- **D-117, triggers write down who changed what**, not the functions of the screens, so a change by the command stands there too, without a name. *Rejected*: only the screens' own changes, because then the last note could say 50 while the limit is 70; asking for a reason (the issue asks for who and when).
+- *Changes if* the developer decides otherwise on D-085: `lib/apps.ts` asks the engine's closed port instead, and the seven functions move behind it. The pages stay.

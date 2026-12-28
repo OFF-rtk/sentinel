@@ -10,7 +10,7 @@ const BUTTON = `px-2.5 py-1.5 rounded text-[11px] font-bold cursor-pointer trans
 export const GREEN = `${BUTTON} bg-green-700 hover:bg-green-600 text-white`;
 export const GREY = `${BUTTON} bg-zinc-800 hover:bg-zinc-700 text-zinc-200`;
 export const RED = `${BUTTON} bg-red-800 hover:bg-red-700 text-white`;
-export const FIELD = `p-2 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 ${FOCUS}`;
+export const FIELD = `p-2 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 [color-scheme:dark] ${FOCUS}`;
 export const LINK = `text-green-500 underline ${FOCUS}`;
 export const CELL = "py-1.5 pr-4 text-left align-top";
 

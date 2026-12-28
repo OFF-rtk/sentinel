@@ -9,7 +9,7 @@ Example: [settings.example.json](settings.example.json).
     "withdraw": { "strictness": "strict", "without_answer": "hold",          "proofs": ["code", "passkey"] } } }
 ```
 
-The admin loads it, on the server where Sentinel runs. It counts within 60 seconds, and each file gets a number that stands in the record of every decision made with it:
+The admin loads it, on the server where Sentinel runs or in the dashboard under **APPS**. It counts within 60 seconds, and each file gets a number that stands in the record of every decision made with it:
 ```bash
 docker compose run --rm -T migrate python /db/apps.py settings shop < settings.json
 ```

@@ -15,7 +15,7 @@ export default function SettingsForm({ url, settings, onDone }: { url: string; s
     const number = settings?.number ?? null;
     const [draft, setDraft] = useState<{ text: string; basedOn: number | null } | null>(null);
     const [done, setDone] = useState("");
-    const { send, sending, error } = useSend(onDone);
+    const { send, sending, error, forget } = useSend(onDone);
 
     const text = draft?.text ?? asText(settings?.settings ?? EXAMPLE);
     const given = fromText(text);
@@ -62,7 +62,7 @@ export default function SettingsForm({ url, settings, onDone }: { url: string; s
                 {outdated && <p role="status" className="text-amber-200">Somebody else saved settings since you began, so yours can&apos;t be saved over them. Copy what you need, drop your changes, and begin again from the new ones.</p>}
                 <div className="flex flex-wrap gap-2">
                     <button type="submit" disabled={given === null || sending || outdated || (!draft && !!settings)} className={GREEN}>SAVE SETTINGS</button>
-                    {draft && <button type="button" onClick={() => setDraft(null)} disabled={sending} className={GREY}>DROP MY CHANGES</button>}
+                    {draft && <button type="button" onClick={() => { setDraft(null); forget(); }} disabled={sending} className={GREY}>DROP MY CHANGES</button>}
                 </div>
             </form>
             <Problem text={error} />

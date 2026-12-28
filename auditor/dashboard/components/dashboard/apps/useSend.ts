@@ -35,5 +35,5 @@ export function useSend(onDone: () => void) {
         }
         return null;
     }
-    return { send, sending, error };
+    return { send, sending, error, forget: () => setError("") };
 }
