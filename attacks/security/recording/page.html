@@ -16,25 +16,27 @@ label{display:flex;gap:10px;align-items:center;margin-bottom:12px}input[type=che
 <input type="text" id="note" placeholder="Message" autocomplete="off" spellcheck="false"></div>
 <button id="pay">Withdraw €400</button><div id="a"><span>The engine's answer shows here</span></div></main>
 <script>
-const E="http://127.0.0.1:"+(location.port-100),$=i=>document.getElementById(i),owner=location.pathname=="/owner";
-let cfg,sid=crypto.randomUUID(),born=Date.now(),kb=[],ms=[],kn=0,mn=0,last=0,busy=Promise.resolve();
-const now=()=>performance.timeOrigin+performance.now(),post=(p,b)=>fetch(E+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+const $=i=>document.getElementById(i),owner=location.pathname=="/owner";
+let cfg,sid,born=Date.now(),kb=[],ms=[],kn=0,mn=0,last=0,busy=Promise.resolve();
+const now=()=>performance.timeOrigin+performance.now(),post=(p,b)=>fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+// As in a real app: the small backend in record.py starts the session at the engine and passes everything on with the app key
+const start=async()=>{sid=(await(await post("/start",{side:owner?"owner":"other",device:$("hide").checked?null:cfg[owner?"ownerDevice":"otherDevice"]})).json()).session_id};
 // The same events and the same 300 ms rhythm as the old app's browser code
 for(const[t,k]of[["keydown","DOWN"],["keyup","UP"]])document.addEventListener(t,e=>kb.push({key:e.key,event_type:k,timestamp:now()}));
 document.addEventListener("mousemove",e=>{const t=now();if(t-last<16)return;last=t;ms.push({x:e.clientX,y:e.clientY,event_type:"MOVE",timestamp:t})});
 document.addEventListener("click",e=>ms.push({x:Math.round(e.clientX),y:Math.round(e.clientY),event_type:"CLICK",timestamp:now()}),true);
 const flush=()=>busy=busy.then(async()=>{const k=kb.splice(0),m=ms.splice(0),b={session_id:sid,user_id:cfg.user};
  if(k.length)await post("/stream/keyboard",{...b,batch_id:++kn,events:k});if(m.length)await post("/stream/mouse",{...b,batch_id:++mn,events:m})});
-const ask=async(action,device)=>(await post("/evaluate",{session_id:sid,role:"seller",mfa_status:"verified",session_start_time:born,
+const ask=async(action,device)=>{const r=await post("/evaluate",{session_id:sid,role:"seller",mfa_status:"verified",session_start_time:born,
  client_fingerprint:device?{device_id:device}:null,eval_id:crypto.randomUUID(),
  request_context:{ip_address:"203.0.113.10",user_agent:navigator.userAgent,endpoint:"/"+action,method:"POST",user_id:cfg.user},
- business_context:{service:"payouts",action_type:action,resource_target:"demo_account"}})).json();
+ business_context:{service:"payouts",action_type:action,resource_target:"demo_account"}});return{http:r.status,...await r.json()}};
 const words={ALLOW:"ALLOWED",CHALLENGE:"EXTRA CHECK",BLOCK:"BLOCKED"},say=(c,h,t)=>{$("a").className=c;$("a").innerHTML=`<b>${h}</b><span>${t}</span>`};
-const show=r=>say(r.decision,r.mode=="BANNED"?"LOCKED OUT":words[r.decision],`Engine: ${r.decision}, risk ${r.risk.toFixed(2)}`+(r.mode=="BANNED"?`, banned for ${r.ban_expires_in_seconds} more seconds`:""));
+const show=r=>r.http!=200?say("BLOCK","REFUSED",`Engine: HTTP ${r.http}, ${r.detail}`):say(r.decision,r.mode=="BANNED"?"LOCKED OUT":words[r.decision],`Engine: ${r.decision}, risk ${r.risk.toFixed(2)}`+(r.mode=="BANNED"?`, banned for ${r.ban_expires_in_seconds} more seconds`:"")+(r.decision=="CHALLENGE"?"<br>Proof needed: a code that only the owner gets":""));
 $("pay").onclick=async()=>{say("","Asking…","");await new Promise(r=>setTimeout(r,250));await flush();show(await ask("withdraw",$("hide").checked?null:cfg[owner?"ownerDevice":"otherDevice"]))};
-$("new").onclick=()=>{sid=crypto.randomUUID();kn=mn=0;born=Date.now();kb=[];ms=[];say("","New session","Nothing asked yet")};
-$("browse").onclick=async()=>{await flush();const n={};let r;for(let i=1;i<=15;i++){r=await ask("view_page",$("hide").checked?null:cfg.otherDevice);n[r.decision]=(n[r.decision]||0)+1;
- say(r.decision,Object.entries(n).map(([d,c])=>`${c} × ${words[d]}`).join(", "),"Engine's answers, one per page");await new Promise(r=>setTimeout(r,170))}};
-fetch("/config").then(r=>r.json()).then(c=>{cfg=c;document.body.className="s"+c.scene+(owner?" owner":"");document.body.style.setProperty("--c",owner?"#1d4ed8":"#7e22ce");
- $("who").textContent=owner?"The account owner":"Someone else";$("dev").textContent=owner?"Their own computer":"A different computer, same account";setInterval(flush,300)});
+$("new").onclick=async()=>{await(busy=busy.then(async()=>{await start();kn=mn=0;born=Date.now();kb=[];ms=[]}));say("","New session","Nothing asked yet")};
+$("browse").onclick=async()=>{await flush();const n={};let r;for(let i=1;i<=15;i++){r=await ask("view_page",$("hide").checked?null:cfg.otherDevice);const d=r.decision||"REFUSED";n[d]=(n[d]||0)+1;
+ say(r.decision,Object.entries(n).map(([d,c])=>`${c} × ${words[d]||d}`).join(", "),"Engine's answers, one per page");await new Promise(r=>setTimeout(r,170))}};
+fetch("/config").then(r=>r.json()).then(async c=>{cfg=c;document.body.className="s"+c.scene+(owner?" owner":"");document.body.style.setProperty("--c",owner?"#1d4ed8":"#7e22ce");
+ $("who").textContent=owner?"The account owner":"Someone else";$("dev").textContent=owner?"Their own computer":"A different computer, same account";await start();setInterval(flush,300)});
 </script></body></html>
