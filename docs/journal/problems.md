@@ -349,6 +349,12 @@ Entry format:
 - **Fix**: blocks, challenges and allowed actions are counted apart, also in the auditor's 5 reviews a minute. The limit comes before the 24 hours.
 - **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
 
+## P-139: A test of the test keys can fail when an earlier test's counters run out
+- **Status**: Open. The test is from issue 52, and issue 55 didn't change it.
+- **Found**: 2026-12-29, by the agent of issue 55: `test_a_test_key_works_on_v1_only` failed once in a run of the whole engine suite. Alone, and with all of `engine/tests/v1`, it passed.
+- **What we saw**: the test compares everything in Redis before and after, also the counters per second. Those of the tests before it live for 2 seconds. When they ran out between the two looks, the two lists differed.
+- **A fix**: ask only that no counter was added.
+
 ## P-138: The job that ends a long queue was stopped by the long queue
 - **Status**: Fixed in issue 55, before it was merged (measured with `engine/tests/replay/old_data_cost.py --queue 800000`).
 - **Found**: 2026-12-29, by the review of PR 72, and twice more by the agent of issue 55 when it measured its own fix.
