@@ -44,6 +44,9 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-33 | A strange amount breaks a case | closed | `test_priv15_16_33_34_dashboard` | Both open |
 | PRIV-34 | "Don't remember me" gives a longer login | closed | `test_priv15_16_33_34_dashboard` | 12 hours |
 
+**The auditor's fixes together with the engine's** (issue 43, `d0949fa`, same product code as `c876cb3`): the study above ran before the newest auditor (issue 37) was joined with the engine. The five files about the auditor and the dashboard ran on both together: 18 of 19 tests pass, the same one fails (PRIV-16). `test_priv09_what_the_ai_gets` first had to learn what the engine asks for since issue 21 (P-093). Outputs: `results/after-issue-43/`.
+In the A-2 test the five harmless records now get a review too, 6 model calls in all, because the test's user is a `seller` and only a `customer`'s quiet records are cleared (D-072).
+
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
 **Still open besides these**: a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
@@ -331,7 +334,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **How bad**: high for privacy, and the way in for a text that wants to steer the AI.
 - **Files**: `test_priv09_what_the_ai_gets.py`
 - **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
-- **After issue 45**: `results/after-issue-45/`, run on `096870d`: passes. Its setup had to be corrected first, because it was written before the app key (P-099).
+  Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 

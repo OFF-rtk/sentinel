@@ -326,14 +326,6 @@ Entry format:
 
 ## Fixed
 
-## P-099: The attack test of PRIV-9 didn't get past its setup
-- **Status**: Fixed (verified by its run on `096870d`, `attacks/security/results/after-issue-45/`).
-- **Found**: 2026-12-28, by the agent of issue 45, running the attacks on the auditor on the joined code. It ended in an error, not in a wrong pass.
-- **What we saw**: it asked the engine without the app key, in a session nobody started, with clicks that no longer block, and with line breaks that the engine refuses.
-- **Cause**: issue 27 added it on the auditor's chain, while issues 20 to 22 changed the engine on theirs. Nobody had run it on both together.
-- **Fix**: agent, issue 45: the setup only. What it checks is unchanged.
-- **Lesson**: two chains that meet need all tests of both, once.
-
 ## P-096: The auditor didn't know 9 of the engine's 23 words, and every first login cost a model call
 - **Status**: Fixed (verified by `eval/auditor/tests/test_signs.py` and `auditor/api/tests/test_first_login.py`, `6afcf92`). What a real model makes of the explanations is not tested: no key.
 - **Found**: 2026-12-28, by the coordinator, when both chains came together; the agent of issue 45 counted the words.
@@ -343,6 +335,15 @@ Entry format:
 - **Fix**: agent, issue 45 (D-074): one list, a test that reads the engine's code, and a first login that was proven is cleared.
 - **How we know it's fixed**: the test fails for a word added, renamed or removed on one side. On the same 61 records 13 are reviewed, none of them of a first login.
 - **Lesson**: the issue asked for a rule about `unknown_device`. Real records showed that a phone also has clicks without movement, before and after the code. Look at real records before writing the rule.
+
+## P-093: An attack test of the auditor didn't run on the joined code, and nothing said so
+- **Status**: Fixed (issue 43; `test_priv09_what_the_ai_gets` passes on `d0949fa`, and fails when a name is slipped into the model's text).
+- **Found**: 2026-12-28, by the agent of issue 43, counting the test files: 22, where the attack study of issue 25 had 21.
+- **What we saw**: the test asked without a key and made up its session's ID, so the engine refused it. Its setup also used clicks without movement, which no longer block alone, and line breaks in
+  the browser's name, which the engine refuses.
+- **Cause**: the test was written on the auditor's chain, where the engine was still the old one. The merge had no conflict there, and the checks on GitHub don't run the attack tests.
+- **Fix**: the test starts a session like the others and uses the straight line that the engine blocks.
+- **Lesson**: after joining two chains, compare the list of test files with the list of results, not only the results with what was expected.
 
 ## P-076: Quiet records that a policy forbids were never reviewed
 - **Status**: Fixed (verified by `eval/auditor/tests/test_quiet_records.py` and `auditor/api/tests/test_quiet_records.py` on `f0bf7eb`). The recommendation of a real model is not tested: no key.

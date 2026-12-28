@@ -25,7 +25,7 @@
 
 ## Phase 4: Added by the coordinator during the work
 - [X] T015 PRIV-29: what 6 blocked sessions of one user cost the review of the next, in `attacks/security/test_priv29_31_32_a2_auditor.py`
-- [X] T016 The setup of `attacks/security/test_priv09_what_the_ai_gets.py`, which no longer ran on the joined code
+- [X] T016 The attacks on the auditor run again on the final code, PRIV-9 included (its setup was repaired by issue 43)
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |
