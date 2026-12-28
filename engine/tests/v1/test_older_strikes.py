@@ -245,3 +245,14 @@ def test_an_entry_without_a_time_counts_as_older(shop, visit, monkeypatch):
     fails(shop, visit, monkeypatch)
     tell(shop, visit)
     assert not strict_because_of(shop) and new_visit(shop)["decision"] == "allow"
+
+
+def test_a_block_that_was_taken_back_gives_no_credit(shop, visit, monkeypatch):
+    """The report came while the session had the two strikes of a BLOCK whose record then couldn't be saved. The note counts them, the session no longer does."""
+    fails(shop, visit, monkeypatch)
+    name = f"{shop.name}:FIRST_TRIES:{visit.id}"
+    note = json.loads(state.repo.client.hget(name, "r-1"))
+    state.repo.client.hset(name, "r-1", json.dumps({**note, "strikes": note["strikes"] + 2}))
+    skip(visit, 1)
+    tell(shop, visit)
+    assert visit.state()["strikes"] == 0

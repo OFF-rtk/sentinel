@@ -211,7 +211,7 @@ class SentinelOrchestrator:
         """What every batch changes in the session. True: so many were skipped that it is half a strike."""
         session.last_activity_ts = time.time() * 1000.0  # Stream activity
         if gap > 10:
-            session.strikes += 0.5
+            session.strike(0.5)
         return gap > 10
     
     def _process_keyboard(self, payload: KeyboardStreamPayload) -> None:
@@ -769,7 +769,7 @@ class SentinelOrchestrator:
         block after three tries (FR-006).
         """
         if decision == SentinelDecision.BLOCK:
-            session.strikes += 2
+            session.strike(2)
             session.consecutive_allows = 0
             session.trust_score = 0  # Always reset trust on block
             session.proven_at, session.proofs = 0.0, {}  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
