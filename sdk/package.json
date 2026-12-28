@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit && tsc --noEmit -p tests",
+    "check": "tsc && tsc --noEmit -p tests",
     "pretest": "npm run build",
     "test": "vitest run --exclude 'tests/engine/**'",
     "pretest:engine": "npm run build",
