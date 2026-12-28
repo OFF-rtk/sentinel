@@ -1,0 +1,252 @@
+/** A sentence to type instead of a code: the box in a real Firefox and Chromium, and the way through the app's server (issue 57, US6, D-042). */
+import type { Browser, Page } from "puppeteer-core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { BROWSERS, open } from "./browsers.js";
+import { SETTINGS, Shop, Visitor } from "./shop.js";
+import { StandIn, decision, json, refuse, silence } from "./standin.js";
+
+const SENTENCE = "a small boat waits";
+const TYPED = [...SENTENCE].map((character, i) => ({ character, at: 1000 + i * 100 }));
+const PAGE = `<!doctype html><meta charset="utf-8"><title>Sentence</title><input id="other"><form id="form" action="/next"><div id="place"></div></form>
+<script type="module">
+  import { start, typeSentence } from "/sentinel/browser.js";
+  window.sentinel = start();
+  window.show = (text) => { window.result = undefined; typeSentence(document.querySelector("#place"), text).then((r) => { window.result = r; }); };
+  window.ready = true;
+</script>`;
+
+let sentinel: StandIn, shop: Shop, visitor: Visitor;
+beforeEach(async () => {
+  sentinel = await new StandIn().start();
+  sentinel.replies.sentence = json(200, { passed: true, tries_left: 4 });
+  shop = await new Shop(sentinel.url).start();
+  visitor = new Visitor(shop);
+});
+afterEach(async () => { await shop.stop(); await sentinel.stop(); });
+
+describe("the app's server", () => {
+  const type = (body: unknown = { typed: TYPED }, headers: Record<string, string> = {}) =>
+    visitor.request("/sentinel/sentence", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const challenge = () => { sentinel.replies.decisions = decision("challenge", { sentence: SENTENCE }); return visitor.ask({ action: "change language" }); };
+
+  it("tells the app the sentence, beside its own proofs", async () => {
+    expect(await challenge()).toMatchObject({ do: "ask_for_proof", proofs: ["code", "passkey"], sentence: SENTENCE });
+  });
+
+  it.each(["allow", "challenge", "block"])("an answer without one: %s", async (what) => {
+    sentinel.replies.decisions = decision(what);
+    expect((await visitor.ask({})).sentence).toBeNull();
+  });
+
+  it("no answer from Sentinel: no sentence, only the action's rule", async () => {
+    await challenge();
+    sentinel.replies.decisions = silence;
+    expect(await visitor.ask({ action: "change language" })).toMatchObject({ do: "go_on", sentence: null });
+  });
+
+  it("passes on what was typed, with the session and the user from its own memory", async () => {
+    await challenge();
+    const reply = await type({ typed: TYPED, user: "somebody else", session: "ses_x" });
+    expect([reply.status, await reply.json()]).toEqual([200, { passed: true, tries_left: 4 }]);
+    expect(sentinel.got.at(-1)).toMatchObject({ address: "/v1/sessions/ses_1/sentence", body: { user: "u-1", typed: TYPED } });
+    expect(Object.keys(sentinel.got.at(-1)!.body).sort()).toEqual(["typed", "user"]);
+  });
+
+  it("a refusal: no try is left, and the page doesn't learn why", async () => {
+    await challenge();
+    for (const word of ["no_sentence", "blocked", "other_user", "bad_value"]) {
+      sentinel.replies.sentence = refuse(409, word);
+      const reply = await type();
+      expect([reply.status, await reply.text()]).toEqual([200, '{"passed":false,"tries_left":0}']);
+    }
+  });
+
+  it("no answer: 503, and the page can send it again", async () => {
+    await challenge();
+    sentinel.replies.sentence = silence;
+    const from = performance.now();
+    expect((await type()).status).toBe(503);
+    expect(performance.now() - from).toBeLessThan(1000);
+  });
+
+  it("an answer that can't be read is never a yes", async () => {
+    await challenge();
+    for (const body of [{ passed: "true", tries_left: 1 }, {}, null, "yes"]) {
+      sentinel.replies.sentence = json(200, body);
+      expect((await type()).status).toBe(503);
+    }
+  });
+
+  it("without a session nothing is asked", async () => {
+    expect(await (await type()).json()).toEqual({ passed: false, tries_left: 0 });
+    expect(sentinel.got).toEqual([]);
+  });
+
+  it("refuses another website, another kind of body and too much of it", async () => {
+    await challenge();
+    const before = sentinel.got.length;
+    expect((await type(undefined, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await type(undefined, { "content-type": "text/plain" })).status).toBe(415);
+    expect((await type({ typed: "x" })).status).toBe(400);
+    expect((await type({ typed: Array(201).fill(TYPED[0]) })).status).toBe(400);
+    expect(sentinel.got.length).toBe(before);
+  });
+
+  it("no character is in a problem that it tells", async () => {
+    await challenge();
+    for (const reply of [silence, refuse(422, "bad_value"), json(500, { error: { word: SENTENCE } })]) {
+      sentinel.replies.sentence = reply;
+      await type({ typed: [{ character: "\u2603", at: 1 }] });
+    }
+    expect(shop.problems.length).toBeGreaterThan(0);
+    expect(shop.problems.join()).not.toMatch(/\u2603|small boat/);
+  });
+
+  it("a wrong setting is noticed at the start", () => {
+    const wrong = { actions: { ...SETTINGS.actions, "change language": { ...SETTINGS.actions["change language"], sentence: "yes" } } };
+    expect(() => new Shop(sentinel.url, { settings: wrong })).toThrow(/change language.*sentence/);
+  });
+});
+
+describe.each(BROWSERS)("the box in %s", (name) => {
+  let browser: Browser, page: Page;
+  beforeAll(async () => { browser = await open(name); });
+  afterAll(async () => { await browser.close(); });
+  beforeEach(async () => {
+    sentinel.replies.decisions = decision("challenge", { sentence: SENTENCE });
+    shop.handler = async (s, req, res) => {
+      if (req.url === "/ask") return s.ask(req, res, { action: "change language", user: "u-1", role: "customer" });
+      res.setHeader("content-type", "text/html");
+      res.end(PAGE);
+      return null;
+    };
+    page = await browser.newPage();
+    await page.goto(shop.url + "/page");
+    await page.waitForFunction("window.ready", { timeout: 5000 });
+    await page.evaluate(async () => { await fetch("/ask"); });
+    await page.evaluate((text) => (window as any).show(text), SENTENCE);
+  });
+  afterEach(async () => { await page.close(); });
+
+  const field = "#place input";
+  const done = () => page.click("#place button");
+  const result = () => page.waitForFunction("window.result !== undefined", { timeout: 5000 }).then(() => page.evaluate("window.result"));
+  const sent = () => sentinel.to("sentence");
+  const says = (text: string) => page.waitForFunction((t) => document.querySelector("#place [role=status]")!.textContent!.includes(t), { timeout: 5000 }, text);
+  const text = (typed: any[]) => typed.map((t) => t.character ?? "_").join("");
+
+  it("shows the sentence, and typing it whole passes", async () => {
+    expect(await page.$eval("#place", (e) => e.textContent)).toContain(SENTENCE);
+    await page.type(field, SENTENCE, { delay: 5 });
+    await done();
+    expect(await result()).toBe(true);
+    expect(text(sent()[0].typed)).toBe(SENTENCE);
+    expect(sent()[0].typed.every((t: any) => Object.keys(t).sort().join() === "at,character" && typeof t.at === "number")).toBe(true);
+    expect(await page.$eval("#place", (e) => e.childNodes.length)).toBe(0); // the box is gone
+  });
+
+  it("a wrong character leaves the page only as wrong", async () => {
+    await page.type(field, "a smXll qoat");
+    await done();
+    await expect.poll(() => sent().length).toBe(1);
+    expect(text(sent()[0].typed)).toBe("a sm_ll _oat");
+    expect(JSON.stringify(sentinel.got)).not.toMatch(/"[Xq]"/);
+  });
+
+  it("a mistake can be corrected, at the end and in the middle", async () => {
+    await page.type(field, "a smallX");
+    await page.keyboard.press("Backspace");
+    await page.type(field, " bat waits");
+    for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("o");
+    await done();
+    expect(await result()).toBe(true);
+    expect(text(sent()[0].typed)).toBe(SENTENCE);
+  });
+
+  it("Enter sends it, and not the form around it", async () => {
+    await page.type(field, SENTENCE);
+    await page.keyboard.press("Enter");
+    expect(await result()).toBe(true);
+    expect(page.url()).toContain("/page");
+  });
+
+  it("pasted text is not typed", async () => {
+    sentinel.replies.sentence = json(200, { passed: false, tries_left: 3 });
+    await page.evaluate((s) => { const o = document.querySelector<HTMLInputElement>("#other")!; o.value = s; o.focus(); o.select(); }, SENTENCE);
+    const control = async (key: "c" | "v") => { await page.keyboard.down("Control"); await page.keyboard.press(key); await page.keyboard.up("Control"); };
+    await control("c");
+    await page.focus(field);
+    await control("v");
+    await says("type");
+    expect(await page.$eval(field, (e) => (e as HTMLInputElement).value)).toBe("");
+    // The same without the clipboard: many characters at once, however they got in
+    await page.evaluate((s) => document.execCommand("insertText", false, s), SENTENCE);
+    await done();
+    await expect.poll(() => sent().length).toBe(1);
+    expect(sent()[0].typed.filter((t: any) => t.character !== null)).toEqual([]);
+  });
+
+  it("text that a script puts in is not typed", async () => {
+    sentinel.replies.sentence = json(200, { passed: false, tries_left: 3 });
+    await page.evaluate((s) => {
+      const f = document.querySelector<HTMLInputElement>("#place input")!;
+      for (let i = 1; i <= s.length; i++) { f.value = s.slice(0, i); f.dispatchEvent(new InputEvent("input", { bubbles: true, data: s[i - 1]!, inputType: "insertText" })); }
+    }, SENTENCE);
+    await done();
+    await expect.poll(() => sent().length).toBe(1);
+    expect(sent()[0].typed.filter((t: any) => t.character !== null)).toEqual([]);
+  });
+
+  it("not right yet: it says so, and they go on", async () => {
+    sentinel.replies.sentence = [json(200, { passed: false, tries_left: 4 }), json(200, { passed: true, tries_left: 3 })];
+    await page.type(field, "a small boat wait");
+    await done();
+    await says("not the whole sentence");
+    await page.type(field, "s");
+    await done();
+    expect(await result()).toBe(true);
+  });
+
+  it("no try left, or somebody who can't type it: the app's own proof", async () => {
+    sentinel.replies.sentence = json(200, { passed: false, tries_left: 0 });
+    await page.type(field, "x");
+    await done();
+    expect(await result()).toBe(false);
+    await page.evaluate((s) => (window as any).show(s), SENTENCE);
+    await page.click("#place button:last-of-type");
+    expect(await result()).toBe(false);
+    expect(await page.$eval("#place", (e) => e.childNodes.length)).toBe(0);
+  });
+
+  it("no answer: it says so, and what was typed stays", async () => {
+    sentinel.replies.sentence = [refuse(503, "not_kept"), refuse(503, "not_kept"), json(200, { passed: true, tries_left: 4 })];
+    await page.type(field, SENTENCE);
+    await done();
+    await says("again");
+    await done();
+    expect(await result()).toBe(true);
+  });
+
+  it("nothing typed in the box is behaviour: it could be learned", async () => {
+    await page.type(field, SENTENCE);
+    await page.evaluate("window.sentinel.flush()");
+    expect(sentinel.to("behaviour").flatMap((b) => b.keys)).toEqual([]);
+    await page.type("#other", "ab");
+    await page.evaluate("window.sentinel.flush()");
+    expect(sentinel.to("behaviour").flatMap((b) => b.keys).filter((k: any) => k.down)).toHaveLength(2);
+  });
+
+  it("has a name for each part, for people who don't see it", async () => {
+    const box = await page.$eval("#place", (e) => ({
+      label: (e.querySelector("input") as HTMLInputElement).labels![0]!.textContent, buttons: [...e.querySelectorAll("button")].map((b) => [b.type, b.textContent]),
+      fill: ["autocomplete", "autocapitalize", "autocorrect", "spellcheck"].map((a) => e.querySelector("input")!.getAttribute(a)),
+      focused: document.activeElement === e.querySelector("input"),
+    }));
+    expect(box.label).toContain(SENTENCE);
+    expect(box.buttons.map(([type]) => type)).toEqual(["button", "button"]);
+    expect(box.buttons.every(([, label]) => label)).toBe(true);
+    expect(box.fill).toEqual(["off", "none", "off", "false"]);
+    expect(box.focused).toBe(true);
+  });
+});

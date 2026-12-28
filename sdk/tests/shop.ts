@@ -6,7 +6,7 @@ import { Sentinel } from "../dist/server/index.js";
 export const SETTINGS = { actions: {
   "login": { strictness: "normal", without_answer: "ask_for_proof", proofs: ["code", "passkey"] },
   "withdraw": { strictness: "strict", without_answer: "hold", proofs: ["code", "passkey"] },
-  "change language": { strictness: "relaxed", without_answer: "go_on", proofs: ["code", "email", "passkey"] },
+  "change language": { strictness: "relaxed", without_answer: "go_on", proofs: ["code", "email", "passkey"], sentence: true },
 } } as const;
 
 export type Handler = (sentinel: Sentinel, req: IncomingMessage, res: ServerResponse) => Promise<unknown>;

@@ -32,7 +32,7 @@ def test_a_whole_visit(shop):
 
 def test_an_answer_names_its_record_and_when_it_ends(shop):
     answer = logged_in(shop).like_a_person().answer()
-    assert set(answer) == {"decision", "reasons", "missing", "proofs", "reference", "counts_until", "test"}
+    assert set(answer) == {"decision", "reasons", "missing", "proofs", "sentence", "reference", "counts_until", "test"}
     [record] = shop.records()
     assert answer["reference"] == record["event_id"]
     left = (datetime.fromisoformat(answer["counts_until"]) - datetime.now(timezone.utc)).total_seconds()
@@ -182,7 +182,7 @@ def test_a_blocked_session_takes_no_proof(shop):
     assert shop.rows("user_context") == []
 
 
-@pytest.mark.parametrize("path", ["/v1/sessions", "/v1/sessions/ses_x/behaviour", "/v1/decisions", "/v1/outcomes"])
+@pytest.mark.parametrize("path", ["/v1/sessions", "/v1/sessions/ses_x/behaviour", "/v1/sessions/ses_x/sentence", "/v1/decisions", "/v1/outcomes"])
 def test_what_every_address_refuses(shop, path):
     assert word(shop.post(path, {}, headers={})) == (401, "key_needed")
     assert word(shop.post(path, content=b"{")) == (422, "unreadable")

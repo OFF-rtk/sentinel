@@ -82,6 +82,47 @@ it("a login from start to end, then the next visit on the same device", async ()
   expect(shop.problems).toEqual([]);
 });
 
+describe.each(BROWSERS)("a sentence instead of a code, in %s", (name) => {
+  it("typed it is enough once, pasted it isn't, and it proves nothing for a withdrawal", async () => {
+    const browser = await open(name), user = `u-types-${name}`;
+    const sentences: string[] = [];
+    shop.handler = async (s, req, res) => {
+      if (req.url === "/ask") return s.ask(req, res, { action: "change language", user, role: "customer" });
+      if (req.url === "/withdraw") return s.ask(req, res, { action: "withdraw", user, role: "customer" });
+      res.setHeader("content-type", "text/html");
+      res.end('<!doctype html><title>Language</title><div id="place"></div><script type="module">import { start, typeSentence } from "/sentinel/browser.js"; start(); window.show = (t) => typeSentence(document.querySelector("#place"), t).then((r) => { window.result = r; }); window.ready = true;</script>');
+      return null;
+    };
+    try {
+      const page = await (await browser.createBrowserContext()).newPage();
+      await page.goto(shop.url + "/page");
+      await page.waitForFunction("window.ready", { timeout: 5000 });
+      const ask = (path = "/ask") => page.evaluate(async (p) => (await fetch(p)).json(), path) as Promise<any>;
+      const show = async () => {
+        const answer = await ask();
+        expect(answer).toMatchObject({ do: "ask_for_proof", proofs: ["code", "email", "passkey"] });
+        sentences.push(answer.sentence);
+        await page.evaluate((t) => (window as any).show(t), answer.sentence);
+        return answer.sentence as string;
+      };
+      const pasted = await show();
+      await page.focus("#place input");
+      await page.evaluate((t) => document.execCommand("insertText", false, t), pasted);
+      await page.click("#place button");
+      await page.waitForFunction("document.querySelector('#place [role=status]').textContent.includes('not the whole sentence')", { timeout: 5000 });
+      await page.type("#place input", await show(), { delay: 60 });
+      await page.click("#place button");
+      await page.waitForFunction("window.result === true", { timeout: 5000 });
+      expect((await ask()).do).toBe("go_on");
+      expect((await ask()).do).toBe("ask_for_proof"); // a later challenge
+      expect((await ask("/withdraw")).do).toBe("ask_for_proof");
+    } finally { await browser.close(); }
+    const kept = everythingKept();
+    expect(kept.postgres).toContain(user);
+    for (const [place, text] of Object.entries(kept)) for (const sentence of sentences) expect(text.includes(sentence), place).toBe(false);
+  }, 60_000);
+});
+
 it("a name that the app doesn't know is asked about like any other", async () => {
   const visitor = new Visitor(shop);
   await visitor.behave(batch());
