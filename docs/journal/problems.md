@@ -308,6 +308,15 @@ Entry format:
 
 ## Fixed
 
+## P-093: An attack test of the auditor didn't run on the joined code, and nothing said so
+- **Status**: Fixed (issue 43; `test_priv09_what_the_ai_gets` passes on `d0949fa`, and fails when a name is slipped into the model's text).
+- **Found**: 2026-12-28, by the agent of issue 43, counting the test files: 22, where the attack study of issue 25 had 21.
+- **What we saw**: the test asked without a key and made up its session's ID, so the engine refused it. Its setup also used clicks without movement, which no longer block alone, and line breaks in
+  the browser's name, which the engine refuses.
+- **Cause**: the test was written on the auditor's chain, where the engine was still the old one. The merge had no conflict there, and the checks on GitHub don't run the attack tests.
+- **Fix**: the test starts a session like the others and uses the straight line that the engine blocks.
+- **Lesson**: after joining two chains, compare the list of test files with the list of results, not only the results with what was expected.
+
 ## P-076: Quiet records that a policy forbids were never reviewed
 - **Status**: Fixed (verified by `eval/auditor/tests/test_quiet_records.py` and `auditor/api/tests/test_quiet_records.py` on `f0bf7eb`). The recommendation of a real model is not tested: no key.
 - **Found**: 2026-12-28, by the reviewer session of PR 36. `v2.1` does the same (read, not run).
