@@ -17,6 +17,7 @@ const ADDRESS = "/sentinel/behaviour";
 const EVERY = 1_000;
 const FLUSH_WAITS = 500;
 const BETWEEN_MOVES = 1_000 / 60;
+const UNEVEN = 2; // frames come a little early or late. Without this every second one would be dropped
 const MOST_KEYS = 500; // in one batch. Sentinel takes 1,000
 const MOST_POINTS = 1_000;
 const KEPT_KEYS = 2_000; // while the server is away
@@ -35,7 +36,7 @@ function collect(): Collector {
   let waiting: string | undefined; // the batch that is under way or has to be sent again, exactly as it was
   let sending: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let lastMove = -Infinity, failures = 0;
+  let nextMove = -Infinity, failures = 0;
   let presses = 1 + Math.floor(Math.random() * 2 ** 40); // a session can have several pages: each has numbers of its own
   const held = new Map<string, { press: number; kind: Kind | undefined }>();
   const secrets = new WeakSet<EventTarget>(); // stays a secret when the page shows the password
@@ -86,8 +87,10 @@ function collect(): Collector {
     if (!event.isTrusted) return;
     const at = time(event), click = event.type === "click";
     if (click && event.detail === 0) return; // Enter or Space on a button is a click too, at no place
-    if (!click && at - lastMove < BETWEEN_MOVES) return;
-    if (!click) lastMove = at;
+    if (!click) {
+      if (at < nextMove - UNEVEN) return;
+      nextMove = (nextMove < at - BETWEEN_MOVES ? at : nextMove) + BETWEEN_MOVES;
+    }
     points.push({ kind: click ? "click" : "move", x: Math.round(event.clientX), y: Math.round(event.clientY), at });
     if (points.length > KEPT_POINTS) points.shift();
     plan();

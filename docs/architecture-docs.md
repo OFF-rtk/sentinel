@@ -14,10 +14,16 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 | `docs/architecture/system-design.md` (diagrams in the page) | The goal for M1 to M5: parts, contracts, storage, trust, failure, milestones | Any part, connection, data store or trust boundary changes; a milestone's plan decides otherwise |
 | `specs/000-system/spec.md` | What the platform must do and why | What is being built changes (spec first, then code) |
 | `docs/api/README.md`, `errors.md`, `settings.md` | The contract for apps, `/v1` | Any address, field, word, limit or setting changes. `openapi.v1.json` is made by `python -m v1.saved_copy`; tests run the examples and compare the words |
+| `docs/quickstart.md` | How a developer protects a first action | The example in `sdk/example/` changes (a test compares them), or a command or an error it names |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
 
-The system design says where Sentinel is going; the engine and auditor docs say what runs now. When Sentinel becomes a
-platform in M2 (D-016), this level also gains the developer quickstart.
+The system design says where Sentinel is going; the engine and auditor docs say what runs now.
+
+## Ready-made code (`sdk/`)
+
+| Doc | Describes | Update when |
+|---|---|---|
+| `sdk/README.md` | Every option and call, what the code does by itself, what leaves the page, how to test it | Any of these changes |
 
 ## Engine (`engine/`)
 
@@ -33,7 +39,7 @@ platform in M2 (D-016), this level also gains the developer quickstart.
 | `engine/docs/api.md` | `/stream/*` and `/evaluate`, the older addresses | Any request or response format changes |
 | `engine/docs/threat-model.md` | What is and isn't defended | A defence is added or removed, or the attacker levels change |
 | `engine/docs/testing.md` | Test strategy and what the tests guarantee | Test layout, CI or the eval harness changes (`engine/tests/README.md` lists the folders) |
-| `engine/docs/sentinel_middleware.md` | How a client integrates | The SDK or the integration flow changes (becomes the SDK guide in M2) |
+| `engine/docs/sentinel_middleware.md` | How a client integrates | `/stream/*`, `/evaluate` or their integration flow changes. New apps use `docs/quickstart.md` |
 | `engine/docs/overview.md`, `engine/docs/README.md` | Doc index and summary | Docs are added, removed or renamed |
 | `engine/docs/roadmap.md` | Done, known limits, next | A milestone closes |
 | `engine/bugs.md` | Engine bug history | Superseded by `docs/journal/problems.md`; kept as history |

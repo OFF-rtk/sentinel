@@ -56,7 +56,7 @@ def server(request: Request) -> Union[Desk, Trial]:
 
 
 def behaviour_sender(request: Request) -> Union[Desk, Trial]:
-    """Who may send behaviour: only the app's server (D-080, still open). If browsers may too some day, this is the place."""
+    """Who may send behaviour: only the app's server (D-080). If browsers may too some day, this is the place."""
     return server(request)
 
 

@@ -26,6 +26,7 @@
       const status = document.querySelector("[role=status]");
       status.dataset.do = answer.do;
       status.textContent = answer.says;
+      if (answer.do === "go_on") event.target.elements.code.value = ""; // a code is for one time
     });
   </script>
 </html>

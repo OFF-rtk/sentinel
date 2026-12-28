@@ -75,15 +75,16 @@ developer), **Open** (not decided).
 | D-072 | Which records are cleared without a review | Proposed |
 | D-073 | A jump with clicks without movement asks for proof; a level or upright line is no robot's | Proposed |
 | D-074 | How the auditor knows the engine's words, and when a first login on a new device needs no model | Proposed |
-| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
+| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Accepted |
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
-| D-083 | What of the platform waits until after the first public version | Proposed |
+| D-083 | Only the second demo app and published packages wait until after the first public version; typing challenge, admin screens and each app's analysts are built in M2a | Accepted |
 | D-084 | The contract may change until an app that isn't ours uses it | Proposed |
-| D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
+| D-085 | Apps, keys and settings change through database functions, called by a command and later by screens (D-083), not through a second port of the engine. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
 
 ---
 
@@ -908,27 +909,28 @@ developer), **Open** (not decided).
   - The agent's advice: wait for issue 28 and M3, which show what these reviews find.
 
 ## D-080 to D-090: How M2a builds the platform
-- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
-  Corrected on 2026-12-28 to M1 as it was built (issue 43). **Five differ from what the developer approved, so each needs their word: D-080, D-081, D-085 and D-086 from the system design,
-  D-083 from the system spec.** Options, reasons and what a "no" would cost are in the plan:
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`, corrected on 2026-12-28 to M1 as it was built (issue 43).
+- **Status**: **D-080 Accepted** and **D-083 decided by the developer, 2026-12-28**, in the coordinator's chat, see their entries. All others are Proposed; the plan as a whole is not approved.
+  **D-081, D-085 and D-086 differ from the system design that the developer approved, so each still needs their word.** Options, reasons and what a "no" would cost are in the plan:
 
   | | Changes | Shapes issue | Redone if the developer decides the other way |
   |---|---|---|---|
-  | D-080 | Behaviour through the app's server, not straight from the browser | The end of 6, and 7 wait; one address in 3 | 3: a token is added. 6: the route, so it isn't built before |
+  | D-080, **Accepted** | Behaviour through the app's server, not straight from the browser | The end of 6, and 7; one address in 3 | - |
   | D-081 | No answers while Postgres is down, not an hour from Redis | How long copies count, in 2 and 3 | One function and two tests; the waiting records are an extra issue |
-  | D-083 | Screen, analysts, second app and packages later | 7 waits; one Postgres rule in 2 | About two extra issues |
+  | D-083, **decided** | Only the second app and packages later | 7 to 11 are built; 9 changes one Postgres rule of 2 | - |
   | D-085 | A command, not the dashboard and a closed port | 2 and 3 | The thin command; the database functions behind it stay |
   | D-086 | A database function lifts a block; nobody starts one by hand or makes it longer | 4; one column in 2 | 4: the function and the call to it |
 
-- **D-080** (big): keeps the way of D-055 for M2a. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
+- **D-080** (big), **Accepted**: developer, 2026-12-28 ("okay" to the recommendation). Keeps the way of D-055. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
   section 3). It opens Sentinel to the internet and needs tokens, a list of allowed addresses and limits for a public door. *Cost*: the app's server carries the
   requests, and every app adds one route. *Changes if* a speed test shows that this is too much for apps.
 - **D-081** (big): D-059 stays: no record, no answer. *Rejected*: going on for up to an hour with records that wait in Redis (system design, sections
   4 and 6); it rewrites what M1 builds, and an outage would become a time without a safe trace. *Cost*: every answer waits for one write. M3 measures it.
 - **D-082** (big): carries out what the system design, section 3, already says. *Rejected*: a database per app (one more to run and update for each);
   only our own code checking (one forgotten filter mixes two apps up).
-- **D-083**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). *Agent's proposal*: so do
-  the screen for apps and settings and each app's own analysts. The typing challenge is built last and can be cut. *Unproven until then*: that an app we didn't
+- **D-083, decided**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). **The typing challenge, the admin screens and each app's own analysts are built in M2a**
+  (the developer, 2026-12-28: "why keep it as a backlog just make them"): issues 57, 58 and 59. New with that answer: "How to connect" with a console (60) and a landing page (61), without a form to sign up.
+  *Rejected by the developer*: the agent's proposal to let the screens and the analysts wait, and to cut the typing challenge if needed. *Unproven until the second app and packages come*: that an app we didn't
   build Sentinel for can connect, that the code installs outside this repo, and the 15 minutes for a person new to it.
 - **D-084**: the contract `/v1` may change until an app that isn't ours uses it; a check compares it with a saved copy. *Rejected*: freezing it before
   the payouts app has tried it.
@@ -983,3 +985,20 @@ developer), **Open** (not decided).
 - **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
   The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
 - *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
+
+## D-102 to D-105: The ready-made code, as built
+- **Proposed**: agent, 2026-12-28, issue 56. **Status**: Proposed. They carry out D-080 (Accepted), D-088 and D-090.
+- **D-102, the visit stays on the app's server.** The browser gets two random numbers in cookies that scripts can't read: the device, and the visit. Behind the visit the server keeps Sentinel's session, its user, the number of the last batch and a block.
+  The server numbers the batches, one after the other, so several tabs can't get in each other's way; the page keeps a batch until it is taken and sends exactly the same again.
+  *Rejected*: the session in a cookie (the page's own server is the only one that needs it); numbers made by the page (two tabs would both send number 5); the app naming its own login session (one more thing to get right; nobody has a login
+  before the login). *Cost*: an app with several processes has to give a common storage (`store`). *Limit*: somebody who throws the visit's cookie away gets a new session, also after a block, as with a new login: on a device where somebody was blocked it is asked for a proof for 24 hours.
+  So the app has to end the login after a `stop`.
+- **D-103, four words instead of three answers and an error**: `go_on`, `ask_for_proof`, `hold`, `stop`. So an app can't forget the case "no answer": it gets one of the same words, from the action's own rule, within 0.9 seconds (0.5 for one request; chosen, not measured with real apps).
+  - *When Sentinel refuses a question* (4xx, or an answer that can't be read), the rule counts too, but `go_on` becomes `hold`: whoever can cause a refusal would otherwise get around the check. *Rejected*: holding a login too, because a revoked key would then lock everybody out.
+  - *The proof that the rule asks for is enough* while Sentinel is away, also when Sentinel answers but could not keep it. Else the user types codes for ever. `hold` stays a hold.
+  - *After a block* the code stays in that session and goes on asking, so it notices a lift. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
+- **D-104, what counts as a secret in the page.** The kind of a key is sent only from fields that can be seen to be ordinary ones. Passwords (also while the page shows them), one-time codes, cards, fields marked by the app, and everything inside a closed component send times only.
+  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: a list of fields to leave out, where one that nobody thought of leaks.
+- **D-105, how it is built and tested.** One folder, `sdk/`, built with TypeScript alone. The server also gives the page its script, so an app needs no bundler. Tests drive the installed Firefox and Chromium (`puppeteer-core`, which brings no browser), and the real engine in a stack of its own.
+  A new check on GitHub, "SDK"; only the developer can make it required. *Rejected*: a made-up page (jsdom) alone: the leak of P-116 was in Firefox only.
+- *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).

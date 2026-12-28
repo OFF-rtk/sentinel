@@ -9,7 +9,7 @@ From the top of this repo. When Sentinel runs already, skip the first two lines.
 ```bash
 bash scripts/create-env.sh
 docker compose up --build --wait
-docker compose run --rm migrate python /db/apps.py add my-shop         # shows your app's real key, once
+docker compose run --rm migrate python /db/apps.py add my-shop         # shows your app's real key, once. It starts with sentinel_
 docker compose run --rm migrate python /db/apps.py key my-shop --test  # shows a test key, which starts with sentinel_test_
 ```
 Keep both keys for steps 4 and 5. They belong on your server, never in a page or in git.
@@ -29,7 +29,10 @@ npm install /path/to/sentinel/sdk
 ```
 Now three files.
 
-**`settings.json`**: which actions you ask about. `without_answer` is what *your* server does when Sentinel is away. [Every setting](api/settings.md)
+**`settings.json`**: which actions you ask about. This page only uses `withdraw`; `login` is there for later. For each action:
+- `strictness`: how soon Sentinel asks for a proof, `strict`, `normal` or `relaxed`;
+- `without_answer`: what *your* server does when Sentinel is away: `hold`, `ask_for_proof` or `go_on`;
+- `proofs`: which second proofs of yours count: `code`, `passkey`, `email`. [More about settings](api/settings.md)
 ```json
 {
   "actions": {
@@ -120,12 +123,13 @@ async function bodyOf(req) {
       const status = document.querySelector("[role=status]");
       status.dataset.do = answer.do;
       status.textContent = answer.says;
+      if (answer.do === "go_on") event.target.elements.code.value = ""; // a code is for one time
     });
   </script>
 </html>
 ```
 
-Sentinel has to know the settings too. From the top of the Sentinel repo:
+**Tell Sentinel the settings too.** From the top of the Sentinel repo:
 ```bash
 docker compose run --rm -T migrate python /db/apps.py settings my-shop < /path/to/my-shop/settings.json
 ```
@@ -146,11 +150,32 @@ Open the address it prints. Choose an answer and press Withdraw:
 | challenge | Please type the code from your app, then withdraw again. |
 | block | For your security we stopped this. Please contact support. |
 
+With a test key you always get the answer you chose, so typing the code changes nothing yet. That comes in step 5.
+
 ## 5. Real answers
 Stop your server with Ctrl+C, and do step 4 again with the **real** key. The choice of an answer does nothing now.
 1. Press Withdraw. It is a **challenge**: Sentinel doesn't know this browser yet.
 2. Type the code 123456 and press Withdraw again: **allow**. This browser is known from now on.
-3. Stop Sentinel, `docker compose stop engine` from its repo, and press Withdraw. Within a second your page says "This isn't possible right now", because `without_answer` is `hold`. `docker compose start engine` brings it back.
+3. Press Withdraw once more, without a code: **allow**.
+4. Stop Sentinel: open a second terminal at the top of its repo and run `docker compose stop engine`. Press Withdraw. Within a second your page says "This isn't possible right now", because `without_answer` is `hold`.
+5. Run `docker compose start engine` there, wait about ten seconds, and it is **allow** again.
+
+## 6. Your own action
+Say, "change payout account". In this order:
+1. **`settings.json`**: add it beside `withdraw`. The name is yours: letters, digits, spaces, `_` and `-`, at most 60. Only `login` has a fixed meaning.
+   ```text
+   "change payout account": { "strictness": "strict", "without_answer": "hold", "proofs": ["code", "passkey"] }
+   ```
+2. **Load the settings** again, as at the end of step 3, and wait a minute.
+3. **`server.mjs`**: ask before you do it, where your server handles that request, and act on `answer.do`.
+   ```text
+   const answer = await sentinel.ask(req, res, { action: "change payout account", user, role: "customer", details: { country: "DE" }, proof });
+   ```
+   - `role`: `customer`, `staff` or `admin`. Never call your staff a customer: ordinary actions of customers are not reviewed.
+   - `details`: what you want to find in Sentinel's record later. It doesn't change the answer. No names, emails or account numbers.
+   - `proof`: only when they passed your second proof just now.
+4. **The page**: `await sentinel.flush()` before it sends the action. One `start()` is enough for the whole page.
+5. **Restart your server**: it reads the settings when it starts.
 
 ## The four words
 | `answer.do` | Do this |
@@ -177,7 +202,9 @@ Your server's window says it, starting with `Sentinel:`. The words are explained
 |---|---|
 | `the app's key is missing` | Step 4, the `read` line, in the same window |
 | `key_needed` | The key is wrong or was revoked. Do step 4 again |
-| `unknown_action` | Load the settings (end of step 3), and wait a minute |
-| `not reachable` | Sentinel isn't running: step 1 |
+| `unknown_action` | Load the settings (end of step 3), and wait a minute. Did you change the file since? Load it again |
+| `the action "..." is not in your settings` | The name in `server.mjs` isn't in `settings.json`, or the server wasn't restarted |
+| `not reachable`, `too slow` | Sentinel isn't running, or has just started: step 1 |
+| `the proof was not reported` | The same, while somebody typed a code. The next question asks for a new one |
 | `Cannot find package 'sentinel-sdk'` | Step 3, the `npm install` line, in your app's folder |
 | `Cannot find module` with `dist` in it | Step 2 |
