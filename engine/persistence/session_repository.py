@@ -61,6 +61,7 @@ class SessionState:
     strikes: float = 0.0  # Only this session's own
     strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
     strict_by: Dict[str, Tuple[float, int]] = field(default_factory=dict)  # Which sessions those were: until when, and their `lift` at that time
+    was_blocked: bool = False  # Since the last lift. Then each batch asks whether a person lifted the block, also long after the last BLOCK
     lift: int = 0  # The id of the last block of this session that a person lifted, once what led to it is forgotten
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
     last_verified_ts: float = 0.0       # Evaluate only (for trust decay)
@@ -411,22 +412,20 @@ class SessionRepository:
         self._take_strictness(session)
         return self.save(session_id, session, also={self._keyboard_key(session_id): left})
     
-    # A report that may be kept in Postgres although its change was taken back here. Sent again, it has to bring the change
+    # The first try of a report that ended in an error. So a proof that is sent again is as old as it is, and one from before a lift
+    # stays ended (D-086). `taken_back`: Postgres may have the report although its change was undone here, so sent again it has to
+    # bring the change. Without that a report that Postgres has changes nothing: it had its change, and this was a repeat
     
-    def first_try(self, session_id: str, report: str) -> Optional[Dict[str, float]]:
-        """
-        When a report that was taken back came first, and the session's lift at that time. None: it wasn't taken back.
-        
-        So a proof that is sent again is as old as it is, and one from before a lift stays ended (D-086).
-        """
+    def first_try(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
+        """When it came and the session's lift at that time, or None."""
         return self._read(name_of("TAKEN_BACK", session_id, report))
     
-    def note_taken_back(self, session_id: str, report: str, first: Dict[str, float]) -> None:
-        """Never raises: the reason for taking it back is what the app has to hear."""
+    def note_first_try(self, session_id: str, report: str, first: Dict[str, Any], taken_back: bool) -> None:
+        """An older note stays, unless the change was taken back. Never raises: the reason for the error is what the app has to hear."""
         try:
-            self.client.setex(name_of("TAKEN_BACK", session_id, report), self.SESSION_TTL, json.dumps(first))
+            self.client.set(name_of("TAKEN_BACK", session_id, report), json.dumps({**first, "taken_back": taken_back}), ex=self.SESSION_TTL, nx=not taken_back)
         except RedisError as e:
-            logger.error(f"A report was taken back without a note: {e}")
+            logger.error(f"The first try of a report could not be noted: {e}")
     
     def forget_taken_back(self, session_id: str, report: str) -> None:
         self.client.delete(name_of("TAKEN_BACK", session_id, report))
@@ -532,7 +531,7 @@ class SessionRepository:
         session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
         session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
         session.proven_at, session.proofs = 0.0, {}
-        session.keyboard_window_count, session.missed_batches, session.last_decision = 0, 0, None
+        session.keyboard_window_count, session.missed_batches, session.last_decision, session.was_blocked = 0, 0, None, False
         self.save(session_id, session, also={self._keyboard_key(session_id): None, self._mouse_key(session_id): None})
         return True
     

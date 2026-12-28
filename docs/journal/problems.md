@@ -348,7 +348,17 @@ Entry format:
   D-086 says that it stays ended.
 - **Cause**: the note about a report that was taken back said only that there was one, not from when.
 - **Fix**: the note holds the time of the first try and the session's lift at that time.
-- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together.
+- **The first fix was not enough** (found by the reviewer of PR 64): the note was written only when the change itself failed. With Postgres away from the start (503), or a report during the block (409), there was none, and after the lift the old code opened an unproven phone.
+  Now every error of a proof report leaves the note. It also says whether a change was taken back: else a repeat that fails would renew a proof that had already counted. Shown by `test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift` and
+  `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And a fix for "it fails" has to look at every place where it can fail, not at the one that was seen.
+
+## P-113: What a robot did after a late lift was forgotten once
+- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 64.
+- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
+- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
+- **Fix**: the session notes that it was blocked, and only a lift takes that away.
 
 ## P-111: The case page asked again and again without a pause, in its tests
 - **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).

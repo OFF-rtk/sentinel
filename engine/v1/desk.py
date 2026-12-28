@@ -8,7 +8,7 @@ import hashlib
 import json
 import time
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel
 
@@ -138,27 +138,39 @@ class Desk(Checks):
             if not self._came_before(outcome):
                 self._keep(outcome)
             return
-        with main.state.repo.locked(outcome.session):
-            session = main.check_owner(outcome.session, outcome.user, before_login=True)
-            came_before, first = self._came_before(outcome), main.state.repo.first_try(outcome.session, outcome.report)
-            if came_before and first is None:
+        # Read before anything can fail. A proof that fails anywhere from here on is noted, so that a repeat doesn't make it newer
+        begun = main.state.repo.get_session(outcome.session)
+        now = {"at": time.time() * 1000.0, "lift": begun.lift if begun else 0}
+        try:
+            self._about_session(outcome, outcome.session, now)
+        except Exception:
+            if begun and kind == OutcomeKind.proof_passed:
+                main.state.repo.note_first_try(outcome.session, outcome.report, now, taken_back=False)
+            raise
+
+    def _about_session(self, outcome: Outcome, session_id: str, now: Dict[str, Any]) -> None:
+        kind = outcome.outcome
+        with main.state.repo.locked(session_id):
+            session = main.check_owner(session_id, outcome.user, before_login=True)
+            came_before, first = self._came_before(outcome), main.state.repo.first_try(session_id, outcome.report)
+            if came_before and not (first and first["taken_back"]):
                 return
             if kind not in (OutcomeKind.login_worked, OutcomeKind.proof_passed):
                 self._keep(outcome)
                 return
             assert outcome.user is not None  # the form asks for it
-            main.refuse_if_blocked(outcome.session, outcome.user, session)
-            now = main.state.repo.get_session(outcome.session)  # read again: a lift may have changed it just now
-            if now is None:
+            main.refuse_if_blocked(session_id, outcome.user, session)
+            latest = main.state.repo.get_session(session_id)  # read again: a lift may have changed it just now
+            if latest is None:
                 raise main.SESSION_ENDED
-            first = first or {"at": time.time() * 1000.0, "lift": now.lift}
-            if kind == OutcomeKind.proof_passed and first["lift"] < now.lift:  # a lift ended this proof, and sending it again doesn't change that (D-086)
+            first = first or {**now, "lift": latest.lift}
+            if kind == OutcomeKind.proof_passed and first["lift"] < latest.lift:  # a lift ended this proof, and sending it again doesn't change that (D-086)
                 if not came_before:
                     self._keep(outcome)
                 return
-            self._change_and_keep(outcome, outcome.session, outcome.user, session.device_id, first)
+            self._change_and_keep(outcome, session_id, outcome.user, session.device_id, first)
 
-    def _change_and_keep(self, outcome: Outcome, session_id: str, user_id: str, device_id: Optional[str], first: Dict[str, float]) -> None:
+    def _change_and_keep(self, outcome: Outcome, session_id: str, user_id: str, device_id: Optional[str], first: Dict[str, Any]) -> None:
         """
         A login or a proof changes the session, and is kept as a report. Both or neither: after a 503 the app sends it again. Call it with the lock.
 
@@ -187,7 +199,7 @@ class Desk(Checks):
         except Exception:
             for undo in reversed(take_back):
                 undo()
-            repo.note_taken_back(session_id, outcome.report, first)
+            repo.note_first_try(session_id, outcome.report, first, taken_back=True)
             raise
         repo.end_unused(session_id, user_id)
 

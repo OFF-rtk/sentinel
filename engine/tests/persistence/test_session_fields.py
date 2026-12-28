@@ -7,7 +7,7 @@ import pytest
 from persistence.session_repository import KeyboardState, MouseState, SessionRepository, SessionState
 
 FORGOTTEN = {"mode", "strikes", "consecutive_allows", "challenge_entered_ts", "trust_score", "proven_at", "proofs", "keyboard_window_count", "missed_batches",
-             "last_decision"}
+             "last_decision", "was_blocked"}
 NOTED = {"lift", "last_strike_decay_ts", "input_before_lift"}  # they get a new value that says what happened
 KEPT = {
     "user_id", "device_id", "open", "logged_in", "started_ts",  # whose session it is
