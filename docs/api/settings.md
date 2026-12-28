@@ -24,6 +24,9 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 **A weak proof opens only what takes it.** Only a proof that every action of the app takes makes a device known. With `email` allowed for `change language` alone, somebody who passed it can change the
 language, and is still a stranger when they withdraw. *The other side of it*: if a login takes a proof that another action doesn't, users who pass that one are asked again in each new session.
 
+**When you take a proof away from an action later**, the devices that it made known stay known: Sentinel keeps no note of how a device was proven. If those devices should all prove themselves again, for example
+because mailboxes were stolen, give your browsers new device numbers. Then every device is a new one.
+
 | From which risk (0 to 1) a proof is asked | `strict` | `normal` | `relaxed` |
 |---|---|---|---|
 | Ordinary | 0.40 | 0.50 | 0.60 on a known device, else 0.50 |
@@ -31,5 +34,26 @@ language, and is still a stranger when they withdraw. *The other side of it*: if
 | A session that has looked right for a while, on a known device | 0.40 | 0.60 | 0.60 |
 
 These numbers are those the engine had already. How well they work is not measured yet (M3, M4).
+
+## What a small action changes for a big one: nothing that makes it milder
+Somebody could ask about a small action first, to look better when they ask about a big one. So only a **full allow** may change what Sentinel knows: the action's proof is one that every action takes, and was passed in the
+last 5 minutes, or the risk is under 0.40, the strictest limit. A test asks for a big action with and without small ones before it, and compares (`engine/tests/v1/test_full_allow.py`).
+
+| What Sentinel knows | A weak proof, such as `email` for `change language` | An allow at a risk of 0.40 or more, such as `relaxed` gives | A full proof |
+|---|---|---|---|
+| The device is known | No | No | Yes |
+| Typing that looked strange | Stays | Stays | Dropped, with what was typed before |
+| A jump of the cursor | Stays | Stays | Forgotten |
+| The last place, for `fast_travel` | Stays the old one | Stays the old one | The new one, with the next allow |
+| Strikes, and a device where somebody was blocked | Stay | Stay | Answered for this session |
+| Just after a challenge: the lower limits | Stay | Stay | Over |
+| Trust, which raises the limit of `normal` to 0.60 | Doesn't grow | Doesn't grow | Grows with new ordinary typing |
+| What the typing models learn | Nothing | Nothing | New ordinary typing |
+| The pause in learning after a risky place | Goes on | Goes on | Ends with time |
+| The note that batches are missing | Stays | Stays | Told once, then over. So also after any other full allow |
+| The kept answer to the same `question` | For that action only | For that action only | For that action only |
+| The review of a login on a new device | Still needed | Still needed | Not needed, when the login itself was asked again and allowed |
+
+What always counts, also from a small action: a block, a challenge, and trust that falls. The price: a user who passes only weak proofs teaches Sentinel nothing, and is asked again.
 
 **Which names the AI's review knows.** Sentinel's example policies name actions such as `Payment Approval`. A name they know is always reviewed.

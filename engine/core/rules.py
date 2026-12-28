@@ -29,3 +29,12 @@ class Rules:
         if self.strictness == "relaxed" and mode == "NORMAL" and known_device:
             return RELAXED_LIMIT
         return usual
+
+    def every_action(self, risk: float, full_proof: bool, weak_proof: bool) -> bool:
+        """
+        Would an ALLOW with this risk have been one for every action of the app, whatever its level and its proofs?
+        
+        Only such an ALLOW may change what counts for the next question. Else somebody asks about a small action first, and is a stranger no more
+        when they ask about a big one. At /evaluate there are no levels and no kinds of proof, so there it is always true.
+        """
+        return self.proofs is None or not weak_proof and (full_proof or risk < STRICT_LIMIT)

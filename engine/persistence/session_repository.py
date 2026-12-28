@@ -85,16 +85,12 @@ class SessionState:
     # Behaviour that came through /v1
     last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
     missed_batches: int = 0  # Since the last question
-    input_before_login: bool = False  # Dropped at the login, or after a lift, but not missing
+    input_before_login: bool = False  # It is dropped when the session gets its user, but not missing when the login is asked
+    input_before_lift: bool = False  # The same for what is dropped when a person lifted the session's block
+    silent_since_login: bool = False  # Nothing came since the login. What came before says nothing about this user
     typing_model_version: Optional[int] = None  # Of the user's model that the last typing was compared with
     
     keyboard_window_count: int = 0
-    
-    def is_strict(self, now: float, lifted: Dict[str, int]) -> bool:
-        """Whether strikes of an earlier session on this device still count. What a session did before its block was lifted doesn't."""
-        if not self.strict_by:
-            return now < self.strict_until  # saved by an engine that didn't know whose strikes they were
-        return any(now < until and lifted.get(session, 0) <= lift for session, (until, lift) in self.strict_by.items())
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -102,6 +98,18 @@ class SessionState:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> SessionState:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+
+def is_strict(parts: Dict[str, Tuple[float, int]], until: float, lifted: Dict[str, int]) -> bool:
+    """
+    Whether strikes of an earlier session on a device still count. What a session did before its block was lifted doesn't.
+    
+    parts: SessionState.strict_by. until: its strict_until, for a session saved by an engine that didn't know whose strikes they were.
+    """
+    now = time.time() * 1000.0
+    if not parts:
+        return now < until
+    return any(now < end and lifted.get(session, 0) <= lift for session, (end, lift) in parts.items())
 
 
 @dataclass
@@ -382,22 +390,26 @@ class SessionRepository:
         self._save_session(session_id, SessionState(
             open=True, logged_in=False, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now))
     
-    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> None:
+    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> Callable[[], None]:
         """
         An open session belongs to this user from now on; one that is theirs already only notes the login. Call it with the lock.
+        Returns a function that takes it back. When it stays, call end_unused().
         
         What was typed before is dropped, so it is never learned: nobody can say whose it was.
         """
         session = self.get_open_session(session_id, before_login=True)
+        session.silent_since_login = session.silent_since_login or logged_in and not session.logged_in
         if not session.open:
-            if logged_in and not session.logged_in:
-                session.logged_in = True
-                self.save(session_id, session)
-            return
-        session.input_before_login = session.input_before_login or bool(self.get_keyboard_state(session_id).processor.get("keystroke_count"))
+            session.logged_in = session.logged_in or logged_in
+            return self.save(session_id, session)
+        session.input_before_login = session.input_before_lift or bool(self.get_keyboard_state(session_id).processor.get("keystroke_count"))
+        session.input_before_lift = False
         session.open, session.user_id, session.logged_in = False, user_id, logged_in
         self._take_strictness(session)
-        self.save(session_id, session, also={self._keyboard_key(session_id): None})
+        return self.save(session_id, session, also={self._keyboard_key(session_id): None})
+    
+    def end_unused(self, session_id: str, user_id: str) -> None:
+        """This session is one of the user's now, so another one may be too many."""
         list_key = self._list_key(user_id)
         self._end_unused(list_key, sorted(self.client.smembers(list_key) - {session_id}))  # type: ignore[operator]
     
@@ -414,9 +426,12 @@ class SessionRepository:
     
     def _take_strictness(self, session: SessionState) -> None:
         """A session on this device begins: until when it is asked for more proof, and because of whom."""
-        if session.user_id and session.device_id:
-            session.strict_by = self._strict_parts(self.client.get(self._strict_key(session.user_id, session.device_id)))
+        session.strict_by = self.strict_by(session.user_id, session.device_id)
         session.strict_until = max((until for until, _ in session.strict_by.values()), default=0.0)
+    
+    def strict_by(self, user_id: Optional[str], device_id: Optional[str]) -> Dict[str, Tuple[float, int]]:
+        """The earlier sessions whose strikes ask this user for more proof on this device: until when, and their `lift`."""
+        return self._strict_parts(self.client.get(self._strict_key(user_id, device_id))) if user_id and device_id else {}
     
     @staticmethod
     def _strict_parts(stored: Any) -> Dict[str, Tuple[float, int]]:
@@ -452,22 +467,21 @@ class SessionRepository:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
-    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> bool:
+    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> Optional[Callable[[], None]]:
         """
-        The user of this session passed a second proof. False: the session has ended.
+        The user of this session passed a second proof. Returns a function that takes it back, or None: the session has ended.
         
-        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
+        What was typed before is dropped. The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
         full, because not every action of the app takes it: it only answers for those that do (/v1).
         """
         session = self.get_session(session_id)
         if session is None:
-            return False
+            return None
         now = time.time() * 1000.0
         if kind:
             session.proofs[kind] = now
         if not full:
-            self.save(session_id, session)
-            return True
+            return self.save(session_id, session)
         session.proven_at = now
         session.mode, session.strikes, session.consecutive_allows = "NORMAL", 0.0, 0
         session.strict_until, session.strict_by = 0.0, {}
@@ -475,9 +489,8 @@ class SessionRepository:
         jumped = mouse.only_jumped
         if jumped:
             mouse.forget_jump()  # a jump that a proof answered must not ask for the next code too
-        self.save(session_id, session, mouse=mouse if jumped else None,
-                  also={self._strict_key(session.user_id or "", session.device_id or ""): None})
-        return True
+        return self.save(session_id, session, mouse=mouse if jumped else None,
+                         also={self._strict_key(session.user_id or "", session.device_id or ""): None, self._keyboard_key(session_id): None})
     
     def start_over(self, session_id: str, lift: int) -> bool:
         """
@@ -491,7 +504,7 @@ class SessionRepository:
         if session is None or lift <= session.lift:
             return False
         session.lift = lift
-        session.input_before_login = session.input_before_login or self.any_input(self.get_keyboard_state(session_id), self.get_mouse_state(session_id))
+        session.input_before_lift = session.input_before_lift or self.any_input(self.get_keyboard_state(session_id), self.get_mouse_state(session_id))
         session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
         session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
         session.proven_at, session.proofs = 0.0, {}

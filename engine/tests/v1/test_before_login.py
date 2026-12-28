@@ -65,8 +65,10 @@ def test_nothing_is_learned_or_noted_before_the_login(shop):
     assert shop.rows("user_behavior_models") == []
     assert list(state.repo.client.scan_iter(f"{shop.name}:LAST_PLACE:*")) == []
     visit.log_in()
-    assert visit.decision() == "allow"  # there was behaviour, so nothing is missing
-    assert shop.rows("user_behavior_models") == []  # but what was typed before isn't learned
+    assert visit.answer()["missing"] == ["no_behaviour"]  # nothing came since the login
+    visit.send(pointer=pointer_of(moves()))
+    assert visit.decision() == "allow"
+    assert shop.rows("user_behavior_models") == []  # what was typed before isn't learned
     visit.like_a_person(seed=2)
     assert visit.decision() == "allow"
     assert len(shop.rows("user_behavior_models")) == 2

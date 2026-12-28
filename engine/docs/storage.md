@@ -130,7 +130,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts | `persistence/audit_logger.py` |
 | `apps` | app | Its name and limits | `persistence/app_keys.py` |
 | `app_settings` | app and version | What each action needs: how strict, which proofs, what the app does without an answer | `persistence/app_keys.py` |
-| `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. **Nothing deletes it yet**: issue 5 of M2a has to, like records | `persistence/audit_logger.py` |
+| `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. **Nothing deletes it yet**: issue 5 of M2a has to, like records | `persistence/reports.py` |
 | `app_keys` | key | Its app and hash, when it was made and revoked, whether it is for tests | `persistence/app_keys.py` |
 
 ### A block, from start to end

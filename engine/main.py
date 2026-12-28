@@ -48,6 +48,7 @@ from persistence.session_repository import SessionEnded, SessionRepository, Sess
 from persistence.app_keys import AppKeys
 from persistence.apps import App, current_app, serving
 from persistence.audit_logger import AuditLogger, Block, RecordError
+from persistence.reports import Reports
 from persistence.database import get_database
 from persistence.model_store import DamagedModel
 from v1 import errors as v1
@@ -72,6 +73,7 @@ class AppState:
     orchestrator: SentinelOrchestrator
     repo: SessionRepository
     audit_logger: AuditLogger
+    reports: Reports
     keys: AppKeys
     places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppPlaces
     test_places: asyncio.Semaphore  # of all test keys together
@@ -95,6 +97,7 @@ async def lifespan(app: FastAPI):
     state.test_places = asyncio.Semaphore(TESTS_AT_ONCE)
     state.repo = SessionRepository()
     state.audit_logger = AuditLogger()
+    state.reports = Reports()
     state.orchestrator = SentinelOrchestrator(repo=state.repo, records=state.audit_logger)
     logger.info("Sentinel Orchestrator ready")
     
@@ -359,15 +362,14 @@ def refuse_if_blocked(session_id: str, user_id: str, session: SessionState) -> N
         state.repo.start_over(session_id, lifted[session_id])
 
 
-def prove(session_id: str, user_id: str, device_id: Optional[str], kind: Optional[str] = None, full: bool = True) -> None:
-    """What a second proof changes. Call it with the lock. One that isn't full, because not every action takes it, only answers for those that do."""
+def prove(session_id: str, user_id: str, device_id: Optional[str]) -> None:
+    """What a second proof changes. Call it with the lock. /v1 does the same together with the app's report (v1/desk.py)."""
     # In this order: what was typed before is gone before the device is known, so it is never learned as the owner's
     state.repo.drop_typing(session_id)
-    if full:
-        if device_id:
-            state.orchestrator.context_processor.repo.save_known_device(user_id, device_id)
-        state.orchestrator.model_store.replace_damaged(user_id)
-    if not state.repo.prove_session(session_id, kind, full):
+    if device_id:
+        state.orchestrator.context_processor.repo.save_known_device(user_id, device_id)
+    state.orchestrator.model_store.replace_damaged(user_id)
+    if not state.repo.prove_session(session_id):
         raise SESSION_ENDED
 
 

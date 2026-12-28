@@ -21,7 +21,7 @@ from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # 
 from tests.test_blocks import App, blocks, known, line, records
 from tests.test_part_down import HOW, PARTS, both, failing, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
 from tests.test_proof import learned, prove
-from tests.v1.helpers import ANNA, BOB, Visit
+from tests.v1.helpers import ANNA, BOB, Visit, pointer_of
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -142,6 +142,20 @@ def test_the_block_is_not_given_again_to_the_same_question(client, owner, lift):
     lift(event)
     assert session.decision(body) == "ALLOW"
     assert session.decision(body) == "ALLOW" and len(records(owner, user)) == 2  # the new answer is kept again
+
+
+def test_an_answer_from_before_the_lift_is_not_given_again(client, owner, lift):
+    """An ALLOW from before the block says as little about now as the BLOCK does. After it was judged anew, it is kept as always."""
+    user = new_id("owner")
+    known(user)
+    session = App(client, user).like_a_person()
+    allowed = session.question(eval_id=new_id("eval"))
+    assert session.decision(allowed) == "ALLOW"
+    assert session.decision(robot_mouse(session)) == "BLOCK"
+    lift(blocks(owner, user)[-1][4])
+    count = len(records(owner, user))
+    assert [session.decision(allowed) for _ in range(3)] == ["ALLOW"] * 3
+    assert len(records(owner, user)) == count + 1
 
 
 def test_what_was_typed_before_the_lift_is_never_learned(client, owner, lift):
@@ -362,8 +376,10 @@ def test_a_block_before_the_login_can_be_lifted(shop, lift):
     assert shop.post("/v1/decisions", question).json()["decision"] == "block"
     [(event,)] = shop.rows("blocks", "event_id")
     assert lift(event) == "lifted"
-    assert shop.post("/v1/decisions", question).json()["decision"] == "allow"
+    assert shop.post("/v1/decisions", question).json()["decision"] == "allow"  # /v1 keeps an answer for 5 minutes, but not this one
     visit.log_in()
+    assert visit.answer()["missing"] == ["no_behaviour"]  # as after every login: nothing came since
+    visit.send(pointer=pointer_of(moves()))
     assert visit.decision() == "allow"
 
 
@@ -373,8 +389,19 @@ def test_a_login_right_after_the_lift(shop, lift):
     visit = Visit(shop).like_a_robot()
     assert visit.decision("login", user=BOB) == "block"
     lift(shop.rows("blocks", "event_id")[0][0])
-    assert visit.log_in(BOB).decision(user=BOB) == "allow"
+    visit.log_in(BOB).send(pointer=pointer_of(moves()))
+    assert visit.decision(user=BOB) == "allow"
 
+
+def test_a_device_that_was_strict_for_a_login_is_free_after_the_lift(shop, lift):
+    """Before its login a session has no user, so the question looks up whose strikes count on this device."""
+    shop.known(ANNA)
+    robot = Visit(shop, ANNA).like_a_robot()
+    assert robot.decision() == "block"
+    login = Visit(shop).like_a_person()
+    assert login.decision("login") == "challenge"
+    lift(shop.rows("blocks", "event_id")[0][0])
+    assert login.decision("login") == "allow"
 
 def test_a_robot_right_after_the_lift_is_blocked_again_at_v1(shop, lift):
     shop.known(ANNA)

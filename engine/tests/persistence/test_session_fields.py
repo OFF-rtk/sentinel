@@ -8,11 +8,12 @@ from persistence.session_repository import KeyboardState, MouseState, SessionRep
 
 FORGOTTEN = {"mode", "strikes", "consecutive_allows", "challenge_entered_ts", "trust_score", "proven_at", "proofs", "keyboard_window_count", "missed_batches",
              "last_decision"}
-NOTED = {"lift", "last_strike_decay_ts", "input_before_login"}  # they get a new value that says what happened
+NOTED = {"lift", "last_strike_decay_ts", "input_before_lift"}  # they get a new value that says what happened
 KEPT = {
     "user_id", "device_id", "open", "logged_in", "started_ts",  # whose session it is
     "last_keyboard_batch_id", "last_mouse_batch_id", "last_batch",  # else an old batch could be sent again
-    "strict_until", "strict_by",  # other sessions on the device. Which of them were lifted is_strict() asks
+    "strict_until", "strict_by",  # other sessions on the device. Which of them were lifted is_strict() in session_repository.py asks
+    "input_before_login", "silent_since_login",  # whether anything came in this part of the session, and that isn't known any better after a lift
     "damaged_model", "typing_model_version",  # the user's model, not what happened here
     "learning_suspended_until", "last_clean_activity_ts",  # ends by itself after 30 seconds, and only holds learning back
     "last_activity_ts", "last_verified_ts", "last_risk", "last_eval_ts", "last_eval_id",  # when and what was asked last
@@ -21,7 +22,7 @@ KEPT = {
 
 def full_session():
     """Every field has a value that a new session doesn't have."""
-    special = {"proofs": {"code": 5.0}, "strict_by": {"other": (9e15, 3)}, "input_before_login": False, "logged_in": False, "mode": "CHALLENGE", "lift": 3}
+    special = {"proofs": {"code": 5.0}, "strict_by": {"other": (9e15, 3)}, "input_before_lift": False, "logged_in": False, "mode": "CHALLENGE", "lift": 3}
     by_type = {"str": "x", "float": 7.0, "int": 7, "bool": True}
     values = {f.name: special.get(f.name, by_type.get(str(f.type).removeprefix("Optional[").removesuffix("]"))) for f in fields(SessionState)}
     assert None not in values.values(), "give the new field a value here"
@@ -50,7 +51,7 @@ def test_every_field_of_a_session_is_forgotten_or_kept_at_a_lift(repo):
     [(after, more)] = repo.saved
     assert {n: getattr(after, n) for n in FORGOTTEN} == {n: getattr(new, n) for n in FORGOTTEN}
     assert {n: getattr(after, n) for n in KEPT} == {n: getattr(before, n) for n in KEPT}
-    assert (after.lift, after.input_before_login) == (4, True) and after.last_strike_decay_ts > before.last_strike_decay_ts
+    assert (after.lift, after.input_before_lift) == (4, True) and after.last_strike_decay_ts > before.last_strike_decay_ts
     assert more == {"also": {"KEYBOARD": None, "MOUSE": None}}
 
 
@@ -68,4 +69,4 @@ def test_only_a_full_proof_ends_that_the_device_is_strict(repo):
     assert set(weak.proofs) == {"code", "email"} and not more.get("also")
     repo.prove_session("s", "code", full=True)
     full, more = repo.saved[-1]
-    assert (full.strict_by, full.strict_until, more["also"]) == ({}, 0.0, {"STRICT": None})
+    assert (full.strict_by, full.strict_until, more["also"]) == ({}, 0.0, {"STRICT": None, "KEYBOARD": None})

@@ -29,12 +29,6 @@ BLOCK_LASTS = timedelta(hours=1)
 STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of the same user on the same device
 BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
 
-SELECT_REPORT = "SELECT encode(fingerprint, 'hex') AS found FROM engine.outcomes WHERE app = %(app)s AND report = %(report)s"
-INSERT_REPORT = """
-    INSERT INTO engine.outcomes (app, report, fingerprint, outcome, user_id, session_id, reference, action, proof, did)
-    VALUES (%(app)s, %(report)s, decode(%(fingerprint)s, 'hex'), %(outcome)s, %(user)s, %(session)s, %(reference)s, %(action)s, %(proof)s, %(did)s)
-    ON CONFLICT (app, report) DO NOTHING
-"""
 INSERT_LOG = """
     INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version)
     VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s)
@@ -145,7 +139,7 @@ class AuditLogger:
         any_user: before a login a session has no user, and a block in it stops it whatever name is tried next.
         
         Also the sessions, this one or others on the device, whose newest block a person lifted, each with that block's id. What they did
-        before the lift no longer counts: SessionRepository.start_over() and SessionState.is_strict().
+        before the lift no longer counts: SessionRepository.start_over() and is_strict().
         """
         now = self._now()
         rows = self._execute(SELECT_BLOCK, {
@@ -163,15 +157,6 @@ class AuditLogger:
         result.inside.reference = entry["event_id"]
         return bool(self._execute(INSERT_BLOCKED_TRY, {
             "settings_number": payload.rules.settings_number, "event_id": entry["event_id"], "payload": entry, "block_id": block.id, "now": now, "answered_before": now - BLOCKED_ANSWER_EVERY}))
-
-    def find_report(self, report: str) -> Optional[str]:
-        """The fingerprint of what the app sent before with this number (/v1/outcomes)."""
-        rows = self._execute(SELECT_REPORT, {"report": report})
-        return rows[0]["found"] if rows else None
-
-    def save_report(self, fingerprint: str, values: Dict[str, Any]) -> None:
-        """Keep what the app reported. The same one at the same moment is kept once."""
-        self._execute(INSERT_REPORT, {"fingerprint": fingerprint, **values})
 
     def _execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         if self.db is None:

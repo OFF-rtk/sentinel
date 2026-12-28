@@ -8,6 +8,19 @@ your own second proof) or **block**. This page is the whole contract. Every exam
 - **The version** is in the address. `/v1` may still change until an app that isn't ours uses it (D-084). [openapi.v1.json](openapi.v1.json) is its exact form, and a check fails when the engine differs from it.
 - [Errors and what to do](errors.md) · [Settings of an app](settings.md) · The older addresses: [engine/docs/api.md](../../engine/docs/api.md)
 
+## Before you start
+Whoever runs Sentinel, the admin, does this once on its server, from the top of the repo with the stack running:
+```bash
+docker compose run --rm migrate python /db/apps.py add shop                          # your app, and its real key. It is shown once
+docker compose run --rm migrate python /db/apps.py key shop --test                   # a key to try things out
+docker compose run --rm -T migrate python /db/apps.py settings shop < settings.json  # which actions you ask about
+```
+- **The address** is `http://127.0.0.1:8100` on that server itself, and nowhere else: Sentinel opens no port to the network. For an app on another computer the admin has to put a connection with TLS
+  in front of it, because the key travels in every request.
+- **The key** belongs in your server's secrets, never in the page or the code. A new one works within a second or two, a revoked one stops within 60 seconds.
+- **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11 ms; when a part of
+  Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps.
+
 ## Four addresses
 | | When | Answer |
 |---|---|---|
@@ -56,6 +69,8 @@ When your user is logged in already, add `"user"`: the session is theirs from th
 { "report": "r-1", "outcome": "proof_passed", "session": "{session}", "user": "u-1001", "proof": "code" }
 ```
 
+Asked again, it says allow. (Without asking again, the login stays an open case for the review.)
+
 **5. Now it is an allow. Log them in, and say so.** From here on the session belongs to this user, and to nobody else.
 ```json request POST /v1/outcomes
 { "report": "r-2", "outcome": "login_worked", "session": "{session}", "user": "u-1001" }
@@ -89,6 +104,7 @@ When your user is logged in already, add `"user"`: the session is theirs from th
 - **`reference`** names Sentinel's record of this answer. Keep it with your order.
 - **`user`: `null`** is for a login with a name that you don't know. It is judged like a new device, and the name itself is not sent. So your answer needs as long as for a real account.
 - **`last_batch`** is the number of the last behaviour you passed on. When Sentinel has less than that, or something in between never came, `missing` has `behaviour_incomplete`.
+- **After the login, go on sending behaviour.** What came before it counts for the login only: when nothing came since, `missing` has `no_behaviour` and the answer is a challenge, unless a proof of the last login covers it.
 - **`role`**: `customer`, `staff` or `admin`. Ordinary actions of a `customer` are not looked at by a person or the AI when nothing was noticed. So never call your staff a customer.
 - **`client`** is who sends this request now. When the device isn't the one of the session, there is no answer: somebody took the session along.
   `address` is the user's own. Behind a proxy, take it from where your proxy puts it; with the proxy's address Sentinel sees nobody travel.
@@ -106,7 +122,7 @@ When your user is logged in already, add `"user"`: the session is theirs from th
 
 | `missing` | |
 |---|---|
-| `no_behaviour` | Not one key or mouse event came: the script was blocked, or there is no page |
+| `no_behaviour` | Not one key or mouse event came, after a login: not one since then. The script was blocked, or there is no page |
 | `unreadable_typing` | There was typing, but too little of it could be measured |
 | `behaviour_incomplete` | Some of it never came, or not yet |
 | `sentinel_fault` | A part of Sentinel is away or damaged. It says nothing about the user |

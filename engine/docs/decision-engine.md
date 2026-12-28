@@ -43,6 +43,9 @@ and not being the first one of an account (D-066).
 **At `/v1` the app says which proof it was**, and its settings which ones each action takes. A proof answers only for the actions that take it. It does all of the above only when **every** action of the app takes it;
 otherwise it makes no device known, forgives no strike and teaches nothing, or somebody with the owner's mailbox could withdraw money after an email code (D-096).
 
+**At `/v1` only a full allow changes what counts later**: one with a full proof in the last 5 minutes, or with a risk under 0.40, and without a proof that only some actions take. One function says so, `Rules.every_action` in
+`core/rules.py`; the place, trust, the end of the mode CHALLENGE, learning, jumps and missing batches all ask it ([the table](../../docs/api/settings.md#what-a-small-action-changes-for-a-big-one-nothing-that-makes-it-milder)).
+
 ### Three levels, for `/v1`
 From which risk a proof is asked. Only this changes with a level: what is missing always asks for one, and what blocks always blocks (D-085, `core/rules.py`). `/evaluate` is always `normal`.
 
@@ -109,7 +112,7 @@ Ignoring the block is not enough: what led to it is still in the session, and th
 | Strikes, mode, trust, ALLOWs in a row, proofs | Whose session it is, on which device, and whether its login worked |
 | Typing and mouse from before the lift. The typing is never learned | Batch numbers, so an old batch can't be sent again. That some input had come, so `no_input` isn't asked |
 | This session's part in making the device strict, in Redis and in Postgres, also for sessions that began meanwhile | Blocks and strikes of other sessions on the device, each until it ends or is lifted |
-| The kept answer BLOCK: the same question is judged anew | All records, the block's row, the models, the known devices, other apps |
+| Every kept answer from before the lift, 60 seconds at `/evaluate` and 5 minutes at `/v1`: the same question is judged anew | All records, the block's row, the models, the known devices, other apps |
 
 - **A forbidden action stays forbidden**: asked again, it blocks again. A lift frees the session, not the action.
 - **A lift is no proof**: on a device that nobody has proven, the user is asked for a new one.

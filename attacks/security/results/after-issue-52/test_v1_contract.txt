@@ -11,11 +11,11 @@ test_which_accounts_exist (__main__.Contract.test_which_accounts_exist)
 The app asks for an unknown name too (user: null). Do the answers differ? ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 7.991s
+Ran 7 tests in 7.521s
 
 OK
     a robot before the login: {"first name": "block", "second name": "block", "a code": "blocked"}
-    test requests, and the slowest real question meanwhile in seconds: [1628, 0.05]
+    test requests, and the slowest real question meanwhile in seconds: [1738, 0.04]
     what a test key reaches: {"a real session": "no_session", "an old address": 403}
     one session, two users: {"code": 204, "login": "allow", "logged in": 204, "withdraw as the victim": "other_user", "log in as the victim too": "other_user", "control, withdraw as themselves": "allow"}
     after an email code: {"email": 204, "language": "allow", "withdraw": "challenge", "withdraw, next visit": "challenge"}

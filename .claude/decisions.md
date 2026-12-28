@@ -977,6 +977,8 @@ developer), **Open** (not decided).
   Nothing is learned before a login, and what was typed is dropped at it. *Rejected*: learning it afterwards (nobody can say who typed it); counting questions before a login for the user they name (anybody could use up the owner's limit).
 - **D-096, a proof opens only the actions that take it.** Only a proof that every action of the app takes makes the device known and ends strikes. *Why*: with `email` allowed for a small action, somebody with the mailbox would
   otherwise be the owner everywhere. *Cost*: one action in the settings that takes only `passkey` means a `code` makes no device known any more. *Rejected*: an order of proofs from weak to strong, which differs per app.
+  **The rule behind it**, after the first review of PR 53: an answer for a small action never makes the one for a big action milder. One function decides it, and one test compares both ways of asking for every kind of evidence.
+  *Cost*: an allow at a risk of 0.40 to 0.60 teaches nothing at `/v1`; at `/evaluate` it does. *Limit*: a device stays known when the settings later no longer take its proof, because the kind isn't kept with it.
 - **D-097, a test key serves no app.** Its code has no access to the storage: reading or writing without an app is an error. Its usual answer is a challenge, every answer says `"test": true`, and it works on `/v1` only.
   *Rejected*: a test app with its own rows, which would reach the auditor and the limits. *Known limit*: a wrong order, such as a repeated question, isn't noticed with a test key.
 - **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
@@ -989,6 +991,8 @@ developer), **Open** (not decided).
   ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
   (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
 - **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
+  the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
 - **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
 - **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
   (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
