@@ -8,7 +8,7 @@ HIGH_RISK = 0.7
 LOW_RISK = 0.5  # below it
 
 CLEARED = "A customer with a low risk, no signs, and nothing that a policy names."
-CLEARED_BY_CODE = ("A customer's login on a new device, with no other sign. After it, the device was proven with a code, in this session or in another of the same user, "
+CLEARED_BY_CODE = ("A customer's login on a new device, with no other sign. The device was proven with a code, in this session or in another of the same user, "
                    "and this session was allowed.")
 
 

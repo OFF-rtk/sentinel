@@ -324,7 +324,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
 - **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
 - **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. Issue 45 added a test for the last of the three.
-- **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `16df2bd`, `results/after-issue-45/`: 6 sessions of one user get blocked,
+- **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `35ea894`, `results/after-issue-45/`: 6 sessions of one user get blocked,
   then the one that matters. At the first look 5 are reviewed and 2 wait, the real one among them, and its session stays blocked. Its review came after 68 seconds, and all 7 were done: nothing is lost.
   Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
 
@@ -339,7 +339,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Files**: `test_priv09_what_the_ai_gets.py`
 - **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
   Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
-  After issue 45, which tells the model what each word means and why the engine blocked: the same, run on `16df2bd`, `results/after-issue-45/`. The block's reason, `robot_mouse`, is in it now.
+  After issue 45, which tells the model what each word means and why the engine blocked: the same, run on `35ea894`, `results/after-issue-45/`. The block's reason, `robot_mouse`, is in it now.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 

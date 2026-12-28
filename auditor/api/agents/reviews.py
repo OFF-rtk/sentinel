@@ -62,7 +62,7 @@ ADD_RESULT = """
 
 
 def new_device_proven(event_id: str) -> bool:
-    """Was the new device proven with a code after this record, and its session allowed? db/migrations/0011_new_device_proven.sql"""
+    """Was the session of this record asked for a code because of a new device, and allowed after that? db/migrations/0011_new_device_proven.sql"""
     return bool(execute(NEW_DEVICE_PROVEN, {"event_id": event_id})[0]["proven"])
 
 

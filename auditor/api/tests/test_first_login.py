@@ -87,10 +87,10 @@ def test_the_code_may_come_after_the_first_look(worker):
 
 
 def test_a_case_says_why_it_was_cleared(worker):
-    first = asked_for_a_code()
-    allowed()
+    first, then = asked_for_a_code(), allowed([TAPS])
     worker()
-    [(reason,)] = query("SELECT reason FROM auditor.reviews WHERE event_id = %s", (first,))
+    [(reason,), (same,)] = query("SELECT reason FROM auditor.reviews WHERE event_id IN (%s, %s)", (first, then))
+    assert reason == same and "after" not in reason.lower(), "one record is from before the code, the other from after it"
     assert "code" in reason
     assert "or in another" in reason, "the proof may come from another session of the same user (test_proof.py in the engine)"
     steps = query("SELECT agent_role, status, output->>'reason' FROM auditor.agent_traces WHERE event_id = %s ORDER BY id", (first,))
