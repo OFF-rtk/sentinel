@@ -76,11 +76,9 @@ function collect(): Collector {
 
   function onKey(event: KeyboardEvent): void {
     if (!event.isTrusted || event.repeat) return; // made by a script, or by holding the key
+    // Typing Sentinel's sentence teaches it nothing. But a key that went down before the box came still ends here
+    if (event.type === "keydown" && (event.composedPath()[0] as Element).closest?.("[data-sentinel-sentence]")) return;
     const name = event.code || "no code"; // stays in the page, only to find the press again when it ends
-    if (event.type === "keydown" && (event.composedPath()[0] as Element).closest?.("[data-sentinel-sentence]")) {
-      held.delete(name); // typing Sentinel's sentence teaches it nothing. But a key that went down before the box came still ends here
-      return;
-    }
     if (event.type === "keydown") {
       const kind = mayTellKind(event) ? kindOf(event.key) : undefined;
       const press = presses++;
