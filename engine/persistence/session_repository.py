@@ -413,15 +413,20 @@ class SessionRepository:
     
     # A report that may be kept in Postgres although its change was taken back here. Sent again, it has to bring the change
     
-    def note_taken_back(self, session_id: str, report: str) -> None:
+    def first_try(self, session_id: str, report: str) -> Optional[Dict[str, float]]:
+        """
+        When a report that was taken back came first, and the session's lift at that time. None: it wasn't taken back.
+        
+        So a proof that is sent again is as old as it is, and one from before a lift stays ended (D-086).
+        """
+        return self._read(name_of("TAKEN_BACK", session_id, report))
+    
+    def note_taken_back(self, session_id: str, report: str, first: Dict[str, float]) -> None:
         """Never raises: the reason for taking it back is what the app has to hear."""
         try:
-            self.client.setex(name_of("TAKEN_BACK", session_id, report), self.SESSION_TTL, "1")
+            self.client.setex(name_of("TAKEN_BACK", session_id, report), self.SESSION_TTL, json.dumps(first))
         except RedisError as e:
             logger.error(f"A report was taken back without a note: {e}")
-    
-    def was_taken_back(self, session_id: str, report: str) -> bool:
-        return bool(self.client.exists(name_of("TAKEN_BACK", session_id, report)))
     
     def forget_taken_back(self, session_id: str, report: str) -> None:
         self.client.delete(name_of("TAKEN_BACK", session_id, report))
@@ -485,22 +490,23 @@ class SessionRepository:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
-    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> Optional[Callable[[], None]]:
+    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True, at: Optional[float] = None) -> Optional[Callable[[], None]]:
         """
         The user of this session passed a second proof. Returns a function that takes it back, or None: the session has ended.
         
         What was typed before is dropped. The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
         full, because not every action of the app takes it: it only answers for those that do (/v1).
+        at: when it was passed, for one that is sent again. It never makes a newer proof older.
         """
         session = self.get_session(session_id)
         if session is None:
             return None
-        now = time.time() * 1000.0
+        at = time.time() * 1000.0 if at is None else at
         if kind:
-            session.proofs[kind] = now
+            session.proofs[kind] = max(at, session.proofs.get(kind, 0.0))
         if not full:
             return self.save(session_id, session)
-        session.proven_at = now
+        session.proven_at = max(at, session.proven_at)
         session.mode, session.strikes, session.consecutive_allows = "NORMAL", 0.0, 0
         session.strict_until, session.strict_by = 0.0, {}
         mouse = self.get_mouse_state(session_id)

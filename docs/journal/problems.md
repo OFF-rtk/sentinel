@@ -341,6 +341,15 @@ Entry format:
 - **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
 - **Lesson**: a plan on top of unfinished work is traced again when that work is done.
 
+## P-112: A proof that a lift had ended came back when its report was sent again
+- **Status**: Fixed in issue 54, before any merge (verified by `test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended` in `engine/tests/test_lifts.py` and `test_a_proof_sent_again_is_as_old_as_at_its_first_try` in `engine/tests/v1/test_full_allow.py`; 8 cases failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 53.
+- **What we saw**: a proof whose saving got no answer is taken back, and the app sends the report again (P-109). It then counted from the moment of the repeat, up to 30 minutes after the user typed the code. And after a block and a lift, the repeat made the old proof count, although
+  D-086 says that it stays ended.
+- **Cause**: the note about a report that was taken back said only that there was one, not from when.
+- **Fix**: the note holds the time of the first try and the session's lift at that time.
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together.
+
 ## P-111: The case page asked again and again without a pause, in its tests
 - **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
 - **Found**: 2026-12-28, by the agent of issue 54, when the page's old tests stopped answering after its own change.

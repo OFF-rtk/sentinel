@@ -22,7 +22,7 @@ from tests.test_blocks import App, blocks, known, line, records
 from tests.test_part_down import HOW, PARTS, both, failing, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
 from tests.test_proof import learned, prove
 from tests.v1.helpers import ANNA, BOB, Visit, pointer_of
-from tests.v1.test_full_allow import WEAK, only_downs
+from tests.v1.test_full_allow import WEAK, lose_answers, only_downs
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -428,3 +428,46 @@ def test_typing_that_could_not_be_read_is_forgotten_too(shop, lift, has_a_user):
     lift(shop.rows("blocks", "event_id")[0][0])
     answer = visit.answer("login")
     assert (answer["decision"], answer["missing"]) == ("allow", [])
+
+
+def lost_then_blocked_then_lifted(shop, lift, monkeypatch, visit, kept, **report):
+    body = {"report": "r-1", "session": visit.id, "user": ANNA, **report}
+    with monkeypatch.context() as broken:
+        lose_answers(broken, kept)
+        assert shop.post("/v1/outcomes", body).status_code == 503
+    assert visit.like_a_robot().decision("withdraw" if visit.user else "login") == "block"
+    assert shop.post("/v1/outcomes", body).status_code == 409
+    assert visit.state()["proofs"] == {}
+    lift(shop.rows("blocks", "event_id")[0][0])
+    return body
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["Postgres has it", "Postgres never had it"])
+@pytest.mark.parametrize("proof", ["code", "email"])
+def test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended(shop, lift, monkeypatch, proof, kept):
+    """The engine took the proof back because Postgres gave no answer. Sent again after the lift, it is still the old one (D-086)."""
+    shop.use(WEAK)
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = lost_then_blocked_then_lifted(shop, lift, monkeypatch, visit, kept, outcome="proof_passed", proof=proof)
+    for _ in range(2):
+        assert shop.post("/v1/outcomes", body).status_code == 204
+        assert (visit.state()["proven_at"], visit.state()["proofs"]) == (0.0, {})
+    assert len(shop.rows("outcomes")) == 2  # the login and this one: what happened stays in the record
+    if not kept:
+        assert visit.send(pointer=pointer_of(moves())).status_code == 204
+        assert visit.decision() == "challenge"
+    visit.prove(proof=proof)  # a new one counts
+    assert list(visit.state()["proofs"]) == [proof]
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["Postgres has it", "Postgres never had it"])
+def test_a_login_from_before_the_lift_that_is_sent_again_is_still_a_login(shop, lift, monkeypatch, kept):
+    """A lift ends proofs, not logins. The login proves nothing: the unknown device is asked for a code."""
+    visit = Visit(shop, device="new phone")
+    body = lost_then_blocked_then_lifted(shop, lift, monkeypatch, visit, kept, outcome="login_worked")
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    after = visit.state()
+    assert (after["user_id"], after["logged_in"], after["proven_at"], after["proofs"]) == (ANNA, True, 0.0, {})
+    visit.user = ANNA
+    assert visit.send(pointer=pointer_of(moves())).status_code == 204
+    assert visit.decision() == "challenge"
