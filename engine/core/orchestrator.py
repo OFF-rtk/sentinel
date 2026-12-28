@@ -674,7 +674,7 @@ class SentinelOrchestrator:
     @staticmethod
     def new_sentence(asked: str, now: float) -> Dict[str, Any]:
         """The only one of its session that can be typed now: an earlier one no longer counts. It keeps its number, never what was typed."""
-        return {"number": pick(), "asked": asked, "shown_at": now, "tries": 0, "passed": False}
+        return {"number": pick(), "asked": asked, "shown_at": now, "tries": 0, "attempt": None, "passed": False}
     
     @staticmethod
     def _use_sentence(session: SessionState, asked: Optional[str]) -> bool:

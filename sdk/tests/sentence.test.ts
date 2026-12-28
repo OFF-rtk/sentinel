@@ -3,7 +3,7 @@ import type { Browser, Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BROWSERS, open } from "./browsers.js";
 import { SETTINGS, Shop, Visitor } from "./shop.js";
-import { StandIn, decision, json, refuse, silence } from "./standin.js";
+import { StandIn, decision, json, later, refuse, silence } from "./standin.js";
 
 const SENTENCE = "a small boat waits";
 const TYPED = [...SENTENCE].map((character, i) => ({ character, at: 1000 + i * 100 }));
@@ -48,8 +48,8 @@ describe("the app's server", () => {
     await challenge();
     const reply = await type({ typed: TYPED.map((t) => ({ ...t, more: "x" })), user: "somebody else", session: "ses_x" });
     expect([reply.status, await reply.json()]).toEqual([200, { passed: true, tries_left: 4 }]);
-    expect(sentinel.got.at(-1)).toMatchObject({ address: "/v1/sessions/ses_1/sentence", body: { user: "u-1", typed: TYPED } });
-    expect(Object.keys(sentinel.got.at(-1)!.body).sort()).toEqual(["typed", "user"]);
+    expect(sentinel.got.at(-1)).toMatchObject({ address: "/v1/sessions/ses_1/sentence", body: { user: "u-1", typed: TYPED, attempt: expect.stringMatching(/^[\w-]{36}$/) } });
+    expect(Object.keys(sentinel.got.at(-1)!.body).sort()).toEqual(["attempt", "typed", "user"]);
   });
 
   it("a refusal: no try is left, and the page doesn't learn why", async () => {
@@ -68,6 +68,47 @@ describe("the app's server", () => {
     expect((await type()).status).toBe(503);
     expect(performance.now() - from).toBeLessThan(1000);
   });
+
+  it("an answer that got lost: the same try once more, with the same number", async () => {
+    await challenge();
+    sentinel.replies.sentence = [silence, json(200, { passed: false, tries_left: 4 })];
+    expect(await (await type()).json()).toEqual({ passed: false, tries_left: 4 });
+    const tries = sentinel.to("sentence").map((b) => b.attempt);
+    expect(tries).toHaveLength(2);
+    expect(new Set(tries).size).toBe(1);
+    sentinel.replies.sentence = json(200, { passed: false, tries_left: 3 });
+    await type();
+    expect(sentinel.to("sentence").at(-1).attempt).not.toBe(tries[0]);
+  });
+
+  it("a block that it hears of here counts, also when Sentinel is away right after", async () => {
+    await challenge();
+    sentinel.replies.sentence = refuse(409, "blocked");
+    await type();
+    sentinel.replies.decisions = silence;
+    expect((await visitor.ask({ action: "change language" })).do).toBe("stop");
+  });
+
+  it("time behind the visitor's own tries is no outage", async () => {
+    await challenge();
+    sentinel.replies.sentence = later(195, json(200, { passed: false, tries_left: 4 }));
+    const sent = Array.from({ length: 5 }, () => type());
+    await new Promise((done) => setTimeout(done, 50));
+    expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
+    await Promise.all(sent);
+  });
+
+  it("tries have the same share as batches, and give it back however they end", async () => {
+    await challenge();
+    const visitors = Array.from({ length: 6 }, () => new Visitor(shop)); // of one address: each visit alone has room for five
+    for (const one of visitors) await one.ask({ action: "change language" });
+    sentinel.replies.sentence = silence;
+    const send = (one: Visitor) => one.request("/sentinel/sentence", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ typed: TYPED }) });
+    const all = await Promise.all(visitors.flatMap((one) => Array.from({ length: 5 }, () => send(one))));
+    expect(all.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(15);
+    sentinel.replies.sentence = json(200, { passed: true, tries_left: 4 });
+    for (let i = 0; i < 20; i++) expect((await type()).status).toBe(200);
+  }, 20_000);
 
   it("an answer that can't be read is never a yes", async () => {
     await challenge();

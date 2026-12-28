@@ -1083,5 +1083,6 @@ developer), **Open** (not decided).
 - **D-108, it changes nothing but its one answer.** An allow for a sentence is never a "full allow" (P-108), the auditor's database function doesn't take it for a proof of a device, and keys typed in the box aren't sent as behaviour. A block ends an open sentence and a typed one.
   *Rejected*: counting it as a weak proof like the email code, which counts for every question that takes it for 5 minutes.
 - **D-109, the way.** The sentence comes with the challenge; `POST /v1/sessions/{session}/sentence` compares what was typed, and the next question with the same action and details uses it by itself. The session keeps the sentence's number, never its text or what was typed.
+  Each try has the app's own number (`attempt`), so one that is sent again counts once. Tries share the limits of behaviour, because both come from pages; a flood of them must not refuse the reports of proofs.
   *Rejected*: the plan's `GET` and `POST /v1/challenges/{id}` (one more name to keep, protect and delete, when a session has only one open sentence); the comparison in the page (whoever controls the page would say yes).
 - *Changes if* people fail at it in M3 or the payouts app (the limits), or the developer wants it at the login: then the design's old sentence comes back, and D-107 is superseded.

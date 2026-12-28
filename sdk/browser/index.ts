@@ -248,7 +248,7 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
       const body = JSON.stringify({ typed: now.slice(0, 200).map((c, i) => ({ character: typed[i]?.one && c === right[i] ? c : null, at: typed[i]?.at ?? 0 })) });
       let answer: { passed?: unknown; tries_left?: unknown } | undefined;
       try {
-        const reply = await fetch(SENTENCE_ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin" });
+        const reply = await fetch(SENTENCE_ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin", signal: AbortSignal.timeout(ONE_TRY) });
         if (reply.ok) answer = await reply.json();
       } catch { /* said below */ }
       send.disabled = false;

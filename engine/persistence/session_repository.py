@@ -569,7 +569,7 @@ class SessionRepository:
         session.input_before_lift = session.input_before_lift or self.any_input(self.get_keyboard_state(session_id), self.get_mouse_state(session_id))
         session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
         session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
-        session.proven_at, session.proofs = 0.0, {}
+        session.proven_at, session.proofs, session.sentence = 0.0, {}, None
         session.keyboard_window_count, session.missed_batches, session.last_decision, session.was_blocked = 0, 0, None, False
         self.save(session_id, session, also={self._keyboard_key(session_id): None, self._mouse_key(session_id): None})
         return True

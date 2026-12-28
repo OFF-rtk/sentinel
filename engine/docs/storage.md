@@ -20,7 +20,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
-| `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision; from `/v1` also when each kind of proof was passed, a hash of the last batch, and the open sentence: its number, a hash of what was asked, when it was shown, the tries and whether it was right. Never what was typed. A session without a user can only be used at `/v1`, for a login |
+| `SESSION:{session_id}` | Engine | 30 min after the last use | Its user and device, mode, strikes, trust score, last batch numbers, last decision; from `/v1` also when each kind of proof was passed, a hash of the last batch, and the open sentence: its number, a hash of what was asked, when it was shown, the tries, the number of the last try and whether it was right. Never what was typed. A session without a user can only be used at `/v1`, for a login |
 | `KEYBOARD_STATE:{session_id}` | Engine | 30 min | Typing windows, and what the next one needs: the times of the last 60 key presses, and a mark for each key that is not up yet. Never which key it was (D-063). Only the session's own app and user can send the key up that fits a mark |
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |

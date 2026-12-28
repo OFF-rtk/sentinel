@@ -7,6 +7,7 @@ big action gets milder (P-108). What was typed is compared and forgotten.
 
 import json
 import logging
+import uuid
 
 import psycopg
 import pytest
@@ -35,8 +36,8 @@ def keys_for(text, pace=120.0, start=5_000.0):
     return [{"character": c, "at": start + n * pace} for n, c in enumerate(text)]
 
 
-def submit(visit, typed, user=ANNA, **more):
-    return visit.shop.post(f"/v1/sessions/{visit.id}/sentence", {"user": user, "typed": typed}, **more)
+def submit(visit, typed, user=ANNA, attempt=None, **more):
+    return visit.shop.post(f"/v1/sessions/{visit.id}/sentence", {"attempt": attempt or str(uuid.uuid4()), "user": user, "typed": typed}, **more)
 
 
 def shown_long_ago(visit, seconds=30):
@@ -132,6 +133,62 @@ def test_the_same_request_again_gets_the_same_answer(shop):
     assert visit.decision("language") == "allow"
 
 
+def test_a_try_whose_answer_got_lost_counts_once(shop):
+    """The app's server sends the same try again. Two at the same moment are one, too."""
+    from concurrent.futures import ThreadPoolExecutor
+    visit, sentence = challenged(shop)
+    with ThreadPoolExecutor(4) as many:
+        same = list(many.map(lambda _: submit(visit, keys_for("no"), attempt="a").json(), range(4)))
+    assert same == [{"passed": False, "tries_left": TRIES - 1}] * 4
+    for n in range(TRIES - 1):
+        last = submit(visit, keys_for("no"), attempt=f"b{n}").json()
+    assert last == {"passed": False, "tries_left": 0} == submit(visit, keys_for("no"), attempt=f"b{TRIES - 2}").json()
+    assert word(submit(visit, keys_for(sentence), attempt="c")) == (404, "no_sentence")
+
+
+def test_a_try_that_could_not_be_kept_did_not_happen(shop, monkeypatch):
+    from redis.exceptions import ConnectionError as Away
+    visit, sentence = challenged(shop)
+    before = visit.state()
+
+    def away(*_, **__):
+        raise Away("gone")
+    with monkeypatch.context() as broken:
+        broken.setattr(type(state.repo), "save", away)
+        assert submit(visit, keys_for(sentence), attempt="a").status_code == 503
+    assert visit.state() == before and visit.decision("withdraw") == "challenge"
+    assert submit(visit, keys_for(sentence), attempt="a").json() == {"passed": True, "tries_left": TRIES - 1}
+
+
+def test_tries_never_use_up_the_apps_reports(shop, monkeypatch):
+    """Everybody with a page can send tries. If they counted as reports, a flood of them would stop the codes of all others."""
+    visit, sentence = challenged(shop)
+    with monkeypatch.context() as full:
+        full.setattr(state.repo, "STREAM_RATE_LIMIT", 0)  # a session has only so many a second, like batches
+        assert word(submit(visit, keys_for("no"))) == (429, "too_many")
+    assert visit.state()["sentence"]["tries"] == 0
+    passes(visit, sentence)
+    assert not list(state.repo.client.scan_iter(f"{shop.name}:APP_REPORT_RATE*"))
+
+
+@pytest.mark.parametrize("typed_before", [False, True])
+def test_a_sentence_from_before_a_lift_does_not_count(shop, typed_before):
+    """Also when Redis was away while the block was written, so that the session still holds the sentence. And the lift isn't undone by it."""
+    visit, sentence = challenged(shop)
+    if typed_before:
+        passes(visit, sentence)
+    open_one = visit.state()["sentence"]
+    visit.like_a_robot()
+    assert visit.decision("language") == "block"
+    key = f"{shop.name}:SESSION:{visit.id}"
+    state.repo.client.set(key, json.dumps({**visit.state(), "sentence": open_one}), keepttl=True)
+    shop.owner.execute("UPDATE engine.blocks SET lifted_at = now() WHERE app = %s", (shop.name,))
+    assert word(submit(visit, keys_for(sentence))) == (404, "no_sentence")
+    after = visit.state()
+    assert after["lift"] > 0 and after["sentence"] is None and after["mode"] == "NORMAL" and after["strikes"] == 0
+    assert visit.decision("language") == "challenge"
+
+
 def test_the_same_question_again_shows_the_same_sentence(shop):
     visit = Visit(shop, ANNA).like_a_person()
     question = visit.question("language")
@@ -181,7 +238,7 @@ def test_it_is_for_one_session_and_one_user(shop):
     assert word(submit(visit, keys_for(sentence), user=BOB)) == (403, "other_user")
     assert other.decision("language") == "challenge"
     stranger = Shop(shop.http, shop.owner, WITH_IT)
-    assert word(stranger.post(f"/v1/sessions/{visit.id}/sentence", {"user": ANNA, "typed": keys_for(sentence)})) == (404, "no_session")
+    assert word(stranger.post(f"/v1/sessions/{visit.id}/sentence", {"attempt": "1", "user": ANNA, "typed": keys_for(sentence)})) == (404, "no_session")
 
 
 def test_two_questions_at_once_use_it_once(shop):
@@ -385,9 +442,9 @@ def test_a_test_key_gets_a_sentence_too(shop):
     assert (answer["decision"], answer["sentence"]) == ("challenge", SENTENCES[0])
     path = "/v1/sessions/ses_test_x/sentence"
     for text, passed in ((SENTENCES[0], True), (SENTENCES[0][:-1], False)):
-        reply = shop.post(path, {"user": ANNA, "typed": keys_for(text)}, key=shop.test_key)
+        reply = shop.post(path, {"attempt": "1", "user": ANNA, "typed": keys_for(text)}, key=shop.test_key)
         assert (reply.status_code, reply.json()) == (200, {"passed": passed, "tries_left": TRIES - 1})
-    assert word(shop.post("/v1/sessions/ses_real/sentence", {"user": ANNA, "typed": []}, key=shop.test_key)) == (404, "no_session")
+    assert word(shop.post("/v1/sessions/ses_real/sentence", {"attempt": "1", "user": ANNA, "typed": []}, key=shop.test_key)) == (404, "no_session")
     question["action"] = "withdraw"
     assert shop.post("/v1/decisions", question, key=shop.test_key).json()["sentence"] is None
 

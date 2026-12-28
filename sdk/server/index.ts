@@ -233,24 +233,35 @@ export class Sentinel {
     const { batch, keys, pointer } = (body ?? {}) as { batch?: unknown; keys?: unknown; pointer?: unknown };
     if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > MOST_KEYS || pointer.length > MOST_POINTS) return 400;
     const browser = await this.browser(req, res);
-    const home = homeOf(this.addressOf(req)), before = this.underWay.get(home) ?? 0, cost = COST + keys.length + pointer.length;
-    if (before + cost > UNDER_WAY) return 429; // the page sends it again, here and below
-    if (this.allUnderWay + cost > ALL_UNDER_WAY) {
-      this.problem("the whole app has too much behaviour under way, so some of it waits and more users are asked for a proof. A flood, or has your app grown?");
-      return 429;
-    }
-    if (this.queue.length(browser.visit) >= MOST_WAITING || (browser.isNew && !this.mayStart(home))) return 429;
-    this.underWay.set(home, before + cost);
-    this.allUnderWay += cost;
+    const cost = COST + keys.length + pointer.length;
+    if (!this.hasRoom(req, browser, cost) || (browser.isNew && !this.mayStart(homeOf(this.addressOf(req))))) return 429; // the page sends it again
     const number = typeof batch === "string" && PAGES_NUMBER.test(batch) ? batch : undefined; // from the page: it counts in this visit only, and goes nowhere
-    return this.queue.run(browser.visit, async () => {
+    return this.withRoom(req, browser, cost, async () => {
       const visit = await this.load(browser);
       if (number && visit.taken?.includes(number)) return 204; // only our answer got lost
       const status = await this.passOn(browser, visit, { keys, pointer });
       if (number && status === 204) visit.taken = [...(visit.taken ?? []), number].slice(-KEPT_NUMBERS);
       await this.save(browser, visit);
       return status;
-    }).finally(() => {
+    });
+  }
+
+  /** What pages send, behaviour and sentences, has a share for each address and one for the whole app: more would slow down everybody's questions. */
+  private hasRoom(req: IncomingMessage, browser: Browser, cost: number): boolean {
+    if ((this.underWay.get(homeOf(this.addressOf(req))) ?? 0) + cost > UNDER_WAY) return false;
+    if (this.allUnderWay + cost > ALL_UNDER_WAY) {
+      this.problem("the whole app has too much behaviour under way, so some of it waits and more users are asked for a proof. A flood, or has your app grown?");
+      return false;
+    }
+    return this.queue.length(browser.visit) < MOST_WAITING;
+  }
+
+  /** Right after hasRoom(), without waiting in between. The room is given back however the work ends. */
+  private withRoom<T>(req: IncomingMessage, browser: Browser, cost: number, work: () => Promise<T>): Promise<T> {
+    const home = homeOf(this.addressOf(req));
+    this.underWay.set(home, (this.underWay.get(home) ?? 0) + cost);
+    this.allUnderWay += cost;
+    return this.queue.run(browser.visit, work).finally(() => {
       const left = this.underWay.get(home)! - cost;
       this.allUnderWay -= cost;
       if (left > 0) this.underWay.set(home, left); else this.underWay.delete(home);
@@ -264,13 +275,19 @@ export class Sentinel {
     const typed = (body as { typed?: unknown } | null)?.typed;
     if (!Array.isArray(typed) || typed.length > 200 || !typed.every(isTyped)) return 400;
     const browser = await this.browser(req, res);
-    if (this.queue.length(browser.visit) >= MOST_WAITING) return 429;
-    return this.queue.run(browser.visit, async () => {
-      const { session, user } = await this.load(browser);
+    const cost = COST + typed.length;
+    if (!this.hasRoom(req, browser, cost)) return 429;
+    return this.withRoom(req, browser, cost, async () => {
+      const visit = await this.load(browser);
+      const { session, user } = visit;
       if (!session || user === null) return { passed: false, tries_left: 0 };
-      const result = await this.twice(`sessions/${session}/sentence`, { user, typed: typed.map(({ character, at }) => ({ character, at })) }, performance.now() + WHOLE);
+      const result = await this.twice(`sessions/${session}/sentence`, { attempt: randomUUID(), user, typed: typed.map(({ character, at }) => ({ character, at })) }, performance.now() + WHOLE);
       if (result.kind === "refused" && result.word === "too_many") return 503;
       if (result.kind === "refused") {
+        if (BLOCKED.includes(result.word) && !isBlocked(visit)) { // the next question knows it, also when Sentinel is away then
+          visit.blockedUntil = Date.now() + BLOCK_LASTS;
+          await this.save(browser, visit);
+        }
         if (result.word !== "no_sentence") this.problem(`a typed sentence was refused: ${result.word}`);
         return { passed: false, tries_left: 0 };
       }

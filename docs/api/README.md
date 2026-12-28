@@ -163,10 +163,12 @@ For an action that harms nobody, [your settings can allow](settings.md#a-typed-s
 Your page sends what was typed to your server, which passes it on. `character` only where it is the one that the sentence has there; for any other one send `null`, because somebody may type a secret into the wrong field. `at` is when it was typed.
 ```text
 POST /v1/sessions/{session}/sentence
-{ "user": "u-1001", "typed": [ { "character": "t", "at": 1767000000100.5 }, { "character": null, "at": 1767000000290.0 } ] }
+{ "attempt": "7c1f", "user": "u-1001", "typed": [ { "character": "t", "at": 1767000000100.5 }, { "character": null, "at": 1767000000290.0 } ] }
 
 { "passed": false, "tries_left": 4 }
 ```
+- `attempt` is your own number of this try. After no answer, send the same again: it counts once.
+- It shares its limit with behaviour: [too many](errors.md) at once get a 429.
 - `passed`: ask again, with a new `question` and the same `details`. A time in the details would make it another question, so leave it out.
 - It has to be the whole sentence, typed one character after the other: at least 0.04 seconds each, also by Sentinel's own clock. So pasted text isn't enough. That limit is chosen, not measured.
 - Each challenge shows a new sentence, and only the last one of a session counts. After 5 wrong tries it is over.
@@ -190,6 +192,6 @@ A test key gives the answer you ask for, so that you can build all three screens
 | A batch | 1,000 keys, 5,000 pointer events, 1 MB |
 | A session | 20 batches and 10 questions a second. It ends 30 minutes after its last use |
 | A user | 60 batches and 30 questions a second, 20 sessions |
-| An app | 300 batches, 50 questions, 50 reports and typed sentences together (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
+| An app | 300 batches and tries at a sentence together, 50 questions, 50 reports (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
 | A typed sentence | 200 characters |
 | Texts | 256 characters, `browser` 2,048, `question` and `report` 100. No control characters |

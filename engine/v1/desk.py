@@ -139,21 +139,27 @@ class Desk(Checks):
     def type_sentence(self, session_id: str, given: TypedSentence) -> SentenceResult:
         """Compares what was typed with the session's open sentence, and forgets it. Only right or wrong is kept."""
         repo = main.state.repo
-        if not repo.app_may_report():
+        # Limited like the batches of a page, not like reports: a flood of tries must not stop the proofs of others
+        if not repo.app_may_send_behaviour():
+            raise Refusal("too_many")
+        main.check_owner(session_id, given.user, before_login=True)
+        if not repo.check_stream_rate_limit(session_id, given.user):
             raise Refusal("too_many")
         with repo.locked(session_id):
-            session = main.check_owner(session_id, given.user, before_login=True)
-            main.refuse_if_blocked(session_id, given.user, session)
+            main.refuse_if_blocked(session_id, given.user, main.check_owner(session_id, given.user, before_login=True))
+            session = repo.get_session(session_id)  # read again: a lift may have changed it just now, and saving the older one would undo that
+            if session is None:
+                raise main.SESSION_ENDED
             sentence, now = session.sentence, time.time() * 1000.0
             if sentence is None or now - sentence["shown_at"] >= COUNTS_FOR * 1000.0:
                 raise Refusal("no_sentence")
-            if not sentence["passed"]:  # else the answer to a right one got lost, and this is the same request again
+            if not sentence["passed"] and sentence["attempt"] != given.attempt:  # else its answer got lost, and this is the same try again
                 if sentence["tries"] >= TRIES:
                     raise Refusal("no_sentence")
                 text = SENTENCES[sentence["number"]]
-                sentence["passed"] = (was_typed(text, [(typed.character, typed.at) for typed in given.typed])
-                                      and now - sentence["shown_at"] >= shortest(text))  # by our own clock: the page's times can be invented
-                sentence["tries"] += 1
+                right = (was_typed(text, [(typed.character, typed.at) for typed in given.typed])
+                         and now - sentence["shown_at"] >= shortest(text))  # by our own clock: the page's times can be invented
+                sentence.update(tries=sentence["tries"] + 1, attempt=given.attempt, passed=right)
                 repo.save(session_id, session)
             return SentenceResult(passed=sentence["passed"], tries_left=TRIES - sentence["tries"])
 

@@ -184,6 +184,7 @@ class Typed(Form):
 
 
 class TypedSentence(Form):
+    attempt: Number = Field(..., description="Your own number of this try. Sent again after no answer, it is the same try")
     user: User
     typed: List[Typed] = Field(..., max_length=200)
 

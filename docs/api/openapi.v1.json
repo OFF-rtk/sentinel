@@ -1359,6 +1359,13 @@
       },
       "TypedSentence": {
         "properties": {
+          "attempt": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Attempt",
+            "description": "Your own number of this try. Sent again after no answer, it is the same try"
+          },
           "user": {
             "type": "string",
             "maxLength": 256,
@@ -1377,6 +1384,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "attempt",
           "user",
           "typed"
         ],

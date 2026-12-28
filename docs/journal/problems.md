@@ -329,6 +329,14 @@ Entry format:
 
 ## Fixed
 
+## P-121: Second tries and lifts: five gaps in the typed sentence
+- **Status**: Fixed in issue 57, before the PR was ready. Verified by tests for the first four: `test_a_try_whose_answer_got_lost_counts_once`, `test_a_sentence_from_before_a_lift_does_not_count`, `test_tries_never_use_up_the_apps_reports` and "a block that it hears of here counts" in `sdk/tests/sentence.test.ts`. The fifth has no test of its own.
+- **Found**: 2026-12-29, by the agent, going through what the reviews of PR 63 and 64 kept finding: a second try, a repeat at the same moment, and each way out after an error.
+- **What was wrong**: (1) a wrong try whose answer got lost was sent again and counted twice. (2) The try was saved into the session as it was read before a lift, which would have undone the lift; only possible when Redis was away while the block was written.
+  (3) The app's server heard "blocked" and forgot it, so with Sentinel away right after, the rule `go_on` counted. (4) Tries counted against the app's reports, so a flood of them could have refused the codes of other users. (5) The box waited for its answer without an end.
+- **Fix**: each try has a number of its own (`attempt`); the session is read again after the lift; the block is noted; tries share the limits of behaviour, in the engine and in the app's server; the box gives up after 10 seconds and says so.
+- **Lesson**: what a review finds in one address is a list of questions for the next one.
+
 ## P-120: No test noticed that a typed sentence cleared "batches are missing"
 - **Status**: Fixed in issue 57, before the first push (verified by `test_a_quiet_session_changes_as_little` in `engine/tests/v1/test_sentence.py`: 2 of its 3 cases fail without the rule).
 - **Found**: 2026-12-28, by the agent, breaking its own guards one at a time. Without the rule that an allow for a sentence is never a full one, the 16 tests chosen for it still passed, with 13 kinds of evidence among them.
