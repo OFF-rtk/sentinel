@@ -84,9 +84,11 @@ developer), **Open** (not decided).
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-094 to D-098 | The contract for apps, as built | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
 | D-107 to D-109 | The typed sentence: only for what the app marks and never the login, no proof of anything later, compared and forgotten | Proposed |
+| D-112 | After an outage, others wait up to 0.25 seconds for the one request that tries | Proposed |
 | D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 | D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
@@ -1089,6 +1091,16 @@ developer), **Open** (not decided).
   Each try has the app's own number (`attempt`), so one that is sent again counts once. Tries share the limits of behaviour, because both come from pages; a flood of them must not refuse the reports of proofs.
   *Rejected*: the plan's `GET` and `POST /v1/challenges/{id}` (one more name to keep, protect and delete, when a session has only one open sentence); the comparison in the page (whoever controls the page would say yes).
 - *Changes if* people fail at it in M3 or the payouts app (the limits), or the developer wants it at the login: then the design's old sentence comes back, and D-107 is superseded.
+
+## D-112: After an outage, others wait a moment for the one who tries
+- **Proposed**: agent, 2026-12-28, issue 62. **Status**: Proposed; accepted by merging its PR. Completes D-068 (time limits).
+- **After a failure still only one request tries.** Whoever comes during that try now waits for its result, in the first 0.25 seconds of the try. If it works, all go on. If it fails or takes longer, they are refused as before. It counts from the start of the try and not
+  for each request, so while a part hangs nobody queues up: at most a quarter of a second in about every 3 seconds for Postgres, and in about every 2 for Redis, which gives up after 1 second.
+- *Why*: when the part is back the try takes about 10 milliseconds, and everybody else was refused for that. The reading of the app keys was one such case, but 10 users at once are another: 9 of them got a 503 (P-123).
+- **0.25 seconds** is about 5 times the slowest new connection we measured (0.053). *Assumption*: a hosted Postgres far away may need longer. Then the others are refused as before, and the number is one line in `engine/persistence/pause.py`.
+- The same holds for Redis, which uses the same class.
+- *Rejected*: a pause of its own for the reading of the keys, or no reading of them during a pause (users who ask at the same moment would still be refused); letting everybody try (a crowd would use up all threads while Postgres hangs, P-017);
+  a shorter pause than 1 second (fewer refusals, the same cause); trying again in the app (every app would have to).
 
 ## D-115 to D-117: The admin's screens for apps, keys and settings, as built
 - **Proposed**: agent, 2026-12-28, issue 58. **Status**: Proposed. That the screens are built in M2a is the developer's word (D-083, 2026-12-28). How a change travels carries out D-085, which is open.

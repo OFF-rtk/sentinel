@@ -329,6 +329,58 @@ Entry format:
 
 ## Fixed
 
+## P-137: A second invitation in the same tab saved the password for the first person
+- **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 71, in Firefox and Chromium.
+- **What happened**: with the link of person A open, the reviewer pasted the link of person B into the same tab. The address was B's, the page stayed A's, and the password was saved for A.
+- **Cause**: the secret stands after the `#`, so that no server sees it (D-125). A browser doesn't load a page again when only that part changes, and ours read it once.
+- **Fix**: the page listens for the change and starts a new form for each link.
+- **Lesson**: what an address holds after the `#` can change while the page stays. A page that reads it once is right only for the first link.
+
+## P-136: What was taken away stayed on an open page
+- **Status**: Fixed (verified by `auditor/dashboard/tests/people-page.test.tsx`)
+- **Found**: 2026-12-29, by the agent of issue 59, while tracing how the pages ask for data.
+- **What we saw**: a page asks its server every 2 seconds. When the answer was "not allowed" (403) it did nothing, and a case that was once shown stayed on the screen also after "there is no such case" (404).
+- **Cause**: until now only an admin got in, so nobody could lose one part of what they see. Only a login that ended was thought of.
+- **Fix**: agent, issue 59. Both answers empty the page, and a 403 makes the server decide again whether the page is shown at all.
+- **How we know it's fixed**: three tests that open a page, take it away and look again. They failed before.
+- **Lesson**: an open page is a copy of what somebody was allowed to see. Taking away has to reach it too.
+
+## P-135: The numbers of the rows told how many records all apps have
+- **Status**: Fixed (verified by `auditor/dashboard/tests/analysts.test.ts`). It harmed nobody: only an admin could see it, who sees all apps anyway.
+- **Found**: 2026-12-29, by the agent of issue 59, while looking for every number that a page gets.
+- **What we saw**: the feed and each case sent the number of the record's row, and each step of a review its own. Postgres counts these through all apps. An analyst of one app who compares two of their cases would learn how many records all other apps had in between.
+- **Cause**: the page used the number as a name for the row. The app filter of issue 44 was about rows, not about what a row says.
+- **Fix**: agent, issue 59. The record is known by its event ID, and steps are numbered within their case.
+- **How we know it's fixed**: a test saves the same case twice, with other apps' records in between, and compares every answer. It failed before.
+- **Lesson**: a number that counts is data. The question for each field is not only "whose row is it" but "what was counted for it".
+
+## P-128: Another page could use the admin's own clicks to change an app
+- **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
+- **Found**: 2026-12-28, by the reviewer of PR 69.
+- **What we saw**: a page on another port of this computer showed the dashboard in an invisible frame over a button of its own. Two clicks of a logged-in admin revoked a key, and the notes named the admin.
+- **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
+- **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
+- **Found by the second review, in the fix itself**: after "too large" the rest of the body stayed unread on an open connection, and the browser's next request on it could wait for ever. That answer now closes the connection.
+- **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
+
+## P-127: The dashboard loads a picture from somebody else's website
+- **Status**: Fixed in issue 67 (verified by `auditor/dashboard/tests/browser/pages.browser.ts` in Firefox and Chromium, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
+- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
+- **Cause**: a picture's address was copied from an example. Nothing said what a page may load, so nobody noticed.
+- **Fix**: the grain is a small file of our own, `public/noise.svg`, drawn after the old look in `assets/Holo-globe.png`. And a rule that every page brings makes the browser refuse files of others, and scripts that don't carry the page's number (D-129).
+- **How we know it's fixed**: the test opens every page and lists what it asks for. Before, 4 of 10 visits in each browser asked the other website; now none does. It runs on every pull request, and a page that isn't in its list fails it.
+- **Lesson**: "we load nothing from others" holds only as long as something checks it. The browser can.
+
+## P-126: Of two people who change an app's settings, the second undid the first without a word
+- **Status**: Fixed for the screens in issue 58, before the merge (verified by "whoever started from older settings doesn't undo what somebody else saved" in `auditor/dashboard/tests/admin.test.ts`). The command still doesn't check it.
+- **Found**: 2026-12-28, by the agent of issue 58, in the trace.
+- **Cause**: settings are saved whole, and `engine.add_settings()` gives the next number to whoever comes. With one admin and one file that did no harm. With a screen, two people can have the same settings open.
+- **Fix**: the page sends the number it started from. When there is a newer one, nothing is saved, and the page says why and keeps what was written.
+- **Lesson**: what is safe for a command that one person runs is not yet safe for a page that stays open.
+
 ## P-125: The sentence's box took the keyboard while somebody typed a password elsewhere
 - **Status**: Fixed in issue 57, before the merge (verified by "somebody who has moved on to another field" in `sdk/tests/sentence.test.ts`, 12 of whose 18 runs failed first, in both browsers).
 - **Found**: 2026-12-29, by the second review of PR 65. It came with the fix for the first review, which wanted the keyboard back in the box after a wrong try.
@@ -336,6 +388,24 @@ Entry format:
 - **Cause**: the box took the keyboard wherever it was by then. The same when it opened late. And when it went away with Enter still down, the key's repeats pressed the app's button.
 - **Fix**: it takes the keyboard only from a button or from nowhere, and gives it back only when nobody has it. It ends when the key is up, so the repeats reach neither the app's button nor its form.
 - **Lesson**: moving the keyboard after a wait is taking it from somebody. Each fix for accessibility needs the test "and if they are elsewhere by now?".
+
+## P-124: A test of an outage met the limit for new sessions
+- **Status**: Fixed in issue 62 (verified by starting it 0.03 seconds before a new second: a 429 before, passes after).
+- **Found**: 2026-12-28, by the attack study of issue 54, once: `test_others_go_on_while_20_questions_wait` got a 429.
+- **Cause**: it starts 21 sessions, then 20 more. An app may start 20 in one second, counted by the clock. When the first group ran over the change of a second, its rest and the 20 fell into the same one.
+- **Fix**: the test waits a second between the two groups. The limit is right and stays.
+- **Lesson**: a test that fails now and then can depend on where in a second it starts. Choose that moment, and it fails every time.
+
+## P-123: After an outage, one request came back and refused the others
+- **Status**: Fixed in issue 62 (verified by `test_the_reading_of_the_keys_does_not_cost_a_question_its_answer` and `test_everybody_who_asks_at_once_after_an_outage_is_answered` in `engine/tests/test_part_down.py`, which failed first, and by 10 of 10 runs of `attacks/security/test_part_down.py`).
+- **Found**: 2026-12-28, by the review of PR 53 and the attack study of issue 54: a 503 about 1.5 seconds after Postgres was back.
+- **What we saw**: the attack file failed in most runs, always in the setup of the test after an outage. It never let anybody in.
+- **Cause**: after a failure one request tries Postgres and all others are refused until it is done. That try works within about 10 milliseconds, but whoever came in between already had a 503. A log line for each try showed who took it: the reading of the app keys, which starts beside a
+  question once their copy is 30 seconds old. The question came 2 milliseconds after it.
+- **The same fault failed a check on GitHub**: `test_a_postgres_that_hangs_ends_in_a_503`, once on the branch of issue 56. With the copy of the keys made old on purpose it fails 4 of 4 times without the fix and passes 10 of 10 with it.
+- **The guess was right, and too small**: with a young copy of the keys, 10 users who asked at the same moment after an outage got one answer and nine 503s.
+- **Fix**: whoever comes during the one try waits for its result, at most in its first 0.25 seconds (D-112).
+- **Lesson**: when the suspect is confirmed, look for others who can do the same. A fix for the keys alone would have made the test pass and left the fault.
 
 ## P-122: A sentence and a code together ended a pause in learning
 - **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
@@ -404,69 +474,12 @@ Entry format:
 - **Fix**: `legacy-peer-deps=true` in `sdk/.npmrc`, which skips that step. No package is missing by it.
 - **Lesson**: after a failed install, `npx tsc` fetches a stranger's package of that name. `npx --no-install tsc` only runs what is there.
 
-## P-092: The draft plan of M2a would have lifted blocks that come back at once
-- **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
-- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
-- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
-  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
-- **Cause**: the plan was written before the code it builds on, from M1's plan.
-- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
-- **Found while building it** (issue 54): how long a device is strict was one time in Redis for all its sessions, so a lift could not take back its own part; a new session on the device was still asked for a code. And `/v1` keeps an answer for 5 minutes, so the same question heard BLOCK
-  after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
-- **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
-- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
-
-## P-127: The dashboard loads a picture from somebody else's website
-- **Status**: Fixed in issue 67 (verified by `auditor/dashboard/tests/browser/pages.browser.ts` in Firefox and Chromium, which failed first).
-- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
-- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
-- **Cause**: a picture's address was copied from an example. Nothing said what a page may load, so nobody noticed.
-- **Fix**: the grain is a small file of our own, `public/noise.svg`, drawn after the old look in `assets/Holo-globe.png`. And a rule that every page brings makes the browser refuse files of others, and scripts that don't carry the page's number (D-129).
-- **How we know it's fixed**: the test opens every page and lists what it asks for. Before, 4 of 10 visits in each browser asked the other website; now none does. It runs on every pull request, and a page that isn't in its list fails it.
-- **Lesson**: "we load nothing from others" holds only as long as something checks it. The browser can.
-
-## P-137: A second invitation in the same tab saved the password for the first person
-- **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).
-- **Found**: 2026-12-28, by the reviewer of PR 71, in Firefox and Chromium.
-- **What happened**: with the link of person A open, the reviewer pasted the link of person B into the same tab. The address was B's, the page stayed A's, and the password was saved for A.
-- **Cause**: the secret stands after the `#`, so that no server sees it (D-125). A browser doesn't load a page again when only that part changes, and ours read it once.
-- **Fix**: the page listens for the change and starts a new form for each link.
-- **Lesson**: what an address holds after the `#` can change while the page stays. A page that reads it once is right only for the first link.
-
-## P-136: What was taken away stayed on an open page
-- **Status**: Fixed (verified by `auditor/dashboard/tests/people-page.test.tsx`)
-- **Found**: 2026-12-29, by the agent of issue 59, while tracing how the pages ask for data.
-- **What we saw**: a page asks its server every 2 seconds. When the answer was "not allowed" (403) it did nothing, and a case that was once shown stayed on the screen also after "there is no such case" (404).
-- **Cause**: until now only an admin got in, so nobody could lose one part of what they see. Only a login that ended was thought of.
-- **Fix**: agent, issue 59. Both answers empty the page, and a 403 makes the server decide again whether the page is shown at all.
-- **How we know it's fixed**: three tests that open a page, take it away and look again. They failed before.
-- **Lesson**: an open page is a copy of what somebody was allowed to see. Taking away has to reach it too.
-
-## P-135: The numbers of the rows told how many records all apps have
-- **Status**: Fixed (verified by `auditor/dashboard/tests/analysts.test.ts`). It harmed nobody: only an admin could see it, who sees all apps anyway.
-- **Found**: 2026-12-29, by the agent of issue 59, while looking for every number that a page gets.
-- **What we saw**: the feed and each case sent the number of the record's row, and each step of a review its own. Postgres counts these through all apps. An analyst of one app who compares two of their cases would learn how many records all other apps had in between.
-- **Cause**: the page used the number as a name for the row. The app filter of issue 44 was about rows, not about what a row says.
-- **Fix**: agent, issue 59. The record is known by its event ID, and steps are numbered within their case.
-- **How we know it's fixed**: a test saves the same case twice, with other apps' records in between, and compares every answer. It failed before.
-- **Lesson**: a number that counts is data. The question for each field is not only "whose row is it" but "what was counted for it".
-
-## P-128: Another page could use the admin's own clicks to change an app
-- **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
-- **Found**: 2026-12-28, by the reviewer of PR 69.
-- **What we saw**: a page on another port of this computer showed the dashboard in an invisible frame over a button of its own. Two clicks of a logged-in admin revoked a key, and the notes named the admin.
-- **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
-- **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
-- **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
-- **Found by the second review, in the fix itself**: after "too large" the rest of the body stayed unread on an open connection, and the browser's next request on it could wait for ever. That answer now closes the connection.
-- **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
-
-## P-126: Of two people who change an app's settings, the second undid the first without a word
-- **Status**: Fixed for the screens in issue 58, before the merge (verified by "whoever started from older settings doesn't undo what somebody else saved" in `auditor/dashboard/tests/admin.test.ts`). The command still doesn't check it.
-- **Found**: 2026-12-28, by the agent of issue 58, in the trace.
-- **Cause**: settings are saved whole, and `engine.add_settings()` gives the next number to whoever comes. With one admin and one file that did no harm. With a screen, two people can have the same settings open.
-- **Fix**: the page sends the number it started from. When there is a newer one, nothing is saved, and the page says why and keeps what was written.
-- **Lesson**: what is safe for a command that one person runs is not yet safe for a page that stays open.
+## P-113: What a robot did after a late lift was forgotten once
+- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 64.
+- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
+- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
+- **Fix**: the session notes that it was blocked, and only a lift takes that away.
 
 ## P-112: A proof that a lift had ended came back when its report was sent again
 - **Status**: Fixed in issue 54, before any merge (verified by `test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended` in `engine/tests/test_lifts.py` and `test_a_proof_sent_again_is_as_old_as_at_its_first_try` in `engine/tests/v1/test_full_allow.py`; 8 cases failed first).
@@ -483,13 +496,6 @@ Entry format:
 - **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
   (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
 - **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
-
-## P-113: What a robot did after a late lift was forgotten once
-- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
-- **Found**: 2026-12-28, by the reviewer of PR 64.
-- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
-- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
-- **Fix**: the session notes that it was blocked, and only a lift takes that away.
 
 ## P-111: The case page asked again and again without a pause, in its tests
 - **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
@@ -590,6 +596,18 @@ Entry format:
 - **Cause**: the test was written on the auditor's chain, where the engine was still the old one. The merge had no conflict there, and the checks on GitHub don't run the attack tests.
 - **Fix**: the test starts a session like the others and uses the straight line that the engine blocks.
 - **Lesson**: after joining two chains, compare the list of test files with the list of results, not only the results with what was expected.
+
+## P-092: The draft plan of M2a would have lifted blocks that come back at once
+- **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
+- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
+  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
+- **Cause**: the plan was written before the code it builds on, from M1's plan.
+- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
+- **Found while building it** (issue 54): how long a device is strict was one time in Redis for all its sessions, so a lift could not take back its own part; a new session on the device was still asked for a code. And `/v1` keeps an answer for 5 minutes, so the same question heard BLOCK
+  after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
+- **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
+- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
 
 ## P-076: Quiet records that a policy forbids were never reviewed
 - **Status**: Fixed (verified by `eval/auditor/tests/test_quiet_records.py` and `auditor/api/tests/test_quiet_records.py` on `f0bf7eb`). The recommendation of a real model is not tested: no key.
