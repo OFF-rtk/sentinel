@@ -15,7 +15,7 @@ from conftest import REPO
 from test_cases import PLAIN
 
 ENGINE = REPO / "engine"
-LISTS = {"anomaly_vectors", "vectors"}  # what the engine calls the lists that end in a record
+LISTS = {"anomaly_vectors", "vectors", "missing"}  # what the engine calls the lists that end in a record
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -78,7 +78,7 @@ class Words:
                     case ast.Return() | ast.Assign(targets=[_], value=ast.Call(func=ast.Attribute(attr="score_one"))):
                         return True
                 return False
-        return isinstance(parent, (ast.AnnAssign, ast.AugAssign, ast.Dict, ast.Compare, ast.BoolOp, ast.If, ast.For, ast.comprehension, ast.FormattedValue))
+        return isinstance(parent, (ast.AnnAssign, ast.AugAssign, ast.Dict, ast.Compare, ast.BoolOp, ast.UnaryOp, ast.If, ast.For, ast.comprehension, ast.FormattedValue))
 
     def filled(self, function, names):
         """Everything that is put in a list of one of these names."""
@@ -194,6 +194,11 @@ def test_a_sign_made_in_another_way_is_an_error():
     ("anomaly_vectors = []", "anomaly_vectors = []; anomaly_vectors[0:] = ['brand_new']"),
     ("anomaly_vectors = []", "anomaly_vectors, other = ['brand_new'], 1"),
     ("anomaly_vectors = []", "other = anomaly_vectors = ['brand_new']"),
+    ("missing = []", "missing = []; out = missing; out.append('brand_new')"),
+    ("missing = []", "missing = []; self._add(missing, 'brand_new')"),
+    ("missing = []", "missing = []; missing[0:] = ['brand_new']"),
+    ("missing = []", "missing, other = ['brand_new'], 1"),
+    ("missing = []", "other = missing = ['brand_new']"),
     ('block_reason = "strikes"', 'block_reason, other = "brand_new", 1'),
 ])
 def test_another_use_of_the_lists_is_an_error(line, changed):

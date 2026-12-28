@@ -123,6 +123,11 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
 *   **With Redis away** a blocked session stays BLOCK: the block is read from Postgres (issue 25, `engine/tests/test_part_down.py`).
 
+### 9. A false name for an action
+*   **Attack**: a withdrawal that reaches Sentinel as `Login`. After a code, also a stolen one, the Auditor clears a login without a review, clicks without movement included ([when](../../auditor/api/README.md#a-first-login-on-a-new-device)).
+*   **What the code does**: nothing against it. `action_type` is a text of the app, which the engine only stores. The engine's own answer doesn't depend on it.
+*   **What the app has to do**: its server sets the name from what it is about to do, and never takes it from the page.
+
 ## Enforcement Pipeline
 
 When Sentinel issues a BLOCK:
@@ -149,4 +154,4 @@ When Sentinel issues a BLOCK:
         device.
 *   **False Negative (Type II)**: An attacker is ALLOWED.
     *   Sentinel is one layer, next to passwords, a second factor and limits of the app. The Auditor also reviews allowed
-        records with a risk of 0.5 or more or with anomalies.
+        records with a risk of 0.5 or more or with anomalies, except a login on a new device that a code has proven.

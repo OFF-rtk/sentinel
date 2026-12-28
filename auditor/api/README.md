@@ -123,6 +123,7 @@ between, and the login ended well. Then no model is asked for the login (issue 4
 
 - **The action is `Login`**, in any spelling such as `login` or `LOG_IN`. What is done after it is reviewed as on any other day, also in the same session: a program with a stolen code clicks like a phone, and it is
   the withdrawal that matters. An app that calls its login something else gets each one reviewed. Neither the app nor the engine says which actions are sensitive, so every other name counts as one.
+  **The other way round too: whatever an app sends as `Login` is cleared after a proof, a withdrawal as well.** Nothing here can notice it. So the app's server has to set the name, never the page.
 - The only signs are `unknown_device` and `mouse_teleportation`, which every tap on a phone gives. The engine counts both as answered by the code. The login asked
   again after the code counts too, when the engine allowed it with a risk under 0.5.
 - Role, country, action and age of the session are as in the table above. So what a policy may forbid is reviewed, however well it ended.
@@ -132,7 +133,7 @@ between, and the login ended well. Then no model is asked for the login (issue 4
 review as any other. Until then its case has no result. The auditor can't read the engine's records. It may ask the database one question about a session, and gets yes or no
 (`db/migrations/0011_new_device_proven.sql`).
 
-**Whose code it was is not known**: the engine also allows the session when *another* session of the same user proved the same device in between. The case says so. To tell them apart the engine would have to
+**Whose code it was is not known**: the engine also allows the session when *another* session of the same user proved the same device in between. The case says so, and names every sign the record had. To tell them apart the engine would have to
 write down which session was proven.
 
 **What ordinary use costs**, on 61 records that the real engine wrote (`eval/auditor/engine-records.json`; one person's recorded typing, made-up mouse and taps: examples, no rates).

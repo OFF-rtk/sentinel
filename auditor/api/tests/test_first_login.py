@@ -86,15 +86,19 @@ def test_the_code_may_come_after_the_first_look(worker):
     assert worker() == [] and outcome(first) == "CLEARED"
 
 
-def test_a_case_says_why_it_was_cleared(worker):
-    first, then = asked_for_a_code(), allowed([TAPS])
-    worker()
-    [(reason,), (same,)] = query("SELECT reason FROM auditor.reviews WHERE event_id IN (%s, %s)", (first, then))
-    assert reason == same and "after" not in reason.lower(), "one record is from before the code, the other from after it"
-    assert "code" in reason
-    assert "or in another" in reason, "the proof may come from another session of the same user (test_proof.py in the engine)"
+def test_a_case_says_why_it_was_cleared_and_names_every_sign_it_had(worker):
+    first, then, plain = asked_for_a_code(["unknown_device", TAPS], 1.0), allowed([TAPS]), asked_for_a_code(user="other")
+    allowed(user="other")
+    assert worker() == []
+    reason = {event: query("SELECT reason FROM auditor.reviews WHERE event_id = %s", (event,))[0][0] for event in (first, then, plain)}
+    for event, signs in ((first, ["unknown_device", TAPS]), (then, [TAPS]), (plain, ["unknown_device"])):
+        assert [sign for sign in ("unknown_device", TAPS) if sign in reason[event]] == signs
+        assert ("a program" in reason[event]) == (TAPS in signs), "an analyst must see that these clicks may be a program's"
+        assert "or in another" in reason[event], "the proof may come from another session of the same user (test_proof.py in the engine)"
+        assert "after" not in reason[event].lower(), "a record may be from before the code or from after it"
+        assert "no other" not in reason[event]
     steps = query("SELECT agent_role, status, output->>'reason' FROM auditor.agent_traces WHERE event_id = %s ORDER BY id", (first,))
-    assert steps[-1] == ("TRIAGE", "COMPLETED", reason)
+    assert steps[-1] == ("TRIAGE", "COMPLETED", reason[first])
 
 
 @pytest.mark.parametrize("name", ["Login", "login", "LOG IN", "log_in"])
