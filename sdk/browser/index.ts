@@ -219,9 +219,17 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
   const status = make("p", "", { role: "status" });
   label.append(make("strong", sentence), document.createElement("br"), field);
   box.append(label, " ", send, " ", other, status);
-  const before = document.activeElement;
+  const before = focused();
   place.replaceChildren(box);
-  field.focus();
+  if (!before || before.matches(PRESSED)) field.focus(); // your server's answer took a while: they may be typing into another field by now
+
+  // Whether a key is down. When the box goes with Enter still down, its repeats would press whatever gets the keyboard next
+  let down = false, keyIsUp: (() => void) | undefined;
+  const listening = new AbortController(), options = { capture: true, passive: true, signal: listening.signal };
+  const up = () => { down = false; keyIsUp?.(); };
+  addEventListener("keydown", (event) => { if (!event.repeat) up(); down = true; }, options);
+  addEventListener("keyup", up, options);
+  addEventListener("blur", (event) => { if (event.target === window) up(); }, options); // the end of this press never comes
 
   let value: string[] = []; // what is in the field now, each character with when it was typed
   let typed: { at: number; one: boolean }[] = []; // one: it came alone, as a key gives it
@@ -243,10 +251,15 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
 
   return new Promise((resolve) => {
     let busy = false; // the button stays on: a focused one that is switched off loses the keyboard
-    const finish = (passed: boolean) => {
+    let over = false;
+    const finish = async (passed: boolean) => {
+      if (over) return;
+      over = true;
       const inside = box.contains(document.activeElement);
       box.remove();
-      if (inside && before instanceof HTMLElement) before.focus();
+      if (down) await new Promise<void>((done) => { keyIsUp = () => setTimeout(done); }); // after the page has seen the end of the key
+      listening.abort();
+      if (inside && !focused()) before?.focus(); // not when they went on to something else meanwhile
       resolve(passed);
     };
     const check = async () => {
@@ -262,7 +275,7 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
       busy = false;
       if (answer?.passed === true) return finish(true);
       if (answer?.tries_left === 0) return finish(false);
-      field.focus();
+      if (!focused() || focused() === send) field.focus(); // only from "Done" or from nowhere: else what they type somewhere else would land here, in plain sight
       status.textContent = answer ? "That is not the whole sentence yet. Please compare it, and type it key by key." : "That didn't work. Please try again.";
     };
     send.addEventListener("click", () => void check());
@@ -274,6 +287,12 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
     });
   });
 }
+
+const PRESSED = "button, a, summary, input:is([type=submit], [type=button], [type=reset], [type=image], [type=checkbox], [type=radio])"; // nobody types into these
+
+/** What has the keyboard, or nothing. For a component or a frame it is the whole component or frame. */
+const focused = (): HTMLElement | undefined =>
+  document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
 
 function kindOf(key: string): Kind {
   if (key === " ") return "space";

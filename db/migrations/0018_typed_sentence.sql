@@ -9,6 +9,8 @@ DECLARE
     rules jsonb;
     plain text; -- as the auditor compares names: 'Log-in' and 'login' are the same to it
     seen text[] := '{}';
+    words text;
+    found text;
 BEGIN
     IF given IS NULL OR jsonb_typeof(given) <> 'object' OR jsonb_typeof(given -> 'actions') IS DISTINCT FROM 'object' OR given - 'actions' <> '{}'
         OR given -> 'actions' = '{}' THEN
@@ -47,11 +49,22 @@ BEGIN
         IF rules -> 'sentence' = 'true' AND (rules -> 'without_answer' <> '"go_on"' OR rules -> 'strictness' = '"strict"') THEN
             RETURN format('"%s": a typed sentence is only for something harmless, so without_answer has to be go_on and strictness not strict', named);
         END IF;
-        IF rules -> 'sentence' = 'true' AND plain ~ (
-            'log[io]n|(?<!as|de)sign[io]n|passw|passkey|passcode|passphrase|credential|authenticat|twofactor|twostep|2fa|mfa|otp|onetime|pincode|recover|apikey|token'
-            || '|withdraw|pay|transfer|money|fund|cash|beneficiar|recipient|wallet|crypto|bitcoin|(?<!dis)card|credit|debit|bank|iban|voucher|purchase|checkout|buy'
-            || '|mail|phone|address|(close|delete|remove)account') THEN
-            RETURN format('"%s": a typed sentence never counts for money, a payout method, an email address or a login, and this name sounds like one. Set sentence to false, or give the action a clearer name', named);
+        IF rules -> 'sentence' = 'true' THEN
+            -- "changePIN" and "change_pin" are the words "change pin". Any word is found on its own and spelled apart ("i b a n", "cash-out").
+            -- Long ones also inside of another word ("changepassword"). Never across two words: "do not push" has no "otp" in it
+            words := trim(regexp_replace(lower(regexp_replace(named, '([a-z0-9])([A-Z])', '\1 \2', 'g')), '[^a-z0-9]+', ' ', 'g'));
+            SELECT word INTO found FROM (
+                SELECT unnest(ARRAY['login', 'password', 'passwd', 'passkey', 'passcode', 'passphrase', 'credential', 'authenticat', 'twofactor', 'twostep', 'onetime', 'recover', 'apikey',
+                    'withdraw', 'transfer', 'money', 'payment', 'payout', 'payee', 'paypal', 'payroll', 'refund', 'cash', 'beneficiar', 'recipient', 'wallet', 'crypto', 'bitcoin', 'credit', 'debit',
+                    'voucher', 'purchase', 'checkout', 'email', 'address', 'phonenumber', 'pincode', 'closeaccount', 'deleteaccount', 'removeaccount', 'accountnumber', 'sortcode']) AS word, true AS long
+                UNION ALL
+                SELECT unnest(ARRAY['logon', 'signin', 'signon', 'otp', 'mfa', '2fa', 'pin', 'token', 'tokens', 'pay', 'repay', 'prepay', 'fund', 'funds', 'card', 'cards', 'bank', 'banks', 'iban', 'buy', 'donate', 'invest',
+                    'mail', 'phone', 'telephone']), false
+            ) known WHERE long AND words ~ word OR ' ' || words || ' ' ~ (' ' || regexp_replace(word, '(.)', '\1 ?', 'g') || ' ')
+            ORDER BY long DESC, word LIMIT 1;
+            IF found IS NOT NULL THEN
+                RETURN format('"%s" has the word "%s" in it. A typed sentence never counts for money, a payout method, contact data or a login. Set sentence to false, or give a harmless action another name', named, found);
+            END IF;
         END IF;
     END LOOP;
     RETURN NULL;

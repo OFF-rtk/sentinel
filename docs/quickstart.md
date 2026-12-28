@@ -193,7 +193,7 @@ your page can type it too. It never makes a browser known.
    ```text
    import { start, typeSentence } from "/sentinel/browser.js";
    if (await typeSentence(document.querySelector("#sentence"), answer.sentence)) sendAgain();
-   else showYourOwnCodeField(); // and put the keyboard into it
+   else showYourOwnCodeField(); // and put the keyboard into it, unless they are typing somewhere else by now
    ```
 Try it: in the folder `sdk` of this repo, with the real key of step 5, `npm run example:sentence`. In a browser that hasn't typed a code yet, press Change and type the sentence. Press Change again and paste it: that is not enough.
 

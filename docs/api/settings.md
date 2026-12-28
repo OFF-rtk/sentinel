@@ -32,7 +32,7 @@ because mailboxes were stolen, give your browsers new device numbers. Then every
 With `"sentence": true` somebody can type [a sentence that Sentinel shows](README.md#a-sentence-instead-of-a-code) instead of a code. It says nothing about who types, so the settings refuse it unless both are true:
 - `without_answer` is `go_on` and `strictness` isn't `strict`. You let the action happen when Sentinel is away, so you have said yourself that it harms nobody.
 - The name doesn't sound like money, a payout method, contact data or a login, such as "refund", "cash out", "change card", "change phone" or "sign in". Capitals, spaces, "-" and "_" make no difference. The whole list is in `db/migrations/0018_typed_sentence.sql`.
-  A harmless action can be refused too, because its name has such a word in it: give it another name.
+  The refusal names the word it found. A harmless action can have such a word in its name too: give it another one.
 
 **The list of names only catches mistakes, and it is never complete. You are responsible for setting `sentence` only for actions that harm nobody.** Sentinel can't know what "update profile" does. Never set it for an action that moves money, changes how money leaves, the email address or phone number, or how somebody logs in.
 

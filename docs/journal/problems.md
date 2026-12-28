@@ -329,6 +329,14 @@ Entry format:
 
 ## Fixed
 
+## P-125: The sentence's box took the keyboard while somebody typed a password elsewhere
+- **Status**: Fixed in issue 57, before the merge (verified by "somebody who has moved on to another field" in `sdk/tests/sentence.test.ts`, 12 of whose 18 runs failed first, in both browsers).
+- **Found**: 2026-12-29, by the second review of PR 65. It came with the fix for the first review, which wanted the keyboard back in the box after a wrong try.
+- **What we saw**: the answer took 0.4 seconds, meanwhile the person went to a password field. The field got `hun`, and the box showed `ater2` as readable text. No character left the page that isn't the sentence's own.
+- **Cause**: the box took the keyboard wherever it was by then. The same when it opened late. And when it went away with Enter still down, the key's repeats pressed the app's button.
+- **Fix**: it takes the keyboard only from a button or from nowhere, and gives it back only when nobody has it. It ends when the key is up, so the repeats reach neither the app's button nor its form.
+- **Lesson**: moving the keyboard after a wait is taking it from somebody. Each fix for accessibility needs the test "and if they are elsewhere by now?".
+
 ## P-122: A sentence and a code together ended a pause in learning
 - **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
 - **Found**: 2026-12-29, by the review of PR 65. After impossible travel, a code alone left the pause running (20 windows learned, then 20). With a typed sentence beside it the pause was over (20, then 40).
