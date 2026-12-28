@@ -40,13 +40,10 @@ MEANING = {
 }
 
 BLOCK_REASONS = {
-    "robot_mouse": "the mouse moved as no hand does, such as in a perfectly straight line. That alone blocks. Pushing the cursor along the edge of the screen can look the same.",
-    "clicks_without_movement": "clicks without a mouse movement before them. They block only together with mouse_jump.",
-    "mouse_jump": "the cursor jumped. It blocks only together with clicks_without_movement.",
+    "robot_mouse": "the mouse moved as no hand does, such as in a perfectly straight line. That alone blocks. It says nothing about who steers it.",
     "strikes": "too much went wrong in this session or on this device before: an earlier block, or many missing batches of events. The strange thing may not be in this record.",
     "forbidden_action": "a rule of the app forbids the action.",
 }
-OF_BEHAVIOUR = {"robot_mouse", "clicks_without_movement", "mouse_jump"}
 
 NO_LONGER_WRITTEN = ("infra_mismatch",)  # versions before M1 wrote it, and the policies still name it
 

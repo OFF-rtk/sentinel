@@ -153,7 +153,7 @@ gets the whole list. `eval/auditor/tests/test_signs.py` reads the engine's code 
 
 - **What was missing** (`unknown_device`, `strict_device`, `unreadable_typing`, `no_input`) and **Sentinel's own faults** (`damaged_model`, `storage_unreachable`) are no signs of an attack. They
   don't count as signs in the rules for hard cases, and no policy is searched for them.
-- **Why the engine blocked** (`robot_mouse`, `clicks_without_movement`, `mouse_jump`, `strikes`, `forbidden_action`) is kept with the block, not in the record. The auditor asks the database for the reason of the block that
+- **Why the engine blocked** (`robot_mouse`, `strikes` or `forbidden_action`) is kept with the block, not in the record. The auditor asks the database for the reason of the block that
   was saved with this record (`db/migrations/0012_block_reason.sql`), and the model gets it as `block_reason`. No such block, or a word that isn't in our list: "not known". The same test compares these words.
 
 ### What a model gets

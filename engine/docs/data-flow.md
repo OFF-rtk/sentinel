@@ -32,14 +32,14 @@ The app's backend starts a session with `POST /sessions`. Data then enters via `
     the batches. The session's typing score, shown in the record, fades by the engine's clock (PRIV-28), once for the time that passed (P-071).
 *   **Typing that can't be read**: when 50 keys bring no usable window, the session remembers it, and the next question asks for proof (P-041).
 *   **Mouse**: strokes. Per stroke: speed (mean, standard deviation, highest 95th percentile), angle, curvature,
-    efficiency, path length, distance from a straight line, regularity of the timing, and the number of segments.
+    efficiency, path length, distance from a straight line, whether it is level or upright (within 3 pixels), regularity of the timing, and the number of segments.
 
 ## 3. Model Scoring
 **File**: `core/models/`
 
 The feature vector is passed to multiple models:
 *   **Mouse rules**: `PhysicsMouseModel.score_one()` compares a stroke with fixed limits. Tier 1 gives risk 1 at once
-    (such as a long, perfectly straight stroke). Tier 2 adds up smaller signs, and tier 3 gives risk 1 from 0.7 on.
+    (such as a long, perfectly straight stroke that is neither level nor upright, as the edge of the screen makes those). Tier 2 adds up smaller signs, and tier 3 gives risk 1 from 0.7 on.
 *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK counts as a jump. From 2 clicks on, the share of
     such clicks is a risk.
 *   **HST Anomaly**: River Half-Space Trees (`KeyboardAnomalyModel`) score each typing window against what the user's

@@ -32,7 +32,7 @@ class PhysicsMouseModel:
     Tier 1 - Non-Negotiable Physics (HARD FAIL):
         - Teleport speed: velocity_max > 9.0 px/ms
         - Impossible motor rate: time_diff < 4ms repeatedly (handled by processor)
-        - Inhuman linearity: path > 300px AND linearity_error < 0.2px
+        - Inhuman linearity: path > 300px AND linearity_error < 0.2px, unless the line is level or upright (the edge of the screen)
     
     Tier 2 - Suspicious Regularity (ADDITIVE):
         - Overly regular timing: segment_count >= 20 AND time_diff_std < 0.02ms (+0.35)
@@ -100,6 +100,7 @@ class PhysicsMouseModel:
         time_diff_std = features.get("time_diff_std", 10.0)
         segment_count = features.get("segment_count", 0)
         linearity_error = features.get("linearity_error", 1.0)
+        one_axis = features.get("one_axis", 0.0)  # 1.0 for a level or upright line, within 3 px
         
         # ======================================================================
         # TIER 1: NON-NEGOTIABLE PHYSICS (HARD FAIL)
@@ -112,8 +113,8 @@ class PhysicsMouseModel:
                 print(f"[PHYSICS MODEL] 🚨 TIER 1 FAIL: teleport_speed ({velocity_max:.2f} > {self.TELEPORT_SPEED})")
             return (1.0, ["teleport_speed"])
         
-        # Inhuman linearity on long strokes - humans cannot draw perfect lines
-        if path_distance > self.INHUMAN_PATH_MIN and linearity_error < self.INHUMAN_LINEARITY_MAX:
+        # Inhuman linearity on long strokes - humans cannot draw perfect lines, but the edge of the screen makes one for them (P-078)
+        if path_distance > self.INHUMAN_PATH_MIN and linearity_error < self.INHUMAN_LINEARITY_MAX and not one_axis:
             if DEBUG:
                 print(f"[PHYSICS MODEL] 🚨 TIER 1 FAIL: inhuman_linearity ({linearity_error:.3f}px on {path_distance:.0f}px stroke)")
             return (1.0, ["inhuman_linearity"])

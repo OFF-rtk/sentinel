@@ -563,15 +563,18 @@ def test_an_owner_who_moved_is_never_blocked(client, later, place, miles, sign):
             assert phone.decision() == "ALLOW"
 
 
-def test_a_jump_and_clicks_without_movement_block_one_login_and_not_the_next(client):
-    """The only two signs that still add up to a BLOCK. A person can cause both, so the way back in must stay open (D-066)."""
+def test_after_one_code_an_owner_with_a_jump_and_clicks_without_movement_goes_on(client, later):
+    """Enter or taps, and one jump of the cursor, in one login: one code is enough for all of it (P-078)."""
     user = new_id("user")
     proven(client, user)
-    assert App(client, user).send("mouse", jump()).send("mouse", enter_clicks(4)).decision() == "BLOCK"
-    again = App(client, user).send("mouse", enter_clicks(4))
-    assert again.decision() == "CHALLENGE"
-    assert prove(again).status_code == 204
-    assert again.decision() == "ALLOW"
+    session = App(client, user).send("mouse", jump()).send("mouse", enter_clicks(4))
+    assert session.decision() == "CHALLENGE"
+    assert prove(session).status_code == 204
+    for _ in range(3):
+        assert session.decision() == "ALLOW"
+        later(6 * MINUTE)  # longer than a proof answers new signs
+        session.send("mouse", enter_clicks())
+    assert App(client, user).send("mouse", moves()).decision() == "ALLOW"  # the device isn't strict
 
 
 @pytest.mark.parametrize("device", ["new_phone", None, ""], ids=["new device", "no device", "empty device"])

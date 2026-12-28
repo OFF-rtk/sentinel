@@ -41,10 +41,9 @@ def signs(value: object) -> object:
     return [sign(one) for one in value[:MAX_SIGNS]] if isinstance(value, list) else LEFT_OUT
 
 
-def reasons(value: object) -> object:
-    """Why the engine blocked: only our own words. One unknown word, and nothing of it is passed on."""
-    words = value.split(", ") if isinstance(value, str) else []
-    return words if words and all(word in BLOCK_REASONS for word in words) else NOT_KNOWN
+def reason(value: object) -> str:
+    """Why the engine blocked: one of our own words, or nothing of it is passed on."""
+    return value if isinstance(value, str) and value in BLOCK_REASONS else NOT_KNOWN
 
 
 def moment(value: object) -> object:
@@ -98,7 +97,7 @@ FIELDS: list[tuple[str, str, Callable[[object], object]]] = [
     ("engine_decision", "sentinel_analysis.decision", decision),
     ("risk_score", "sentinel_analysis.risk_score", number),
     ("anomaly_vectors", "sentinel_analysis.anomaly_vectors", signs),
-    ("block_reason", "block_reason", reasons),  # not in the engine's record: main.py asks the database and adds it
+    ("block_reason", "block_reason", reason),  # not in the engine's record: main.py asks the database and adds it
 ]
 
 

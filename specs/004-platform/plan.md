@@ -124,7 +124,7 @@ word, one sentence, and a link into the list of errors. It never repeats the inp
 | Requirement | Change | Today |
 |---|---|---|
 | FR-001, FR-002 | Tables for apps and keys (only a hash, live or test, revoked when). The engine can only read them, and trusts its copy for 60 seconds. When Postgres is away for longer, the answer is 503, never "yes" (option A of D-081) | One key from the environment, read once at the start |
-| FR-003 | A column `app` on every table of the engine, and on `auditor.review_queue`, `auditor.reviews` and `auditor.agent_traces`, which holds what the model got. `auditor.documents` has none: the policies are Sentinel's own. The trigger copies the app from the record to the queue, the auditor from there to its two tables. **In Postgres**, each login needs a rule, or it sees nothing: the engine sees and writes only rows of the app it has set, and none when it has set none; the auditor and the dashboard see all apps, because one auditor reviews for all and there is one admin (D-083). In their code the app comes from the record, never from outside. **Setting the app**: `engine/persistence/database.py:50-67` saves every statement on its own, so each one becomes a small transaction that sets the app first and forgets it at the end. A kept connection then never carries it into another request. It is one place in the code, but more work per statement. Redis names start with the app, and those made of user and device keep the user apart, so that issue 5 finds them. The auditor's two limits (5 blocks and 5 other records a minute) count per app and user | No table or name knows an app |
+| FR-003 | A column `app` on every table of the engine, and on `auditor.review_queue`, `auditor.reviews` and `auditor.agent_traces`, which holds what the model got. `auditor.documents` has none: the policies are Sentinel's own. The trigger copies the app from the record to the queue, the auditor from there to its two tables. **In Postgres**, each login needs a rule, or it sees nothing: the engine sees and writes only rows of the app it has set, and none when it has set none; the auditor and the dashboard see all apps, because one auditor reviews for all and there is one admin (D-083). In their code the app comes from the record, never from outside. The tables for apps and keys need a rule of their own, because the engine looks a key up before it knows the app: it may read all their rows and change none. They hold only hashes of keys. **Setting the app**: `engine/persistence/database.py:50-67` saves every statement on its own, so each one becomes a small transaction that sets the app first and forgets it at the end. A kept connection then never carries it into another request. It is one place in the code, but more work per statement. Redis names start with the app, and those made of user and device keep the user apart, so that issue 5 finds them. The auditor's two limits (5 blocks and 5 other records a minute) count per app and user | No table or name knows an app |
 | FR-004 | Counts per app beside M1's per session and user; new sessions per app and second | Per session and per user. New sessions: no limit, at most 20 at once for each user |
 | FR-005, FR-017 | The settings file, stored with a number that goes into each record's columns. The record's own format stays. A level moves the limit for a challenge only, see the table below | One set of limits, 0.40 to 0.60 (`engine/core/orchestrator.py:62-69`, `:505-513`) |
 | FR-006, FR-007 | The user is bound to the session once, when a login works. Until then nothing is learned | Bound at the start |
@@ -139,10 +139,10 @@ word, one sentence, and a link into the list of errors. It never repeats the inp
 | The session | Strict | Normal, as today | Relaxed |
 |---|---|---|---|
 | Ordinary | 0.40 | 0.50 | 0.60 on a known device, else 0.50 |
-| Just challenged, not yet calm again | 0.40 | 0.40 | 0.40 |
-| Trusted, on a known device | 0.40 | 0.60 | 0.60 |
+| Just challenged, not yet calm again, and not trusted | 0.40 | 0.40 | 0.40 |
+| Trusted, on a known device, also when it was just challenged (`engine/core/orchestrator.py:480`, `:511`) | 0.40 | 0.60 | 0.60 |
 
-A level changes nothing else: missing evidence, an unknown device and a strict device ask for proof on every level, and "two signs agree" keeps its own 0.50, so no level blocks more or fewer people.
+A level changes nothing else: missing evidence, an unknown device and a strict device ask for proof on every level, and what blocks doesn't look at the risk at all (D-073), so no level blocks more or fewer people.
 
 **What each part may do in Postgres** stays as in D-029, with three additions: the engine reads apps, keys and settings; the dashboard adds verdicts and looks;
 the dashboard may call the one function that lifts a block.
@@ -157,7 +157,7 @@ the dashboard may call the one function that lifts a block.
 | US2 | The server code against a Sentinel that is slow, stopped, or answers nonsense, for each rule | No such code |
 | US4.1, SC-004 | Typing in every kind of field; everything sent, logged and stored is searched | The page sends the key |
 | US4.2 to 4.4, SC-005 | Rows with old dates, a record with a block among them; a user with a model, devices, a session, a block and a case, deleted | Nothing is deleted |
-| US5 | A block for each reason (strikes, robot mouse, forbidden action, two signs) lifted by an admin, then the next question; a lift by a logged-out session, and twice | Pages only read |
+| US5 | A block for each reason (strikes, robot mouse, forbidden action) lifted by an admin, then the next question; a lift by a logged-out session, and twice | Pages only read |
 | US6 | Sentence right, wrong, half, pasted; then a withdrawal is asked for | No challenge in the engine |
 | US3.1, SC-006 | A fresh agent session gets only the quickstart. Reported as an agent's result, never as a person's | No quickstart |
 | SC-007 | `engine/tests/test_same_decisions.py`, before and after each engine issue | It passes; it must keep passing |
@@ -239,7 +239,7 @@ little, in the code that asks for blocks; it and 3 agree on who goes first there
 `data-flow.md`, `threat-model.md` and `sentinel_middleware.md` (replaced by the quickstart), and the dashboard's README. Each in the PR that makes it wrong.
 
 ## Risks
-- **M1 isn't merged.** This plan describes it as it stands in its PRs. Issue 42 (honest mouse movements) still changes what blocks; if that touches a line here, issue 2 corrects it.
+- **M1 isn't merged.** This plan describes it as it stands in its PRs. Issue 42 (honest mouse movements) is in it: two signs together no longer block.
 - **A stranger who floods the login page can use up an app's new sessions.** Then nobody of that app starts one, and its logins follow the rule for "no answer": the app's own
   proof (D-034), so the owner gets in with a code. The app's own limit on login tries comes first.
 - **The ready-made code stops waiting after half a second, the engine may take longer**: a request waits up to 1 second for the one before it in its session, and up to 2 for Postgres. An answer
