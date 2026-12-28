@@ -41,7 +41,8 @@ def test_who_comes_during_the_one_try_goes_on_when_it_works(pause, crowd):
     time.sleep(0.05)
     assert not any(o.done() for o in others), "they were told before anybody knew"
     pause.worked()
-    assert [o.result(5)[0] for o in others] == [True] * 20
+    told = [o.result(5) for o in others]
+    assert all(may for may, _ in told) and max(took for _, took in told) < 0.2, "nobody told them: they waited until the 0.25 seconds were over"
 
 
 def test_who_comes_during_the_one_try_is_told_at_once_when_it_fails(pause, crowd):

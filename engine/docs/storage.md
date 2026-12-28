@@ -176,11 +176,12 @@ also shows whether a kept connection still works, so a restarted Postgres is not
 (2026-12-28, 40 seconds, 4 callers) the slowest of 52,040 Redis answers took 15 ms, of 2,602 new Postgres connections 53 ms, of 13,010 small statements 20 ms.
 If a part is slower than its limit because the computer is overloaded, users get CHALLENGE or 503, never ALLOW.
 
-**When Postgres is back** (issue 62), the first try that reaches it ends the pause, and everybody who came during it goes on. How long that takes depends on the last failed try: up to 2 seconds until it gives up, then 1 second of pause.
+**When Postgres is back** (issue 62), the first try that reaches it ends the pause, and everybody who came during it goes on. How long that takes depends on the last failed try: up to 2 seconds until it gives up, or 2.5 when Postgres hangs, then 1 second of pause.
 With 5 users who asked four times a second, through 10 stops of 2.6 to 5.3 seconds, each had a normal answer after 0.0 to 1.8 seconds, median 0.85 (`e9b94dc`, our laptop). Whoever asks more than a second after the last failure doesn't notice the outage.
 
 **Slow, but within its limit**: then nothing pauses, and with more than 40 requests at once the others wait too, again and again. In the review of PR 41, 45 people asked
 while Postgres took 1.6 seconds for each block read; someone else's mouse batches took up to 1.59 seconds.
+The same holds when a part hangs and more people ask than there are threads: in the review of PR 66, with 45, someone else's mouse batch took up to 2.2 seconds with Postgres away and 3.3 with Redis. It was the same before issue 62 (2.2 and 3.1).
 
 What each class did before the move to Postgres: [the trace](../../specs/001-foundation/trace-engine-storage.md).
 

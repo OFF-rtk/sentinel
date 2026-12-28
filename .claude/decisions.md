@@ -1004,7 +1004,7 @@ developer), **Open** (not decided).
 ## D-112: After an outage, others wait a moment for the one who tries
 - **Proposed**: agent, 2026-12-28, issue 62. **Status**: Proposed; accepted by merging its PR. Completes D-068 (time limits).
 - **After a failure still only one request tries.** Whoever comes during that try now waits for its result, in the first 0.25 seconds of the try. If it works, all go on. If it fails or takes longer, they are refused as before. It counts from the start of the try and not
-  for each request, so while a part hangs nobody queues up: at most a quarter of a second in every 3 seconds.
+  for each request, so while a part hangs nobody queues up: at most a quarter of a second in about every 3 seconds for Postgres, and in about every 2 for Redis, which gives up after 1 second.
 - *Why*: when the part is back the try takes about 10 milliseconds, and everybody else was refused for that. The reading of the app keys was one such case, but 10 users at once are another: 9 of them got a 503 (P-123).
 - **0.25 seconds** is about 5 times the slowest new connection we measured (0.053). *Assumption*: a hosted Postgres far away may need longer. Then the others are refused as before, and the number is one line in `engine/persistence/pause.py`.
 - The same holds for Redis, which uses the same class.
