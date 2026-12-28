@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Sentinel } from "../dist/server/index.js";
 import { BATCH, SETTINGS, Shop, Visitor } from "./shop.js";
-import { StandIn, decision, json, refuse, silence } from "./standin.js";
+import { StandIn, decision, json, later, refuse, silence, taken } from "./standin.js";
 
 let sentinel: StandIn, shop: Shop, visitor: Visitor;
 beforeEach(async () => {
@@ -288,6 +288,61 @@ describe("the route that passes behaviour on", () => {
     expect((await new Visitor(shop).ask({})).do).toBe("go_on"); // a question is never refused for this
   });
 
+  it("one address has only so much under way at once, in all its visits together", async () => {
+    let now = 0, most = 0;
+    sentinel.replies.behaviour = (res) => { most = Math.max(most, ++now); setTimeout(() => { now--; res.writeHead(204).end(); }, 100); };
+    const visitors = Array.from({ length: 6 }, () => new Visitor(shop));
+    for (const one of visitors) await one.behave();
+    most = 0;
+    const largest = { keys: Array(500).fill(BATCH.keys[0]), pointer: Array(1000).fill(BATCH.pointer[0]) };
+    const status = (await Promise.all(visitors.flatMap((one) => [1, 2, 3, 4, 5].map(() => one.behave(largest))))).map((r) => r.status);
+    expect(most).toBe(2);
+    expect([status.filter((s) => s === 204).length, status.filter((s) => s === 429).length]).toEqual([2, 28]);
+    expect((await visitors[0]!.behave(largest)).status).toBe(204); // it is free again
+  });
+
+  describe("a batch that comes again because its answer got lost", () => {
+    const own = (batch: unknown) => ({ ...BATCH, batch });
+
+    it("is passed on once, and gets the same answer", async () => {
+      await visitor.behave();
+      for (let i = 0; i < 3; i++) expect((await visitor.behave(own("abcdefgh1"))).status).toBe(204);
+      expect((await visitor.behave(own("abcdefgh2"))).status).toBe(204);
+      expect(sentinel.to("behaviour")).toHaveLength(3);
+      expect(JSON.stringify(sentinel.got)).not.toContain("abcdefgh");
+    });
+    it("two copies at the same moment count once", async () => {
+      await visitor.behave();
+      sentinel.replies.behaviour = later(100, taken);
+      expect((await Promise.all([visitor.behave(own("abcdefgh1")), visitor.behave(own("abcdefgh1"))])).map((r) => r.status)).toEqual([204, 204]);
+      expect(sentinel.to("behaviour")).toHaveLength(2);
+    });
+    it("one that was not taken is passed on again", async () => {
+      sentinel.replies.behaviour = [refuse(503, "not_kept"), taken];
+      expect((await visitor.behave(own("abcdefgh1"))).status).toBe(503);
+      expect((await visitor.behave(own("abcdefgh1"))).status).toBe(204);
+      expect(sentinel.to("behaviour")).toHaveLength(2);
+    });
+    it("counts within its own visit only", async () => {
+      const other = new Visitor(shop);
+      for (const one of [visitor, other]) { await one.behave(); await one.behave(own("abcdefgh1")); }
+      expect(sentinel.to("behaviour")).toHaveLength(4);
+    });
+    it("a strange number is no number, and a visit keeps only the last ones", async () => {
+      for (const strange of ["x", "a".repeat(33), "ABCDEFGH", 5, null, ["abcdefgh"], { a: 1 }]) for (let i = 0; i < 2; i++) expect((await visitor.behave(own(strange))).status).toBe(204);
+      expect(sentinel.to("behaviour")).toHaveLength(14);
+      const kept: any[] = [];
+      const store = new Map<string, any>();
+      const other = await new Shop(sentinel.url, { store: { get: async (id: string) => store.get(id), set: async (id: string, visit: any) => { store.set(id, structuredClone(visit)); kept.push(visit); }, delete: async (id: string) => void store.delete(id) } }).start();
+      const one = new Visitor(other);
+      for (let i = 0; i < 30; i++) await one.behave(own(`abcdefgh${i}`));
+      expect(kept.at(-1).taken).toEqual(Array.from({ length: 10 }, (_, i) => `abcdefgh${20 + i}`));
+      for (const visit of store.values()) delete visit.taken; // stored by an earlier version
+      expect((await one.behave(own("abcdefgh99"))).status).toBe(204);
+      await other.stop();
+    });
+  });
+
   it("another website can't send behaviour in the visitor's name", async () => {
     await visitor.behave();
     expect((await visitor.behave(BATCH, { "sec-fetch-site": "cross-site" })).status).toBe(403);
@@ -319,6 +374,42 @@ describe("the route that passes behaviour on", () => {
     sentinel.replies.behaviour = silence;
     const all = await Promise.all(Array.from({ length: 30 }, () => visitor.behave()));
     expect(all.filter((r) => r.status === 429).length).toBeGreaterThan(15);
+  });
+});
+
+describe("the visitor's address", () => {
+  const from = async (addresses: (string | undefined)[], use: (visitor: Visitor) => Promise<any>) => {
+    const given = [...addresses];
+    const other = await new Shop(sentinel.url, { address: () => (given.length > 1 ? given.shift() : given[0]) }).start();
+    try { return [await use(new Visitor(other)), other.problems.join()]; } finally { await other.stop(); }
+  };
+
+  it.each([undefined, "", "unknown", "1.2.3.4, 5.6.7.8", "x".repeat(300)])("that is missing or odd is the app's mistake: the connection's counts, and nobody is held (%.20s)", async (address) => {
+    const [answer, problems] = await from([address], (v) => v.ask({ action: "login", proof: "code" }));
+    expect(answer.do).toBe("go_on");
+    expect(sentinel.to("decisions")[0].client.address).toMatch(/^(::ffff:)?127\.0\.0\.1$/);
+    expect(problems).toContain("address");
+    expect(problems).not.toContain("5.6.7.8");
+  });
+
+  it("without the name of a network card, which Sentinel doesn't take", async () => {
+    await from(["fe80::1%eth0"], (v) => v.ask({}));
+    expect(sentinel.to("decisions")[0].client.address).toBe("fe80::1");
+  });
+
+  it("new visits of one IPv6 home count together, others don't", async () => {
+    const many = async (addresses: string[]) => {
+      const other = await new Shop(sentinel.url, { address: (req: any) => req.headers["x-from"] }).start();
+      const status = [];
+      for (const address of addresses) status.push((await new Visitor(other).behave(BATCH, { "x-from": address })).status);
+      await other.stop();
+      return status.filter((s) => s === 204).length;
+    };
+    const hex = (i: number) => (i + 1).toString(16);
+    expect(await many(Array.from({ length: 30 }, (_, i) => `2001:db8:0:7::${hex(i)}`))).toBe(20);
+    expect(await many(Array.from({ length: 30 }, (_, i) => [`2001:db8:0:7:${hex(i)}::1`, `2001:0db8::7:0:0:${hex(i)}:1`][i % 2]!))).toBe(20);
+    expect(await many(Array.from({ length: 30 }, (_, i) => `2001:db8:0:${hex(i)}::1`))).toBe(30);
+    expect(await many(Array.from({ length: 30 }, (_, i) => `::ffff:10.0.0.${i}`))).toBe(30);
   });
 });
 

@@ -25,6 +25,7 @@ beforeAll(async () => {
   site.server = createServer(async (req, res) => {
     if (req.url === "/sentinel/browser.js") return void res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(new URL("../dist/browser/index.js", import.meta.url)));
     if (req.url === "/sentinel/behaviour") {
+      const { order } = site; // of the test that sent it: the answer may come when the next one runs
       let text = "";
       for await (const part of req) text += part;
       site.raw.push(text); site.headers.push(req.headers);
@@ -32,7 +33,7 @@ beforeAll(async () => {
       const status = site.status.shift() ?? 204;
       if (status === 204) site.batches.push(JSON.parse(text));
       if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
-      site.order.push(...(status === 204 ? JSON.parse(text).keys.filter((k: any) => k.down).map(() => "key") : [String(status)]));
+      order.push(...(status === 204 ? JSON.parse(text).keys.filter((k: any) => k.down).map(() => "key") : [String(status)]));
       return void res.writeHead(status).end();
     }
     if (req.url!.startsWith("/flushed")) { site.order.push(req.url!.split("=")[1]!); return void res.writeHead(204).end(); }
@@ -130,7 +131,8 @@ describe.each(BROWSERS)("%s", (name) => {
     expect(site.raw.length).toBeGreaterThan(0);
     for (const text of site.raw) {
       const batch = JSON.parse(text);
-      expect(Object.keys(batch).sort()).toEqual(["keys", "pointer"]);
+      expect(Object.keys(batch).sort()).toEqual(["batch", "keys", "pointer"]);
+      expect(batch.batch).toMatch(/^[a-z0-9]{8,32}$/);
       for (const { press, down, up, kind, ...more } of batch.keys) {
         expect(more).toEqual({});
         expect(Number.isSafeInteger(press) && press > 0).toBe(true);
@@ -346,6 +348,29 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.keyboard.press("Enter");
     // The page tells the server, because the remote control may not answer for a page that is leaving
     await expect.poll(() => Number(site.order.find((o) => /^\d+$/.test(o))), { timeout: 3000 }).toBeLessThan(1000);
+  });
+
+  it("a marked PIN pad: no point inside of it leaves the page, by mouse or by finger", async () => {
+    const pad = await page.evaluate(() => { const { left, right, top, bottom } = document.getElementById("pad")!.getBoundingClientRect(); return { left, right, top, bottom }; });
+    const [x, y] = [(pad.left + pad.right) / 2, (pad.top + pad.bottom) / 2];
+    await page.mouse.move(20, 200);
+    await page.mouse.move(x, y, { steps: 10 });
+    await page.mouse.click(x, y);
+    await page.touchscreen.tap(x, y);
+    await page.mouse.move(30, 210, { steps: 10 });
+    await flush();
+    const points = site.batches.flatMap((b) => b.pointer);
+    expect(points.length).toBeGreaterThan(2); // outside of it the mouse is seen
+    expect(points.filter((p) => p.x >= pad.left && p.x <= pad.right && p.y >= pad.top && p.y <= pad.bottom)).toEqual([]);
+  });
+
+  it("each batch has a number of its own, and the same one when it is sent again", async () => {
+    site.status = [503];
+    await focus("text");
+    for (const letter of ["a", "b"]) { await page.keyboard.type(letter); await flush(); await flush(); }
+    const numbers = site.raw.map((text) => JSON.parse(text).batch);
+    expect(numbers[1]).toBe(numbers[0]);
+    expect(new Set(numbers).size).toBe(numbers.length - 1);
   });
 
   it("started twice it collects once; stopped, it collects nothing", async () => {

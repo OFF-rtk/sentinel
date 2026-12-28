@@ -149,7 +149,13 @@ describe("time that went by behind the visitor's own batches is no outage", () =
     expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
     expect((await first).do).toBe("go_on");
   });
-  it("a passed proof is enough, so a slow Sentinel locks nobody out", async () => {
+  it("quick answers, but too many before it: hold, also with a proof. A moment later it works", async () => {
+    const question = { action: "login", user: "u-1", proof: "code" }; // a stolen code must not get around a block by being slow
+    expect(await behind(5, 130, question)).toBe("hold");
+    sentinel.replies.behaviour = taken;
+    expect((await visitor.ask(question)).do).toBe("go_on");
+  });
+  it("a passed proof is enough when each answer is slow, so a slow Sentinel locks nobody out", async () => {
     expect(await behind(5, 300, { action: "login", user: "u-1", proof: "code" })).toBe("go_on");
   });
   it("a short wait changes nothing: Sentinel is away, and the rule counts", async () => {
