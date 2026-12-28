@@ -328,6 +328,23 @@ Entry format:
 
 ## Fixed
 
+## P-102: A proof in one app could have cleared the login of another app's user
+- **Status**: Fixed in issue 44, before the two changes ever ran together (verified by `test_a_proof_in_another_app_does_not_clear_a_login` in `auditor/api/tests/test_apps.py`).
+- **Found**: 2026-12-28, by the agent of issue 44, reading issue 45's database function while merging its branch.
+- **What we saw**: `auditor.new_device_proven` looks for records with the same session and user name. It runs as the owner of the tables, so the new rule in Postgres
+  doesn't hold for it. Session names are made by the engine, so a real mix-up would need an old record with an ID that an app chose.
+- **Cause**: two issues written side by side; each was right alone.
+- **Fix**: the function compares the app too (`0014_app_on_every_row.sql`).
+- **Lesson**: a function that runs with the owner's rights is outside the second check. Each one has to compare the app itself, and a merge is the moment to look for them.
+
+## P-101: An app could start any number of sessions
+- **Status**: Fixed in issue 44 (verified by `engine/tests/test_apps.py` and `attacks/security/test_two_apps.py`). The number is chosen, not measured.
+- **Found**: known since issue 21 (D-064) and left for M2a.
+- **What we saw**: batches and questions had a limit per second, `POST /sessions` had none.
+- **Fix**: 20 new sessions a second for each app, which the admin can change. On the attack copy one app's 600 tries within 0.9 seconds started 34 sessions, and another app's slowest batch meanwhile took 0.06 seconds.
+- **What stays**: a login may get a 429 when more than 20 people log in within the same second. The app tries again a second later. An app with more users needs a higher limit.
+- **Lesson**: a limit belongs to whoever can cause the load. Per user it would let a stranger use up the owner's logins.
+
 ## P-098: The auditor wasn't told why the engine blocked
 - **Status**: Fixed (verified by `auditor/api/tests/test_block_reason.py`, `eval/auditor/tests/test_signs.py` and `test_the_auditor_can_ask_why_this_record_blocked` in `engine/tests/test_blocks.py`).
   What a real model makes of the reason is not tested: no key.

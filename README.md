@@ -38,6 +38,14 @@ docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
 Without your own Groq key the AI doesn't review flagged records; they wait for a person, and the dashboard says so
 ([the auditor](auditor/README.md)). Do you have a `.env` from before? Run the first line again: it adds what is missing.
 
+That key belongs to the first app. Each further app gets its own key, limits and data:
+
+```bash
+docker compose run --rm migrate python /db/apps.py add shop
+```
+
+The key is shown once. [All commands](engine/docs/storage.md#apps-keys-and-limits).
+
 `docker compose down` stops everything and keeps the data;
 `docker compose down --volumes` also deletes the data. More: [the engine](engine/README.md),
 [storage](engine/docs/storage.md), [the optional location file](engine/assets/README.md).

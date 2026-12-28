@@ -4,24 +4,24 @@
 **Tests**: written first and seen to fail
 
 ## Phase 1: Tests
-- [ ] T001 [US1] Two apps, one user name: every address, everything kept, in `engine/tests/test_apps.py` (US1.4, US1.7, SC-001)
-- [ ] T002 [US1] The second check alone: the engine's own statements asking for the other app, no app set, a connection that served another app, for each login, in `engine/tests/stack/test_app_rules.py` (FR-003, SC-001)
-- [ ] T003 [US1] Keys: a new one beside the old, revoked within 60 seconds, Postgres away, strangers, no readable key anywhere, in `engine/tests/test_apps.py` (US1.6, SC-002, FR-001, FR-002)
-- [ ] T004 [US1] Limits per app, new sessions too, and an app that hangs, in `engine/tests/test_apps.py` (US1.5, FR-004)
-- [ ] T005 A lifted block no longer counts, in `engine/tests/test_apps.py` (FR-016, the engine's part)
-- [ ] T006 A database that M1 filled, updated and updated again, in `engine/tests/test_update.py`
-- [ ] T007 [US1] The command, in `engine/tests/stack/test_app_command.py` (US1.1)
-- [ ] T008 [US1] The auditor takes the app from the queue and counts per app, in `auditor/api/tests/test_apps.py`; the dashboard shows both apps, in `auditor/dashboard/tests/apps.test.ts`
+- [x] T001 [US1] Two apps, one user name: every address, everything kept, in `engine/tests/test_apps.py` (US1.4, US1.7, SC-001)
+- [x] T002 [US1] The second check alone: the engine's own statements asking for the other app, no app set, a connection that served another app, for each login, in `engine/tests/stack/test_app_rules.py` (FR-003, SC-001)
+- [x] T003 [US1] Keys: a new one beside the old, revoked within 60 seconds, Postgres away, strangers, no readable key anywhere, in `engine/tests/test_apps.py` (US1.6, SC-002, FR-001, FR-002)
+- [x] T004 [US1] Limits per app, new sessions too, and an app that hangs, in `engine/tests/test_apps.py` (US1.5, FR-004)
+- [x] T005 A lifted block no longer counts, in `engine/tests/test_apps.py` (FR-016, the engine's part)
+- [x] T006 A database that M1 filled, updated and updated again, in `engine/tests/test_update.py`
+- [x] T007 [US1] The command, in `engine/tests/stack/test_app_command.py` (US1.1)
+- [x] T008 [US1] The auditor takes the app from the queue and counts per app, in `auditor/api/tests/test_apps.py`; the dashboard shows both apps, in `auditor/dashboard/tests/apps.test.ts` and `apps.test.tsx`
 
 ## Phase 2: Code, one commit each
-- [ ] T009 Migration: `db/migrations/0013_apps.sql`, `db/migrations/0014_app_on_every_row.sql`, `db/migrate.py`, `db/seed.sql`, `compose.yaml`
-- [ ] T010 Engine: `engine/persistence/`, `engine/main.py`
-- [ ] T011 Auditor: `auditor/api/`
-- [ ] T012 Dashboard: `auditor/dashboard/`
-- [ ] T013 The command: `db/apps.py`
+- [x] T009 Migration: `db/migrations/0013_apps.sql`, `db/migrations/0014_app_on_every_row.sql`, `db/migrate.py`, `db/seed.sql`, `compose.yaml`
+- [x] T010 Engine: `engine/persistence/`, `engine/main.py`
+- [x] T011 Auditor: `auditor/api/`
+- [x] T012 Dashboard: `auditor/dashboard/`
+- [x] T013 The command: `db/apps.py`
 
 ## Phase 3: Checks
-- [ ] T014 What the second check costs per question, before and after, by `engine/tests/replay/question_cost.py`
+- [x] T014 What the second check costs per question, before and after, by `engine/tests/replay/question_cost.py`
 - [ ] T015 The study's helpers know the new names; a test with two apps, in `attacks/security/`; the whole study
 - [ ] T016 Docs and records; the whole engine suite in one run; auditor, dashboard and method tests
 

@@ -6,7 +6,7 @@ How an event gets from the user's hand to a decision.
 **File**: `main.py` (FastAPI)
 
 The app's backend starts a session with `POST /sessions`. Data then enters via `POST /stream/mouse` or `POST /stream/keyboard`.
-*   **Who asks**: without the app key a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
+*   **Who asks**: without the key of an app a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
     belongs to another user a 403.
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
     characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
@@ -69,7 +69,7 @@ The `SentinelOrchestrator` class manages the lifecycle:
 ## 6. Decision Output
 
 When `POST /evaluate` is called:
-1.  Check the key, whose session it is, and the limit per second. A blocked session then gets BLOCK at once. A question already answered
+1.  Find the app of the key, then check the app's limit, whose session it is, and the limits of the session and the user. A blocked session then gets BLOCK at once. A question already answered
     under its `eval_id` gets the same answer; another question with that `eval_id` gets a 409. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.

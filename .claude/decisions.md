@@ -83,6 +83,7 @@ developer), **Open** (not decided).
 | D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
+| D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 
 ---
 
@@ -944,3 +945,19 @@ developer), **Open** (not decided).
   that M1 set aside go too (D-066). An hourly job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
 - **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
   *Rejected*: more languages now; a number made by the page.
+
+## D-091: How apps are kept apart, in code
+- **Proposed**: agent, 2026-12-28, issue 44. **Status**: Proposed. It carries out D-081, D-082, D-083, D-085 and D-086, which the developer hasn't seen yet either.
+- **The app comes from the key only**, and reaches every statement and every Redis name through one place (`engine/persistence/apps.py`). Without an app there is an error.
+  *Rejected*: passing it as an argument through some 40 calls; one forgotten one would be a mix-up, here it is an error.
+- **Each statement is a transaction** that first tells Postgres the app. The setting ends with it, so a connection that is used again can't carry it on. *Rejected*: setting it for
+  the connection (the next request would inherit it when one reset is missed); a login per app (a pool for each). *Cost*: 9 round trips per question instead of 6 (storage.md).
+- **Not enforced for the tables' owner**: the migrations, the admin's command and the auditor's three functions run as the owner and see everything. The functions therefore compare the app themselves.
+- **No link from the data to `engine.apps`**: each new record would lock the app's one row for a moment. An unknown app can't write anyway, because the app comes from a key that exists.
+- **All active keys are held in memory as hashes**, read again after 30 seconds and trusted for 60 (D-081). *Rejected*: one question to Postgres per request; Redis, which would then hold who may ask.
+  One class decides this, so a longer time during an outage is a change in one place.
+- **`SENTINEL_APP_KEY` goes to the migration step, no longer to the engine**, and becomes a key of the app `first`. Another one in `.env` takes its place, as before. A revoked one stays revoked.
+- **At most 30 requests of one app at once**, of the engine's 40 threads. Chosen, not measured, like the limits per second (300, 50, 20). *Known limit*: two apps that both hang can still fill it.
+- **Running sessions end once** at the update, because their names in Redis have no app. *Rejected*: renaming them during the update, for sessions of 30 minutes.
+- **No test keys yet**: a column for them now would let an engine that doesn't know them treat one as real. Issue 3 of M2a adds both together.
+- *Changes if* the developer decides otherwise on D-081 (one class and two tests), D-083 (the two rules for auditor and dashboard), D-085 (`db/apps.py`; the functions stay) or D-086 (one column and one condition).

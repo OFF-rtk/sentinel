@@ -6,12 +6,17 @@ Sentinel separates "Hot State" (sessions, in **Redis**) from "Cold State" (block
 | Setting | Example | Without it |
 |---|---|---|
 | `REDIS_URL` | `redis://:password@127.0.0.1:6380/0` | The engine doesn't start |
-| `SENTINEL_APP_KEY` | made by `scripts/create-env.sh` | The engine doesn't start. It keeps only a hash of the key in memory, and stores it nowhere |
 | `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts and warns. It keeps no devices or models, and answers every question with a 503 |
+
+The engine doesn't get `SENTINEL_APP_KEY`. The step before it, `db/migrate.py`, saves that key's hash as a key of the first app ([apps and keys](#apps-keys-and-limits)), and
+nothing starts without a good one.
 
 On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at the top of the repo (D-017, D-018).
 
 ## 1. Hot State: Redis
+
+**Every name starts with the app**, such as `first:SESSION:ses_…`, so the same user or session name in two apps is two entries. One function makes all names
+(`name_of` in `persistence/connection.py`); it takes the app from the key of the request and fails without one. `{app}:` is left out in the table.
 
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
@@ -20,10 +25,11 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `MOUSE_STATE:{session_id}` | Engine | 30 min | Mouse strokes, clicks, and events not yet in a stroke |
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
-| `STRICT:{hash of user and device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
+| `APP_STREAM_RATE:…`, `APP_EVAL_RATE:…`, `APP_SESSION_RATE:{second}` | Engine | 2 s | All batches, questions and new sessions of the app. Its limits are in `engine.apps` |
+| `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s | The answer given, and a hash of the question it belongs to |
-| `LAST_PLACE:{hash of user and device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
+| `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
 | `USER_SESSIONS:{user_id}` | Engine | 30 min after the last use of any of them | The IDs of the user's sessions, at most 20 |
@@ -36,11 +42,13 @@ or nothing. If the record of an answer can't be saved, that transaction is taken
 and doesn't touch the session, so it starts after the lock is released.
 
 A user has at most 20 sessions. One more ends the one that wasn't used for the longest time. A new session is never refused, because then a stranger who starts many
-could lock the owner out. This limits what the sessions of one account take, not everything: `POST /sessions` has no limit per second until M2a, and many accounts together can still fill Redis (below).
+could lock the owner out. This limits what the sessions of one account take, not everything: an app may start 20 sessions a second (chosen, not measured), so many accounts together can still fill Redis (below).
 
 Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
 account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute
 later none were left. Until issue 22 changed them they lasted 24 hours.
+
+Names without an app, from versions before issue 44, are no longer read. Sessions that run during that update end: the app gets a 404 and starts a new one.
 
 `PROFILE:{user_id}:devices`, the known devices of older versions, is no longer read or written: they were remembered without a proof.
 
@@ -58,21 +66,64 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
-| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer) | |
+| `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `apps` and `app_keys` (read only) | |
 | `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: was this session's new device proven, and the session allowed? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
 | `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
+
+### Two apps in one database
+Every table of `engine` and `auditor` has the column `app`, except `auditor.documents`, which holds Sentinel's own policies. Two checks keep apps apart, so one
+mistake is not enough to mix them up (D-082):
+
+1. **Our code**: every statement asks for the app of the request.
+2. **Postgres** (row level security, `0014_app_on_every_row.sql`): each statement runs in a transaction that first sets `sentinel.app`. The engine's login sees and
+   writes only rows of that app, and none when it is not set. The setting ends with the transaction, so a connection that is used again knows no app.
+
+| Login | Sees |
+|---|---|
+| `sentinel_engine` | The app it serves. All rows of `apps` and `app_keys`, because it looks a key up before it knows the app |
+| `sentinel_auditor`, `sentinel_dashboard` | All apps, in the tables they may read: one auditor reviews for all, and there is one admin (D-083) |
+| A login without a rule of its own | Nothing, also with the right to read |
+
+**What it doesn't do**: the engine names the app itself, so somebody who runs their own code or SQL as the engine can name any app. It guards against a
+forgotten filter, not against a taken-over engine.
+
+**What it costs**: 9 round trips to Postgres for a question instead of 6: each of its 3 statements now has a begin and a commit, and the begin replaces the test of the connection. On our
+laptop the median question took 14.1 and 15.3 ms instead of 13.5 and 13.9 (two measurements of 640 questions per version, `a6c5e25` against `bea88d2`, other programs running: `engine/tests/replay/question_cost.py`). With a Postgres further away, count 3 more trips.
+
+### Apps, keys and limits
+`engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions unless changed). `engine.app_keys` has
+only the SHA-256 of each key, and when it was made and revoked. A key is 32 random bytes, so its hash can't be guessed back.
+
+Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits` and `use_key_from_settings`. No service may call them. The admin's command
+[`db/apps.py`](../../db/apps.py) does, as the owner of the database (D-085):
+
+```bash
+docker compose run --rm migrate python /db/apps.py add shop      # a new app and its first key, shown once
+docker compose run --rm migrate python /db/apps.py key shop      # a second key: change over, then revoke the first
+docker compose run --rm migrate python /db/apps.py list          # apps, limits, and the number of each key
+docker compose run --rm migrate python /db/apps.py revoke 2      # by its number
+docker compose run --rm migrate python /db/apps.py limits shop --questions 100
+```
+
+The key in `.env` belongs to the app `first`, which also owns everything from before there were apps. Another key there takes the place of the one before at the next start.
+A key that was revoked stays revoked, also when it is still in `.env`; `migrate` then prints a warning.
+
+**The engine's copy** (`persistence/app_keys.py`): it holds the hashes of all keys that count, reads them again after 30 seconds, and trusts them for 60. So a new key works at once
+or after a second, and a revoked one stops within 60 seconds. When Postgres is away for longer, every request gets a 503.
 
 What the auditor and the dashboard do with theirs: [the auditor](../../auditor/api/README.md),
 [the dashboard](../../auditor/dashboard/README.md).
 
 | Engine table | One row per | Holds | Class |
 |---|---|---|---|
-| `user_context` | user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
-| `user_behavior_models` | user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
-| `user_behavior_models_before_proof` | user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
+| `user_context` | app and user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
+| `user_behavior_models` | app, user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
+| `user_behavior_models_before_proof` | app, user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
 | `audit_logs` | `/evaluate` call | The full record as JSON | `persistence/audit_logger.py` |
 
-| `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record | `persistence/audit_logger.py` |
+| `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts. Nothing can lift one yet: that comes in M2a (D-086) | `persistence/audit_logger.py` |
+| `apps` | app | Its name and limits | `persistence/app_keys.py` |
+| `app_keys` | key | Its app and hash, when it was made and revoked | `persistence/app_keys.py` |
 
 ### A block, from start to end
 1. **Start**: on a BLOCK decision one statement adds the record to `engine.audit_logs` and the block to `engine.blocks`. Neither can
@@ -94,8 +145,8 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
   proof. Only then is the model deleted, and learning starts again.
 
 ### Connections, and when Postgres is down
-`persistence/database.py` keeps up to 4 connections open and tests one before using it again, so a restarted Postgres
-is noticed. Each statement is saved on its own.
+`persistence/database.py` keeps up to 4 connections open. Each statement is a transaction of its own: begin with the app, the statement, commit. The begin
+also shows whether a kept connection still works, so a restarted Postgres is noticed.
 
 **An error is never "nothing found".** Every read and write that fails raises, in Postgres and in Redis. What the caller then gets is in
 [architecture.md](architecture.md#when-redis-or-postgres-is-away).
@@ -129,6 +180,6 @@ every place is unknown. [How to add it](../assets/README.md).
 The API nodes themselves hold **no session state**.
 *   Request 1 can go to Server A.
 *   Request 2 can go to Server B.
-*   Both servers read the same `SESSION:{session_id}` from the shared Redis instance.
+*   Both servers read the same `{app}:SESSION:{session_id}` from the shared Redis instance.
 
 This eliminates the need for "Sticky Sessions" at the load balancer level.

@@ -93,6 +93,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_priv09_what_the_ai_gets.py` | What the language model gets of a record (added with issue 27; needs its code) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_priv30_auditor_big_records.py` | Records of 6 MB in the auditor's queue (added with issue 24) | `SECTEST_STACK`; empties the copy's review queue |
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
+| `test_two_apps.py` | One app against another, with a good key of its own: sessions, proofs, blocks, SQL as the engine, a flood of new sessions, a revoked key (added with issue 44; needs its code) | `SECTEST_STACK`; adds apps to the copy |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
 | `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22, 2 since issue 23, 1 since issue 25 | |
@@ -150,3 +151,5 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   `results/after-issue-27/must-fail-without-a-real-review.txt` shows that PRIV-29, PRIV-32 and A-2 fail when no real review happens. For the code before issue 27, use
   the versions in `f011982`.
 - **Changed with issue 45**: PRIV-29 has a new test, what 6 blocked sessions of the same user do to the review of the next one. It takes about a minute.
+- **Changed with issue 44**: every name in Redis starts with the app, so `kept()` and `of_device()` in `common.py` find the right one in old and new versions. `start_session()` tries again after a 429, because an app
+  may start 20 sessions a second. New: `test_two_apps.py`.
