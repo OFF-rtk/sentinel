@@ -45,7 +45,7 @@ from core.schemas.inputs import (
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
-from persistence.session_repository import SessionEnded, SessionRepository, SessionState
+from persistence.session_repository import NoRoom, SessionEnded, SessionRepository, SessionState
 from persistence.app_keys import AppKeys
 from persistence.apps import App, current_app, serving
 from persistence.audit_logger import AuditLogger, Block, RecordError
@@ -344,6 +344,8 @@ def open_session(user_id: Optional[str], device_id: Optional[str]) -> str:
             state.repo.start_open_session(session_id, device_id)
         else:
             state.repo.start_session(session_id, user_id, device_id)
+    except NoRoom:
+        raise Refusal("too_many")
     except RedisError as e:
         logger.error(f"Session start failed: {said(e)}")
         raise STORAGE_AWAY

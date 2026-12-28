@@ -33,6 +33,7 @@ KINDS: Dict[str, Kind] = {
     "STRICT": Kind("hashed user", 86400), "LAST_PLACE": Kind("hashed user", 25 * 3600),
     "APP_STREAM_RATE": Kind("app", 2), "APP_EVAL_RATE": Kind("app", 2), "APP_SESSION_RATE": Kind("app", 2),
     "APP_REPORT_RATE": Kind("app", 2), "APP_PROOF_RATE": Kind("app", 2),
+    "OPEN_ENDS": Kind("app", 1800), "OPEN_HELD": Kind("app", 1800), "OPEN_SIZES": Kind("app", 1800),  # before_login.py. They name sessions without a user only
 }
 
 

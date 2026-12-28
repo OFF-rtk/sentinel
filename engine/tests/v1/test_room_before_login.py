@@ -195,13 +195,14 @@ def test_a_strike_holds_as_long_as_it_counts(shop, share):
 def test_a_share_full_of_blocks_refuses_new_visitors_and_nobody_else(shop, share):
     user, blocked = busy(shop, user=ANNA), [Visit(shop).like_a_robot() for _ in range(6)]
     assert {v.decision("login") for v in blocked} == {"block"}
+    share(1)
+    assert shop.post("/v1/sessions", {}).status_code == 429  # their answers make room, they don't
     share(counted(shop))
     refused = shop.post("/v1/sessions", {"device": "d"})
     assert word(refused) == (429, "too_many") and refused.headers["Retry-After"] == "1"
-    batch = blocked[0].batch(pointer=pointer_of(moves(300)))
-    assert word(blocked[0].send_again(batch)) == (429, "too_many")
+    assert blocked[0].send(pointer=pointer_of(moves(300))).status_code == 204  # it takes no more room than before
     assert all(there(*blocked))
-    assert user.ask().status_code == 200 and Visit(shop, "u-new").ask().status_code == 200
+    assert user.ask().status_code == 200 and Visit(shop, "u-new").ask(user="u-new").status_code == 200
 
 
 def test_a_refused_batch_is_not_a_missing_one(shop, share):
@@ -301,3 +302,22 @@ def test_the_new_names_end_and_are_known(shop):
     for kind in ("OPEN_ENDS", "OPEN_SIZES"):
         with serving(App(shop.name)):
             assert 0 < state.repo.client.ttl(name_of(kind)) <= KINDS[kind].seconds
+
+
+def test_a_block_is_saved_also_without_room(shop, share, monkeypatch):
+    """Else the robot's session would not know that it was blocked, and would not have to stay."""
+    robot = Visit(shop).like_a_robot()
+    monkeypatch.setattr("persistence.session_repository.make_room", lambda *_: False)
+    assert robot.decision("login") == "block"
+    assert robot.state()["was_blocked"] and robot.state()["strikes"] == 2.0
+    monkeypatch.undo()
+    share(30 * KB)
+    flood(shop)
+    assert there(robot) == [True]
+
+
+def test_the_script_fades_strikes_as_a_question_does():
+    from core.orchestrator import MAX_STRIKE_DECAY_INTERVALS, STRIKE_DECAY_INTERVAL
+    from persistence.before_login import SCRIPT
+    assert state.repo.FADES_AT_ONCE == MAX_STRIKE_DECAY_INTERVALS * 0.5 == 3 and STRIKE_DECAY_INTERVAL == 10
+    assert "strikes > 3 " in SCRIPT and "* 10000" in SCRIPT

@@ -44,6 +44,7 @@ class App:
     sessions_per_second: int = 20
     test: bool = False  # the key is one for tests (v1/trial.py)
     settings: Optional[Settings] = None  # what each action needs. None: the app has none yet
+    apps: int = 1  # how many apps there are, this one too. They share the room for sessions before a login (before_login.py)
 
 
 _serving: ContextVar[App] = ContextVar("app")
