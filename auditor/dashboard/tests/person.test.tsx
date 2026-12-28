@@ -77,7 +77,7 @@ test("a verdict is sent with a reason and shown beside the AI's recommendation",
   expect(button(/yes, allow/i)).toBeUndefined();
 });
 
-test.each([[409, "judged_before", /somebody else/i], [401, "no_login", /log in again/i], [500, "x", /nothing was saved/i]])(
+test.each([[409, "judged_before", /somebody else/i], [401, "no_login", /log in again/i], [418, "x", /nothing was saved/i]])(
   "when it was not saved, the page says why (%i)", async (status, error, words) => {
     await open({});
     await click(/no, block/i);
@@ -93,9 +93,22 @@ test("a server that doesn't answer is no success", async () => {
   await write("x");
   reply = () => { throw new TypeError("away"); };
   await click(/^lift/i);
-  expect(document.querySelector("[role=alert]")!.textContent).toMatch(/nothing was saved/i);
+  expect(document.querySelector("[role=alert]")!.textContent).toMatch(/maybe it was saved: look at this case/i);
   expect(text()).not.toContain("Lifted by");
 });
+
+// Postgres may have saved it and only its answer got lost, as on the screens for apps (review of PR 69)
+test.each([[500, /lift this block/i, /^lift/i], [502, /yes, allow/i, /save/i], [503, /no, block/i, /save/i]])(
+  "after a server error (%i) the page doesn't say that nothing was saved", async (status, first, second) => {
+    await open({ block });
+    await click(first);
+    await write("x");
+    reply = () => new Response("", { status });
+    await click(second);
+    const alert = document.querySelector("[role=alert]")!.textContent;
+    expect(alert).toMatch(/server had a problem.*maybe it was saved: look at this case.*before you repeat it/i);
+    expect(alert).not.toMatch(/nothing was saved/i);
+  });
 
 test("a block that has ended can be lifted for its device, one without any effect can't", async () => {
   await open({ block: { ...block, ended: true } });
