@@ -189,6 +189,9 @@ def test_what_every_address_refuses(shop, path):
     assert word(shop.post(path, content=b"x" * 1_100_000)) == (413, "too_large")
     assert word(shop.http.get(path, headers={"Authorization": f"Bearer {shop.key}"})) == (405, "no_such_address")
     assert word(shop.post("/v1/nothing", {})) == (404, "no_such_address")
+    for slashes in ("/", "//"):  # a redirect would send the key along, behind a proxy without TLS
+        assert word(shop.post(path + slashes, {}, follow_redirects=False)) == (404, "no_such_address")
+        assert word(shop.post(path + slashes, {}, headers={})) == (401, "key_needed")
 
 
 SECRET = "what-was-typed-in-here"

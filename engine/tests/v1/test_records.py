@@ -7,6 +7,7 @@ import os
 import pytest
 
 from conftest import REPO
+from main import state
 from tests.v1.helpers import ANNA, SETTINGS, Visit, action
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -22,8 +23,10 @@ def comparable(record):
     return record
 
 
-def test_the_kept_records_are_those_the_engine_writes(shop):
+def test_the_kept_records_are_those_the_engine_writes(shop, monkeypatch):
     """Changed on purpose? Run this test once with WRITE_RECORDS=1, and then the auditor's."""
+    for part in (state.audit_logger, state.orchestrator.context_processor):
+        monkeypatch.setattr(part, "geoip", None)  # the same on a computer that has the location file
     shop.use({"actions": {**SETTINGS["actions"], "language": action("relaxed", proofs=("email", "code", "passkey"))}})
     visit = Visit(shop).like_a_person()
     visit.ask("login")
