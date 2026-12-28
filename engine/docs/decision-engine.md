@@ -43,6 +43,9 @@ and not being the first one of an account (D-066).
 **At `/v1` the app says which proof it was**, and its settings which ones each action takes. A proof answers only for the actions that take it. It does all of the above only when **every** action of the app takes it;
 otherwise it makes no device known, forgives no strike and teaches nothing, or somebody with the owner's mailbox could withdraw money after an email code (D-096).
 
+**A typed sentence (`/v1`, D-107 to D-109)** turns one CHALLENGE into an ALLOW, for the same action and details, within 5 minutes after it was shown, and only for an action whose settings have `sentence`. It never overrides a BLOCK. Such an ALLOW is never a
+full one: the session doesn't count as proven, the device stays unknown, nothing is learned, and the last place, the pause in learning, strict devices and missing batches stay as they were. The check is in `core/sentences.py`, the record says so in `typed_sentence`.
+
 **At `/v1` only a full allow changes what counts later**: one with a full proof in the last 5 minutes, or with a risk under 0.40, and without a proof that only some actions take. One function says so, `Rules.every_action` in
 `core/rules.py`; the place, trust, the end of the mode CHALLENGE, learning, jumps and missing batches all ask it ([the table](../../docs/api/settings.md#what-a-small-action-changes-for-a-big-one-nothing-that-makes-it-milder)).
 

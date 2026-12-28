@@ -30,8 +30,8 @@ STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of 
 BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
 
 INSERT_LOG = """
-    INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version)
-    VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s)
+    INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version, typed_sentence)
+    VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s, %(typed_sentence)s)
 """
 
 INSERT_LOG_AND_BLOCK = """
@@ -117,7 +117,7 @@ class AuditLogger:
         """
         entry = self._build_entry(payload, result)
         params = {"event_id": entry["event_id"], "payload": entry, "settings_number": payload.rules.settings_number,
-                  "typing_model_version": result.inside.typing_model_version}
+                  "typing_model_version": result.inside.typing_model_version, "typed_sentence": result.inside.typed_sentence}
         result.inside.reference = entry["event_id"]
         if result.block_reason is None:
             self._execute(INSERT_LOG, params)

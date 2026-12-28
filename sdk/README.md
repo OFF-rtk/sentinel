@@ -26,7 +26,7 @@ const sentinel = new Sentinel({ url, key, settings });
 
 | Call | When |
 |---|---|
-| `await sentinel.route(req, res)` | First, for every request. It answers two addresses: `GET /sentinel/browser.js` and `POST /sentinel/behaviour`. With Express: `app.use(sentinel.route)` |
+| `await sentinel.route(req, res)` | First, for every request. It answers three addresses: `GET /sentinel/browser.js`, `POST /sentinel/behaviour` and `POST /sentinel/sentence`. With Express: `app.use(sentinel.route)` |
 | `await sentinel.ask(req, res, { action, user, role, details, proof })` | Before an action happens. `proof` only when they passed your own second proof just now for it |
 | `await sentinel.loggedIn(req, res, user)` | The login worked. Before that, ask about `login`: with `user: null` for a name you don't know |
 | `await sentinel.forget(req, res)` | They logged out, or you ended their login after a `stop` |
@@ -62,7 +62,7 @@ Ask also when the password was wrong. Else the time your answer takes tells whic
 | **A visitor**: a value that Sentinel refuses or stumbles over. More questions or new sessions than the app may send in a second. Or many of their requests stood before it, and each was quick | `hold` | `hold`, also with a proof. A moment later it works | `hold` |
 
 Whoever really slows Sentinel down causes an outage too, and that can't be told from others. Then `go_on` opens, and at a login a stolen code is enough. So choose `go_on` only where a wrong yes costs nothing.
-To make that hard, `POST /sentinel/behaviour` lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again. When the whole app reaches its limit, `onProblem` says so.
+To make that hard, `POST /sentinel/behaviour` (and `/sentinel/sentence`, which counts into the same share) lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again. When the whole app reaches its limit, `onProblem` says so.
 One person with two addresses can use up the limit of the whole app. Nothing opens then, but others are asked for a proof more often: 24 of 48 withdrawals on known devices in our try, none of 48 with one address (D-103).
 
 ## In the page
@@ -75,6 +75,20 @@ await sentinel.flush(); // before you send an action, so that Sentinel has the l
 Not even the kind is sent from passwords (also when the page shows them), fields shown as dots, fields with an `autocomplete` for a password, a one-time code or a card, and closed components.
 
 **Mark what it can't know**: a card, code or PIN field without `autocomplete` looks like any other. Put `data-sentinel-secret` on the field or on anything around it. Inside, no click and no move is sent either, so mark on-screen PIN pads: there the place is the digit. Mark the whole pad with its edges, not each button: where the mouse enters and leaves the area is seen. **A mark inside a closed component isn't seen**: put it on the component or around it.
+
+### A sentence instead of a code
+```js
+import { typeSentence } from "/sentinel/browser.js";
+const passed = await typeSentence(place, answer.sentence); // `sentence` of what ask() returned, given to the page by your server
+```
+Only for [an action that harms nobody](../docs/api/settings.md#a-typed-sentence); otherwise `answer.sentence` is `null`. It shows a box in the element `place`. `true`: send the action again, and the next `ask` with the same `details` can say `go_on`. `false`: they can't type it, or no try is left, so ask for your own proof.
+- **What leaves the page**: a character only where it is the one that the sentence has there. Any other goes as "wrong". Your server passes it on and keeps nothing; Sentinel compares it and forgets it.
+- Text that comes in several characters at once (pasted, dropped, a whole suggested word) or from a script doesn't count. So a phone's keyboard that swipes words doesn't work here; the other button does.
+- What they type in the box isn't sent as behaviour, so Sentinel learns nothing from it.
+- The box takes the keyboard when it opens, keeps it after a wrong try, and gives it back when it goes. **Never from a field that somebody is typing into by then**: else the rest of a password could land in the box, in plain sight. After `false`, put it into the field of your own proof with the same care, as `example/sentence.html` does.
+- Somebody who can't see the page doesn't notice a box that didn't take the keyboard. So announce it yourself, in an element with `role="status"`, as the example does with "One more check, please."
+- The answer comes when the key that ended the box is up, or after 2 seconds. A held Enter would else press your page's button again and again. The box is marked as English (`lang`), like its sentences.
+- **Limit**: a program that reads the page can type the sentence too. It is no proof of a person, and never one of *which* person.
 
 Not seen: what happens inside an iframe. A phone's keyboard often doesn't say which kind a key is; then it is `other`.
 

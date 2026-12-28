@@ -93,7 +93,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | Proofs, known devices, strange typing, who teaches the models, across files | `tests/test_proof.py` |
 | Redis or Postgres down, slow or full; two requests at once, across files | `tests/test_part_down.py` |
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
-| `v1/`, `core/rules.py`, `docs/api/` | `tests/v1/` |
+| `v1/`, `core/rules.py`, `core/sentences.py`, `docs/api/` | `tests/v1/` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
 | `db/`, `compose.yaml`, `scripts/`, `.github/workflows/`, the guards of `attacks/security/` (top of the repo) | `tests/stack/` |

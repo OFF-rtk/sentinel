@@ -86,6 +86,7 @@ developer), **Open** (not decided).
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
+| D-107 to D-109 | The typed sentence: only for what the app marks and never the login, no proof of anything later, compared and forgotten | Proposed |
 
 ---
 
@@ -1072,3 +1073,16 @@ developer), **Open** (not decided).
 - **New visits through the page's address**: at most 20 in 10 seconds from one address, for IPv6 from one /64 (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
   and somebody with many addresses still gets through. *Rejected*: no limit, where one computer could make every new visitor's question a `hold`.
 - *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).
+
+## D-107 to D-109: A typed sentence instead of a code, as built
+- **Proposed**: agent, 2026-12-28, issue 57. **Status**: Proposed. They carry out D-032, D-042, D-043 and D-080 (Accepted).
+- **D-107, where it counts and what is checked.** An app sets `sentence: true` for an action. The database refuses that unless the action goes on without Sentinel (`go_on`) and isn't strict, and refuses names that sound like money, a payout method, contact data or a login, in every spelling. That list only catches mistakes: the app answers for what it calls harmless, and the docs say so.
+  **Never the login**, although the approved system design said "login and other actions": whoever has a stolen password can type a sentence too. All characters have to be there, at least 0.04 seconds each by the page's times and by the engine's clock; 5 tries, 5 minutes.
+  *Rejected*: the sentence as one more kind of `proofs` (in an app where every action takes it, it would make devices known); the existing typing score, which the plan named (it needs 20 strange windows in a row, D-066, and says who types, not that somebody types now);
+  trusting the app's word alone. *Chosen, not measured*: 0.04 seconds, 5 tries. *Limits*: Sentinel can't know what an action does, so an app can still mark a harmful one with a harmless name; a program that reads the page can type it; the sentences are English.
+- **D-108, it changes nothing but its one answer.** An allow for a sentence is never a "full allow" (P-108), the auditor's database function doesn't take it for a proof of a device, and keys typed in the box aren't sent as behaviour. A block ends an open sentence and a typed one.
+  *Rejected*: counting it as a weak proof like the email code, which counts for every question that takes it for 5 minutes.
+- **D-109, the way.** The sentence comes with the challenge; `POST /v1/sessions/{session}/sentence` compares what was typed, and the next question with the same action and details uses it by itself. The session keeps the sentence's number, never its text or what was typed.
+  Each try has the app's own number (`attempt`), so one that is sent again counts once. Tries share the limits of behaviour, because both come from pages; a flood of them must not refuse the reports of proofs.
+  *Rejected*: the plan's `GET` and `POST /v1/challenges/{id}` (one more name to keep, protect and delete, when a session has only one open sentence); the comparison in the page (whoever controls the page would say yes).
+- *Changes if* people fail at it in M3 or the payouts app (the limits), or the developer wants it at the login: then the design's old sentence comes back, and D-107 is superseded.

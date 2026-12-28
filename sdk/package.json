@@ -17,7 +17,8 @@
     "test": "vitest run --exclude 'tests/engine/**'",
     "pretest:engine": "npm run build",
     "test:engine": "vitest run tests/engine",
-    "example": "node example/server.mjs"
+    "example": "node example/server.mjs",
+    "example:sentence": "node example/sentence.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

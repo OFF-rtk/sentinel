@@ -77,7 +77,7 @@ READS = {
     "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24), "any_user": True}),
     "earlier report": (reports.SELECT_REPORT, {"report": "1"}),
 }
-USED = {"settings_number": 1, "typing_model_version": None}
+USED = {"settings_number": 1, "typing_model_version": None, "typed_sentence": False}
 MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None}
 WRITES = {
     "device": (repository.SAVE_DEVICE, {"device_id": "phone"}), "new model": (model_store.INSERT_MODEL, MODEL),

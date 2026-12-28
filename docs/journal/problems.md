@@ -329,6 +329,37 @@ Entry format:
 
 ## Fixed
 
+## P-125: The sentence's box took the keyboard while somebody typed a password elsewhere
+- **Status**: Fixed in issue 57, before the merge (verified by "somebody who has moved on to another field" in `sdk/tests/sentence.test.ts`, 12 of whose 18 runs failed first, in both browsers).
+- **Found**: 2026-12-29, by the second review of PR 65. It came with the fix for the first review, which wanted the keyboard back in the box after a wrong try.
+- **What we saw**: the answer took 0.4 seconds, meanwhile the person went to a password field. The field got `hun`, and the box showed `ater2` as readable text. No character left the page that isn't the sentence's own.
+- **Cause**: the box took the keyboard wherever it was by then. The same when it opened late. And when it went away with Enter still down, the key's repeats pressed the app's button.
+- **Fix**: it takes the keyboard only from a button or from nowhere, and gives it back only when nobody has it. It ends when the key is up, so the repeats reach neither the app's button nor its form.
+- **Lesson**: moving the keyboard after a wait is taking it from somebody. Each fix for accessibility needs the test "and if they are elsewhere by now?".
+
+## P-122: A sentence and a code together ended a pause in learning
+- **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
+- **Found**: 2026-12-29, by the review of PR 65. After impossible travel, a code alone left the pause running (20 windows learned, then 20). With a typed sentence beside it the pause was over (20, then 40).
+- **Cause**: the engine skipped the pause whenever a sentence was used up, not only when the sentence was what gave the answer. No test had both together.
+- **Fix**: the pause is worked out as for any other question, and put back as it was only when the sentence is what answers. The review's shorter fix covers a code; this one also covers a question that is allowed without either.
+- **Lesson**: "it changes nothing" has to be tested beside everything that does change something. Now each of the 13 kinds of evidence runs with a code, with and without a sentence, and the results have to be equal.
+
+## P-121: Second tries and lifts: five gaps in the typed sentence
+- **Status**: Fixed in issue 57, before the PR was ready. Verified by tests for the first four: `test_a_try_whose_answer_got_lost_counts_once`, `test_a_sentence_from_before_a_lift_does_not_count`, `test_tries_never_use_up_the_apps_reports` and "a block that it hears of here counts" in `sdk/tests/sentence.test.ts`. The fifth has no test of its own.
+- **Found**: 2026-12-29, by the agent, going through what the reviews of PR 63 and 64 kept finding: a second try, a repeat at the same moment, and each way out after an error.
+- **What was wrong**: (1) a wrong try whose answer got lost was sent again and counted twice. (2) The try was saved into the session as it was read before a lift, which would have undone the lift; only possible when Redis was away while the block was written.
+  (3) The app's server heard "blocked" and forgot it, so with Sentinel away right after, the rule `go_on` counted. (4) Tries counted against the app's reports, so a flood of them could have refused the codes of other users. (5) The box waited for its answer without an end.
+- **Fix**: each try has a number of its own (`attempt`); the session is read again after the lift; the block is noted; tries share the limits of behaviour, in the engine and in the app's server; the box gives up after 10 seconds and says so.
+- **Lesson**: what a review finds in one address is a list of questions for the next one.
+
+## P-120: No test noticed that a typed sentence cleared "batches are missing"
+- **Status**: Fixed in issue 57, before the first push (verified by `test_a_quiet_session_changes_as_little` in `engine/tests/v1/test_sentence.py`: 2 of its 3 cases fail without the rule).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time. Without the rule that an allow for a sentence is never a full one, the 16 tests chosen for it still passed, with 13 kinds of evidence among them.
+- **What we saw**: on a known device whose batches are missing the risk is low, so the allow counted as one for every action and set the number of missing batches to 0. The withdrawal after it would no longer have heard that behaviour is missing.
+- **Cause**: `every_action` looks at the risk before missing evidence raises it to 0.50. That did no harm while such a question could only be a challenge. The shared tests excuse `behaviour_incomplete`, because a normal full allow may tell it once.
+- **Fix**: the rule is written out (`typed_answers` in the orchestrator), with a test that looks at the session itself.
+- **Lesson**: as in P-117. And a new way to an ALLOW has to be checked against every rule that was written when that ALLOW couldn't happen.
+
 ## P-119: In the quickstart's own form the question overtook the last keys
 - **Status**: Fixed in issue 56, before the merge (verified by "a form that stays on the page" in `sdk/tests/browser.test.ts`, which failed first in both browsers).
 - **Found**: 2026-12-28, by the review of PR 63: in 4 of 8 tries, and a first visit became two devices in 10 of 10.

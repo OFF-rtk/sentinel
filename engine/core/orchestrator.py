@@ -24,6 +24,7 @@ import psycopg
 from redis.exceptions import RedisError
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
+from core.sentences import COUNTS_FOR, pick
 from core.processors import KeyboardProcessor, MouseProcessor, NavigatorContextProcessor
 from core.schemas.inputs import (
     KeyboardStreamPayload,
@@ -462,6 +463,7 @@ class SentinelOrchestrator:
         if session.open:  # it has no user yet, so nobody could look this up when it started
             parts = self.repo.strict_by(payload.request_context.user_id, session.device_id)
         strict = (strict or is_strict(parts, until, lifted)) and not proven_at
+        typed = self._use_sentence(session, rules.sentence_for)
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -533,6 +535,7 @@ class SentinelOrchestrator:
         nav_metrics["anomaly_vectors"] = nav_analysis.anomaly_vectors
         logger.info(f"[EVAL DEBUG] Navigator: risk={navigator_risk:.4f}, decision={nav_analysis.decision}")
         
+        pause = session.learning_suspended_until, session.last_clean_activity_ts
         if not weak_proof:
             self._update_learning_suspension(session, navigator_risk)
         self._apply_strike_decay(session)
@@ -611,18 +614,21 @@ class SentinelOrchestrator:
         clean = not missing and not too_risky
         # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because
         # strict can come from someone else's session (US1/4)
-        only_strict = strict and clean
+        only_strict = strict and clean and not typed
         if strict:
             clean = False
             missing.append("strict_device")
         # Would every action have been allowed? Only then may the answer change what counts for the others
         full_proof = fresh_proof and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
-        full = rules.every_action(final_risk, full_proof, weak_proof)
+        typed_answers = typed and not clean and not fresh_proof  # it answers this one question. Everything else stays as if it had not been asked
+        full = rules.every_action(final_risk, full_proof, weak_proof) and not typed_answers
+        if typed_answers:  # not whenever one was typed: beside a code it must not end a pause that the code alone would leave
+            session.learning_suspended_until, session.last_clean_activity_ts = pause
         nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
         
-        decision = SentinelDecision.ALLOW if clean or fresh_proof else SentinelDecision.CHALLENGE
+        decision = SentinelDecision.ALLOW if clean or fresh_proof or typed else SentinelDecision.CHALLENGE
         
         # Why, in words. Only /v1 tells them, and only to the app's server
         causes = [m for m in missing]
@@ -645,6 +651,7 @@ class SentinelOrchestrator:
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
             only_strict=only_strict,
+            typed_answers=typed_answers,
             causes=causes,
             nav_metrics=nav_metrics
         )
@@ -666,6 +673,20 @@ class SentinelOrchestrator:
         if not login and session.silent_since_login:
             return True
         return not (session.input_before_lift or SessionRepository.any_input(keyboard_state, mouse_state))
+    
+    @staticmethod
+    def new_sentence(asked: str, now: float) -> Dict[str, Any]:
+        """The only one of its session that can be typed now: an earlier one no longer counts. It keeps its number, never what was typed."""
+        return {"number": pick(), "asked": asked, "shown_at": now, "tries": 0, "attempt": None, "passed": False}
+    
+    @staticmethod
+    def _use_sentence(session: SessionState, asked: Optional[str]) -> bool:
+        """Was a sentence typed for exactly this question? Then it is used up now, whatever the answer will be."""
+        sentence = session.sentence
+        if asked is None or sentence is None or sentence["asked"] != asked:
+            return False
+        session.sentence = None
+        return sentence["passed"] and time.time() * 1000.0 - sentence["shown_at"] < COUNTS_FOR * 1000.0
     
     def _looks_strange_to_identity(self, user_id: str, keyboard_state: KeyboardState) -> bool:
         """The same rule with the identity model, over the windows that wait to be learned. Its effect is not proven (P-003)."""
@@ -770,7 +791,7 @@ class SentinelOrchestrator:
             session.strikes += 2
             session.consecutive_allows = 0
             session.trust_score = 0  # Always reset trust on block
-            session.proven_at, session.proofs = 0.0, {}  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
+            session.proven_at, session.proofs, session.sentence = 0.0, {}, None  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
         elif decision == SentinelDecision.CHALLENGE:
             session.consecutive_allows = 0
         else:
@@ -861,6 +882,7 @@ class SentinelOrchestrator:
         full: bool = True,
         block_reason: Optional[str] = None,
         only_strict: bool = False,
+        typed_answers: bool = False,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
         hysteresis_time: float = CHALLENGE_HYSTERESIS_TIME,
         causes: Optional[List[str]] = None,
@@ -875,7 +897,7 @@ class SentinelOrchestrator:
         3. What may fail without making the answer wrong: keeping it for the same question, and learning.
         
         full: every action of the app would have been allowed. After another ALLOW nothing grows and nothing is forgotten: no place, trust,
-        mode, learning, jump or missing batch. Whatever is added here has to ask it too (docs/api/settings.md, tests/v1/test_full_allow.py).
+        mode, learning, jump or missing batch. An ALLOW for a typed sentence is never full. Whatever is added here has to ask it too (docs/api/settings.md, tests/v1/test_full_allow.py).
         """
         now = time.time() * 1000.0
         user_id = payload.request_context.user_id
@@ -954,7 +976,11 @@ class SentinelOrchestrator:
             anomaly_vectors=anomaly_vectors,
             block_reason=block_reason
         )
-        response._inside = Inside(causes=causes or [], answered_at=now / 1000.0, typing_model_version=session.typing_model_version, lift=session.lift)
+        response._inside = Inside(causes=causes or [], answered_at=now / 1000.0, typing_model_version=session.typing_model_version, lift=session.lift,
+                                   typed_sentence=typed_answers)
+        if decision == SentinelDecision.CHALLENGE and payload.rules.sentence_for:
+            session.sentence = self.new_sentence(payload.rules.sentence_for, now)
+            response._inside.sentence = session.sentence["number"]
         jump_answered = fresh_proof and full and decision != SentinelDecision.BLOCK and mouse_state.only_jumped
         if jump_answered:
             mouse_state.forget_jump()  # a jump that a proof answered must not ask for the next code too

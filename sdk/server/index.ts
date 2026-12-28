@@ -18,6 +18,8 @@ export interface Answer {
   do: Do;
   /** For "ask_for_proof": any one of them. */
   proofs: Proof[];
+  /** For "ask_for_proof" about something harmless: typing this is enough too. Give it to typeSentence() in the page, then ask again. */
+  sentence: string | null;
   /** From a test key. */
   test: boolean;
   /** For your own records. Never show it to the user: it would tell an attacker what to change. */
@@ -139,10 +141,10 @@ export class Sentinel {
       Object.assign(outcome, { cause: this.line.isSlow(queued) ? "refused" : "content", word: `${outcome.word}, behind the visitor's own requests` });
     }
     if ("said" in outcome) {
-      const { decision, reasons, missing, proofs, reference } = outcome.said;
+      const { decision, reasons, missing, proofs, sentence, reference } = outcome.said;
       void this.reports.send();
       const what: Do = decision === "allow" ? "go_on" : decision === "challenge" ? "ask_for_proof" : "stop";
-      return { do: what, proofs: what === "ask_for_proof" ? proofs : [], test: this.test, record: { decision, reasons, missing, reference, problem: null } };
+      return { do: what, proofs: what === "ask_for_proof" ? proofs : [], sentence: (what === "ask_for_proof" && sentence) || null, test: this.test, record: { decision, reasons, missing, reference, problem: null } };
     }
     if (!outcome.blocked) this.problem(`no answer about "${question.action}": ${outcome.word}${outcome.where ? ` (${outcome.where})` : ""}`);
     return this.withoutAnswer(action, question, outcome, blocked || outcome.blocked === true);
@@ -151,7 +153,7 @@ export class Sentinel {
   /** The action's own rule. Its "go_on" is for an outage only, and what this request caused itself is always held. */
   private withoutAnswer(action: Action, question: Question, outcome: { word: string; cause: Cause }, blocked: boolean): Answer {
     const record = { decision: blocked ? ("block" as const) : null, reasons: [], missing: [], reference: null, problem: outcome.word };
-    const answer = (what: Do): Answer => ({ do: what, proofs: what === "ask_for_proof" ? action.proofs : [], test: this.test, record });
+    const answer = (what: Do): Answer => ({ do: what, proofs: what === "ask_for_proof" ? action.proofs : [], sentence: null, test: this.test, record });
     if (blocked || outcome.word === "other_user" || outcome.word === "other_device") return answer("stop"); // somebody took the session along
     const rule = outcome.cause === "content" || (outcome.cause === "refused" && action.without_answer === "go_on") ? "hold" : action.without_answer;
     if (question.user !== null) {
@@ -198,7 +200,7 @@ export class Sentinel {
   }
 
   /**
-   * Two addresses for the page: GET /sentinel/browser.js and POST /sentinel/behaviour. True: it was one of them and is answered.
+   * Three addresses for the page: GET /sentinel/browser.js, POST /sentinel/behaviour and POST /sentinel/sentence. True: it was one of them and is answered.
    * It fits into plain Node.js, `if (await sentinel.route(req, res)) return;`, and into Express, `app.use(sentinel.route)`.
    */
   readonly route = async (req: IncomingMessage, res: ServerResponse, next?: () => void): Promise<boolean> => {
@@ -214,39 +216,85 @@ export class Sentinel {
       res.writeHead(status).end(); // never why: that is nobody's business in the page
       return true;
     }
+    if (req.method === "POST" && path === "/sentinel/sentence") {
+      const result = await this.sentence(req, res).catch((error) => { this.problem(`a typed sentence failed: ${nameOf(error)}`); return 503; });
+      if (result === 413) res.setHeader("connection", "close");
+      if (typeof result === "number") res.writeHead(result).end();
+      else res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(result));
+      return true;
+    }
     next?.();
     return false;
   };
 
   private async behaviour(req: IncomingMessage, res: ServerResponse): Promise<number> {
-    if (![undefined, "same-origin"].includes(req.headers["sec-fetch-site"] as string | undefined)) return 403; // another website
-    if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return 415;
-    const body = await bodyOf(req);
-    if (body === "too large") return 413;
+    const body = await fromOurPage(req);
+    if (typeof body === "number") return body;
     const { batch, keys, pointer } = (body ?? {}) as { batch?: unknown; keys?: unknown; pointer?: unknown };
     if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > MOST_KEYS || pointer.length > MOST_POINTS) return 400;
     const browser = await this.browser(req, res);
-    const home = homeOf(this.addressOf(req)), before = this.underWay.get(home) ?? 0, cost = COST + keys.length + pointer.length;
-    if (before + cost > UNDER_WAY) return 429; // the page sends it again, here and below
-    if (this.allUnderWay + cost > ALL_UNDER_WAY) {
-      this.problem("the whole app has too much behaviour under way, so some of it waits and more users are asked for a proof. A flood, or has your app grown?");
-      return 429;
-    }
-    if (this.queue.length(browser.visit) >= MOST_WAITING || (browser.isNew && !this.mayStart(home))) return 429;
-    this.underWay.set(home, before + cost);
-    this.allUnderWay += cost;
+    const cost = COST + keys.length + pointer.length;
+    if (!this.hasRoom(req, browser, cost) || (browser.isNew && !this.mayStart(homeOf(this.addressOf(req))))) return 429; // the page sends it again
     const number = typeof batch === "string" && PAGES_NUMBER.test(batch) ? batch : undefined; // from the page: it counts in this visit only, and goes nowhere
-    return this.queue.run(browser.visit, async () => {
+    return this.withRoom(req, browser, cost, async () => {
       const visit = await this.load(browser);
       if (number && visit.taken?.includes(number)) return 204; // only our answer got lost
       const status = await this.passOn(browser, visit, { keys, pointer });
       if (number && status === 204) visit.taken = [...(visit.taken ?? []), number].slice(-KEPT_NUMBERS);
       await this.save(browser, visit);
       return status;
-    }).finally(() => {
+    });
+  }
+
+  /** What pages send, behaviour and sentences, has a share for each address and one for the whole app: more would slow down everybody's questions. */
+  private hasRoom(req: IncomingMessage, browser: Browser, cost: number): boolean {
+    if ((this.underWay.get(homeOf(this.addressOf(req))) ?? 0) + cost > UNDER_WAY) return false;
+    if (this.allUnderWay + cost > ALL_UNDER_WAY) {
+      this.problem("the whole app has too much behaviour under way, so some of it waits and more users are asked for a proof. A flood, or has your app grown?");
+      return false;
+    }
+    return this.queue.length(browser.visit) < MOST_WAITING;
+  }
+
+  /** Right after hasRoom(), without waiting in between. The room is given back however the work ends. */
+  private withRoom<T>(req: IncomingMessage, browser: Browser, cost: number, work: () => Promise<T>): Promise<T> {
+    const home = homeOf(this.addressOf(req));
+    this.underWay.set(home, (this.underWay.get(home) ?? 0) + cost);
+    this.allUnderWay += cost;
+    return this.queue.run(browser.visit, work).finally(() => {
       const left = this.underWay.get(home)! - cost;
       this.allUnderWay -= cost;
       if (left > 0) this.underWay.set(home, left); else this.underWay.delete(home);
+    });
+  }
+
+  /** What was typed goes on to Sentinel and is kept nowhere here. A refusal says only that no try is left, never why. 503: the page may send it again. */
+  private async sentence(req: IncomingMessage, res: ServerResponse): Promise<number | { passed: boolean; tries_left: number }> {
+    const body = await fromOurPage(req);
+    if (typeof body === "number") return body;
+    const typed = (body as { typed?: unknown } | null)?.typed;
+    if (!Array.isArray(typed) || typed.length > 200 || !typed.every(isTyped)) return 400;
+    const browser = await this.browser(req, res);
+    const cost = COST + typed.length;
+    if (!this.hasRoom(req, browser, cost)) return 429;
+    return this.withRoom(req, browser, cost, async () => {
+      const visit = await this.load(browser);
+      const { session, user } = visit;
+      if (!session || user === null) return { passed: false, tries_left: 0 };
+      const result = await this.twice(`sessions/${session}/sentence`, { attempt: randomUUID(), user, typed: typed.map(({ character, at }) => ({ character, at })) }, performance.now() + WHOLE);
+      if (result.kind === "refused" && result.word === "too_many") return 503;
+      if (result.kind === "refused") {
+        if (BLOCKED.includes(result.word) && !isBlocked(visit)) { // the next question knows it, also when Sentinel is away then
+          visit.blockedUntil = Date.now() + BLOCK_LASTS;
+          await this.save(browser, visit);
+        }
+        if (result.word !== "no_sentence") this.problem(`a typed sentence was refused: ${result.word}`);
+        return { passed: false, tries_left: 0 };
+      }
+      const { passed, tries_left } = ((result.kind === "ok" && result.body) || {}) as { passed?: unknown; tries_left?: unknown };
+      if (typeof passed === "boolean" && Number.isInteger(tries_left)) return { passed, tries_left: tries_left as number };
+      this.problem(`a typed sentence got no answer: ${result.kind === "none" ? result.word : "one that can't be read"}`);
+      return 503;
     });
   }
 
@@ -404,6 +452,8 @@ export class Sentinel {
 }
 
 const isBlocked = (visit: Visit | undefined): boolean => (visit?.blockedUntil ?? 0) > Date.now();
+const isTyped = (one: any): one is { character: string | null; at: number } =>
+  Number.isFinite(one?.at) && (one.character === null || (typeof one.character === "string" && [...one.character].length === 1));
 /** Who shares this address: a home has a whole /64 of IPv6. The first four groups of it, written in one way. */
 function homeOf(address: string): string {
   if (isIP(address) !== 6 || /^::ffff:/i.test(address)) return address;
@@ -419,6 +469,15 @@ async function inTime(work: Promise<Outcome>, until: number): Promise<Outcome> {
   const late = new Promise<Outcome>((done) => { timer = setTimeout(() => done({ word: "too slow", cause: "outage" }), until - performance.now()); });
   const failed = (error: unknown): Outcome => ({ word: `your own storage failed: ${nameOf(error)}`, cause: "outage" });
   try { return await Promise.race([work.catch(failed), late]); } finally { clearTimeout(timer); }
+}
+
+/** The body of a request that our script in the app's own page sent, or the status that refuses it. */
+async function fromOurPage(req: IncomingMessage): Promise<unknown> {
+  if (![undefined, "same-origin"].includes(req.headers["sec-fetch-site"] as string | undefined)) return 403; // another website
+  if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return 415;
+  const body = await bodyOf(req);
+  if (body === "too large") return 413;
+  return typeof body === "number" ? 400 : body;
 }
 
 async function bodyOf(req: IncomingMessage): Promise<unknown> {

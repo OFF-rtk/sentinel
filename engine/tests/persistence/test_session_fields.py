@@ -7,7 +7,7 @@ import pytest
 from persistence.session_repository import KeyboardState, MouseState, SessionRepository, SessionState
 
 FORGOTTEN = {"mode", "strikes", "consecutive_allows", "challenge_entered_ts", "trust_score", "proven_at", "proofs", "keyboard_window_count", "missed_batches",
-             "last_decision", "was_blocked"}
+             "last_decision", "was_blocked", "sentence"}
 NOTED = {"lift", "last_strike_decay_ts", "input_before_lift"}  # they get a new value that says what happened
 KEPT = {
     "user_id", "device_id", "open", "logged_in", "started_ts",  # whose session it is
@@ -22,7 +22,8 @@ KEPT = {
 
 def full_session():
     """Every field has a value that a new session doesn't have."""
-    special = {"proofs": {"code": 5.0}, "strict_by": {"other": (9e15, 3)}, "input_before_lift": False, "logged_in": False, "mode": "CHALLENGE", "lift": 3}
+    special = {"proofs": {"code": 5.0}, "strict_by": {"other": (9e15, 3)}, "input_before_lift": False, "logged_in": False, "mode": "CHALLENGE", "lift": 3,
+               "sentence": {"number": 1, "asked": "x", "shown_at": 5.0, "tries": 1, "attempt": "a", "passed": True}}
     by_type = {"str": "x", "float": 7.0, "int": 7, "bool": True}
     values = {f.name: special.get(f.name, by_type.get(str(f.type).removeprefix("Optional[").removesuffix("]"))) for f in fields(SessionState)}
     assert None not in values.values(), "give the new field a value here"

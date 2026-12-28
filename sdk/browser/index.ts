@@ -14,8 +14,10 @@ export interface Collector {
 }
 
 const ADDRESS = "/sentinel/behaviour";
+const SENTENCE_ADDRESS = "/sentinel/sentence";
 const EVERY = 1_000;
 const FLUSH_WAITS = 500;
+const KEY_ENDS = 2_000; // the end of a key can get lost, for instance to another window
 const ONE_TRY = 10_000; // your server needs a second at most. Without an end, one lost request would hold up all batches after it
 const BETWEEN_MOVES = 1_000 / 60;
 const UNEVEN = 2; // frames come a little early or late. Without this every second one would be dropped
@@ -25,6 +27,8 @@ const MOST_BATCHES = 5; // that were sent and not taken yet
 const KEPT_KEYS = 2_000; // while the server is away
 const KEPT_POINTS = 4_000;
 const KEEPALIVE_BYTES = 60_000; // what a browser still sends for a page that is gone
+
+const time = (event: Event): number => Math.round((performance.timeOrigin + event.timeStamp) * 1_000) / 1_000;
 
 let running: Collector | undefined;
 
@@ -43,8 +47,6 @@ function collect(): Collector {
   const held = new Map<string, { press: number; kind: Kind | undefined }>();
   const secrets = new WeakSet<EventTarget>(); // stays a secret when the page shows the password
   const off = new AbortController();
-
-  const time = (event: Event) => Math.round((performance.timeOrigin + event.timeStamp) * 1_000) / 1_000;
 
   /** Password fields as they are now, also inside of open components: one that is shown later stays a secret. */
   function noteSecrets(root: Document | ShadowRoot = document): void {
@@ -75,6 +77,8 @@ function collect(): Collector {
 
   function onKey(event: KeyboardEvent): void {
     if (!event.isTrusted || event.repeat) return; // made by a script, or by holding the key
+    // Typing Sentinel's sentence teaches it nothing. But a key that went down before the box came still ends here
+    if (event.type === "keydown" && (event.composedPath()[0] as Element).closest?.("[data-sentinel-sentence]")) return;
     const name = event.code || "no code"; // stays in the page, only to find the press again when it ends
     if (event.type === "keydown") {
       const kind = mayTellKind(event) ? kindOf(event.key) : undefined;
@@ -197,6 +201,99 @@ function collect(): Collector {
     },
   };
 }
+
+/**
+ * Shows a box in `place` where they type Sentinel's sentence, the `sentence` of your server's answer. true: it was right, so send the action again.
+ * false: they can't type it, or no try is left. Then ask for your own proof. A character leaves the page only where it is the sentence's own (D-042).
+ */
+export function typeSentence(place: HTMLElement, sentence: string): Promise<boolean> {
+  const make = <T extends keyof HTMLElementTagNameMap>(tag: T, text: string, more: Record<string, string> = {}) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    for (const [name, value] of Object.entries(more)) element.setAttribute(name, value);
+    return element;
+  };
+  const box = make("div", "", { "data-sentinel-sentence": "", lang: "en" }); // the sentences are English too, whatever the page is in
+  const label = make("label", "Type this sentence: ");
+  const field = make("input", "", { type: "text", autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false" });
+  const send = make("button", "Done", { type: "button" }), other = make("button", "I can't type this", { type: "button" });
+  const status = make("p", "", { role: "status" });
+  label.append(make("strong", sentence), document.createElement("br"), field);
+  box.append(label, " ", send, " ", other, status);
+  const before = focused();
+  place.replaceChildren(box);
+  if (!before || before.matches(PRESSED)) field.focus(); // your server's answer took a while: they may be typing into another field by now
+
+  // Whether a key is down. When the box goes with Enter still down, its repeats would press whatever gets the keyboard next
+  let down = false, keyIsUp: (() => void) | undefined;
+  const listening = new AbortController(), options = { capture: true, passive: true, signal: listening.signal };
+  const up = () => { down = false; keyIsUp?.(); };
+  addEventListener("keydown", (event) => { if (event.isTrusted) { if (!event.repeat) up(); down = true; } }, options); // a script's key may never end
+  addEventListener("keyup", (event) => { if (event.isTrusted) up(); }, options);
+  addEventListener("blur", (event) => { if (event.target === window) up(); }, options); // the end of this press never comes
+
+  let value: string[] = []; // what is in the field now, each character with when it was typed
+  let typed: { at: number; one: boolean }[] = []; // one: it came alone, as a key gives it
+
+  const refuse = (event: Event) => { event.preventDefault(); status.textContent = "Please type it. Pasting doesn't count."; };
+  field.addEventListener("paste", refuse);
+  field.addEventListener("drop", refuse);
+
+  field.addEventListener("input", (event) => {
+    const now = [...field.value];
+    let start = 0, end = 0;
+    while (start < Math.min(now.length, value.length) && now[start] === value[start]) start++;
+    while (end < Math.min(now.length, value.length) - start && now.at(-1 - end) === value.at(-1 - end)) end++;
+    const added = now.length - start - end;
+    const one = event.isTrusted && added === 1;
+    typed.splice(start, value.length - start - end, ...Array.from({ length: added }, () => ({ at: time(event), one })));
+    value = now;
+  });
+
+  return new Promise((resolve) => {
+    let busy = false; // the button stays on: a focused one that is switched off loses the keyboard
+    let over = false;
+    const finish = async (passed: boolean) => {
+      if (over) return;
+      over = true;
+      const inside = box.contains(document.activeElement);
+      box.remove();
+      if (down) await new Promise<void>((done) => { keyIsUp = () => setTimeout(done); setTimeout(done, KEY_ENDS); }); // after the page has seen the end of the key
+      listening.abort();
+      if (inside && !down && !focused()) before?.focus(); // not when they went on to something else meanwhile, or the key would press it
+      resolve(passed);
+    };
+    const check = async () => {
+      if (busy) return;
+      busy = true;
+      const right = [...sentence], now = [...field.value];
+      const body = JSON.stringify({ typed: now.slice(0, 200).map((c, i) => ({ character: typed[i]?.one && c === right[i] ? c : null, at: typed[i]?.at ?? 0 })) });
+      let answer: { passed?: unknown; tries_left?: unknown } | undefined;
+      try {
+        const reply = await fetch(SENTENCE_ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin", signal: AbortSignal.timeout(ONE_TRY) });
+        if (reply.ok) answer = await reply.json();
+      } catch { /* said below */ }
+      busy = false;
+      if (answer?.passed === true) return finish(true);
+      if (answer?.tries_left === 0) return finish(false);
+      if (!focused() || focused() === send) field.focus(); // only from "Done" or from nowhere: else what they type somewhere else would land here, in plain sight
+      status.textContent = answer ? "That is not the whole sentence yet. Please compare it, and type it key by key." : "That didn't work. Please try again.";
+    };
+    send.addEventListener("click", () => void check());
+    other.addEventListener("click", () => finish(false));
+    field.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault(); // else it sends the app's form
+      if (!event.repeat) void check(); // the Enter that brought the box may still be down
+    });
+  });
+}
+
+const PRESSED = "button, [role=button], a, summary, input:is([type=submit], [type=button], [type=reset], [type=image], [type=checkbox], [type=radio])"; // nobody types into these
+
+/** What has the keyboard, or nothing. For a component or a frame it is the whole component or frame. */
+const focused = (): HTMLElement | undefined =>
+  document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
 
 function kindOf(key: string): Kind {
   if (key === " ") return "space";
