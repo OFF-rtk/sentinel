@@ -6,12 +6,12 @@
 ## Stage 1: the lines up to `67-own-files-only`, with 57, 62 and 47
 `42-honest-moves` (PR 48) and `37-quiet-records` (PR 39) were already in `67-own-files-only`; merging them changed nothing. `28-prepare` (PR 36) is left out.
 
-- [x] T001 Merge `57-typed-sentence` (PR 65), `62-after-outage` (PR 66), `47-after-videos` (PR 50)
+- [x] T001 Merge `57-typed-sentence` (PR 65, `42dd66d`), `62-after-outage` (PR 66), `47-after-videos` (PR 50), and the last commit of `67-own-files-only` (PR 73, `5f47c91`)
 - [x] T002 Each line of text or code that a branch added or removed is still added or removed; compared by a script, the only differences are the ones listed below
 - [x] T003 Each decision and problem number once: `engine/tests/stack/test_numbers.py`
 - [x] T004 The screens show and keep the setting `sentence`: `auditor/dashboard/tests/admin.test.ts`. They needed no change (D-116)
 - [x] T005 All migrations in order on an empty database (every suite) and on one from `main` with data: `engine/tests/test_update.py`
-- [x] T006 All suites, each once in one run: engine 1444 (89% covered), SDK 314 and 27 with the real engine, dashboard 256 and 25 in two browsers, auditor 378, its measuring tool 278 and 2 with the real embedding model, method 642; lint and types clean
+- [x] T006 All suites, each once in one run: engine 1444 (89% covered), SDK 314 and 27 with the real engine, dashboard 256 and 25 in two browsers, auditor 378, its measuring tool 278 and 2 with the real embedding model, method 642; lint and types clean. After the last commits of 57 and 67 only the SDK and the dashboard ran again. One browser test timed out once (P-147)
 
 ### How each conflict was solved
 No conflict was in code. All were text or lists that both sides had extended at the same place.

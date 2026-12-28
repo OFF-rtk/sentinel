@@ -19,6 +19,13 @@ Entry format:
 
 ## Open
 
+## P-147: A browser test of the invitation page timed out once
+- **Status**: Open. Not reproduced: the same test passed once before and 3 of 3 times after it.
+- **Found**: 2026-12-29, by the agent of issue 74, in the dashboard's browser test on `cd1da1f`, while the dashboard's other tests ran beside it on a busy laptop.
+- **What we saw**: in Chromium, `/invitation` with a wrong link didn't show "This link doesn't work" within 20 seconds. The other 24 of 25 tests passed.
+- **Cause**: not known. The page asks the server once, and any answer that isn't a yes shows that text. So its script didn't run, or the request got no answer. The test keeps no picture of the page, so it can't tell which.
+- **Next**: when it comes back, keep what the page showed and the failed requests before changing anything.
+
 ## P-107: Logins with invented names can fill the auditor's queue
 - **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
 - **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
