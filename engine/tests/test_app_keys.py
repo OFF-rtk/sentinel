@@ -212,6 +212,66 @@ def test_the_key_in_the_settings_is_never_changed_silently(database):
             assert keys_of(owner) == before
 
 
+def test_the_key_in_the_settings_in_every_order(database):
+    """
+    Three keys of the first app and one of another app; each can be made by the admin's command, put into .env, or revoked. Every order of up to four
+    such steps is compared with the rule: a key that was ever in .env stops when another one takes its place there, whoever made it. Nothing else stops.
+    """
+    digest = {name: hashlib.sha256(f"every-order-{name}".encode()).digest() for name in ("a", "b", "c", "other app's")}
+    steps = [(what, key) for key in "abc" for what in ("made", "in .env", "revoked")] + [("in .env", "other app's")]
+    tried = []
+
+    def by_the_rule(works, was_in_env, what, key):
+        """works: key -> bool, for each key that exists. Returns the answer and the state after it."""
+        works, was_in_env = dict(works), set(was_in_env)
+        if what == "made":
+            if key in works:
+                return "exists", works, was_in_env
+            works[key] = True
+            return "made", works, was_in_env
+        if what == "revoked":
+            answer = works.get(key, False)
+            works.update({key: False} if key in works else {})
+            return answer, works, was_in_env
+        if key == "other app's":
+            return "of another app", works, was_in_env
+        if works.get(key) is False:
+            return "revoked", works, was_in_env
+        stopped = {k for k in was_in_env - {key} if works[k]}
+        works.update(dict.fromkeys(stopped, False) | {key: True})
+        return "replaced" if stopped else "fine", works, was_in_env | {key}
+
+    def do(conn, what, key):
+        if what == "made":
+            try:
+                with conn.transaction():
+                    conn.execute("SELECT engine.add_key('first', %s)", (digest[key],))
+                return "made"
+            except psycopg.errors.UniqueViolation:
+                return "exists"
+        if what == "revoked":
+            return conn.execute("SELECT coalesce((SELECT engine.revoke_key(id) FROM engine.app_keys WHERE key_hash = %s), false)", (digest[key],)).fetchone()[0]
+        return conn.execute("SELECT engine.use_key_from_settings(%s)", (digest[key],)).fetchone()[0]
+
+    def go_on(conn, order, works, was_in_env):
+        for step in steps:
+            with conn.transaction(force_rollback=True):
+                answer, works_then, in_env_then = by_the_rule(works, was_in_env, *step)
+                assert do(conn, *step) == answer, [*order, step]
+                rows = conn.execute("SELECT key_hash, revoked_at IS NULL FROM engine.app_keys WHERE key_hash = ANY(%s)", (list(digest.values()),)).fetchall()
+                assert dict(rows) == {digest[k]: w for k, w in works_then.items()}, [*order, step]
+                tried.append(1)
+                if len(order) < 3:
+                    go_on(conn, [*order, step], works_then, in_env_then)
+
+    with psycopg.connect(database["owner"]) as conn, conn.transaction(force_rollback=True):
+        conn.execute("UPDATE engine.app_keys SET revoked_at = now() WHERE revoked_at IS NULL")
+        conn.execute("SELECT engine.add_app('every-order')")
+        conn.execute("SELECT engine.add_key('every-order', %s)", (digest["other app's"],))
+        go_on(conn, [], {"other app's": True}, set())
+    assert len(tried) == 10 + 10**2 + 10**3 + 10**4
+
+
 def test_a_browser_gets_no_permission_to_call(client):
     page = {"Origin": "https://shop.example"}
     asked = client.options("/evaluate", headers={**page, "Access-Control-Request-Method": "POST"})

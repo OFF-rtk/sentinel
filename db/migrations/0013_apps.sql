@@ -59,7 +59,8 @@ BEGIN
     SELECT * INTO known FROM engine.app_keys WHERE key_hash = new_hash;
     IF known.app <> 'first' THEN RETURN 'of another app'; END IF;
     IF known.revoked_at IS NOT NULL THEN RETURN 'revoked'; END IF;
-    INSERT INTO engine.app_keys (app, key_hash, from_settings) VALUES ('first', new_hash, true) ON CONFLICT (key_hash) DO NOTHING;
+    -- A key made by the command counts as one of .env from now on: else it would go on working after another one took its place
+    INSERT INTO engine.app_keys (app, key_hash, from_settings) VALUES ('first', new_hash, true) ON CONFLICT (key_hash) DO UPDATE SET from_settings = true;
     UPDATE engine.app_keys SET revoked_at = now() WHERE from_settings AND revoked_at IS NULL AND key_hash <> new_hash;
     RETURN CASE WHEN FOUND THEN 'replaced' ELSE 'fine' END;
 END
