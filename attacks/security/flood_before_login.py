@@ -1,0 +1,158 @@
+"""Fills the TEST copy's Redis with sessions that never log in (issue 70), while others use Sentinel. Prints what each of them got.
+
+    python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries]
+
+Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), gaps (each gets strikes).
+At the app's default limits. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
+its visitors by address, as the ready-made code does.
+"""
+import collections, concurrent.futures, sys, threading
+from common import *
+from test_two_apps import new_app
+from test_v1_contract import BROWSER, load_settings
+
+LINE = [{"kind": e["event_type"].lower(), "x": e["x"], "y": e["y"], "at": e["timestamp"]} for e in robot_line()]
+
+
+def presses(count, first, seed):
+    found, open_ones = [], {}
+    for e in typing(count, seed=seed):
+        if e["event_type"] == "DOWN":
+            open_ones[e["key"]] = {"press": first + len(found), "kind": "letter", "down": e["timestamp"]}
+            found.append(open_ones[e["key"]])
+        elif e["key"] in open_ones:
+            open_ones.pop(e["key"])["up"] = e["timestamp"]
+    return found
+
+
+def pointer(count):
+    """A hand's movement with bends, so that no rule sees a robot."""
+    rng, at, x, y, found = random.Random(count), time.time() * 1000 - count * 20, 300.0, 300.0, []
+    for _ in range(count):
+        x, y, at = x + rng.gauss(2, 3), y + rng.gauss(1, 3), at + rng.uniform(16, 24)
+        found.append({"kind": "move", "x": round(x), "y": round(y), "at": at})
+    return found
+
+
+class Caller:
+    """The app's server for one visitor. Counts what Sentinel answers."""
+
+    def __init__(self, key, user=None, device="d-1"):
+        self.key, self.user, self.device, self.id, self.number, self.http = key, user, device, None, 0, requests.Session()
+
+    def post(self, path, body):
+        return self.http.post(ENGINE + path, json=body, timeout=30, headers={"Authorization": f"Bearer {self.key}"})
+
+    def start(self):
+        r = self.post("/v1/sessions", {"device": self.device} | ({"user": self.user} if self.user else {}))
+        self.id, self.number = r.json().get("session"), 0
+        return r.status_code
+
+    def send(self, keys=(), moves=(), skip=0):
+        self.number += 1 + skip
+        return self.post(f"/v1/sessions/{self.id}/behaviour", {"number": self.number, "keys": list(keys), "pointer": list(moves)} | ({"user": self.user} if self.user else {})).status_code
+
+    def ask(self, action, user):
+        r = self.post("/v1/decisions", {"session": self.id, "question": uuid.uuid4().hex, "action": action, "user": user, "role": "customer",
+                                        "client": {"device": self.device, "address": "192.168.1.100", "browser": BROWSER}})
+        return r.json().get("decision") or r.json()["error"]["word"]
+
+    def report(self, outcome, user, **more):
+        return self.post("/v1/outcomes", {"report": uuid.uuid4().hex, "outcome": outcome, "session": self.id, "user": user} | more).status_code
+
+
+def attack(kind, key):
+    """One session of the attacker. False: the app wasn't allowed to start it."""
+    c = Caller(key, device=new_id("d"))
+    if c.start() != 201:
+        return False
+    if kind == "typing":
+        c.send(TYPED, MOVED)
+    elif kind == "robot":
+        c.send(TYPED, LINE + MOVED)
+        c.ask("login", None)
+    elif kind == "gaps":
+        c.send(TYPED, MOVED, skip=11)
+    return True
+
+
+TYPED, MOVED = presses(150, 1, 1), pointer(300)  # one batch that the engine takes in quickly and that fills much: no click, so all moves wait for one
+
+
+def honest(key, wait, log):
+    """Somebody who opens the login page, waits, types for 5 seconds and logs in. The app follows docs/api: again after a 429, a new session after a 404."""
+    c, user = Caller(key, device=new_id("d")), new_id("honest")
+    tries, code, again = 0, 0, 0
+    while code != 201 and tries < 5:  # the visitor's page asks again after a second, at most 4 times
+        time.sleep(1 if tries else 0)
+        tries, code = tries + 1, c.start()
+    if code != 201:
+        return log.append(("couldn't start", f"{code}", tries))
+    time.sleep(wait)
+    for n in range(5):
+        code = c.send(presses(12, 1 + n * 12, n), pointer(30))
+        if code == 404:
+            again += 1
+            if c.start() != 201:
+                return log.append(("lost the session, no new one", "", tries))
+        time.sleep(1)
+    got = c.ask("login", user), c.report("proof_passed", user, proof="code"), c.ask("login", user), c.report("login_worked", user)
+    good = got == ("challenge", 204, "allow", 204)
+    log.append(("logged in" if good else "couldn't log in", "started again" if again else "" if good else str(got), tries))
+
+
+def goes_on(key, stop, log):
+    """A user who is logged in: a batch and a question each second."""
+    c = Caller(key, new_id("user"))
+    c.start(), c.report("proof_passed", c.user, proof="code")
+    while not stop.wait(1):
+        log[c.send(presses(12, 1 + c.number * 12, c.number), pointer(30)), c.ask("withdraw", c.user)] += 1
+
+
+def memory():
+    info = dict(line.split(":", 1) for line in redis("INFO", "memory").splitlines() if ":" in line)
+    return int(info["used_memory"]) / 2**20, int(info["maxmemory"]) / 2**20
+
+
+def run(kind, seconds=60, rate=20, wait=0, apart=1.0, every=10):
+    """The flood, with an honest visitor every `apart` seconds. Gives what happened to everybody."""
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        (first, key), (other, other_key) = pool.map(lambda _: new_app(), range(2))
+        list(pool.map(load_settings, (first, other)))
+    time.sleep(1.1)
+    post("/v1/sessions", {}, "a key that nobody has")  # so the engine reads keys and settings again now, and not in 30 seconds
+    stop, visitors, mine, theirs = threading.Event(), [], collections.Counter(), collections.Counter()
+    started, full_at, lines, begun = 0, None, [], time.time()
+    with concurrent.futures.ThreadPoolExecutor(120) as pool:
+        users = [pool.submit(goes_on, key, stop, mine), pool.submit(goes_on, other_key, stop, theirs)]
+        people, attacks, n, seen, came = [], [], 0, 0.0, 0.0
+        while (now := time.time() - begun) < seconds:
+            if n < now * rate:
+                attacks.append(pool.submit(attack, kind, key))
+                n += 1
+            if came <= now < seconds - 12 - wait:
+                people.append(pool.submit(honest, key, wait, visitors))
+                came += apart
+            if seen <= now:
+                used, limit = memory()
+                full_at = full_at or (round(now) if used >= limit * 0.99 else None)
+                lines.append((round(now), round(used, 1)))
+                print(f"    {now:4.0f} s: {used:5.1f} of {limit:.0f} MB", flush=True)
+                seen += every
+            time.sleep(0.005)
+        concurrent.futures.wait([*attacks, *people])
+        stop.set()
+        concurrent.futures.wait(users)
+    started = sum(a.result() for a in attacks)
+    for work in (*people, *users):
+        work.result()
+    result = {"kind": kind, "attacker tried": n, "attacker started": started, "full after seconds": full_at, "memory MB": lines[-1][1],
+              "honest": dict(collections.Counter(what for what, _, _ in visitors)), "honest, first try": sum(t == 1 for w, _, t in visitors if w == "logged in"),
+              "honest, details": dict(collections.Counter(why for _, why, _ in visitors if why)),
+              "a user of this app": {str(k): v for k, v in mine.items()}, "a user of another app": {str(k): v for k, v in theirs.items()}}
+    show("result", result)
+    return result
+
+
+if __name__ == "__main__":
+    run(sys.argv[1], *(int(a) for a in sys.argv[2:]))
