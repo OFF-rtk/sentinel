@@ -40,7 +40,6 @@ export type Block = {
 export type Look = { analyst: string; at: string };
 
 export type LogEntry = {
-  id: string;
   /** Which app the record is from. The same user name in another app is another person */
   app: string;
   event_id: string;

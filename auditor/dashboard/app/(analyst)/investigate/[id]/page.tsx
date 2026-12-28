@@ -77,7 +77,7 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
         const now = { verdict, block, looks };
         setByPeople((shown) => JSON.stringify(shown) === JSON.stringify(now) ? shown : now);
         if (!isReplaying) setVisibleCount(traces.length);
-    }, () => setMissing(true));
+    }, () => { setLog(null); setMissing(true); }); // also when it was taken away while the page is open
 
     // Replay Logic
     const runReplay = useCallback(() => {

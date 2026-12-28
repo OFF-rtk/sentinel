@@ -129,8 +129,7 @@ test("the feed empties when the last app is taken away", async () => {
   await show(<Home />);
   expect(text()).toContain("maker");
   answer = () => Response.json({ error: "x" }, { status: 403 });
-  await wait(2300);
-  expect(text()).not.toContain("maker");
+  await vi.waitFor(async () => { await wait(100); expect(text()).not.toContain("maker"); }, 6000); // it fades out
   expect(router.refresh).toHaveBeenCalled();
 }, 10_000);
 

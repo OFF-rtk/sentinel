@@ -17,15 +17,15 @@ export type AppDetails = {
 };
 
 const STATUS: Record<string, number> = {
-  no_login: 401, no_app: 404, no_key: 404, exists: 409, revoked_before: 409, changed_before: 409,
-  bad_name: 422, bad_limit: 422, no_limit: 422, wrong_settings: 422, bad_value: 422,
+  no_login: 401, no_app: 404, no_key: 404, no_person: 404, no_invitation: 404, exists: 409, revoked_before: 409, changed_before: 409, known_email: 409, has_password: 409,
+  bad_email: 422, bad_name: 422, bad_limit: 422, no_limit: 422, wrong_settings: 422, bad_value: 422,
 };
 
 /**
- * The one place where the dashboard reads or changes apps (D-085, D-115). Each function in db/migrations/0019_admin_screens.sql checks the
+ * The one place where the dashboard reads or changes apps and people (D-085, D-115). Each function in db/migrations/0019_admin_screens.sql and 0021_app_analysts.sql checks the
  * admin's login again and says in `result` what happened. Values go to it as they came: it is the database that says what is wrong.
  */
-async function ask(call: string, token: string, values: unknown[], more: object = {}): Promise<Response> {
+export async function ask(call: string, token: string | Buffer, values: unknown[], more: object = {}): Promise<Response> {
   const marks = [token, ...values].map((_, i) => `$${i + 1}`).join(", ");
   let answer: { result: string; [more: string]: unknown };
   try {
@@ -40,14 +40,14 @@ async function ask(call: string, token: string, values: unknown[], more: object 
   return Response.json({ ...answer, ...more }, { headers: NO_STORE });
 }
 
-export async function read(request: Request, call: "list_apps" | "show_app", ...values: string[]) {
+export async function read(request: Request, call: "list_apps" | "show_app" | "list_people", ...values: string[]) {
   const admin = await getAdmin(request.headers);
   return admin instanceof Response ? admin : ask(call, admin.token, values);
 }
 
 type Body = Record<string, unknown>;
 /** `values` makes what the function gets out of the body that the admin sent. */
-export async function change(request: Request, call: "revoke_key" | "set_limits" | "save_settings", values: (body: Body) => unknown[]) {
+export async function change(request: Request, call: "revoke_key" | "set_limits" | "save_settings" | "assign_app" | "remove_person", values: (body: Body) => unknown[]) {
   const sent = await readFromAdmin(request);
   return sent instanceof Response ? sent : ask(call, sent.token, values(sent.body));
 }
