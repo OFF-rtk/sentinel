@@ -10,7 +10,8 @@ Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the 
 **The newest whole run** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
 Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
 After that run the review of PR 53 changed what a small action may change (P-108). On `4da2e35`, with those fixes, the 13 files about proof, travel, typing, the auditor and the apps ran again: 61 of 61 tests pass, outputs in `results/after-issue-52/after-review/`.
-The other 11 files were not run again on it.
+The reviewer ran the other 11 files on `f0978d9` (the same code), with `test_v1_contract.py`: 47 of 50 tests pass. PRIV-16 fails as before; two of `test_part_down.py` failed once and are not from issue 52 (the review of PR 53 says why). Those outputs are not in the repo.
+After the second review's fixes (P-108, P-109), on `4491947`, the 7 files about proof and the contract ran again: 41 of 41 tests pass, outputs in `results/after-issue-52/after-second-review/`. The other 17 files were not run again on it.
 
 **The whole run before it** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
 - **12 tests more**: 4 for honest mouse lines (issue 42), 1 for what the model gets (issue 27), 1 for blocks from many sessions (issue 45), 6 for two apps (issue 44).
