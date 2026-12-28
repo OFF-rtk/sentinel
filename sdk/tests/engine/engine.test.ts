@@ -194,9 +194,33 @@ describe("a visitor can't cause a go_on (the rule of this action, when Sentinel 
       const answer = await visitor.ask(login);
       seen.push(`${answer.do} ${answer.record.problem ?? answer.record.reasons}`);
       await Promise.all(crowd);
+      await new Promise((done) => setTimeout(done, 1_500)); // the limit of questions a second
       expect((await visitor.ask(login)).do).toBe("stop"); // and a moment later the block
     }
     console.log(`stolen code: ${seen.join("; ")}`);
+    expect(seen.filter((s) => s.startsWith("go_on"))).toEqual([]);
+  }, 60_000);
+
+  it("with a real code, after a robot's mouse, when the app's questions of this second are used up", async () => {
+    const others: Visitor[] = [], seen: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      others.push(new Visitor(shop));
+      await others[i]!.ask({ action: "login", user: `u-crowd-${i}` });
+      await new Promise((done) => setTimeout(done, 80)); // the limit of new sessions
+    }
+    for (let round = 0; round < 4; round++) {
+      await new Promise((done) => setTimeout(done, 1_500));
+      const visitor = new Visitor(shop), login = { action: "login", user: `u-full-${round}`, proof: "code" }, from = now();
+      const lines = [from - 10_000, from - 5_000].flatMap((at) => [...Array.from({ length: 60 }, (_, i) => ({ kind: "move", x: 100 + i * 10, y: 100 + i * 10, at: at + i * 10 })),
+        { kind: "click", x: 690, y: 690, at: at + 1000 }]);
+      expect((await visitor.behave({ keys: [], pointer: lines })).status).toBe(204);
+      await Promise.all(others.flatMap((other, i) => Array.from({ length: 9 }, () => other.ask({ action: "login", user: `u-crowd-${i}` }))));
+      const answer = await visitor.ask(login);
+      seen.push(`${answer.do} ${answer.record.problem ?? answer.record.reasons}`);
+      await new Promise((done) => setTimeout(done, 1_500));
+      expect((await visitor.ask(login)).do).toBe("stop");
+    }
+    console.log(`questions used up: ${seen.join("; ")}`);
     expect(seen.filter((s) => s.startsWith("go_on"))).toEqual([]);
   }, 60_000);
 

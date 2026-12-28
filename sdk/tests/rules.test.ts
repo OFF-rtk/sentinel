@@ -74,7 +74,7 @@ it("a storage of the app that hangs is no answer either", async () => {
 });
 
 describe("a refusal is never a go_on, also when the action's rule says so", () => {
-  const OF_THE_APP = [[401, "key_needed"], [404, "no_such_address"], [422, "unknown_action"], [429, "too_many"], [302, "moved"]] as const;
+  const OF_THE_APP = [[401, "key_needed"], [404, "no_such_address"], [422, "unknown_action"], [302, "moved"]] as const;
   it.each(OF_THE_APP)("%i %s comes from the app's side: the rule counts, and the proof it asks for is enough", async (status, word) => {
     sentinel.replies.decisions = refuse(status, word);
     expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
@@ -90,6 +90,13 @@ describe("a refusal is never a go_on, also when the action's rule says so", () =
       expect((await visitor.ask({ action })).do).toBe("hold");
       expect((await visitor.ask({ action, proof: "code" })).do).toBe("hold");
     }
+  });
+
+  it.each([refuse(429, "too_many"), json(429, "slow down")])("too many questions: anybody can cause that, so it is hold, also with a proof. A moment later it works", async (reply) => {
+    sentinel.replies.decisions = [reply, reply, decision("allow")];
+    expect((await visitor.ask({ action: "login" })).do).toBe("hold");
+    expect((await visitor.ask({ action: "login", proof: "code" })).do).toBe("hold");
+    expect((await visitor.ask({ action: "login", proof: "code" })).do).toBe("go_on");
   });
 
   it("an error 500 that says nothing", async () => {
