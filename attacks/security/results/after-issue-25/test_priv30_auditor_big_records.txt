@@ -1,0 +1,8 @@
+test_big_records_do_not_stop_the_reviews (__main__.BigRecords.test_big_records_do_not_stop_the_reviews) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 9.913s
+
+OK
+    10 records of 6 MB, then an attack: model calls, seconds for all, results for the attack: [2, 0.6, [["RECOMMENDED", "BLOCK"]]]
+    results of the big ones: [["WAITS_FOR_PERSON", "-"], ["WAITS_FOR_PERSON", "-"], ["WAITS_FOR_PERSON", "-"], ["WAITS_FOR_PERSON", "-"], ["WAITS_FOR_PERSON", "-"]]
