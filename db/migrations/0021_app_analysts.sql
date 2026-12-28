@@ -21,7 +21,7 @@ CREATE TABLE dashboard.invitations (
 );
 
 -- The one place in the database that says who a login is and what they may see. No row: there is no such login, or it has ended
--- ROWS 1: otherwise Postgres expects 1,000 and reads the whole table of records for a long waiting list
+-- ROWS 1: otherwise Postgres expects 1,000, and an analyst's long waiting list takes about 4 times as long
 CREATE FUNCTION dashboard.who_is(login text) RETURNS TABLE (email text, all_apps boolean, apps text[])
 LANGUAGE sql STABLE ROWS 1 SECURITY DEFINER SET search_path = '' AS $$
     SELECT u.email, u.role = 'admin',
