@@ -323,5 +323,7 @@ describe("too much at once is refused with a reason, and changes nothing (review
     const answer = await postApp(new Request(`${SITE}/api/apps`, { method: "POST", headers: { cookie: anna, origin: SITE }, body, duplex: "half" } as RequestInit));
     expect([answer.status, (await answer.json()).error]).toEqual([422, "too_large"]);
     expect(sent).toBeLessThan(10);
+    expect(answer.headers.get("connection")).toBe("close"); // else the browser's next request waits behind the part that nobody reads
+    expect((await add("Bad Name")).headers.get("connection")).toBeNull(); // the body was read, so the connection can be used again
   });
 });
