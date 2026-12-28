@@ -7,10 +7,12 @@ The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of iss
 
 Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
 
+**Issue 62** came after the newest whole run. On `e9b94dc`, `test_part_down.py` passed in 10 of 10 runs and `test_priv03_priv07_database_down.py` in one. The other files were not run again. Both failures of `test_part_down` below are explained and gone: `results/after-issue-62/after_an_outage.txt`.
+
 **The newest whole run** (issue 54, `dd88769`, 2026-12-28): 23 of 25 files pass, 105 of 108 tests. PRIV-16 fails as before. Outputs: `results/after-issue-54/`. The two others are in `test_part_down`, and neither comes from issue 54:
 - `test_postgres_stopped`: one 503 more, 1.5 seconds after Postgres was back. It happens without issue 54 too: over whole runs of the file in turns, the engine of issue 52 (`f0978d9`) failed 5 of 6 and that of issue 54 (`64f79ba`) 6 of 6 (`part_down_compared.txt`).
-  Likely cause, not proven: after a failure only one request tries Postgres, and the reading of the app keys can take that turn. Nobody is let in by it; it has its own issue.
-- `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second. Not seen again in 12 runs on each engine.
+  Cause, shown in issue 62: after a failure only one request tries Postgres, and the reading of the app keys took that turn. Nobody was let in by it (P-123).
+- `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second (P-124). Not seen again in 12 runs on each engine.
 
 Compared with issue 52's run, no answer of the engine changed. New are the 5 tests about lifts, and a line on the case page about the block.
 After that run the review of PR 64 changed when an old proof counts and what a late lift forgets (P-112, P-113). On `5f6027c`, with those fixes, the 13 files about lifts, blocks, proof, `/v1`, two apps and outages ran again: 70 of 71 tests pass, outputs in
