@@ -35,3 +35,13 @@ it("events that a script made are not sent", async () => {
   await collector.flush();
   expect(sent).toEqual([]);
 });
+
+it("flush sends what is there, also when it is more than one batch, and then stops while the mouse goes on", async () => {
+  let at = 1000;
+  for (let i = 0; i < 1500; i++) send({ type: "mousemove", timeStamp: (at += 20) });
+  const fetched = vi.fn(async (_: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); send({ type: "mousemove", timeStamp: (at += 20) }); return { status: 204 }; });
+  vi.stubGlobal("fetch", fetched);
+  await collector.flush();
+  await new Promise((done) => setTimeout(done, 100));
+  expect(sent.map((b) => b.pointer.length)).toEqual([1000, 501]);
+});

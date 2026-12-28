@@ -94,7 +94,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 | `allow` | Go on |
 | `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question` |
 | `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on |
-| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md) |
+| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md). But hold a `go_on` when the error isn't 502, 503 or 504: a visitor can cause others with a strange value ([the whole table](../../sdk/README.md#without-an-answer)) |
 
 - **An answer is for one action with its details, once.** Do the action in the same step in which you mark the answer as used, and only before `counts_until`: 5 minutes for `allow` and
   `challenge`, the end of the block for `block`. Sentinel can't see whether you use it twice.

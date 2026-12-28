@@ -14,7 +14,8 @@ beforeEach(async () => {
 afterEach(async () => { app.kill(); await sentinel.stop(); });
 const withdraw = (body: string) => fetch(url + "/withdraw", { method: "POST", body });
 
-it.each(["x", "", "null", "5", '{"amount": [[1]]}', '{"amount": "x"}', '{"amount": -1}', "{}"])("a body that makes no sense gets 400, and the server goes on: %s", async (body) => {
+const DEEP = `{"amount": ${"[".repeat(3000)}${"]".repeat(3000)}}`;
+it.each(["x", "", DEEP, "null", "5", '{"amount": [[1]]}', '{"amount": "x"}', '{"amount": -1}', "{}"])("a body that makes no sense gets 400, and the server goes on: %.30s", async (body) => {
   expect((await withdraw(body)).status).toBe(400);
   expect((await withdraw('{"amount": "250"}')).status).toBe(200);
   expect(sentinel.to("decisions").map((d) => d.details)).toEqual([{ amount: 250 }]);

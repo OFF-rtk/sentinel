@@ -338,6 +338,21 @@ Entry format:
 
 ## Fixed
 
+## P-119: In the quickstart's own form the question overtook the last keys
+- **Status**: Fixed in issue 56, before the merge (verified by "a form that stays on the page" in `sdk/tests/browser.test.ts`, which failed first in both browsers).
+- **Found**: 2026-12-28, by the review of PR 63: in 4 of 8 tries, and a first visit became two devices in 10 of 10.
+- **Cause**: at a `submit` event the page code sent everything at once and forgot it, in case the page goes away. `flush()` then found nothing to wait for. When that batch wasn't taken, it was lost.
+- **Fix**: a batch is kept until it was taken, however it was sent, and `flush()` waits for all of them. A form that the page handles itself isn't a page that goes away.
+- **Lesson**: no test had the form that the quickstart shows. An example needs a test of its order, not only of its result.
+
+## P-118: A visitor could turn Sentinel's refusal into a yes
+- **Status**: Fixed in issue 56, before the merge (verified by `sdk/tests/rules.test.ts`, by `sdk/tests/engine/engine.test.ts` with the real engine, and by `test_a_broken_body_is_the_senders_mistake_not_ours`; they failed first, except those with the real engine, which came after the fix).
+- **Found**: 2026-12-28, by the review of PR 63. Only actions with the rule `go_on` were open.
+- **What we saw**: lists nested 3,000 deep in a value from the page gave error 500, and 10,000 deep the question could not even be written. Both counted as "Sentinel is away", so the rule `go_on` counted. The same with a question that waited behind the visitor's own big batches.
+- **Cause**: (1) everything that wasn't a 4xx counted as an outage; (2) the engine answered 500 at `/v1` for a body it can't read, because the library raises another class of error than the one we caught. The old addresses answered 422 already.
+- **Fix**: only what a visitor can't cause is an outage (D-103). The engine answers 422 `unreadable`. The page's address takes no larger batches than the page sends.
+- **Lesson**: "when in doubt it is an outage" is an open door as soon as an outage opens doors. Ask of each error who can cause it.
+
 ## P-117: The page code would have dropped every second mouse move
 - **Status**: Fixed in issue 56, before the first push (verified by `sdk/tests/limits.test.ts`, two of whose tests failed first).
 - **Found**: 2026-12-28, by the agent, breaking its own guards one at a time: without the limit of 60 moves a second no test failed.

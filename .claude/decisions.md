@@ -994,11 +994,24 @@ developer), **Open** (not decided).
   before the login). *Cost*: an app with several processes has to give a common storage (`store`). *Limit*: somebody who throws the visit's cookie away gets a new session, also after a block, as with a new login: on a device where somebody was blocked it is asked for a proof for 24 hours.
   So the app has to end the login after a `stop`.
 - **D-103, four words instead of three answers and an error**: `go_on`, `ask_for_proof`, `hold`, `stop`. So an app can't forget the case "no answer": it gets one of the same words, from the action's own rule, within 0.9 seconds (0.5 for one request; chosen, not measured with real apps).
-  - *When Sentinel refuses a question* (4xx, or an answer that can't be read), the rule counts too, but `go_on` becomes `hold`: whoever can cause a refusal would otherwise get around the check. *Rejected*: holding a login too, because a revoked key would then lock everybody out.
-  - *The proof that the rule asks for is enough* while Sentinel is away, also when Sentinel answers but could not keep it. Else the user types codes for ever. `hold` stays a hold.
+  - *Why there is no answer decides* (corrected after the review of PR 63; the coordinator's default, for the developer to confirm). **Only what the visitor can't cause is an outage**, because only then may a rule say `go_on`:
+
+    | Cause | Such as | `go_on` becomes | `ask_for_proof` | The app's own proof |
+    |---|---|---|---|---|
+    | Outage | No connection, too slow, `not_kept`, `keys_away`, a proxy's 502 to 504 | `go_on` | stays | is enough |
+    | The app's side, or time lost behind the visitor's own requests | `key_needed`, `too_many`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
+    | Something in this request | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word | `hold` | `hold` | isn't enough, for a login too |
+
+    So a revoked key locks nobody out, and nobody opens a door with a strange value. `hold` always stays a hold. *Rejected*: going by the name of the action; counting `internal` (500) as an outage, as it was built first: a request can cause it.
+    *Time*: when a question stood behind the visitor's own batches or questions for over 0.4 seconds, it had no whole try left, so it isn't an outage. A passed proof is enough there, because a slow Sentinel looks the same and would otherwise lock out who types fast.
+    *Limit*: load on Sentinel by many visits at once can't be told from an outage. `docs/api/settings.md` says so where `go_on` is chosen.
+  - *When Sentinel answers but could not keep the proof*, it counts like an outage. Else the user types codes for ever.
   - *After a block* the code stays in that session and goes on asking, so it notices a lift. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
-- **D-104, what counts as a secret in the page.** The kind of a key is sent only from fields that can be seen to be ordinary ones. Passwords (also while the page shows them), one-time codes, cards, fields marked by the app, and everything inside a closed component send times only.
-  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: a list of fields to leave out, where one that nobody thought of leaks.
+- **D-104, what counts as a secret in the page.** Times only, without the kind, are sent from: passwords (also when the page shows them later), fields shown as dots, fields whose `autocomplete` names a password, a one-time code or a card, areas that the app marks, and everything that we can't see into, such as closed components.
+  **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area the place of a click isn't sent either: on a PIN pad it is the digit.
+  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: guessing by names such as `cvv` or `otp`: it misses the next one, and other languages; sending no kind from any text field, because Sentinel then can't tell typing from deleting.
 - **D-105, how it is built and tested.** One folder, `sdk/`, built with TypeScript alone. The server also gives the page its script, so an app needs no bundler. Tests drive the installed Firefox and Chromium (`puppeteer-core`, which brings no browser), and the real engine in a stack of its own.
   A new check on GitHub, "SDK"; only the developer can make it required. *Rejected*: a made-up page (jsdom) alone: the leak of P-116 was in Firefox only.
+- **New visits through the page's address**: at most 20 in 10 seconds from one address (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
+  and somebody with many addresses still gets through. *Rejected*: no limit, where one computer could make every new visitor's question a `hold`.
 - *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).

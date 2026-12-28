@@ -57,7 +57,7 @@ export class Queue {
   }
 }
 
-export interface Browser { device: string; visit: string }
+export interface Browser { device: string; visit: string; isNew: boolean }
 const OURS = /^[\w-]{43}$/;
 const number = () => randomBytes(32).toString("base64url");
 
@@ -75,9 +75,9 @@ export class Cookies {
     if (earlier) return earlier;
     const sent = new Map((req.headers.cookie ?? "").split(";").map((c) => c.trim().split("=", 2) as [string, string]));
     const [device, visit] = ["device", "visit"].map((name) => sent.get(this.prefix + name) ?? "") as [string, string];
-    const now = { device: OURS.test(device) ? device : number(), visit };
+    const now = { device: OURS.test(device) ? device : number(), visit, isNew: false };
     // A visit without its device was taken from somewhere else, or its other cookie is gone: either way a new one
-    if (now.device !== device || !OURS.test(visit) || this.forgotten.has(req) || !(await exists(visit))) now.visit = number();
+    if (now.device !== device || !OURS.test(visit) || this.forgotten.has(req) || !(await exists(visit))) Object.assign(now, { visit: number(), isNew: true });
     const parallel = this.known.get(req); // another call of the same request was faster
     if (parallel) return parallel;
     this.known.set(req, now);

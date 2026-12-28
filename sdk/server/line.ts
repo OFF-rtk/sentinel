@@ -2,10 +2,12 @@
 
 export type Result =
   | { kind: "ok"; body: unknown } // undefined: a 204
-  | { kind: "refused"; word: string; where?: string } // Sentinel works and said no
+  | { kind: "refused"; word: string; where?: string; content: boolean } // Sentinel works and said no. `content`: because of what is in this request
   | { kind: "none"; word: string }; // away, too slow or broken
 
 export const ONE_TRY = 500; // milliseconds for one request (D-103)
+const AWAY = [502, 503, 504]; // Sentinel's not_kept and keys_away, or a proxy that can't reach it. A visitor causes none of them
+const OF_THE_APP = /^(key_needed|too_many|no_such_address|unknown_action|proof_does_not_count|test_only|no_session|HTTP (401|404|429))$/;
 
 export class Line {
   private readonly address: string;
@@ -17,23 +19,25 @@ export class Line {
   async send(path: string, body: object, until: number): Promise<Result> {
     const time = Math.min(ONE_TRY, until - performance.now());
     if (time <= 0) return { kind: "none", word: "no time left" };
+    let text: string; // made first: values from a page can be such that this fails, and that is no outage
+    try { text = JSON.stringify(body); } catch { return { kind: "refused", word: "it can't be written as JSON", content: true }; }
     try {
       const reply = await fetch(this.address + path, {
         method: "POST",
         headers: { authorization: `Bearer ${this.key}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: text,
         redirect: "manual", // the key goes to Sentinel and nowhere else
         signal: AbortSignal.timeout(Math.ceil(time)),
       });
-      const text = await reply.text();
+      const got = await reply.text();
       if (reply.status === 204) return { kind: "ok", body: undefined };
-      const read = readable(text);
+      const read = readable(got);
       if (reply.ok) return { kind: "ok", body: read };
       const { word, where } = (read as { error?: { word?: unknown; where?: unknown } } | null)?.error ?? {};
       const known = typeof word === "string" && /^[a-z_]{1,40}$/.test(word) ? word : `HTTP ${reply.status}`;
-      if (reply.status >= 500) return { kind: "none", word: known };
+      if (AWAY.includes(reply.status)) return { kind: "none", word: known };
       const fields = Array.isArray(where) ? where.filter((f) => typeof f === "string" && /^[\w.?]{1,60}$/.test(f)).join(", ") : "";
-      return { kind: "refused", word: known, ...(fields && { where: fields }) };
+      return { kind: "refused", word: known, content: reply.status >= 400 && !OF_THE_APP.test(known), ...(fields && { where: fields }) };
     } catch (error) {
       return { kind: "none", word: (error as Error)?.name === "TimeoutError" ? "too slow" : "not reachable" };
     }

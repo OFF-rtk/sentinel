@@ -53,7 +53,11 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.goto(site.url + "/fields");
     await page.waitForFunction("window.ready", { timeout: 3000 });
   });
-  afterEach(async () => { await page.close(); });
+  afterEach(async () => {
+    Object.assign(site, { status: [], delay: 0 });
+    await page.evaluate("window.sentinel?.flush()").catch(() => {}); // else its last keys arrive in the next test
+    await page.close();
+  });
 
   const flush = () => page.evaluate("window.sentinel.flush()");
   const keys = () => site.batches.flatMap((b) => b.keys);

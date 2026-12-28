@@ -17,16 +17,18 @@ createServer(async (req, res) => {
 
   if (req.method === "POST" && req.url === "/withdraw") {
     const form = await bodyOf(req);
+    const amount = typeof form?.amount === "string" ? Number(form.amount) : NaN; // whatever the page sends, only a number goes on
+    if (!(amount > 0)) return res.writeHead(400).end();
     const user = "u-1001"; // a real app takes it from its own login, never from the page
     const proof = form.code === "123456" ? "code" : undefined; // a real app checks its own one-time code here
 
     const answer = await sentinel.ask(req, res, {
-      action: "withdraw", user, role: "customer", details: { amount: form.amount }, proof,
+      action: "withdraw", user, role: "customer", details: { amount }, proof,
       testAnswer: sentinel.test ? form.wanted : undefined, // only a test key gives the answer you want
     });
 
     const says = {
-      go_on: `Done: ${form.amount} euros are on their way.`, // only here the money moves
+      go_on: `Done: ${amount} euros are on their way.`, // only here the money moves
       ask_for_proof: "Please type the code from your app, then withdraw again.",
       hold: "This isn't possible right now. Please try again later.",
       stop: "For your security we stopped this. Please contact support.", // a real app also ends the login
@@ -41,7 +43,9 @@ createServer(async (req, res) => {
 });
 
 async function bodyOf(req) {
-  let text = "";
-  for await (const part of req) text += part;
-  return JSON.parse(text);
+  try {
+    let text = "";
+    for await (const part of req) text += part;
+    return JSON.parse(text);
+  } catch { return null; } // not JSON, or they left: that must not end the server
 }

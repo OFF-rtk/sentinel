@@ -59,12 +59,22 @@ export interface Options {
 const LOGIN = "login";
 const WHOLE = 900; // milliseconds: with a rule to follow, the user waits less than a second (SC-003)
 const MOST_WAITING = 5; // batches of one visit
-const MOST_BYTES = 1_000_000;
+const MOST_KEYS = 500; // in one batch: what browser/index.ts sends at most
+const MOST_POINTS = 1_000;
+const MOST_BYTES = 200_000;
+const NEW_VISITS = 20; // of one address in NEW_VISITS_IN, through the route. Everybody can call it, and an app has only so many new sessions a second
+const NEW_VISITS_IN = 10_000;
 const BLOCK_LASTS = 3_600_000;
 const WRONG_SESSION = ["no_session", "login_first", "after_login"]; // a new one helps
 const BLOCKED = ["blocked", "still_blocked"];
 
-type Outcome = { said: Said } | { word: string; refused: boolean; blocked?: boolean; where?: string | undefined };
+/**
+ * Why there is no answer. Only what the visitor can't cause is an outage, because a rule may say "go_on" then (D-103):
+ * "content": something in this request. "refused": the app's side, or time lost behind the visitor's own requests.
+ */
+type Cause = "outage" | "refused" | "content";
+type Outcome = { said: Said } | { word: string; cause: Cause; blocked?: boolean; where?: string | undefined };
+const causeOf = (result: Result): Cause => (result.kind !== "refused" ? "outage" : result.content ? "content" : "refused");
 
 export class Sentinel {
   readonly test: boolean;
@@ -78,6 +88,8 @@ export class Sentinel {
   private readonly tell: (problem: string) => void;
   private readonly told = new Map<string, number>();
   private script: Buffer | undefined;
+  private readonly newVisits = new Map<string, number>();
+  private newVisitsUntil = 0;
 
   constructor(options: Options) {
     if (!options.key) throw new Error("Sentinel: the app's key is missing");
@@ -98,10 +110,13 @@ export class Sentinel {
     const action = this.check(question);
     const until = performance.now() + WHOLE;
     let blocked = false; // known here, also when Sentinel gives no answer
+    let queued = Infinity, began = Infinity;
     const work = async (): Promise<Outcome> => {
       const browser = await this.browser(req, res);
       blocked = isBlocked(await this.store.get(browser.visit));
+      queued = performance.now();
       return this.queue.run(browser.visit, async () => {
+        began = performance.now();
         const visit = await this.load(browser);
         blocked = isBlocked(visit);
         const outcome = await this.decide(req, browser, visit, question, until);
@@ -110,6 +125,10 @@ export class Sentinel {
       });
     };
     const outcome = await inTime(work(), until);
+    // It stood behind the visitor's own requests until there was no time for one whole try: they can do that on purpose
+    if ("word" in outcome && outcome.cause === "outage" && Math.min(began, performance.now()) - queued > WHOLE - ONE_TRY) {
+      Object.assign(outcome, { cause: "refused", word: `${outcome.word}, behind the visitor's own requests` });
+    }
     if ("said" in outcome) {
       const { decision, reasons, missing, proofs, reference } = outcome.said;
       void this.reports.send();
@@ -120,12 +139,12 @@ export class Sentinel {
     return this.withoutAnswer(action, question, outcome, blocked || outcome.blocked === true);
   }
 
-  /** The action's own rule. A refusal means that Sentinel works and said no to this request, so it never becomes a "go_on" by rule. */
-  private withoutAnswer(action: Action, question: Question, outcome: { word: string; refused: boolean }, blocked: boolean): Answer {
+  /** The action's own rule. Its "go_on" is for an outage only, and what this request caused itself is always held. */
+  private withoutAnswer(action: Action, question: Question, outcome: { word: string; cause: Cause }, blocked: boolean): Answer {
     const record = { decision: blocked ? ("block" as const) : null, reasons: [], missing: [], reference: null, problem: outcome.word };
     const answer = (what: Do): Answer => ({ do: what, proofs: what === "ask_for_proof" ? action.proofs : [], test: this.test, record });
     if (blocked || outcome.word === "other_user" || outcome.word === "other_device") return answer("stop"); // somebody took the session along
-    const rule = action.without_answer === "go_on" && outcome.refused ? "hold" : action.without_answer;
+    const rule = outcome.cause === "content" || (outcome.cause === "refused" && action.without_answer === "go_on") ? "hold" : action.without_answer;
     if (question.user !== null) {
       const did = { ask_for_proof: "asked_for_proof", hold: "held", go_on: "went_on" }[rule];
       this.reports.add({ outcome: "went_on_without_answer", user: question.user, action: question.action, did }, false);
@@ -197,8 +216,9 @@ export class Sentinel {
     if (body === "too large") return 413;
     const batch = body as { keys?: unknown; pointer?: unknown } | null;
     const { keys, pointer } = batch ?? {};
-    if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > 1_000 || pointer.length > 5_000) return 400;
+    if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > MOST_KEYS || pointer.length > MOST_POINTS) return 400;
     const browser = await this.browser(req, res);
+    if (browser.isNew && !this.mayStart(req)) return 429; // the page sends it again
     if (this.queue.length(browser.visit) >= MOST_WAITING) return 429;
     return this.queue.run(browser.visit, async () => {
       const visit = await this.load(browser);
@@ -206,6 +226,17 @@ export class Sentinel {
       await this.save(browser, visit);
       return status;
     });
+  }
+
+  private mayStart(req: IncomingMessage): boolean {
+    if (performance.now() > this.newVisitsUntil) {
+      this.newVisits.clear();
+      this.newVisitsUntil = performance.now() + NEW_VISITS_IN;
+    }
+    const address = this.address(req) ?? "", count = this.newVisits.get(address) ?? 0;
+    if (count < NEW_VISITS) this.newVisits.set(address, count + 1);
+    else this.problem("many new visits from one address. Is your app behind a proxy? Then give the option `address`");
+    return count < NEW_VISITS;
   }
 
   /** Session, number and user come from here, never from the page (D-080). 503: the page sends the same batch again. */
@@ -233,7 +264,7 @@ export class Sentinel {
         return 204;
       } else {
         this.problem(`a batch was not taken: ${word}`);
-        if (result.kind === "refused" && word !== "too_many") return 400;
+        if (result.kind === "refused" && !/^(too_many|internal|HTTP 5\d\d)$/.test(word)) return 400;
         visit.open = true; // the next question says so, and Sentinel sees that something is missing
         return 503;
       }
@@ -252,7 +283,7 @@ export class Sentinel {
     for (let renewed = false; ; renewed = true) {
       if (!visit.session) {
         const started = await this.startSession(browser, visit, login ? null : user, until);
-        if (started.kind !== "ok") return { word: started.word, refused: started.kind === "refused" };
+        if (started.kind !== "ok") return { word: started.word, cause: causeOf(started) };
       }
       if (proof && !proofKept) {
         const report = { report: randomUUID(), outcome: "proof_passed", session: visit.session, user, proof };
@@ -267,20 +298,20 @@ export class Sentinel {
         ...(visit.batch || visit.open ? { last_batch: visit.batch + (visit.open ? 1 : 0) } : {}),
         ...(question.testAnswer ? { test_answer: question.testAnswer } : {}),
       }, until);
-      if (result.kind === "none") return { word: result.word, refused: false };
+      if (result.kind === "none") return { word: result.word, cause: "outage" };
       if (result.kind === "ok") {
-        if (!isAnswer(result.body, this.test)) return { word: "an answer that can't be read", refused: true };
+        if (!isAnswer(result.body, this.test)) return { word: "an answer that can't be read", cause: "refused" };
         const said = result.body;
         visit.blockedUntil = said.decision === "block" ? Date.parse(said.counts_until) : 0;
         // Sentinel's storage is away: it asks for a proof, and could not keep the one that was just passed. Else they type codes for ever
-        if (proof && !proofKept && said.decision === "challenge" && said.missing.includes("sentinel_fault")) return { word: "sentinel_fault", refused: false };
+        if (proof && !proofKept && said.decision === "challenge" && said.missing.includes("sentinel_fault")) return { word: "sentinel_fault", cause: "outage" };
         return { said };
       }
       if (BLOCKED.includes(result.word)) {
         if (!isBlocked(visit)) visit.blockedUntil = Date.now() + BLOCK_LASTS;
-        return { word: result.word, refused: true, blocked: true };
+        return { word: result.word, cause: "refused", blocked: true };
       }
-      if (!WRONG_SESSION.includes(result.word) || renewed) return { word: result.word, refused: true, where: result.where };
+      if (!WRONG_SESSION.includes(result.word) || renewed) return { word: result.word, cause: causeOf(result), where: result.where };
       visit.session = null; // once more in a new one. When a blocked session is gone, so is its block: until then Sentinel says "blocked"
       visit.blockedUntil = 0;
       proofKept = false;
@@ -292,7 +323,7 @@ export class Sentinel {
     Object.assign(visit, newVisit());
     if (result.kind !== "ok") return result;
     const { session, test } = (result.body ?? {}) as { session?: unknown; test?: unknown };
-    if (typeof session !== "string" || !/^[\w-]{1,100}$/.test(session) || test !== this.test) return { kind: "refused", word: "an answer that can't be read" };
+    if (typeof session !== "string" || !/^[\w-]{1,100}$/.test(session) || test !== this.test) return { kind: "refused", word: "an answer that can't be read", content: false };
     Object.assign(visit, { session, user, loggedIn: user !== null });
     return result;
   }
@@ -311,7 +342,7 @@ export class Sentinel {
       return this.queue.run(browser.visit, async () => {
         const visit = await this.load(browser);
         if ((await work(browser, visit, until)) !== "gone") await this.save(browser, visit);
-        return { word: "", refused: false };
+        return { word: "", cause: "outage" };
       });
     };
     const outcome = await inTime(all(), until);
@@ -348,8 +379,8 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.name 
 /** The result, or after `until` that there is none. What still runs then sends nothing any more, because it has no time left. */
 async function inTime(work: Promise<Outcome>, until: number): Promise<Outcome> {
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<Outcome>((done) => { timer = setTimeout(() => done({ word: "too slow", refused: false }), until - performance.now()); });
-  const failed = (error: unknown): Outcome => ({ word: `your own storage failed: ${nameOf(error)}`, refused: false });
+  const late = new Promise<Outcome>((done) => { timer = setTimeout(() => done({ word: "too slow", cause: "outage" }), until - performance.now()); });
+  const failed = (error: unknown): Outcome => ({ word: `your own storage failed: ${nameOf(error)}`, cause: "outage" });
   try { return await Promise.race([work.catch(failed), late]); } finally { clearTimeout(timer); }
 }
 

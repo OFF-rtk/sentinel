@@ -128,6 +128,34 @@ it("0 characters of any field are in anything that Sentinel stored or logged", a
   expect(Object.keys(words)).toHaveLength(24);
 }, 90_000);
 
+describe("a visitor can't cause a go_on (the rule of this action, when Sentinel is away)", () => {
+  const asks = (visitor: Visitor, details: object = {}) => visitor.ask({ action: "change language", user: "u-tries", details });
+
+  it.each([900, 3_000, 100_000])("with %i lists in each other", async (depth) => {
+    const visitor = new Visitor(shop);
+    const nested = JSON.parse("[".repeat(depth) + "]".repeat(depth));
+    const answer = await visitor.does((s, req, res) => s.ask(req, res, { action: "change language", user: "u-tries", role: "customer", details: { amount: nested } }));
+    expect(answer).toMatchObject({ do: "hold", record: { decision: null } });
+  });
+
+  it("with the biggest batches that the route takes, in three visits at once", async () => {
+    const seen: string[] = [];
+    for (let round = 0; round < 3; round++) {
+      const visits = Array.from({ length: 3 }, () => new Visitor(shop));
+      for (const visit of visits) await visit.behave(batch());
+      const big = (n: number) => ({ keys: Array.from({ length: 500 }, (_, i) => ({ press: 1_000 * n + i, kind: "letter", down: now() + i * 20, up: now() + i * 20 + 15 })),
+        pointer: Array.from({ length: 1_000 }, (_, i) => ({ kind: "move", x: i % 700, y: (i * 7) % 500, at: now() + i * 17 })) });
+      const sent = visits.flatMap((visit) => [1, 2, 3, 4, 5].map((n) => visit.behave(big(n))));
+      await new Promise((done) => setTimeout(done, 60));
+      const from = performance.now(), answer = await asks(visits[0]!);
+      seen.push(`${answer.do} ${answer.record.decision} after ${Math.round(performance.now() - from)} ms`);
+      await Promise.all(sent);
+    }
+    console.log(seen.join("; "));
+    expect(seen.filter((s) => s.startsWith("go_on null"))).toEqual([]); // null: no answer of Sentinel's
+  }, 30_000);
+});
+
 describe("with the engine stopped", () => {
   const visitor = () => new Visitor(shop);
   beforeAll(() => { compose(["stop", "-t", "2", "engine"]); }, 60_000);
