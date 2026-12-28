@@ -347,6 +347,15 @@ Entry format:
 - **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
 - **Lesson**: a plan on top of unfinished work is traced again when that work is done.
 
+## P-128: Another page could use the admin's own clicks to change an app
+- **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
+- **Found**: 2026-12-28, by the reviewer of PR 69.
+- **What we saw**: a page on another port of this computer showed the dashboard in an invisible frame over a button of its own. Two clicks of a logged-in admin revoked a key, and the notes named the admin.
+- **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
+- **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
+- **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
+
 ## P-126: Of two people who change an app's settings, the second undid the first without a word
 - **Status**: Fixed for the screens in issue 58, before the merge (verified by "whoever started from older settings doesn't undo what somebody else saved" in `auditor/dashboard/tests/admin.test.ts`). The command still doesn't check it.
 - **Found**: 2026-12-28, by the agent of issue 58, in the trace.

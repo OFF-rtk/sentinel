@@ -120,6 +120,7 @@ flowchart LR
 
 - **A key is shown once.** The dashboard's server makes it, gives the database its hash and the browser the key, and forgets it. The page keeps it only in its memory, until "I have saved it" or until the page is left.
 - **What is allowed in the settings is said by the database only.** The page has no list of its own: a setting that it doesn't know is shown in the text and kept. The one exception is the menu with the three words for how strict.
+- **At most 100 KB** in one save, about 1,300 actions. The command has no such limit, so larger settings can only be loaded with it.
 - **Two people at once**: settings are saved only when nobody saved others since you began. Of the limits only the one you changed is sent.
 
 ### 4. Log Feed
@@ -153,6 +154,7 @@ The admin sees the cases of all apps (D-083); the feed and each case name the ap
   Postgres that checks the login again (D-086).
 - `/api/apps...` (list and add; one app; its keys, limits and settings) goes through `lib/apps.ts`, the one place that reads or changes apps. It calls functions in Postgres that check the admin's login again; the dashboard's database login can't read or change those tables
   itself. Changes are taken only from the dashboard's own address, like a verdict.
+- **No other page can show the dashboard in a frame** (`next.config.ts`, for every path): in an invisible one, the clicks of a logged-in admin could change an app (P-128).
 - **Who is an admin** is decided in two places that check each other: `getAdmin()` in `lib/access.ts` for the routes, and `dashboard.admin_of()` in the database, which every function there asks.
 - `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that
   wait for a person, the engine's blocks first and then the newest, with the total. `GET /api/logs/<event id>`: one record, the steps of its review, its result, and what people did. A record over 100,000 characters

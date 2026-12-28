@@ -1,4 +1,5 @@
 // No other page can show the dashboard in a frame: an invisible one would let the admin's own clicks change an app (review of PR 69, P-128).
+// @ts-expect-error: Next.js brings it without types. It is what Next.js itself matches the paths with
 import { pathToRegexp } from "next/dist/compiled/path-to-regexp";
 import { expect, test } from "vitest";
 import config from "@/next.config";

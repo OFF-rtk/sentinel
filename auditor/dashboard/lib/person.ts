@@ -1,5 +1,6 @@
 import { getAdmin, NO_STORE } from "./access";
 import { pool } from "./database";
+import { fromText } from "./settings";
 
 /** The addresses at which the login works, and so our own pages. */
 const ourPages = () => [process.env.BETTER_AUTH_URL, ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "").split(",")]
@@ -13,8 +14,28 @@ export async function readFromAdmin(request: Request): Promise<{ email: string; 
   if (!ourPages().includes(request.headers.get("origin") ?? "")) return refuse("other_page", 403);
   const admin = await getAdmin(request.headers);
   if (admin instanceof Response) return admin;
-  const body = await request.json().catch(() => null);
-  return { ...admin, body: body !== null && typeof body === "object" ? body : {} };
+  const text = await textOf(request);
+  if (text === null) return refuse("too_large", 422);
+  const body = fromText(text);
+  return { ...admin, body: body !== null && typeof body === "object" ? body as Record<string, unknown> : {} };
+}
+
+const MOST = 100_000; // bytes, about 1,300 actions in the settings of an app
+
+/** The body, or null when it is larger than MOST. The rest of a larger one isn't read. */
+async function textOf(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+    size += part.value.length;
+    if (size > MOST) {
+      await reader?.cancel();
+      return null;
+    }
+    parts.push(part.value);
+  }
+  return Buffer.concat(parts).toString("utf8");
 }
 
 /** The same, for what needs a reason. */
