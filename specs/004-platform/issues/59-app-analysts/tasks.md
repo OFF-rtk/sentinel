@@ -16,5 +16,5 @@
 - [x] T008 The pages: people, the invitation, and what an analyst doesn't get to see, in `auditor/dashboard/`
 
 ## Phase 3: Checks
-- [ ] T009 Every suite on an own stack, the attack tests of the dashboard, both browsers
-- [ ] T010 Docs and records
+- [x] T009 Every suite on an own stack, the attack tests of the dashboard, both browsers
+- [x] T010 Docs and records
