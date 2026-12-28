@@ -1,6 +1,6 @@
 # Trace Brief: M2a The platform
 
-**Spec**: `spec.md` | **Traced at commit**: `22d3574`, and again where `25-part-down` changed the engine after it (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
+**Spec**: `spec.md` | **Traced at commit**: `22d3574`, and again where `25-part-down` and issue 42 changed the engine after it (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
 **Citation check**: passed on 2026-12-28 (86 citations), and each cited line of today's code was read again
 
 > The first trace (2026-12-27, `1fb6a5a`) was made before M1's issues 21, 22, 23 and 25 existed. This one replaces it. All of it was read, not run. Issue 42 and a small issue for the
@@ -37,24 +37,25 @@
 - Whether a device is strict is read once, when the session starts, for that user and device (`engine/persistence/session_repository.py:330-331`)
 - A session doesn't know when it started (`engine/persistence/session_repository.py:51-78`). The record's age of the session comes from the app's question (`engine/persistence/audit_logger.py:198-204`)
 - The app's proof drops what was typed before, makes the device known and answers every CHALLENGE of the session for 5 minutes (`engine/main.py:264-274`, `engine/core/orchestrator.py:94`,
-  `engine/core/orchestrator.py:563`). It doesn't say which action it was for
+  `engine/core/orchestrator.py:550`). It doesn't say which action it was for
 - Batches, questions and proofs of one session run one after the other. Each waits up to 1 second for the one before it (`engine/persistence/session_repository.py:189-205`,
   `engine/persistence/session_repository.py:149`)
 - An answer is kept for 60 seconds for the same question (`engine/persistence/session_repository.py:484`)
 
 **Decisions and blocks**
 - A risk only decides between ALLOW and CHALLENGE: 0.50 normally, 0.40 after a challenge, 0.60 for a trusted session on a known device (`engine/core/orchestrator.py:62-69`,
-  `engine/core/orchestrator.py:480`). No risk alone blocks. Three rules do, and two signs together (`engine/core/orchestrator.py:487-493`, `engine/core/orchestrator.py:535-562`)
+  `engine/core/orchestrator.py:480`). No risk blocks, and since issue 42 no two signs together (D-073, `engine/core/orchestrator.py:530`, `engine/core/orchestrator.py:550`). Only three rules do: strikes, a robot's
+  line, and a forbidden action (`engine/core/orchestrator.py:487-493`)
 - A block stops one session for an hour. For 24 hours the same user's sessions on that device are asked for proof (`engine/persistence/audit_logger.py:28-29`, `engine/persistence/audit_logger.py:41-48`)
 - **What led to a block stays in the session.** The mouse score only ever goes up (`engine/core/orchestrator.py:325`), a proof takes back only a jump (`engine/persistence/session_repository.py:119-122`),
-  and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes and ends the session's own proof (`engine/core/orchestrator.py:691-695`). So by this code, a session whose
+  and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes and ends the session's own proof (`engine/core/orchestrator.py:674-678`). So by this code, a session whose
   block is only ignored is blocked again at its next question. Read here; the reviewer of PR 46 also ran it, by removing the block's row
 - The guide's client asks nothing more after a BLOCK until the user logs in again (`engine/docs/sentinel_middleware.md:775-776`)
 - Skipped batches (more than 10 numbers) are half a strike, and what was collected is dropped (`engine/core/orchestrator.py:178-184`, `engine/core/orchestrator.py:251-252`). A batch that comes
   after a later one is refused (`engine/core/orchestrator.py:171-175`)
 
 **When a part is away**
-- The session is saved in Redis, then the record with its block in Postgres. If the record fails, the session is put back and there is no answer (`engine/core/orchestrator.py:884-889`)
+- The session is saved in Redis, then the record with its block in Postgres. If the record fails, the session is put back and there is no answer (`engine/core/orchestrator.py:867-872`)
 - Every question reads blocks and known devices from Postgres (`engine/main.py:477`, `engine/core/orchestrator.py:457`)
 - A Postgres statement may take 2 seconds (`engine/persistence/database.py:22`), so an answer can come after an app has stopped waiting
 
@@ -62,13 +63,13 @@
 - A key event carries the key itself (`engine/core/schemas/inputs.py:97`). The engine uses it to pair a press with its release and to count deletions, by the names `Backspace` and `Delete`
   (`engine/core/processors/keyboard.py:158`, `engine/core/processors/keyboard.py:171`, `engine/core/processors/keyboard.py:114`)
 - A capital letter whose shift key is released first comes as "A" down and "a" up, so by this code it is never paired. When fewer than 40 of 50 presses are complete, the typing is
-  unreadable and the user is asked for proof (`engine/core/processors/keyboard.py:192-195`, `engine/core/orchestrator.py:545-546`). Read, not run
+  unreadable and the user is asked for proof (`engine/core/processors/keyboard.py:192-195`, `engine/core/orchestrator.py:535-536`). Read, not run
 - The first sample of typing needs 50 key presses (`engine/core/processors/keyboard.py:182-183`)
 - A model from the database is unpacked with `pickle` after a comparison with a checksum that is stored beside it (`engine/persistence/model_store.py:152-154`). Who can write the
   model can write the checksum
 - A model that can't be read asks for proof, and is deleted after one (`engine/persistence/model_store.py:168-175`)
-- A question reads the identity model to judge (`engine/core/orchestrator.py:597`), and both models once more to learn, before the answer is sent
-  (`engine/core/orchestrator.py:893`, `engine/persistence/model_store.py:248`)
+- A question reads the identity model to judge (`engine/core/orchestrator.py:580`), and both models once more to learn, before the answer is sent
+  (`engine/core/orchestrator.py:876`, `engine/persistence/model_store.py:248`)
 - Models learned before issue 23 are set aside in a table that no service may read (`db/migrations/0010_models_from_proven_sessions.sql:4-6`)
 
 **Records, reviews and rights**
@@ -111,7 +112,7 @@ Searched again on `22d3574`:
   ([its docs](https://docs.fingerprint.com/docs/adblockers)). A vendor's statement, not a measurement
 
 ## Not verifiable locally
-- What issue 42 and the auditor's small issue will still change.
+- What the auditor's small issue (45) will still change.
 - How long an answer takes with the record saved first, and what passing behaviour through the app's server costs. M3 measures both.
 - Whether the old demo app is online anywhere (D-053). The developer knows.
 

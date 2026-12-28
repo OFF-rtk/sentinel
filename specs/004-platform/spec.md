@@ -1,6 +1,6 @@
 # Feature Specification: M2a The platform
 
-**Milestone**: M2a | **Feature Branch**: `43-m2a-plan` | **Base commit**: `22d3574` (all of M1 but issue 42, and the built parts of M1b)
+**Milestone**: M2a | **Feature Branch**: `43-m2a-plan` | **Base commit**: `22d3574` (M1 and the built parts of M1b; issue 42 came in later)
 **Created**: 2026-12-27, corrected on 2026-12-28 to M1 as it was built | **Status**: Draft. The goal and "done when" below are the agent's proposal: the developer has not seen them.
 **Input**: [system spec](../000-system/spec.md) (what is due "by M2a"), D-016, D-031 to D-043, D-054, and the developer's wish to keep M2a small
 

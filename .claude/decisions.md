@@ -73,6 +73,7 @@ developer), **Open** (not decided).
 | D-069 | How the auditor's review is measured | Proposed |
 | D-070 | What the auditor's AI gets, what it may answer, and which models | Proposed |
 | D-072 | Which records are cleared without a review | Proposed |
+| D-073 | A jump with clicks without movement asks for proof; a level or upright line is no robot's | Proposed |
 | D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
@@ -724,7 +725,7 @@ developer), **Open** (not decided).
   device after a code (the owner's code would let the stranger in too).
 - **For the developer to choose: may a jump and clicks without movement still block together?** They are the last pair, and a person can cause both (P-078). *The other way*: they only ask
   for proof. The bot that does it then gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict. The agent recommends that way. The same question, for M3: a cursor pushed
-  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue.
+  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue. Taken up by D-073 (issue 42).
 - **A proof ends a jump of the cursor**, also one in the 5 minutes it covers (P-074). *Rejected*: keeping it (10 codes an hour for one jump); forgetting all mouse evidence (a
   robot's line would be answered too).
 - **Models learned before this version are set aside**, and every user's start again (P-073). *Rejected*: keeping them (a stranger may have taught them, and the owner can't correct
@@ -844,6 +845,35 @@ developer), **Open** (not decided).
   - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
   - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
     still gets around it. Stopping the action itself would be the engine's work, not the auditor's.
+
+## D-073: A jump with clicks without movement asks for proof, and a level or upright line is no robot's
+- **Proposed**: agent, 2026-12-28, issue 42, which the coordinator added to M1 that night. **Status**: Proposed; the developer has to confirm the issue itself, and accepts
+  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 are
+  not in this branch.
+- **Clicks without movement and a jump of the cursor together ask for proof.** So no sum and no pair of signs blocks any more: only strikes, a robot's stroke and the context rule.
+  *Rejected*: more clicks or more jumps before it blocks (a touch user makes any number of them); keeping it for unknown devices (the owner's new phone is one).
+  *The price*: a bot that does both gets CHALLENGE for ever, no BLOCK, and its device isn't strict for 24 hours. It gets no ALLOW without a proof.
+- **A line that stays within 3 pixels of level or upright is not judged by its straightness alone.** The edge of the screen holds the cursor. The issue says "x or y never changes";
+  the coordinator widened it the same night, because a real hand leaves the edge for a pixel, and one such point brought the BLOCK back (P-091).
+  *Why 3*: it is the engine's own smallest step that counts as movement (`MIN_SEGMENT_DISTANCE`, older than this issue). Whoever is no further from the edge has not moved away from
+  it by that measure. It was not chosen from the test lines. In our recording of a person, none of the 224 strokes over 300 px is that narrow; the hand there didn't push at an edge.
+  *Rejected*: only at x or y = 0 (the right and the lower edge depend on the window, which the engine doesn't know); a new field with the window's size (the format is frozen,
+  D-008, and a bot would fill it in); a width that grows with the line (a longer edge doesn't make a hand leave it further); dropping the straight-line rule (it is what stops the
+  simple bots of the attack study).
+  *The price*: **the simplest robot passes this rule too, if it moves level or upright.** Its steps may be exactly even: with a clock that is off by 0.05 ms or more it isn't noticed.
+  Level, a pause of half a second, then upright reaches any target. Measured, 6 of 6 each (`results.md` of issue 42):
+  - on an unknown device: BLOCK before, now CHALLENGE, and no ALLOW without the app's proof;
+  - **on the owner's known device, or with a copied number of it: BLOCK before, now ALLOW.** What can still stop it there: the context rule, and a proof for strange typing (once the
+    owner's model has 100 windows), clicks without movement, a jump or impossible travel. A robot that types nothing and moves before its click shows none of these.
+  A robot whose line shakes a little got the same ALLOW before.
+- **A level or upright line with even steps on a nearly perfect clock (a spread under 0.02 ms) is still a robot's**, by the 3 signs of the second tier together. That stops only a robot with
+  invented times. *Rejected*: exempting it too, as the edge explains straightness and not such times. *Rejected here*: a wider limit for even steps, which could stop the robot above. It
+  is a new threshold and needs M3's numbers: the number pad as a mouse makes even steps too.
+- **A loop that ends on the pixel it began on is measured from that pixel.** Until now its distance from a straight line was given as 0, perfectly straight, because there is no line between a
+  point and itself. That was a mistake in the rule and no sign of a robot, and a corner of the screen, which holds the cursor, brings a person back to the same pixel (P-091). *Rejected*:
+  measuring from the line to the farthest point (a push up and down the edge with one bump stays a BLOCK). *The price*: a robot's exact diagonal out and back to the same pixel isn't caught any
+  more. It wasn't when it ended one pixel beside it, and such a loop doesn't bring the cursor to a new target.
+- **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.
 
 ## D-080 to D-090: How M2a builds the platform
 - **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.

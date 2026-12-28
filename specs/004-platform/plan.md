@@ -142,7 +142,7 @@ word, one sentence, and a link into the list of errors. It never repeats the inp
 | Just challenged, not yet calm again, and not trusted | 0.40 | 0.40 | 0.40 |
 | Trusted, on a known device, also when it was just challenged (`engine/core/orchestrator.py:480`, `:511`) | 0.40 | 0.60 | 0.60 |
 
-A level changes nothing else: missing evidence, an unknown device and a strict device ask for proof on every level, and "two signs agree" keeps its own 0.50, so no level blocks more or fewer people.
+A level changes nothing else: missing evidence, an unknown device and a strict device ask for proof on every level, and what blocks doesn't look at the risk at all (D-073), so no level blocks more or fewer people.
 
 **What each part may do in Postgres** stays as in D-029, with three additions: the engine reads apps, keys and settings; the dashboard adds verdicts and looks;
 the dashboard may call the one function that lifts a block.
@@ -157,7 +157,7 @@ the dashboard may call the one function that lifts a block.
 | US2 | The server code against a Sentinel that is slow, stopped, or answers nonsense, for each rule | No such code |
 | US4.1, SC-004 | Typing in every kind of field; everything sent, logged and stored is searched | The page sends the key |
 | US4.2 to 4.4, SC-005 | Rows with old dates, a record with a block among them; a user with a model, devices, a session, a block and a case, deleted | Nothing is deleted |
-| US5 | A block for each reason (strikes, robot mouse, forbidden action, two signs) lifted by an admin, then the next question; a lift by a logged-out session, and twice | Pages only read |
+| US5 | A block for each reason (strikes, robot mouse, forbidden action) lifted by an admin, then the next question; a lift by a logged-out session, and twice | Pages only read |
 | US6 | Sentence right, wrong, half, pasted; then a withdrawal is asked for | No challenge in the engine |
 | US3.1, SC-006 | A fresh agent session gets only the quickstart. Reported as an agent's result, never as a person's | No quickstart |
 | SC-007 | `engine/tests/test_same_decisions.py`, before and after each engine issue | It passes; it must keep passing |
@@ -239,7 +239,7 @@ little, in the code that asks for blocks; it and 3 agree on who goes first there
 `data-flow.md`, `threat-model.md` and `sentinel_middleware.md` (replaced by the quickstart), and the dashboard's README. Each in the PR that makes it wrong.
 
 ## Risks
-- **M1 isn't merged.** This plan describes it as it stands in its PRs. Issue 42 (honest mouse movements) still changes what blocks; if that touches a line here, issue 2 corrects it.
+- **M1 isn't merged.** This plan describes it as it stands in its PRs. Issue 42 (honest mouse movements) is in it: two signs together no longer block.
 - **A stranger who floods the login page can use up an app's new sessions.** Then nobody of that app starts one, and its logins follow the rule for "no answer": the app's own
   proof (D-034), so the owner gets in with a code. The app's own limit on login tries comes first.
 - **The ready-made code stops waiting after half a second, the engine may take longer**: a request waits up to 1 second for the one before it in its session, and up to 2 for Postgres. An answer
