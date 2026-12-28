@@ -31,7 +31,8 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - Q: What happens to the records of a deleted user? → A: The decision, its reasons and any verdict stay for their 90 days, without anything that points to the
   person (agent-resolved for the case: system spec, edge cases; agent assumption that it holds for every record).
 - Q: Who may do what in the dashboard? → A: Only the platform admin gets in, as today. An app's own analysts come later (agent assumption; system
-  spec Q7: "Start with only you").
+  spec Q7: "Start with only you"). *Changed on 2026-12-28: the developer had each app's own analysts built in M2a too (issue 59). They see, judge and lift only the
+  cases of their apps.*
 
 ## User Scenarios & Testing
 

@@ -69,7 +69,7 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `outcomes` (add; read only whether a report came before); `apps`, `app_keys` and `app_settings` (read only) | |
 | `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: was this session's new device proven, and the session allowed? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
-| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications`; `verdicts` and `looks` (add only); `lifts` (read only: `dashboard.lift_block()` adds to it); `app_changes` (nothing: only functions read it, only triggers write it) | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews`; `engine.blocks` without its user, device and last answer |
+| `dashboard` | `sentinel_dashboard` | `sessions`, `accounts`, `verifications`; `users` (read only); `verdicts` and `looks` (add only, in the name of whoever is logged in); `lifts` (read only: `dashboard.lift_block()` adds to it); `app_changes` (nothing: only functions read it, only triggers write it); `app_analysts` and `invitations` (nothing: only functions read and write them) | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews`; `engine.blocks` without its user, device and last answer |
 
 ### Two apps in one database
 Every table of `engine` and `auditor` has the column `app`, except `auditor.documents`, which holds Sentinel's own policies. Two checks keep apps apart, so one
@@ -82,11 +82,15 @@ mistake is not enough to mix them up (D-082):
 | Login | Sees |
 |---|---|
 | `sentinel_engine` | The app it serves. All rows of `apps`, `app_keys` and `app_settings`, because it looks a key up before it knows the app |
-| `sentinel_auditor`, `sentinel_dashboard` | All apps, in the tables they may read: one auditor reviews for all, and there is one admin (D-083) |
+| `sentinel_auditor` | All apps, in the tables it may read: one auditor reviews for all |
+| `sentinel_dashboard` | The apps of the person whose open login is in `sentinel.login`: all for an admin, the assigned ones for an analyst. Without an open login: nothing (issue 59, `0021_app_analysts.sql`) |
 | A login without a rule of its own | Nothing, also with the right to read |
 
 **What it doesn't do**: the engine names the app itself, so somebody who runs their own code or SQL as the engine can name any app. It guards against a
 forgotten filter, not against a taken-over engine.
+
+**For whom the dashboard asks** (D-124): each transaction first sets `sentinel.login` to the visitor's login token, and `dashboard.who_asks()` looks up whose it is and which apps they have. The dashboard can't just say a name or an app, and a query that names nobody gets no row.
+Whoever has this database login can still write a login for an admin, as D-086 says.
 
 **What it costs**: 9 round trips to Postgres for a question instead of 6: each of its 3 statements now has a begin and a commit, and the begin replaces the test of the connection. On our
 laptop the median question took 10.5 and 11.0 ms instead of 9.7 (two measurements of 640 questions per version, `f508bc4` against `bea88d2`: `engine/tests/replay/question_cost.py`). With a Postgres further away, count 3 more trips.
@@ -112,7 +116,7 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 The admin can do the same [on a screen](../../auditor/dashboard/README.md#3-apps-issue-58), except for the key in `.env`. The dashboard may call one function per change in the schema `dashboard` (`0019_admin_screens.sql`). Each finds the admin's open login itself, with
 `dashboard.admin_of()`, and then calls the function above. The engine and the auditor may call none of them, so the engine still can't make its own keys.
 
-**Who changed what**: triggers write every new app, key, revoked key, changed limit and new settings to `dashboard.app_changes`, with the admin's email and the time. A change by the command or by `migrate` has no name, because nobody logs in for it. The notes begin with `0019`; when older keys were made and
+**Who changed what**: triggers write every new app, key, revoked key, changed limit and new settings to `dashboard.app_changes`, with the admin's email and the time. A change by the command or by `migrate` has no name, because nobody logs in for it. Since issue 59 it also says which analyst got or lost the app, with their email. The notes begin with `0019`; when older keys were made and
 revoked is in `app_keys`. Nothing deletes them.
 
 **Settings** ([what they mean](../../docs/api/settings.md)) get a new number each time, and every version stays, because records name the one they were made with. The rules for them are in one
@@ -147,7 +151,7 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
    `needs_review = false`, so it is no new case for the auditor. Tries in between get a 429 and no record.
 3. **24 hours**: sessions of the same user on the same device are strict ([decision-engine.md](decision-engine.md#modes)).
 4. **Review** (Auditor): recommends, and can't change a block. The engine's login can't lengthen or delete one either. It ends by itself.
-5. **Lifted by a person**, at any time in these 24 hours. The dashboard calls `dashboard.lift_block()`, the only thing that can do it. The function checks by itself that the login is open and an admin's,
+5. **Lifted by a person**, at any time in these 24 hours. The dashboard calls `dashboard.lift_block()`, the only thing that can do it. The function checks by itself that the login is open and either an admin's or that of an analyst of the block's app,
    and writes down who, when and why, in the same transaction. A second person is told that it was lifted before.
 6. **The engine notices** at the session's next question, proof or batch, under the session's lock (`start_over()` in `persistence/session_repository.py`). [What it forgets](decision-engine.md#after-a-person-lifted-a-block).
    The record, the block's row and the review stay as they were.

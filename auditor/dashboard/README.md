@@ -9,7 +9,7 @@
 
 ## Overview
 
-Analysts log in, see the newest audit records in a feed and on a globe, and open one to see each step of its review.
+Analysts log in, see the newest audit records of their apps in a feed and on a globe, and open one to see each step of its review. An admin sees all apps.
 
 ## System Architecture
 
@@ -30,7 +30,7 @@ flowchart LR
         direction TB
         MW[proxy.ts]:::logic
         SESS[Better Auth session]:::logic
-        ROLE[Role: admin]:::logic
+        ROLE[Admin, or analyst with an app]:::logic
         
         MW --> SESS --> ROLE
     end
@@ -122,7 +122,14 @@ flowchart LR
 - **What is allowed in the settings is said by the database only.** The page has no list of its own: a setting that it doesn't know is shown in the text and kept. The one exception is the menu with the three words for how strict.
 - **Two people at once**: settings are saved only when nobody saved others since you began. Of the limits only the one you changed is sent.
 
-### 4. Log Feed
+### 4. People (issue 59)
+**PEOPLE** in the header, only for the admin:
+- **Invite an analyst**: their email and their apps. No email is sent. The page shows a link once, and the admin passes it on. The link works once, for 3 days; the person chooses a password there. The database has only the link's hash.
+- **Their apps**: a box per app. It counts at the person's next click, and within about 2 seconds on a page that is open.
+- **Remove**: they are logged out at once. Their looks, verdicts and lifts stay, with their email.
+- **Not here**: an admin is added with a command (below) and can't be removed here, so nobody locks everybody out by mistake. Somebody who forgot their password gets a new one with the command, or is removed and invited again.
+
+### 5. Log Feed
 
 | | |
 |---|---|
@@ -134,26 +141,33 @@ flowchart LR
 
 ### Login
 - **Our own** (D-019, D-046), with the library [Better Auth](https://better-auth.com). Analysts, sessions and password
-  hashes (scrypt) are in the `dashboard` schema. Nobody can sign up.
+  hashes (scrypt) are in the `dashboard` schema. Nobody can sign up: an analyst needs an invitation.
 - **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`) and the role `admin`. `app/(analyst)/layout.tsx` shows "Access denied" to
-  other roles; a viewer can get around that, but then sees an empty page. **Data routes** check both themselves: they protect the data.
+- **Pages** need a session (`proxy.ts`), except `/login` and `/invitation`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
+  Somebody who is logged in can get around that, but then sees an empty page. **Data routes** check the person themselves: they protect the data.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
   tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts
   of its own at that account, so strangers can't use them up. At any other account it counts as a stranger. **Limit**: an analyst on a new browser still shares the attempts with strangers.
-- The only login addresses open to the outside are `sign-in/email` and `sign-out`.
+- The only login addresses open to the outside are `sign-in/email` and `sign-out`. The one other route that needs no login is `/api/invitation`: there the link is the proof.
 
 ### Live feed
-The admin sees the cases of all apps (D-083); the feed and each case name the app, because the same user name in two apps is two people.
+**Whose cases somebody sees** (D-037, D-124): an admin those of all apps, an analyst those of their apps. That holds for the feed, the waiting list and its total, each case with its steps, looks, verdict and block, and for judging and lifting. It is checked twice:
+1. **Our code**: `getPerson()` in `lib/access.ts` reads the person and their apps again for every request, and each query asks only for those apps.
+2. **Postgres**: `asPerson()` names the person's open login to the database, whose own rules then show and take only rows of their apps, and only in their name. A query without it gets no case at all.
+
+A case of another app gets the same answer as one that doesn't exist. No answer holds a number that counts the records of all apps, such as a row's own number.
+
+The feed and each case name the app, because the same user name in two apps is two people.
 
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
   (`sentinel_dashboard`: audit records, traces and blocks are read-only).
-- `POST /api/logs/<event id>/verdict` and `/lift` take only JSON that an admin sent from the dashboard's own address (`BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_ORIGINS`). `liftBlock()` in `lib/person.ts` is the one place that lifts: it calls a function in
+- `POST /api/logs/<event id>/verdict` and `/lift` take only JSON that somebody who may see the case sent from the dashboard's own address (`BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_ORIGINS`). `liftBlock()` in `lib/person.ts` is the one place that lifts: it calls a function in
   Postgres that checks the login again (D-086).
 - `/api/apps...` (list and add; one app; its keys, limits and settings) goes through `lib/apps.ts`, the one place that reads or changes apps. It calls functions in Postgres that check the admin's login again; the dashboard's database login can't read or change those tables
   itself. Changes are taken only from the dashboard's own address, like a verdict.
-- **Who is an admin** is decided in two places that check each other: `getAdmin()` in `lib/access.ts` for the routes, and `dashboard.admin_of()` in the database, which every function there asks.
+- `/api/people...` works in the same way, through the same function.
+- **Who somebody is** is said in one place, `dashboard.who_is()` in the database. `getPerson()` and `getAdmin()` ask it for the routes; the row rules and every function in the database ask it again themselves.
 - `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that
   wait for a person, the engine's blocks first and then the newest, with the total. `GET /api/logs/<event id>`: one record, the steps of its review, its result, and what people did. A record over 100,000 characters
   is sent as its summary and its first 20,000 characters.
@@ -170,12 +184,16 @@ The admin sees the cases of all apps (D-083); the feed and each case name the ap
 ```
 dashboard/
 ├── app/
-│   ├── (analyst)/            # Pages behind the login; its layout.tsx checks the role
+│   ├── (analyst)/            # Pages behind the login; its layout.tsx checks the person
 │   │   ├── page.tsx          # Main dashboard (globe + feed)
 │   │   ├── investigate/[id]/ # Investigation replay page
-│   │   ├── apps/             # Apps, keys, limits and settings
+│   │   ├── apps/             # Apps, keys, limits and settings. Only for the admin
+│   │   ├── people/           # Analysts, their apps, invitations. Only for the admin
 │   │   └── error.tsx         # Takes the place of a page that fails
 │   ├── login/page.tsx        # Login UI
+│   ├── invitation/page.tsx   # Where the link of an invitation leads
+│   ├── api/invitation/       # The same, without a login
+│   ├── api/people/           # People: list, invite, new link, apps, remove
 │   ├── api/auth/             # Sign in, sign out
 │   ├── api/logs/             # The data: feed, and one investigation
 │   ├── api/apps/             # Apps: list, add, keys, limits, settings
@@ -183,10 +201,11 @@ dashboard/
 ├── components/               # Globe, feed, investigation graph, "Access denied"
 ├── lib/
 │   ├── auth.ts               # Login settings
-│   ├── access.ts             # Who is logged in, and may they see data?
+│   ├── access.ts             # Who is logged in, what may they see, and the one way to the cases
 │   ├── browser.ts            # The mark and the login limit of a known browser
 │   ├── person.ts             # What a person sends: verdict and lift. Which pages may send at all
-│   ├── apps.ts               # The one place that reads and changes apps (server only)
+│   ├── apps.ts               # The one place that reads and changes apps and people (server only)
+│   ├── people.ts             # Invitations: makes the link, and takes its password
 │   ├── settings.ts           # An app's settings as a text, and the menu for how strict
 │   ├── records.ts            # What a record looks like, and the SQL of its summary
 │   ├── text.ts               # Any value as a text that can be shown
@@ -208,8 +227,7 @@ It starts with the rest of the stack: [the README at the top](../../README.md). 
 docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
 ```
 
-**Add an analyst**, then make their password. The email in small letters; the role is `admin`, or `viewer` for someone who
-may log in but not see anything yet:
+**Add an analyst**: on the page **PEOPLE**. **Add an admin** with this command, then make their password. The email in small letters:
 ```bash
 docker compose exec postgres psql -U postgres sentinel \
   -c "INSERT INTO dashboard.users (email, role) VALUES ('new@example.com', 'admin')"
