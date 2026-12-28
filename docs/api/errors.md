@@ -29,7 +29,7 @@ Every error has the same form. `word` never changes its meaning; `says` is one s
 | <a id="old_batch"></a>`old_batch` | 409 | A newer batch, or another one with this number, was kept already | Go on with the next number |
 | <a id="question_used"></a>`question_used` | 409 | This `question` was asked before with something else in it | Use a new `question` |
 | <a id="report_used"></a>`report_used` | 409 | This `report` was sent before with something else in it | Use a new `report` |
-| <a id="too_many"></a>`too_many` | 429 | More than the app, the session or the user may send | Again, after a second |
+| <a id="too_many"></a>`too_many` | 429 | More than the app, the session or the user may send | Again, after a second. Hold the action until then, also with a proof: anybody can cause this |
 | <a id="not_kept"></a>`not_kept` | 503 | A part of Sentinel is away or busy, and nothing was kept or decided | Again. For a decision: the action's rule |
 | <a id="no_such_address"></a>`no_such_address` | 404, 405 | `/v1` doesn't have this address, or not with this method. A slash at the end makes another address | Correct the code |
 | <a id="internal"></a>`internal` | 500 | A mistake in Sentinel | Hold the action, and tell the admin. Something in this request caused it, so it is no outage |

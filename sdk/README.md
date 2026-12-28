@@ -58,8 +58,8 @@ Ask also when the password was wrong. Else the time your answer takes tells whic
 | Why | `go_on` | `ask_for_proof` | `hold` |
 |---|---|---|---|
 | **An outage**: Sentinel or its storage is away or slow | `go_on` | Your proof is enough | `hold` |
-| **The app's side**: the key was revoked, too many requests, the settings aren't loaded. Or many requests of this visitor stood before it, and each was slow | `hold` | Your proof is enough | `hold` |
-| **This visitor**: a value that Sentinel refuses or stumbles over. Or many of their requests stood before it, and each was quick | `hold` | `hold`, also with a proof. A moment later it works | `hold` |
+| **The app's side**: the key was revoked, the settings aren't loaded. Or many requests of this visitor stood before it, and each was slow | `hold` | Your proof is enough | `hold` |
+| **A visitor**: a value that Sentinel refuses or stumbles over. More questions or new sessions than the app may send in a second. Or many of their requests stood before it, and each was quick | `hold` | `hold`, also with a proof. A moment later it works | `hold` |
 
 Whoever really slows Sentinel down causes an outage too, and that can't be told from others. Then `go_on` opens, and at a login a stolen code is enough. So choose `go_on` only where a wrong yes costs nothing.
 To make that hard, `POST /sentinel/behaviour` lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again.

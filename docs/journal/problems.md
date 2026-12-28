@@ -356,6 +356,7 @@ Entry format:
 - **Cause**: (1) everything that wasn't a 4xx counted as an outage; (2) the engine answered 500 at `/v1` for a body it can't read, because the library raises another class of error than the one we caught. The old addresses answered 422 already.
 - **Fix**: only what a visitor can't cause is an outage (D-103). The engine answers 422 `unreadable`. The page's address takes no larger batches than the page sends.
 - **The second review found two more ways**, also fixed: load by the same person's other visits (30 large batches: `go_on` 4 of 4), and a real, stolen code while the own queue was full. The limits and what is left: D-103.
+- **And a third, found by our own test on GitHub**, whose faster machine used up the app's 50 questions a second: Sentinel then says `too_many`, we counted that as the app's side, and a stolen code was enough, 5 of 6 on the laptop. Now it is held. A test that fails on another machine isn't always the test's fault.
 - **Lesson**: "when in doubt it is an outage" is an open door as soon as an outage opens doors. Ask of each error who can cause it.
 
 ## P-117: The page code would have dropped every second mouse move

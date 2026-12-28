@@ -999,8 +999,8 @@ developer), **Open** (not decided).
     | Cause | Such as | `go_on` becomes | `ask_for_proof` | The app's own proof |
     |---|---|---|---|---|
     | Outage | No connection, too slow, `not_kept`, `keys_away`, a proxy's 502 to 504 | `go_on` | stays | is enough |
-    | The app's side | `key_needed`, `too_many`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
-    | This visitor | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word. Or too many of their own requests before it, each answered quickly | `hold` | `hold` | isn't enough, for a login too |
+    | The app's side | `key_needed`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
+    | A visitor | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word. `too_many`. Or too many of their own requests before it, each answered quickly | `hold` | `hold` | isn't enough, for a login too |
 
     So a revoked key locks nobody out, and nobody opens a door with a strange value. `hold` always stays a hold. *Rejected*: going by the name of the action; counting `internal` (500) as an outage, as it was built first: a request can cause it.
     *Time* (corrected after the second review): a question that stood behind the visitor's own requests for over 0.4 seconds had no whole try left, so `go_on` becomes `hold`. **Is their proof enough?** Not when single requests were quick (half of them under 250 ms) and there were just many: else a stolen code and a full queue get around a block,
@@ -1012,6 +1012,9 @@ developer), **Open** (not decided).
     | 30 of the largest batches, six other visits of one person | `go_on` 4 of 4 (the review) | a challenge 4 of 4, after 0.14 to 0.33 s |
     | 10 to 30 of them, from 5 and 15 addresses | `go_on` 8 of 8 (with the limit per address alone) | a challenge 8 of 8, after 0.17 to 0.80 s |
     | 20 to 80 login questions of one person | not measured | `hold` (`too_many`) or a challenge, 12 of 12 |
+    | 108 questions that use up the app's second, then a robot's mouse with a stolen code | `go_on` 5 of 6 (`39b9b58`) | `hold`, and 1.5 s later `stop`, 4 of 4 |
+
+    `too_many` was first counted as the app's side. Anybody can cause it, so it isn't. *Cost*: whoever uses up an app's questions or new sessions holds up everybody's logins, as long as they go on; the app has to limit login tries itself, or get a higher limit.
 
     *What is left, for the developer to know*: **whoever really slows down Sentinel itself, for example through another app or with a flood, causes an outage. Then a `go_on` opens, and a stolen code is enough at a login, because nobody sees the block.** A block that this visit knows of already stays a `stop`.
     *Cost*: somebody who always keeps three large batches under way holds up everybody's behaviour. Then people are asked for a proof more often; nothing opens.

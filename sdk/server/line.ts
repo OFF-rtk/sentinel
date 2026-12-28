@@ -7,7 +7,8 @@ export type Result =
 
 export const ONE_TRY = 500; // milliseconds for one request (D-103)
 const isAway = (status: number) => status >= 502; // Sentinel's not_kept and keys_away, or a proxy that can't reach it (502 to 504, 520 to 524)
-const OF_THE_APP = /^(key_needed|too_many|no_such_address|unknown_action|proof_does_not_count|test_only|no_session|HTTP (401|404|429))$/;
+// Not among them: too_many. Anybody can use up the questions of a second, and then a stolen code would be enough (P-118)
+const OF_THE_APP = /^(key_needed|no_such_address|unknown_action|proof_does_not_count|test_only|no_session|HTTP (401|404))$/;
 
 const SLOW = 250; // milliseconds. On a laptop a question or a small batch takes about 20, the largest batch 80 (D-103)
 
