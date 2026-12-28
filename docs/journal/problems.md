@@ -19,6 +19,13 @@ Entry format:
 
 ## Open
 
+## P-084: A mouse stroke that runs over two batches loses its start
+- **Status**: Open, for M3, because it changes what the mouse rules see.
+- **Found**: 2026-12-28, by the agent of issue 25, reading `engine/core/orchestrator.py:329`. Not shown by a test.
+- **What we saw**: the events of a stroke that isn't finished are kept for the next batch, but the next batch overwrites them with its own.
+  So the stroke is judged without its first part. `v2.1` did the same.
+- **Fix**: none yet. Adding the kept events changes strokes, scores and possibly decisions, so it needs measuring first.
+
 ## P-078: An honest person can still cause a BLOCK with the mouse
 - **Status**: Open. A choice for the developer (D-066); M3 measures how often real people do it.
 - **Found**: 2026-12-28, agent, looking through all reasons for a BLOCK after P-077.
@@ -43,7 +50,7 @@ Entry format:
 - **Lesson**: read what a passing test prints. This one only checks the owner.
 
 ## P-017: One request took 24 seconds with the database stopped
-- **Status**: Solved for `/evaluate` in issue 22: without a database there is no answer, so the first failed call ends it with a 503. Before that
+- **Status**: Fixed in issue 25: every call has a time limit (P-083). Partly solved in issue 22: without a database there is no answer, so the first failed call ends it with a 503. Before that
   it took about 6 seconds, and 22 when it also learned.
 - **Found**: 2026-12-27, agent, stopping Postgres while the engine ran.
 - **What we saw**: `/evaluate` answered correctly but after 24 seconds, although a connection may take at most 3.
@@ -75,15 +82,15 @@ Entry format:
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
 - **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
-  The engine doesn't limit how many the app starts; the app limits its logins (M2b).
+  Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
 - **PRIV-26**: fixed in issues 21 and 22, see below.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
-- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with one
-  limit: PRIV-16 is only harder. The engine refuses PRIV-30's records since issue 20. What the real language model
+- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
+  limits: PRIV-16 is only harder, and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
@@ -124,7 +131,7 @@ Entry format:
   for each device. It works only with the optional location file.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
   as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
-  passes. A single read that fails is still taken for a new user. Fix: 25.
+  passes. **Fixed in issue 25**, single failed reads and the model too, see P-081.
 - **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
   first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. **Fixed in issue 23** (`ea050d1`): it is made
   and learns. Whether it tells people apart is still not proven (P-003).
@@ -132,7 +139,7 @@ Entry format:
   owner's own device it still gets 2 ALLOWs per session, and is never stopped when it logs in again before 145 keys (`specs/002-security-fixes/issues/23-proof/results.md`).
 - **PRIV-6**: fixed in issue 20, see below.
 - **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
-  test and 17.7 in an earlier review. Fix: 25, together with ML-1.
+  test and 17.7 in an earlier review. **Fixed in issue 25**, see P-083.
 - **PRIV-8**: fixed in issue 22, see below.
 - **PRIV-9 (read in the code)**: the auditor sends the whole record to the hosted language model, with the network address, user ID and
   browser text (`auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`). Fix: M1b.
@@ -140,7 +147,7 @@ Entry format:
   are therefore challenged by design, which will probably break the 5% limit (D-027). Measured in M3.
 - **PRIV-12**: fixed, see below.
 - **PRIV-17, PRIV-18**: fixed in issue 22, see below.
-- **With Redis stopped** (ML-9), the rate limits let requests through. Blocks are in Postgres since issue 22, but without Redis every question gets a CHALLENGE. Fix: 25.
+- **With Redis stopped** (ML-9), the rate limits let requests through. Blocks are in Postgres since issue 22, but without Redis every question gets a CHALLENGE. **Fixed in issue 25**: a limit that can't be read gives a CHALLENGE or 503.
 
 > P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). The table at the end of this file tracks its
 > findings. The code of the old demo app they cite is in `legacy/vault-treasury/`.
@@ -266,6 +273,67 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-085: Two tests of an outage tested nothing in the whole run
+- **Status**: Fixed in issue 25, before review ended.
+- **Found**: 2026-12-28, agent: 2 of 714 tests failed in the one whole run. In groups all had passed.
+- **What we saw**: Postgres was "away" in the test, and the engine answered 200.
+- **Cause**: two new tests replaced a function on the shared database object. Undoing that leaves the old function on the object, where it hides
+  the one later tests put on the class. The laptop was very busy at that moment, so it first looked like a time limit; the traceback showed the opposite.
+- **Fix**: those tests change the class too.
+- **Lesson**: P-053 again, only the whole run shows it. And read the traceback before blaming the load.
+
+## P-088: Smaller faults the review of PR 41 found
+- **Status**: Fixed in issue 25 (`engine/tests/test_part_down.py`).
+- **Learning held the session's lock**: on a busy laptop a batch waited too long and got a 503. Learning now starts after the lock is released.
+- **The limit of 20 sessions ended the one that began first**, also when it was the only one in use. Now the one unused for the longest time.
+- **A session that was ended came back**, when a batch was just working on it. Now it gets a 404.
+- **A damaged model was replaced silently**, and the typing wasn't judged. Now it asks for a proof first.
+- **The second review found two more**: the list behind the limit ended 30 minutes after the last start, so with 20 sessions kept in use 20 more could be started, again and
+  again (80 in its test). And a batch whose session ended just before it was locked got a 204, and left a session of nobody. Both fixed the same day.
+- **Lesson**: a new rule ("at most 20") needs a test for the person it must not hit, not only for the one it stops.
+
+## P-087: Questions that got no answer blocked the owner
+- **Status**: Fixed in issue 25 (`test_a_question_that_ends_in_a_503_changes_nothing`).
+- **Found**: 2026-12-28, by the review of PR 41: records could be read but not saved, as with a full disk. The same question six times gave six 503 and 9 strikes.
+  When records worked again, the owner was blocked for an hour, and a proof was refused.
+- **Cause**: the session with its strikes is saved before the record. When the record failed, the strikes stayed.
+- **Fix**: they are put back. **Limit**: if Redis goes away at that same moment too, one strike can stay.
+- **Lesson**: "no answer" must also mean "nothing happened". The tests looked only at the answers and the records, not at what stayed in the session.
+
+## P-086: A test blamed Postgres for the time the processor needed
+- **Status**: Fixed in issue 25.
+- **Found**: 2026-12-28, agent: the test with 60 questions at once failed once on a busy laptop. Repeated with half a core: 2.4 seconds instead of under 1.
+- **What we measured** (load 17 to 19): with a healthy Postgres the same crowd holds up another request as long: 0.6 to 1.5 seconds on one core, 1.0 to 3.1 on half a
+  core. With a hanging one 0.4 to 0.9. All 360 questions to the healthy one got their normal answer, so no time limit was hit.
+- **Fix**: the test compares with the healthy crowd, and counts how many questions really wait at Postgres (at most 5 of 60; 60 without the pause).
+  The first new version compared times only, and still passed without the pause.
+- **Lesson**: a time alone doesn't say what took it. Put the healthy case next to it, count what can be counted, and switch the fix off to see the test fail.
+
+## P-083: One hanging call held up everyone, without end
+- **Status**: Fixed in issue 25 (`engine/tests/test_part_down.py`, `attacks/security/test_part_down.py`).
+- **Found**: PRIV-7, 2026-12-27. That a frozen part (not stopped, just silent) never let go: 2026-12-28, agent.
+- **Cause**: the engine worked on one request at a time (blocking calls in `async` functions), and nothing limited how long Redis or an open
+  Postgres connection may stay silent.
+- **Fix**: each request has its own thread, every call has a time limit, and after a failed try the next ones fail at once for a second.
+- **Lesson**: "stopped" is the kind failure: it answers at once. Test "silent" too (`docker pause`).
+
+## P-082: Two requests of one session at once could undo each other
+- **Status**: Fixed in issue 25 (ten tests in `engine/tests/test_part_down.py` that fail when the lock is switched off).
+- **Found**: 2026-12-28, agents of issues 22, 23 and 25, reading the code. The audit had it as ML-1.
+- **What could happen**: accepted keystrokes lost, a proof undone by a question of the same moment, one question judged twice, an ALLOW next to a BLOCK.
+- **Cause**: the state was read before it was locked. It rarely showed, because the engine did one request at a time (P-083). Fixing only that would have made it real.
+- **Fix**: one lock per session (D-068).
+- **Lesson**: a slow design can hide a wrong one. Make it fast and the hidden bug comes out, so fix both together.
+
+## P-081: Six failed reads each gave an ALLOW
+- **Status**: Fixed in issue 25 (`engine/tests/test_part_down.py`: every call to Redis and Postgres fails once, and from then on).
+- **Found**: 2026-12-28, agent, letting each read fail alone. PRIV-3 and ML-9 were two cases of it.
+- **What we saw**: typing, mouse, last place, the kept answer and both typing models: when one of these reads failed, the question got an ALLOW.
+  Batches that Redis refused were answered with 204, "kept". Someone who was blocked got a CHALLENGE while Redis was away.
+- **Cause**: each storage function caught its own errors and returned "nothing there", which looks like a new user without bad signs.
+- **Fix**: errors go up to one place that answers CHALLENGE or 503 (D-068).
+- **Lesson**: "I couldn't look" and "I looked, there is nothing" must never be the same value.
 
 ## PRIV-8, PRIV-17, PRIV-18 and PRIV-26: Blocks hit the wrong one, or did not count
 - **Status**: Fixed (verified by `engine/tests/test_blocks.py` and the attack study, `ca94817`, issue 22).
@@ -747,13 +815,13 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-6 | High | No authentication; CORS `*` | P-010 | Fixed in issue 21 |
 | A-1 | High | The AI's answer can lift a ban | P-011 | M1, issue 24; the prompts in M1b |
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
-| ML-1 | High | Lost updates in session state | - | M1, issue 25 |
+| ML-1 | High | Lost updates in session state | P-082 | Fixed in issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | Fixed in issue 23 |
 | ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
-| ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | M1, issue 25 |
+| ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | Fixed in issue 25 |
 | ML-7 | Medium | `pickle.loads` on database content | - | M2a |
 | ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |
-| ML-9 | Low | Rate limit and ban check let requests through on Redis errors | - | M1, issue 25 |
+| ML-9 | Low | Rate limit and ban check let requests through on Redis errors | P-081 | Fixed in issue 25 |
 | ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |
 | ML-11 | Info | Cold start challenges every gated action | PRIV-10 | M3 measures |
 | ML-12 | Info | `mfa_status` is never used in scoring | - | Not used for trust (D-056) |

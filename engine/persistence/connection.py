@@ -1,12 +1,42 @@
 import os
 import logging
 from functools import lru_cache
+from typing import Any
 
 import redis
-from redis.exceptions import RedisError, AuthenticationError
+from redis.backoff import NoBackoff
+from redis.exceptions import AuthenticationError, ConnectionError, MaxConnectionsError, RedisError
+from redis.retry import Retry
+
+from .pause import Pause
 
 # Configure module-level logger
 logger = logging.getLogger(__name__)
+
+REDIS_TIMEOUT = 1.0  # seconds, to connect and for each answer. Redis normally answers in under a millisecond
+
+
+class PausingPool(redis.ConnectionPool):
+    """A pool that doesn't let every request find out by itself that Redis is down."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.pause = Pause()
+
+    def get_connection(self, *args: Any, **kwargs: Any) -> Any:
+        if not self.pause.may_try():
+            raise ConnectionError("Redis could not be reached a moment ago")
+        try:
+            connection = super().get_connection(*args, **kwargs)
+        except MaxConnectionsError:  # says nothing about Redis
+            self.pause.worked()
+            raise
+        except RedisError:
+            self.pause.failed()
+            raise
+        self.pause.worked()
+        return connection
+
 
 @lru_cache(maxsize=1)
 def get_redis_client() -> redis.Redis:
@@ -27,11 +57,13 @@ def get_redis_client() -> redis.Redis:
     try:
         # Initialize connection pool from URL
         # rediss:// URLs automatically enable SSL/TLS
-        pool = redis.ConnectionPool.from_url(
+        pool = PausingPool.from_url(
             redis_url,
             decode_responses=True,  # Returns str instead of bytes
-            max_connections=50,     # Cap connections to prevent resource exhaustion
-            socket_timeout=5.0      # Fail fast if connection is down
+            max_connections=100,    # more than the engine's threads (40), each uses one at a time
+            socket_timeout=REDIS_TIMEOUT,
+            socket_connect_timeout=REDIS_TIMEOUT,
+            retry=Retry(NoBackoff(), 0),  # the library would try 3 more times by itself
         )
         
         client = redis.Redis(connection_pool=pool)

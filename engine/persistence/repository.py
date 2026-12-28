@@ -1,6 +1,8 @@
 """
 Sentinel State Repository
 
+Errors are not hidden here: "could not read" is never "nothing there" (FR-017).
+
 What outlives a session of a user: their known devices, in Postgres (engine.user_context), and where each was last seen, in Redis
 (LAST_PLACE:{hash of user and device}).
 """
@@ -9,9 +11,9 @@ import hashlib
 import json
 import logging
 import time
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
-from redis.exceptions import RedisError
+
 from .connection import get_redis_client
 from .database import get_database
 
@@ -54,14 +56,10 @@ class SentinelStateRepository:
     # -------------------------------------------------------------------------
     
     def get_known_devices(self, user_id: str) -> List[str]:
-        """The devices this user proved themselves on. None when that can't be read: an unknown device asks for proof."""
+        """The devices this user proved themselves on. Raises psycopg.Error."""
         if self.db is None:
             return []
-        try:
-            rows = self.db.execute(SELECT_DEVICES, {"user_id": user_id})
-        except Exception as e:
-            logger.error(f"Known devices could not be read: {e}")
-            return []
+        rows = self.db.execute(SELECT_DEVICES, {"user_id": user_id})
         return rows[0]["proven_devices"] if rows else []
     
     def save_known_device(self, user_id: str, device_id: str) -> None:
@@ -77,18 +75,18 @@ class SentinelStateRepository:
         return "LAST_PLACE:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
     
     def get_last_place(self, user_id: str, device_id: str) -> Optional[Place]:
-        try:
-            data = self.client.get(self._place_key(user_id, device_id))
-            if not data:
-                return None
-            lat, lon, seen_at = json.loads(data)  # type: ignore[arg-type]
-            return Place((lat, lon), seen_at)
-        except (RedisError, ValueError) as e:
-            logger.error(f"The last place could not be read: {e}")
+        """Raises RedisError."""
+        data = self.client.get(self._place_key(user_id, device_id))
+        if not data:
             return None
+        lat, lon, seen_at = json.loads(data)  # type: ignore[arg-type]
+        return Place((lat, lon), seen_at)
+    
+    def last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> Dict[str, Optional[Tuple[int, str]]]:
+        """What to store for this device's last place: the key, its seconds and its value."""
+        return {self._place_key(user_id, device_id): (self.PLACE_TTL, json.dumps([*coords, time.time()]))}
     
     def save_last_place(self, user_id: str, device_id: str, coords: Tuple[float, float]) -> None:
-        try:
-            self.client.setex(self._place_key(user_id, device_id), self.PLACE_TTL, json.dumps([*coords, time.time()]))
-        except RedisError as e:
-            logger.error(f"The last place could not be saved: {e}")
+        """Raises RedisError."""
+        for key, value in self.last_place(user_id, device_id, coords).items():
+            self.client.setex(key, *value)  # type: ignore[misc]

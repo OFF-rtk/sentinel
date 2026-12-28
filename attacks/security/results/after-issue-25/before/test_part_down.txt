@@ -1,0 +1,251 @@
+test_a_full_redis_accepts_nothing_and_allows_nobody (__main__.PartDown.test_a_full_redis_accepts_nothing_and_allows_nobody) ... FAIL
+test_one_account_cannot_fill_redis_with_sessions (__main__.PartDown.test_one_account_cannot_fill_redis_with_sessions) ... FAIL
+test_others_go_on_while_20_questions_wait (__main__.PartDown.test_others_go_on_while_20_questions_wait) ... ERROR
+test_others_go_on_while_one_question_waits (__main__.PartDown.test_others_go_on_while_one_question_waits) ... FAIL
+test_postgres_frozen (__main__.PartDown.test_postgres_frozen) ... ERROR
+test_postgres_stopped (__main__.PartDown.test_postgres_stopped) ... FAIL
+test_redis_frozen (__main__.PartDown.test_redis_frozen) ... FAIL
+test_redis_stopped (__main__.PartDown.test_redis_stopped) ... ok
+
+======================================================================
+ERROR: test_others_go_on_while_20_questions_wait (__main__.PartDown.test_others_go_on_while_20_questions_wait)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 540, in _make_request
+    response = conn.getresponse()
+  File "/usr/lib/python3.15/site-packages/urllib3/connection.py", line 664, in getresponse
+    httplib_response = super().getresponse()
+  File "/usr/lib64/python3.15/http/client.py", line 1501, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.15/http/client.py", line 356, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.15/http/client.py", line 312, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/socket.py", line 742, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+TimeoutError: timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/usr/lib/python3.15/site-packages/requests/adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 837, in urlopen
+    retries = retries.increment(
+        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/util/retry.py", line 519, in increment
+    raise reraise(type(error), error, _stacktrace)
+          ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/urllib3/util/util.py", line 39, in reraise
+    raise value
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 783, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 542, in _make_request
+    self._raise_timeout(err=e, url=url, timeout_value=read_timeout)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 373, in _raise_timeout
+    raise ReadTimeoutError(
+        self, url, f"Read timed out. (read timeout={timeout_value})"
+    ) from err
+urllib3.exceptions.ReadTimeoutError: HTTPConnectionPool(host='127.0.0.1', port=17100): Read timed out. (read timeout=60)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "test_part_down.py", line 126, in test_others_go_on_while_20_questions_wait
+    self.assertLess(max(self.others_while_questions_wait(("pause",), 20).values()), 1)
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "test_part_down.py", line 110, in others_while_questions_wait
+    r, took = timed(call)
+              ~~~~~^^^^^^
+  File "test_part_down.py", line 18, in timed
+    r = work()
+  File "test_part_down.py", line 107, in <lambda>
+    for name, call in (("health", lambda: requests.get(f"{ENGINE}/health", timeout=60)),
+                                          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/requests/api.py", line 87, in get
+    return request("get", url, params=params, **kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/requests/sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/adapters.py", line 742, in send
+    raise ReadTimeout(e, request=request)
+requests.exceptions.ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=17100): Read timed out. (read timeout=60)
+
+======================================================================
+ERROR: test_postgres_frozen (__main__.PartDown.test_postgres_frozen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 540, in _make_request
+    response = conn.getresponse()
+  File "/usr/lib/python3.15/site-packages/urllib3/connection.py", line 664, in getresponse
+    httplib_response = super().getresponse()
+  File "/usr/lib64/python3.15/http/client.py", line 1501, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.15/http/client.py", line 356, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.15/http/client.py", line 312, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/socket.py", line 742, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+TimeoutError: timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/usr/lib/python3.15/site-packages/requests/adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 837, in urlopen
+    retries = retries.increment(
+        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/util/retry.py", line 519, in increment
+    raise reraise(type(error), error, _stacktrace)
+          ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/urllib3/util/util.py", line 39, in reraise
+    raise value
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 783, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 542, in _make_request
+    self._raise_timeout(err=e, url=url, timeout_value=read_timeout)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/urllib3/connectionpool.py", line 373, in _raise_timeout
+    raise ReadTimeoutError(
+        self, url, f"Read timed out. (read timeout={timeout_value})"
+    ) from err
+urllib3.exceptions.ReadTimeoutError: HTTPConnectionPool(host='127.0.0.1', port=17100): Read timed out. (read timeout=60)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "test_part_down.py", line 85, in test_postgres_frozen
+    first, later = self.while_away(("pause",), PG)
+                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "test_part_down.py", line 54, in while_away
+    first, took = timed(lambda: evaluate(self.s, self.user))
+                  ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "test_part_down.py", line 18, in timed
+    r = work()
+  File "test_part_down.py", line 54, in <lambda>
+    first, took = timed(lambda: evaluate(self.s, self.user))
+                                ~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "common.py", line 175, in evaluate
+    return post("/evaluate", body, key)
+  File "common.py", line 39, in post
+    return requests.post(ENGINE + path, json=body, timeout=timeout, headers={"Authorization": f"Bearer {key}"} if key else {})
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/requests/api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.15/site-packages/requests/sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "/usr/lib/python3.15/site-packages/requests/adapters.py", line 742, in send
+    raise ReadTimeout(e, request=request)
+requests.exceptions.ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=17100): Read timed out. (read timeout=60)
+
+======================================================================
+FAIL: test_a_full_redis_accepts_nothing_and_allows_nobody (__main__.PartDown.test_a_full_redis_accepts_nothing_and_allows_nobody)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 137, in test_a_full_redis_accepts_nothing_and_allows_nobody
+    self.assertEqual((batch.status_code, new.status_code), (503, 503))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (204, 503) != (503, 503)
+
+First differing element 0:
+204
+503
+
+- (204, 503)
+?  ^ ^
+
++ (503, 503)
+?  ^ ^
+
+
+======================================================================
+FAIL: test_one_account_cannot_fill_redis_with_sessions (__main__.PartDown.test_one_account_cannot_fill_redis_with_sessions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 151, in test_one_account_cannot_fill_redis_with_sessions
+    self.assertLess(keys() - before, 60)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 604 not less than 60
+
+======================================================================
+FAIL: test_others_go_on_while_one_question_waits (__main__.PartDown.test_others_go_on_while_one_question_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 122, in test_others_go_on_while_one_question_waits
+    self.assertLess(max(slowest.values()), 1)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 3.96 not less than 1
+
+======================================================================
+FAIL: test_postgres_stopped (__main__.PartDown.test_postgres_stopped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 80, in test_postgres_stopped
+    first, later = self.while_away(("stop", "-t", "2"), PG)
+                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "test_part_down.py", line 59, in while_away
+    self.assertEqual(batch.status_code, 503)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 204 != 503
+
+======================================================================
+FAIL: test_redis_frozen (__main__.PartDown.test_redis_frozen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_part_down.py", line 75, in test_redis_frozen
+    first, later = self.while_away(("pause",), RD)
+                   ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "test_part_down.py", line 60, in while_away
+    self.assertLess(took, 5)
+    ~~~~~~~~~~~~~~~^^^^^^^^^
+AssertionError: 5.02 not less than 5
+
+----------------------------------------------------------------------
+Ran 8 tests in 335.909s
+
+FAILED (failures=5, errors=2)
+    redis full: {"batch": 204, "new session": 503, "questions": ["ALLOW", "ALLOW", "ALLOW"]}
+    300 sessions of one account: {"new keys in Redis": 604, "more memory, KB": 1791}
+    postgres stop, 1 waiting: the slowest of 20 others, seconds: {"health": 3.96, "new session": 2.01, "mouse batch": 2.01}
+    postgres stop: {"first question": "refused, HTTP 503", "seconds": 2.01, "batch": 204, "batch seconds": 2.01, "next questions": ["refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503", "refused, HTTP 503"]}
+    redis pause: {"first question": "CHALLENGE", "seconds": 5.02, "batch": 503, "batch seconds": 5.01, "next questions": ["CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE"]}
+    redis stop: {"first question": "CHALLENGE", "seconds": 2.02, "batch": 503, "batch seconds": 2.02, "next questions": ["CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE", "CHALLENGE"]}
+    the part is back, the engine was not restarted: ALLOW

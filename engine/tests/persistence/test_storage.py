@@ -14,9 +14,10 @@ import fakeredis
 import psycopg
 import pytest
 
-from persistence import repository
+from persistence import model_store, repository
 from persistence.audit_logger import AuditLogger, RecordError
-from persistence.model_store import ModelStore, ModelType
+from persistence.database import Database
+from persistence.model_store import DamagedModel, ModelStore, ModelType
 from persistence.repository import SentinelStateRepository
 
 NOBODY_HOME = "postgresql://sentinel_engine:x@127.0.0.1:1/sentinel"
@@ -152,16 +153,21 @@ class TestModels:
                       (base64.b64encode(blob).decode(), hashlib.sha256(blob).hexdigest()))
         assert ModelStore().load_model("u1", ModelType.HST).model == "old"
 
-    @pytest.mark.parametrize("damage, row_stays", [
-        ("model_blob = model_blob || 'x'", False),
-        ("checksum = 'wrong'", True),
-        ("model_blob = 'bm90IGEgcGlja2xl', checksum = NULL", False),
+    @pytest.mark.parametrize("damage", [
+        "model_blob = model_blob || 'x'", "checksum = 'wrong'", "model_blob = 'bm90IGEgcGlja2xl', checksum = NULL",
     ])
-    def test_damaged_model(self, on, owner, damage, row_stays):
+    def test_damaged_model(self, on, owner, damage):
+        """It is no "nothing there" (until issue 25 it was), and only replace_damaged() deletes it."""
         ModelStore().save_model("u1", "x", 1, ModelType.HST)
         owner.execute(f"UPDATE engine.user_behavior_models SET {damage}")
-        assert ModelStore().load_model("u1", ModelType.HST) is None
-        assert owner.execute("SELECT count(*) FROM engine.user_behavior_models").fetchone()[0] == row_stays
+        left = lambda: owner.execute("SELECT count(*) FROM engine.user_behavior_models").fetchone()[0]
+        for work in (lambda: ModelStore().load_model("u1", ModelType.HST),
+                     lambda: ModelStore().learn_with_retry("u1", ModelType.HST, lambda m: None, list)):
+            with pytest.raises(DamagedModel):
+                work()
+        assert left() == 1
+        ModelStore().replace_damaged("u1")
+        assert left() == 0
 
     def test_many_threads_at_once(self, on, owner):
         """Readers and writers together: no damaged blob, and few connections left open."""
@@ -203,20 +209,54 @@ class TestAuditLog:
 
 class TestTrouble:
     def test_database_down(self, down, memory):
-        """Only a lost record raises, the other answers are the ones in the trace, and it doesn't take long."""
+        """Every read and write raises (FR-017). Until issue 25 most of them said "nothing there", and it doesn't take long."""
         began = time.monotonic()
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()
-        with pytest.raises(psycopg.Error):  # the app must know that a proof was not kept
-            repo.save_known_device("u1", "laptop")
-        assert repo.get_known_devices("u1") == []
-        assert store.load_model("u1") is None
-        assert store.save_model("u1", "x", 1) is False
-        assert store.learn_with_retry("u1", ModelType.HST, lambda m: None, list) is False
-        assert store.get_sample_count("u1") == 0
+        for lost in (
+            lambda: repo.save_known_device("u1", "laptop"), lambda: repo.get_known_devices("u1"),
+            lambda: store.load_model("u1"), lambda: store.save_model("u1", "x", 1), lambda: store.get_sample_count("u1"),
+            lambda: store.learn_with_retry("u1", ModelType.HST, lambda m: None, list),
+        ):
+            with pytest.raises(psycopg.Error):
+                lost()
         for lost in (lambda: audit.save(*evaluation()), lambda: audit.find_block("s", "u", None)):
             with pytest.raises(RecordError):
                 lost()
         assert time.monotonic() - began < 5
+
+    def test_a_failed_read_never_replaces_a_learned_model(self, on, monkeypatch):
+        """Only the read fails, the write after it would work. Then a model that learned 500 windows became one with 5."""
+        store = ModelStore()
+        store.save_model("u1", ["learned"], 500, ModelType.HST)
+        real = Database.execute
+
+        def read_fails(self, sql, params):
+            if sql == model_store.SELECT_MODEL:
+                raise psycopg.OperationalError("away")
+            return real(self, sql, params)
+
+        with monkeypatch.context() as broken:
+            broken.setattr(Database, "execute", read_fails)  # the class: undone on the shared object it would hide later changes of the class
+            with pytest.raises(psycopg.Error):
+                store.learn_with_retry("u1", ModelType.HST, lambda m: m.append("new"), list, 5)
+        found = store.load_model("u1", ModelType.HST)
+        assert (found.model, found.feature_window_count) == (["learned"], 500)
+
+    def test_two_threads_that_teach_at_once_both_count(self, on):
+        store = ModelStore()
+        store.save_model("u1", [], 0, ModelType.HST)
+
+        def learn(model):
+            time.sleep(0.05)
+            model.append("x")
+
+        threads = [threading.Thread(target=store.learn_with_retry, args=("u1", ModelType.HST, learn, list, 1)) for _ in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        found = store.load_model("u1", ModelType.HST)
+        assert (len(found.model), found.feature_window_count) == (5, 5)
 
     def test_no_address(self, off, caplog):
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()

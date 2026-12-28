@@ -43,8 +43,9 @@ from core.schemas.inputs import (
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
-from persistence.session_repository import SessionRepository, SessionState
+from persistence.session_repository import SessionEnded, SessionRepository, SessionState
 from persistence.audit_logger import AuditLogger, Block, RecordError
+from persistence.model_store import DamagedModel
 
 
 # Configure logging
@@ -232,12 +233,15 @@ async def root():
 # Sessions (FR-002): one user and one device each
 # =============================================================================
 
+SESSION_ENDED = HTTPException(status.HTTP_404_NOT_FOUND, "No such session, or it has ended. Start one with POST /sessions")
 ALREADY_BLOCKED = HTTPException(status.HTTP_409_CONFLICT, "This session is blocked. A proof doesn't end a block")
-STORAGE_AWAY = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The session storage can't be reached")
+STORAGE_AWAY = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The storage can't be reached, or this session is busy. Nothing was kept")
+
+# The functions below are `def` and not `async def`, so that each request has its own thread and none waits for another (FR-018)
 
 
 @app.post("/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionResponse)
-async def start_session(payload: SessionPayload):
+def start_session(payload: SessionPayload):
     """Start a session for a user who logged in. It ends 30 minutes after its last use."""
     session_id = f"ses_{secrets.token_urlsafe(32)}"
     try:
@@ -249,7 +253,7 @@ async def start_session(payload: SessionPayload):
 
 
 @app.post("/sessions/{session_id}/proof", status_code=status.HTTP_204_NO_CONTENT)
-async def prove_session(session_id: Id, payload: ProofPayload):
+def prove_session(session_id: Id, payload: ProofPayload):
     """
     The app says that the user passed its own second proof, such as a code sent to them. Only this makes a device known (FR-008).
     
@@ -258,21 +262,24 @@ async def prove_session(session_id: Id, payload: ProofPayload):
     """
     try:
         session = check_owner(session_id, payload.user_id)
-        block = state.audit_logger.find_block(session_id, payload.user_id, session.device_id)
-        if block and block.stops:
-            raise ALREADY_BLOCKED
-        if session.device_id:
-            state.orchestrator.context_processor.repo.save_known_device(payload.user_id, session.device_id)
+        with state.repo.locked(session_id):
+            block = state.audit_logger.find_block(session_id, payload.user_id, session.device_id)
+            if block and block.stops:
+                raise ALREADY_BLOCKED
+            # In this order: what was typed before is gone before the device is known, so it is never learned as the owner's
+            state.repo.drop_typing(session_id)
+            if session.device_id:
+                state.orchestrator.context_processor.repo.save_known_device(payload.user_id, session.device_id)
+            state.orchestrator.model_store.replace_damaged(payload.user_id)
+            if not state.repo.prove_session(session_id):
+                raise SESSION_ENDED
+    except SessionEnded:
+        raise SESSION_ENDED
     except SessionIsBlocked:  # it ended, its block didn't
         raise ALREADY_BLOCKED
-    except RedisError as e:
-        logger.error(f"Session could not be read: {e}")
-        raise STORAGE_AWAY
-    except (RecordError, psycopg.Error) as e:
+    except (RedisError, RecordError, psycopg.Error) as e:
         logger.error(f"A proof could not be saved: {e}")
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The proof could not be saved, so it doesn't count. Send it again")
-    if not state.repo.prove_session(session, session_id):
-        raise STORAGE_AWAY
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The proof could not be saved. Send it again")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -296,7 +303,7 @@ def check_owner(session_id: str, user_id: str) -> SessionState:
         block = state.audit_logger.find_block(session_id, user_id, None)
         if block and block.stops:
             raise SessionIsBlocked(block)
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such session, or it has ended. Start one with POST /sessions")
+        raise SESSION_ENDED
     if session.user_id != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another user")
     return session
@@ -306,17 +313,26 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
     """Before anything of a batch is stored: whose session it is, then the limit per second."""
     try:
         check_owner(payload.session_id, payload.user_id)
+        within_limit = state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
+        if not within_limit:
+            kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
+            state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
     except (RedisError, RecordError) as e:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY
     
-    if not state.repo.check_stream_rate_limit(payload.session_id, payload.user_id):
-        kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
-        state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
+    if not within_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded (max 20 batches/sec in a session, 60 for a user)"
         )
+
+
+def not_kept(payload: KeyboardStreamPayload | MouseStreamPayload, error: Exception) -> HTTPException:
+    logger.error(f"Batch not kept: {error}")
+    if isinstance(error, SessionEnded):
+        check_stream(payload)  # says it as for every session that has ended, also when it is blocked
+    return STORAGE_AWAY
 
 
 # =============================================================================
@@ -324,13 +340,14 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
 # =============================================================================
 
 @app.post("/stream/keyboard", status_code=status.HTTP_204_NO_CONTENT)
-async def stream_keyboard(payload: KeyboardStreamPayload):
+def stream_keyboard(payload: KeyboardStreamPayload):
     """
     Ingest keyboard biometric stream.
     
     - Validates batch_id for anti-replay
     - Updates behavioral state
     - Never returns security decisions
+    - 204 means that the batch is kept. If it can't be, the answer is 503
     """
     check_stream(payload)
     
@@ -341,6 +358,8 @@ async def stream_keyboard(payload: KeyboardStreamPayload):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+    except (RedisError, psycopg.Error) as e:
+        raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Keyboard stream error: {e}")
         raise HTTPException(
@@ -352,13 +371,14 @@ async def stream_keyboard(payload: KeyboardStreamPayload):
 
 
 @app.post("/stream/mouse", status_code=status.HTTP_204_NO_CONTENT)
-async def stream_mouse(payload: MouseStreamPayload):
+def stream_mouse(payload: MouseStreamPayload):
     """
     Ingest mouse biometric stream.
     
     - Validates batch_id for anti-replay
     - Updates behavioral state
     - Never returns security decisions
+    - 204 means that the batch is kept. If it can't be, the answer is 503
     """
     check_stream(payload)
     
@@ -369,6 +389,8 @@ async def stream_mouse(payload: MouseStreamPayload):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+    except (RedisError, psycopg.Error) as e:
+        raise not_kept(payload, e)
     except Exception as e:
         logger.error(f"Mouse stream error: {e}")
         raise HTTPException(
@@ -384,7 +406,7 @@ async def stream_mouse(payload: MouseStreamPayload):
 # =============================================================================
 
 @app.post("/evaluate", response_model=EvaluateResponse)
-async def evaluate(payload: EvaluatePayload):
+def evaluate(payload: EvaluatePayload):
     """
     Evaluate session risk and produce security decision.
     
@@ -392,6 +414,7 @@ async def evaluate(payload: EvaluatePayload):
     - A blocked session gets BLOCK and the seconds that are left, once per 10 seconds; its other tries get a 429
     - The same eval_id and question within 60 seconds get the same answer; another question gets a 409
     - Returns ALLOW, CHALLENGE, or BLOCK
+    - Not sure, because something can't be read or kept in time: CHALLENGE (D-059)
     - Saves one record in Postgres before each answer; if that fails there is no answer, but a 503
     """
     try:
@@ -412,9 +435,29 @@ async def evaluate(payload: EvaluatePayload):
 
 
 def answer(payload: EvaluatePayload) -> EvaluateResponse:
+    """The engine's answer. When it can't be sure, a block still counts, and everyone else is asked for more proof (FR-017)."""
+    try:
+        return judge(payload)
+    except (RedisError, psycopg.Error) as e:  # nothing is recorded yet
+        logger.error(f"Not sure, because something can't be read or saved: {e}")
+        sign = "damaged_model" if isinstance(e, DamagedModel) else "storage_unreachable"
+    block = state.audit_logger.find_block(payload.session_id, payload.request_context.user_id, device_of(payload))
+    if block and block.stops:
+        return answer_blocked(payload, block)
+    result = EvaluateResponse(
+        decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None, block_reason=None,
+        anomaly_vectors=[sign])
+    state.audit_logger.save(payload, result)
+    return result
+
+
+def device_of(payload: EvaluatePayload) -> Optional[str]:
+    return payload.client_fingerprint.device_id if payload.client_fingerprint else None
+
+
+def judge(payload: EvaluatePayload) -> EvaluateResponse:
     """Whose session it is, then the limits, then a block, then the question itself."""
-    user_id = payload.request_context.user_id
-    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
+    user_id, device_id = payload.request_context.user_id, device_of(payload)
     block: Optional[Block] = None
     try:
         session = check_owner(payload.session_id, user_id)
@@ -422,11 +465,6 @@ def answer(payload: EvaluatePayload) -> EvaluateResponse:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
     except SessionIsBlocked as e:
         block = e.block
-    except RedisError as e:
-        logger.error(f"Session could not be read: {e}")
-        result = EvaluateResponse(decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None, block_reason=None)
-        state.audit_logger.save(payload, result)
-        return result
     
     # Counted before the block is answered, so a blocked session is limited too
     if not state.repo.check_eval_rate_limit(payload.session_id, user_id):
@@ -435,18 +473,19 @@ def answer(payload: EvaluatePayload) -> EvaluateResponse:
             detail="Rate limit exceeded (max 10 evaluations/sec in a session, 30 for a user)"
         )
     
-    block = block or state.audit_logger.find_block(payload.session_id, user_id, device_id)
-    if block and block.stops:
-        return answer_blocked(payload, block)
-    return state.orchestrator.evaluate(payload, strict=block is not None)
+    with state.repo.locked(payload.session_id):  # the block is read inside: a question of the same moment may just have caused it
+        block = block or state.audit_logger.find_block(payload.session_id, user_id, device_id)
+        if block and block.stops:
+            return answer_blocked(payload, block)
+        return state.orchestrator.evaluate(payload, strict=block is not None)
 
 
 def answer_blocked(payload: EvaluatePayload, block: Block) -> EvaluateResponse:
     """A try during a block. An ALLOW from before the block is not given again."""
     try:
         kept = state.orchestrator.kept_answer(payload)
-    except AnotherQuestionError:
-        kept = None  # blocked is blocked, whatever was asked
+    except (AnotherQuestionError, RedisError):
+        kept = None  # blocked is blocked, whatever was asked and whatever is away
     if kept and kept.decision == SentinelDecision.BLOCK:
         return kept
     

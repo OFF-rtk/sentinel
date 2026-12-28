@@ -28,7 +28,7 @@ each user types.
 
 ### Core Components
 - **Orchestrator (FastAPI):** takes in events, combines the signals, computes the risk
-- **State (Redis):** sessions, typing and mouse state, strikes. A session is updated in one Redis transaction
+- **State (Redis):** sessions, typing and mouse state, strikes. One request at a time per session, saved in one Redis transaction
 - **Storage (Postgres):** learned models, known devices, the audit log
 - **Auditor** (its own service, [auditor/](../auditor/README.md)): reviews flagged sessions against the policies
 

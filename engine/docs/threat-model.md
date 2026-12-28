@@ -72,9 +72,17 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
-*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). Not covered: an app that
-    starts very many sessions can still fill Redis (strangers can't, they have no key). Refused requests don't count for the rate limit: it belongs to a
+*   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). A user has at most 20
+    sessions at a time. `POST /sessions` itself has no limit until M2a, so an app that passes on every login attempt, or very many accounts, can still fill Redis. Then
+    nobody gets an ALLOW, attackers and owners alike. Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
+
+### 6a. A part that is down
+*   **Attack**: asking while Redis or Postgres is stopped, slow, full, or fails for a moment; or sending two requests at the same moment.
+*   **What the code does**: no ALLOW without everything it rests on, and one request at a time for each session
+    ([how](architecture.md#when-redis-or-postgres-is-away)).
+*   **What stays**: while Redis is away no speed limit counts, so whoever has the app key can add records without one. While a part is down, owners are asked for
+    a proof or get no answer.
 
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
@@ -101,7 +109,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     | No device | **ALLOW** → CHALLENGE | **ALLOW** → CHALLENGE |
 
 *   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
-*   **With Redis away** a blocked session gets CHALLENGE instead of BLOCK, because the block in Postgres isn't read then. Issue 25 closes this.
+*   **With Redis away** a blocked session stays BLOCK: the block is read from Postgres (issue 25, `engine/tests/test_part_down.py`).
 
 ## Enforcement Pipeline
 

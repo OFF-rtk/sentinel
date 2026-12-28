@@ -1,8 +1,9 @@
 """
 Sentinel Session Repository
 
-Redis-based session state management with atomic operations.
-Implements all security, consistency, and reliability guarantees.
+Redis-based session state management. Two rules hold for all of it (issue 25):
+- An error is an error. A read or write that fails raises RedisError and is never taken for "nothing there" or "done" (FR-017)
+- Who changes a session has its lock, reads it after that, and writes everything in one transaction (FR-018)
 
 Key Schemas:
     SESSION:{session_id}         → Session state JSON
@@ -11,6 +12,8 @@ Key Schemas:
     STRICT:{hash}                → Until when a user's next sessions on one device are asked for more proof
     REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
     EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
+    LOCK:{session_id}            → Which request works on this session now
+    USER_SESSIONS:{user_id}      → The user's sessions, at most 20
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
@@ -19,15 +22,26 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import secrets
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Optional, Callable
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
 from .connection import get_redis_client
 
 
 logger = logging.getLogger(__name__)
+
+
+class SessionBusy(RedisError):
+    """The session's lock didn't come free in time, or it was lost. Handled like a Redis that is away: nothing is certain."""
+
+
+class SessionEnded(RedisError):
+    """The session ended while a request worked on it. It must not come back."""
 
 
 # =============================================================================
@@ -58,6 +72,7 @@ class SessionState:
     
     # Trust system fields
     trust_score: float = 0.0
+    damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     
     keyboard_window_count: int = 0
@@ -120,10 +135,10 @@ class MouseState:
 
 class SessionRepository:
     """
-    Redis-based session state repository with atomic operations.
+    Redis-based session state repository.
     
     Implements:
-    - Multi-key atomicity via WATCH/MULTI/EXEC
+    - One lock per session, and one transaction per change (MULTI/EXEC)
     - Sliding TTL (30 minutes)
     - Rate limiting via Redis counters
     - Eval idempotency via deduplication keys
@@ -131,7 +146,9 @@ class SessionRepository:
     
     SESSION_TTL: int = 1800  # 30 minutes
     MAX_RETRIES: int = 5
-    BATCH_TOLERANCE: int = 3
+    LOCK_WAIT: float = 1.0  # seconds a request waits for the one before it in the same session
+    LOCK_LASTS: float = 10.0  # seconds until the lock of a request that died ends by itself
+    SESSIONS_PER_USER: int = 20  # one more ends the one that was not used for the longest time
     STREAM_RATE_LIMIT: int = 20  # per second
     EVAL_RATE_LIMIT: int = 10   # per second
     USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
@@ -142,6 +159,8 @@ class SessionRepository:
     
     def __init__(self) -> None:
         self.client = get_redis_client()
+        self._mine = threading.local()  # the locks that this thread has: session ID -> token
+        self._work = threading.local()  # what this thread does after it let go of its lock
     
     # -------------------------------------------------------------------------
     # Key Builders
@@ -156,33 +175,177 @@ class SessionRepository:
     def _mouse_key(self, session_id: str) -> str:
         return f"MOUSE_STATE:{session_id}"
     
-    def _rate_key(self, session_id: str, prefix: str = "RATE") -> str:
-        return f"{prefix}:{session_id}:{int(time.time())}"
+    def _lock_key(self, session_id: str) -> str:
+        return f"LOCK:{session_id}"
     
     def _eval_dedup_key(self, eval_id: str) -> str:
         return f"EVAL_DEDUP:{eval_id}"
     
     # -------------------------------------------------------------------------
+    # One request at a time for each session (FR-018)
+    # -------------------------------------------------------------------------
+    
+    @contextmanager
+    def locked(self, session_id: str) -> Iterator[None]:
+        """
+        Only one request works on a session. What it needs is read inside, so that it isn't old. Raises SessionBusy.
+        
+        The lock is in Redis, so it also holds between several engine processes. A thread that has it already goes on.
+        """
+        mine = self._mine.__dict__
+        if session_id in mine:
+            yield
+            return
+        token, key = secrets.token_hex(8), self._lock_key(session_id)
+        give_up = time.monotonic() + self.LOCK_WAIT
+        while not self.client.set(key, token, nx=True, px=int(self.LOCK_LASTS * 1000)):
+            if time.monotonic() >= give_up:
+                raise SessionBusy("Another request of this session takes too long")
+            time.sleep(0.01)
+        mine[session_id] = token
+        later: List[Callable[[], None]] = []
+        self._work.later = later
+        try:
+            yield
+        finally:
+            del mine[session_id]
+            self._unlock(key, token)
+        for work in later:  # not after an error
+            work()
+    
+    def _unlock(self, key: str, token: str) -> None:
+        """Ends the lock if it is still ours. Never raises: the work is done, and the lock ends by itself too."""
+        try:
+            with self.client.pipeline() as pipe:
+                pipe.watch(key)
+                if pipe.get(key) == token:
+                    pipe.multi()
+                    pipe.delete(key)
+                    pipe.execute()
+        except RedisError as e:
+            logger.warning(f"A lock was not ended, it ends by itself: {e}")
+    
+    def after_unlock(self, work: Callable[[], None]) -> None:
+        """Do this when this thread has let go of the session's lock: slow work that doesn't touch the session."""
+        self._work.later.append(work)
+    
+    def save(
+        self,
+        session_id: str,
+        session: SessionState,
+        keyboard: Optional[KeyboardState] = None,
+        mouse: Optional[MouseState] = None,
+        new_strikes: bool = False,
+        also: Optional[Dict[str, Optional[Tuple[int, str]]]] = None
+    ) -> Callable[[], None]:
+        """
+        Write what a request changed: all of it or nothing, only while it still has the lock, and only if the session hasn't
+        ended. Raises RedisError. Returns a function that takes it all back.
+        
+        new_strikes: the session got a strike, so the next sessions on this device are strict for a while.
+        also: other keys of the same transaction, each with its seconds and value, or None to delete it.
+        """
+        lock, strict_key = self._lock_key(session_id), None
+        if new_strikes and session.user_id and session.device_id:
+            strict_key = self._strict_key(session.user_id, session.device_id)
+        writes: Dict[str, Optional[Tuple[int, str]]] = {
+            self._session_key(session_id): (self.SESSION_TTL, json.dumps(session.to_dict())), **(also or {})}
+        if keyboard:
+            keyboard.completed_windows = keyboard.completed_windows[-self.MAX_COMPLETED_ITEMS:]
+            writes[self._keyboard_key(session_id)] = (self.SESSION_TTL, json.dumps(keyboard.to_dict()))
+        if mouse:
+            mouse.completed_strokes = mouse.completed_strokes[-self.MAX_COMPLETED_ITEMS:]
+            mouse.pending_events = mouse.pending_events[-self.MAX_PENDING_EVENTS:]
+            writes[self._mouse_key(session_id)] = (self.SESSION_TTL, json.dumps(mouse.to_dict()))
+        for _ in range(self.MAX_RETRIES):
+            with self.client.pipeline() as pipe:
+                keys = [*writes, *([strict_key] if strict_key else [])]
+                pipe.watch(lock, *keys)
+                if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
+                    raise SessionBusy("The lock of this session was lost")
+                before = {key: (pipe.get(key), pipe.pttl(key)) for key in keys}
+                if before[self._session_key(session_id)][0] is None:
+                    raise SessionEnded("The session ended meanwhile")
+                now = dict(writes)
+                strict = self._strict_entry(session.strikes, before[strict_key][0]) if strict_key else None
+                if strict_key and strict:
+                    now[strict_key] = strict
+                pipe.multi()
+                for key, value in now.items():
+                    if value:
+                        pipe.setex(key, *value)
+                    else:
+                        pipe.delete(key)
+                # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
+                pipe.sadd(f"USER_SESSIONS:{session.user_id}", session_id)
+                pipe.expire(f"USER_SESSIONS:{session.user_id}", self.SESSION_TTL)
+                try:
+                    pipe.execute()
+                    return lambda: self._take_back(lock, session_id, now, before)
+                except WatchError:  # another session made this device strict, or the session or its lock is gone
+                    continue
+        raise SessionBusy("This session's keys change all the time")
+    
+    def _take_back(self, lock: str, session_id: str, written: Dict[str, Optional[Tuple[int, str]]], before: Dict[str, Any]) -> None:
+        """After save(): as if it had not been. What someone else has changed since then stays. Never raises."""
+        try:
+            with self.client.pipeline() as pipe:
+                pipe.watch(lock, *written)
+                if pipe.get(lock) != self._mine.__dict__.get(session_id, ""):
+                    raise SessionBusy("The lock of this session was lost")
+                ours = [key for key, value in written.items() if pipe.get(key) == (value[1] if value else None)]
+                pipe.multi()
+                for key in ours:
+                    value, lasts = before[key]
+                    if value is None:
+                        pipe.delete(key)
+                    else:
+                        pipe.psetex(key, max(int(lasts), 1), value)
+                pipe.execute()
+        except RedisError as e:
+            logger.error(f"What an unanswered question changed could not be taken back: {e}")
+    
+    # -------------------------------------------------------------------------
     # Session Operations
     # -------------------------------------------------------------------------
     
+    def _read(self, key: str) -> Optional[Dict[str, Any]]:
+        """The stored object, or None when there is none."""
+        data = self.client.get(key)
+        return json.loads(data) if data else None  # type: ignore[arg-type]
+    
     def get_session(self, session_id: str) -> Optional[SessionState]:
-        """Get session state, returns None if expired/missing."""
-        try:
-            data = self.client.get(self._session_key(session_id))
-            if data is None:
-                return None
-            return SessionState.from_dict(json.loads(data))  # type: ignore[arg-type]
-        except (RedisError, json.JSONDecodeError) as e:
-            logger.error(f"Failed to get session {session_id}: {e}")
-            return None
+        """The session, or None when it has ended or never was."""
+        data = self._read(self._session_key(session_id))
+        return SessionState.from_dict(data) if data else None
     
     def start_session(self, session_id: str, user_id: str, device_id: Optional[str]) -> None:
-        """Store a new session for one user and one device. Raises RedisError: the app must know that it didn't work."""
+        """
+        Store a new session for one user and one device.
+        
+        Each user has at most 20, and the one that wasn't used for the longest time ends. A new one is never refused: a stranger who
+        starts many could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
+        """
         now = time.time() * 1000.0
         session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
                                strict_until=self._strict_until(user_id, device_id))
-        self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+        list_key = f"USER_SESSIONS:{user_id}"
+        with self.client.pipeline() as pipe:
+            pipe.sadd(list_key, session_id)
+            pipe.expire(list_key, self.SESSION_TTL)
+            pipe.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+            pipe.smembers(list_key)
+            others = sorted(pipe.execute()[-1] - {session_id})
+            for other in others:
+                pipe.pttl(self._session_key(other))
+            left = dict(zip(others, pipe.execute())) if others else {}  # every use sets it to 30 minutes again
+            ended = [other for other in others if left[other] < 0]
+            unused = sorted((other for other in others if left[other] >= 0), key=lambda other: left[other])
+            ended += unused[:max(len(unused) - self.SESSIONS_PER_USER + 1, 0)]
+            if ended:
+                pipe.delete(*(key for other in ended for key in self._keys_of(other)))
+                pipe.srem(list_key, *ended)
+                pipe.execute()
     
     # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
     # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
@@ -190,309 +353,88 @@ class SessionRepository:
     def _strict_key(self, user_id: str, device_id: str) -> str:
         return "STRICT:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
     
+    def _keys_of(self, session_id: str) -> List[str]:
+        return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
+                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
+    
     def _strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
-        """Until when a new session on this device is asked for more proof, or 0. Raises RedisError."""
+        """Until when a new session on this device is asked for more proof, or 0."""
         until = self.client.get(self._strict_key(user_id, device_id)) if user_id and device_id else None
         return float(until) if until else 0.0  # type: ignore[arg-type]
     
-    def remember_strikes(self, session: SessionState) -> None:
-        """After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds."""
-        if not session.user_id or not session.device_id:
-            return
-        try:
-            lasts = min(int(session.strikes * 20), self.STRICT_TTL)
-            until = time.time() * 1000.0 + lasts * 1000.0
-            if lasts > 0 and until > self._strict_until(session.user_id, session.device_id):
-                self.client.setex(self._strict_key(session.user_id, session.device_id), lasts, until)
-        except RedisError as e:
-            logger.error(f"Failed to remember strikes: {e}")
+    def _strict_entry(self, strikes: float, before: Any) -> Optional[Tuple[int, str]]:
+        """
+        After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds.
+        None when an earlier session left more.
+        """
+        lasts = min(int(strikes * 20), self.STRICT_TTL)
+        until = time.time() * 1000.0 + lasts * 1000.0
+        return (lasts, str(until)) if lasts > 0 and until > float(before or 0) else None
     
     def remember_refused_batch(self, session_id: str, kind: str, batch_id: int) -> None:
         """A batch over the limit came, so its number is not a skipped one. Else a flood in another session would give strikes here."""
-        try:
-            if batch_id > self.last_refused_batch(session_id, kind):
-                self.client.setex(self._refused_key(session_id, kind), self.SESSION_TTL, batch_id)
-        except RedisError as e:
-            logger.error(f"Failed to remember a refused batch: {e}")
+        if batch_id > self.last_refused_batch(session_id, kind):
+            self.client.setex(self._refused_key(session_id, kind), self.SESSION_TTL, batch_id)
     
     def last_refused_batch(self, session_id: str, kind: str) -> int:
-        """The highest batch number that was over the limit, or 0. Raises RedisError."""
+        """The highest batch number that was over the limit, or 0."""
         return int(self.client.get(self._refused_key(session_id, kind)) or 0)  # type: ignore[arg-type]
     
     def _refused_key(self, session_id: str, kind: str) -> str:
         return f"REFUSED_BATCH:{session_id}:{kind}"
     
-    def prove_session(self, session: SessionState, session_id: str) -> bool:
+    def drop_typing(self, session_id: str) -> None:
+        """What was typed before a proof may be someone else's, so it is never learned."""
+        self.client.delete(self._keyboard_key(session_id))
+    
+    def prove_session(self, session_id: str) -> bool:
         """
-        The user of this session passed a second proof. False when that could not be stored.
+        The user of this session passed a second proof. False: the session has ended.
         
-        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. What was typed before may be
-        someone else's, so it is dropped and never learned.
+        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor.
         """
-        def proven(s: SessionState) -> SessionState:
-            s.proven_at = time.time() * 1000.0
-            s.mode, s.strikes, s.strict_until, s.consecutive_allows = "NORMAL", 0.0, 0.0, 0
-            return s
-        
-        try:
-            self.client.delete(self._keyboard_key(session_id))
-            if session.user_id and session.device_id:
-                self.client.delete(self._strict_key(session.user_id, session.device_id))
-        except RedisError as e:
-            logger.error(f"Failed to prove a session: {e}")
-            return False
-        self.forget_jump(session_id)
-        return self.update_session_atomic(session_id, proven) is not None
-    
-    def forget_jump(self, session_id: str) -> None:
-        """A jump that a proof answered must not ask for the next code too."""
-        mouse_state = self.get_mouse_state(session_id)
-        if mouse_state.only_jumped:
-            mouse_state.forget_jump()
-            self._save_mouse_state(session_id, mouse_state)
-    
-    def _save_mouse_state(self, session_id: str, mouse_state: MouseState) -> None:
-        try:
-            self.client.setex(self._mouse_key(session_id), self.SESSION_TTL, json.dumps(mouse_state.to_dict()))
-        except RedisError as e:
-            logger.error(f"Failed to save mouse state {session_id}: {e}")
-    
-    def get_started_session(self, session_id: str) -> Optional[SessionState]:
-        """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""
-        data = self.client.get(self._session_key(session_id))
-        session = SessionState.from_dict(json.loads(data)) if data else None  # type: ignore[arg-type]
-        return session if session and session.user_id is not None else None
-    
-    def get_or_create_session(self, session_id: str) -> SessionState:
-        """Get existing session or create new with defaults."""
         session = self.get_session(session_id)
         if session is None:
-            session = SessionState(
-                last_activity_ts=time.time() * 1000.0,
-                last_strike_decay_ts=time.time() * 1000.0
-            )
-            self._save_session(session_id, session)
+            return False
+        session.proven_at = time.time() * 1000.0
+        session.mode, session.strikes, session.strict_until, session.consecutive_allows = "NORMAL", 0.0, 0.0, 0
+        mouse = self.get_mouse_state(session_id)
+        jumped = mouse.only_jumped
+        if jumped:
+            mouse.forget_jump()  # a jump that a proof answered must not ask for the next code too
+        self.save(session_id, session, mouse=mouse if jumped else None,
+                  also={self._strict_key(session.user_id or "", session.device_id or ""): None})
+        return True
+    
+    def get_started_session(self, session_id: str) -> Optional[SessionState]:
+        """The session, or None when the app never started it or it has ended."""
+        data = self._read(self._session_key(session_id))
+        return SessionState.from_dict(data) if data and data.get("user_id") is not None else None
+    
+    def get_open_session(self, session_id: str) -> SessionState:
+        """The session, to change it. Raises SessionEnded: only start_session() makes one."""
+        session = self.get_started_session(session_id)
+        if session is None:
+            raise SessionEnded("The session ended meanwhile")
         return session
     
     def _save_session(self, session_id: str, session: SessionState) -> None:
-        """Save session with TTL."""
-        try:
-            self.client.setex(
-                self._session_key(session_id),
-                self.SESSION_TTL,
-                json.dumps(session.to_dict())
-            )
-        except RedisError as e:
-            logger.error(f"Failed to save session {session_id}: {e}")
-    
-    def refresh_session_ttl(self, session_id: str) -> None:
-        """Refresh session TTL (called on /evaluate)."""
-        try:
-            self.client.expire(self._session_key(session_id), self.SESSION_TTL)
-        except RedisError as e:
-            logger.warning(f"Failed to refresh TTL {session_id}: {e}")
+        self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
     
     # -------------------------------------------------------------------------
-    # Keyboard State Operations
+    # Keyboard and Mouse State
     # -------------------------------------------------------------------------
     
     def get_keyboard_state(self, session_id: str) -> KeyboardState:
-        """Get keyboard state or defaults."""
-        try:
-            data = self.client.get(self._keyboard_key(session_id))
-            if data is None:
-                return KeyboardState()
-            return KeyboardState.from_dict(json.loads(data))  # type: ignore[arg-type]
-        except (RedisError, json.JSONDecodeError) as e:
-            logger.error(f"Failed to get keyboard state {session_id}: {e}")
-            return KeyboardState()
-    
-    def reset_keyboard_state(self, session_id: str) -> None:
-        """Reset keyboard buffer (on batch gap)."""
-        try:
-            self.client.delete(self._keyboard_key(session_id))
-        except RedisError as e:
-            logger.warning(f"Failed to reset keyboard state {session_id}: {e}")
+        """What was typed in this session. Empty when nothing was."""
+        return KeyboardState.from_dict(self._read(self._keyboard_key(session_id)) or {})
     
     def _save_keyboard_state(self, session_id: str, keyboard_state: KeyboardState) -> None:
-        """Save keyboard state with TTL."""
-        try:
-            self.client.setex(
-                self._keyboard_key(session_id),
-                self.SESSION_TTL,
-                json.dumps(keyboard_state.to_dict())
-            )
-        except RedisError as e:
-            logger.error(f"Failed to save keyboard state {session_id}: {e}")
-    
-    # -------------------------------------------------------------------------
-    # Mouse State Operations
-    # -------------------------------------------------------------------------
+        self.client.setex(self._keyboard_key(session_id), self.SESSION_TTL, json.dumps(keyboard_state.to_dict()))
     
     def get_mouse_state(self, session_id: str) -> MouseState:
-        """Get mouse state or defaults."""
-        try:
-            data = self.client.get(self._mouse_key(session_id))
-            if data is None:
-                return MouseState()
-            return MouseState.from_dict(json.loads(data))  # type: ignore[arg-type]
-        except (RedisError, json.JSONDecodeError) as e:
-            logger.error(f"Failed to get mouse state {session_id}: {e}")
-            return MouseState()
-    
-    def reset_mouse_state(self, session_id: str) -> None:
-        """Reset mouse buffer (on batch gap)."""
-        try:
-            self.client.delete(self._mouse_key(session_id))
-        except RedisError as e:
-            logger.warning(f"Failed to reset mouse state {session_id}: {e}")
-    
-    # -------------------------------------------------------------------------
-    # Atomic Multi-Key Operations
-    # -------------------------------------------------------------------------
-    
-    def update_keyboard_stream_atomic(
-        self,
-        session_id: str,
-        session_updates: Callable[[SessionState], SessionState],
-        keyboard_state: KeyboardState
-    ) -> bool:
-        """
-        Atomically update SESSION + KEYBOARD_STATE.
-        
-        Uses WATCH/MULTI/EXEC with retry on conflict.
-        """
-        session_key = self._session_key(session_id)
-        keyboard_key = self._keyboard_key(session_id)
-        
-        for attempt in range(self.MAX_RETRIES):
-            try:
-                pipe = self.client.pipeline(True)
-                pipe.watch(session_key, keyboard_key)
-                
-                # Load current session
-                raw = self.client.get(session_key)
-                if raw is None:
-                    session = SessionState(
-                        last_activity_ts=time.time() * 1000.0,
-                        last_strike_decay_ts=time.time() * 1000.0
-                    )
-                else:
-                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
-                
-                # Apply updates
-                session = session_updates(session)
-                
-                # Cap buffers
-                keyboard_state.completed_windows = keyboard_state.completed_windows[-self.MAX_COMPLETED_ITEMS:]
-                
-                # Execute atomic write
-                pipe.multi()
-                pipe.setex(session_key, self.SESSION_TTL, json.dumps(session.to_dict()))
-                pipe.setex(keyboard_key, self.SESSION_TTL, json.dumps(keyboard_state.to_dict()))
-                pipe.execute()
-                
-                return True
-                
-            except WatchError:
-                logger.debug(f"Watch conflict on keyboard update, attempt {attempt + 1}")
-                continue
-            except RedisError as e:
-                logger.error(f"Redis error on keyboard update: {e}")
-                return False
-        
-        logger.warning(f"Max retries exceeded for keyboard update {session_id}")
-        return False
-    
-    def update_mouse_stream_atomic(
-        self,
-        session_id: str,
-        session_updates: Callable[[SessionState], SessionState],
-        mouse_state: MouseState
-    ) -> bool:
-        """
-        Atomically update SESSION + MOUSE_STATE.
-        """
-        session_key = self._session_key(session_id)
-        mouse_key = self._mouse_key(session_id)
-        
-        for attempt in range(self.MAX_RETRIES):
-            try:
-                pipe = self.client.pipeline(True)
-                pipe.watch(session_key, mouse_key)
-                
-                raw = self.client.get(session_key)
-                if raw is None:
-                    session = SessionState(
-                        last_activity_ts=time.time() * 1000.0,
-                        last_strike_decay_ts=time.time() * 1000.0
-                    )
-                else:
-                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
-                
-                session = session_updates(session)
-                
-                mouse_state.completed_strokes = mouse_state.completed_strokes[-self.MAX_COMPLETED_ITEMS:]
-                mouse_state.pending_events = mouse_state.pending_events[-self.MAX_PENDING_EVENTS:]
-                
-                pipe.multi()
-                pipe.setex(session_key, self.SESSION_TTL, json.dumps(session.to_dict()))
-                pipe.setex(mouse_key, self.SESSION_TTL, json.dumps(mouse_state.to_dict()))
-                pipe.execute()
-                
-                return True
-                
-            except WatchError:
-                logger.debug(f"Watch conflict on mouse update, attempt {attempt + 1}")
-                continue
-            except RedisError as e:
-                logger.error(f"Redis error on mouse update: {e}")
-                return False
-        
-        logger.warning(f"Max retries exceeded for mouse update {session_id}")
-        return False
-    
-    def update_session_atomic(
-        self,
-        session_id: str,
-        update_fn: Callable[[SessionState], SessionState]
-    ) -> Optional[SessionState]:
-        """
-        Atomically update session state only (for /evaluate).
-        """
-        session_key = self._session_key(session_id)
-        
-        for attempt in range(self.MAX_RETRIES):
-            try:
-                pipe = self.client.pipeline(True)
-                pipe.watch(session_key)
-                
-                raw = self.client.get(session_key)
-                if raw is None:
-                    session = SessionState(
-                        last_activity_ts=time.time() * 1000.0,
-                        last_strike_decay_ts=time.time() * 1000.0
-                    )
-                else:
-                    session = SessionState.from_dict(json.loads(raw))  # type: ignore[arg-type]
-                
-                session = update_fn(session)
-                
-                pipe.multi()
-                pipe.setex(session_key, self.SESSION_TTL, json.dumps(session.to_dict()))
-                pipe.execute()
-                
-                return session
-                
-            except WatchError:
-                logger.debug(f"Watch conflict on session update, attempt {attempt + 1}")
-                continue
-            except RedisError as e:
-                logger.error(f"Redis error on session update: {e}")
-                return None
-        
-        logger.warning(f"Max retries exceeded for session update {session_id}")
-        return None
+        """What the mouse did in this session. Empty when nothing came."""
+        return MouseState.from_dict(self._read(self._mouse_key(session_id)) or {})
     
     # -------------------------------------------------------------------------
     # Rate Limiting
@@ -513,12 +455,8 @@ class SessionRepository:
         The limit of the user never refuses the first request of a session in a second: else a stranger with a few sessions
         on the account could use it up, and lock the owner out.
         """
-        try:
-            count = self._count(f"{prefix}:{session_id}")
-            return count <= limit and (self._count(f"USER_{prefix}:{user_id}") <= user_limit or count == 1)
-        except RedisError as e:
-            logger.warning(f"Rate limit check failed: {e}")
-            return True  # Fail open
+        count = self._count(f"{prefix}:{session_id}")
+        return count <= limit and (self._count(f"USER_{prefix}:{user_id}") <= user_limit or count == 1)
     
     def _count(self, name: str) -> int:
         """How many times this was counted in this second."""
@@ -534,15 +472,14 @@ class SessionRepository:
     
     def get_answer(self, eval_id: str) -> Optional[Dict[str, Any]]:
         """What keep_answer() stored for this eval_id, or None."""
-        try:
-            data = self.client.get(self._eval_dedup_key(eval_id))
-            return json.loads(data) if data else None  # type: ignore[arg-type]
-        except RedisError as e:
-            logger.warning(f"Idempotency check failed: {e}")
-            return None
+        return self._read(self._eval_dedup_key(eval_id))
     
     def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any]) -> None:
-        """Keep an answer for 60 seconds, with the fingerprint of the question it was given to."""
+        """
+        Keep an answer for 60 seconds, with the fingerprint of the question it was given to.
+        
+        Never raises: the answer has its record by now and will be given. Without this, the same question is judged again.
+        """
         try:
             self.client.setex(self._eval_dedup_key(eval_id), 60, json.dumps({"question": question, "answer": answer}))
         except RedisError as e:
