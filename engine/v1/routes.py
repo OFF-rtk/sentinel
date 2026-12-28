@@ -17,7 +17,7 @@ from persistence.session_repository import SessionEnded
 
 from .desk import Desk
 from .errors import Refusal
-from .forms import Answer, Batch, ErrorAnswer, NewSession, Outcome, Question, Session, SessionStarted
+from .forms import Answer, Batch, ErrorAnswer, NewSession, Outcome, Question, SentenceResult, Session, SessionStarted, TypedSentence
 from .trial import Trial
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def behaviour_sender(request: Request) -> Union[Desk, Trial]:
 Server = Annotated[Union[Desk, Trial], Depends(server)]
 Sender = Annotated[Union[Desk, Trial], Depends(behaviour_sender)]
 WORDS: Dict[int, str] = {
-    401: "key_needed", 403: "other_user, other_device", 404: "no_session", 408: "too_slow", 409: "login_first, after_login, blocked, old_batch, question_used or report_used",
+    401: "key_needed", 403: "other_user, other_device", 404: "no_session or no_sentence", 408: "too_slow", 409: "login_first, after_login, blocked, old_batch, question_used or report_used",
     413: "too_large", 422: "bad_value, unreadable, unknown_action, proof_does_not_count or test_only", 429: "too_many or still_blocked",
     500: "internal", 503: "not_kept or keys_away",
 }
@@ -90,6 +90,12 @@ def behave(session: Annotated[Session, Path()], batch: Batch, desk: Sender) -> N
 def decide(question: Question, desk: Server) -> Answer:
     """May this action happen? An error is never an allow."""
     return desk.decide(question)
+
+
+@router.post("/sessions/{session}/sentence", operation_id="type_sentence")
+def type_sentence(session: Annotated[Session, Path()], typed: TypedSentence, desk: Sender) -> SentenceResult:
+    """They typed the sentence of the last challenge. It is compared and forgotten."""
+    return desk.type_sentence(session, typed)
 
 
 @router.post("/outcomes", status_code=204, response_class=Response, operation_id="report_outcome")

@@ -133,6 +133,8 @@ class Inside:
     causes: List[str] = field(default_factory=list)  # what made it no ALLOW, and what was missing
     answered_at: float = 0.0  # seconds, by the engine's clock
     typing_model_version: Optional[int] = None  # of the user's model that the last typing was compared with
+    sentence: Optional[int] = None  # the number of the one that they may type instead of a proof (core/sentences.py)
+    typed_sentence: bool = False  # it is an ALLOW only because they typed one
 
 
 class EvaluateResponse(BaseModel):

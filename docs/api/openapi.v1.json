@@ -56,7 +56,7 @@
             }
           },
           "404": {
-            "description": "no_session",
+            "description": "no_session or no_sentence",
             "content": {
               "application/json": {
                 "schema": {
@@ -194,7 +194,7 @@
             }
           },
           "404": {
-            "description": "no_session",
+            "description": "no_session or no_sentence",
             "content": {
               "application/json": {
                 "schema": {
@@ -326,7 +326,152 @@
             }
           },
           "404": {
-            "description": "no_session",
+            "description": "no_session or no_sentence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bad_value, unreadable, unknown_action, proof_does_not_count or test_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many or still_blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "not_kept or keys_away",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session}/sentence": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Type Sentence",
+        "description": "They typed the sentence of the last challenge. It is compared and forgotten.",
+        "operationId": "type_sentence",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypedSentence"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentenceResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "key_needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "other_user, other_device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_session or no_sentence",
             "content": {
               "application/json": {
                 "schema": {
@@ -451,7 +596,7 @@
             }
           },
           "404": {
-            "description": "no_session",
+            "description": "no_session or no_sentence",
             "content": {
               "application/json": {
                 "schema": {
@@ -565,6 +710,18 @@
             "title": "Proofs",
             "description": "For a challenge: any one of them"
           },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence",
+            "description": "For a challenge about something harmless: typing this is enough too"
+          },
           "reference": {
             "type": "string",
             "title": "Reference",
@@ -587,6 +744,7 @@
           "reasons",
           "missing",
           "proofs",
+          "sentence",
           "reference",
           "counts_until",
           "test"
@@ -1127,6 +1285,27 @@
         ],
         "title": "Role"
       },
+      "SentenceResult": {
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "title": "Passed",
+            "description": "Now ask again, with a new question"
+          },
+          "tries_left": {
+            "type": "integer",
+            "title": "Tries Left",
+            "description": "0: this sentence is over. Use your own proof, or ask again for another one"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "passed",
+          "tries_left"
+        ],
+        "title": "SentenceResult"
+      },
       "SessionStarted": {
         "properties": {
           "session": {
@@ -1145,6 +1324,63 @@
           "test"
         ],
         "title": "SessionStarted"
+      },
+      "Typed": {
+        "properties": {
+          "character": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character",
+            "description": "null: another one than the sentence has here. Never say which"
+          },
+          "at": {
+            "type": "number",
+            "maximum": 4102444800000.0,
+            "minimum": 0.0,
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "character",
+          "at"
+        ],
+        "title": "Typed",
+        "description": "One character of the sentence, as it was typed."
+      },
+      "TypedSentence": {
+        "properties": {
+          "user": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "User"
+          },
+          "typed": {
+            "items": {
+              "$ref": "#/components/schemas/Typed"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Typed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "user",
+          "typed"
+        ],
+        "title": "TypedSentence"
       }
     }
   }

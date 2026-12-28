@@ -18,11 +18,12 @@ from core.schemas.inputs import (
     BusinessContext, ClientFingerprint, EvaluatePayload, KeyboardEvent, KeyEventType, MouseEvent, MouseEventType, RequestContext,
 )
 from core.schemas.outputs import EvaluateResponse, SentinelDecision
+from core.sentences import COUNTS_FOR, SENTENCES, TRIES, shortest, was_typed
 from persistence.audit_logger import BLOCK_LASTS
 
 from .checks import ANSWER_COUNTS, Checks
 from .errors import Refusal
-from .forms import NO_ACCOUNT, Answer, Batch, Decision, KeyKind, Missing, NewSession, Outcome, OutcomeKind, Press, Question, Reason, SessionStarted
+from .forms import NO_ACCOUNT, Answer, Batch, Decision, KeyKind, Missing, NewSession, Outcome, OutcomeKind, Press, Question, Reason, SentenceResult, SessionStarted, TypedSentence
 
 LOGIN = "login"  # the one name with a meaning (D-074). The settings let no other name look like it
 
@@ -97,7 +98,7 @@ class Desk(Checks):
             raise Refusal("test_only")
         assert self.app.settings  # else no action is known
         rules = Rules(strictness=action.strictness, proofs=action.proofs, settings_number=self.app.settings.number, fingerprint=fingerprint(question),
-                      last_batch=question.last_batch, login=question.action == LOGIN, kept_for=ANSWER_COUNTS)
+                      last_batch=question.last_batch, login=question.action == LOGIN, sentence_for=self._asked(question) if action.sentence else None, kept_for=ANSWER_COUNTS)
         client = question.client
         payload = EvaluatePayload(
             session_id=question.session,
@@ -125,9 +126,36 @@ class Desk(Checks):
             reasons=[w for w in words if isinstance(w, Reason)] if decision != Decision.allow else [],
             missing=[w for w in words if isinstance(w, Missing)],
             proofs=proofs if decision == Decision.challenge else [],
+            sentence=None if result.inside.sentence is None else SENTENCES[result.inside.sentence],
             reference=result.inside.reference,
             counts_until=datetime.fromtimestamp(result.inside.answered_at + lasts, timezone.utc),
             test=False)
+
+    @staticmethod
+    def _asked(question: Question) -> str:
+        """A typed sentence is for the same action with the same details. The question's own number is another one the next time."""
+        return hashlib.sha256(json.dumps([question.action, question.details], sort_keys=True).encode()).hexdigest()
+
+    def type_sentence(self, session_id: str, given: TypedSentence) -> SentenceResult:
+        """Compares what was typed with the session's open sentence, and forgets it. Only right or wrong is kept."""
+        repo = main.state.repo
+        if not repo.app_may_report():
+            raise Refusal("too_many")
+        with repo.locked(session_id):
+            session = main.check_owner(session_id, given.user, before_login=True)
+            main.refuse_if_blocked(session_id, given.user, session)
+            sentence, now = session.sentence, time.time() * 1000.0
+            if sentence is None or now - sentence["shown_at"] >= COUNTS_FOR * 1000.0:
+                raise Refusal("no_sentence")
+            if not sentence["passed"]:  # else the answer to a right one got lost, and this is the same request again
+                if sentence["tries"] >= TRIES:
+                    raise Refusal("no_sentence")
+                text = SENTENCES[sentence["number"]]
+                sentence["passed"] = (was_typed(text, [(typed.character, typed.at) for typed in given.typed])
+                                      and now - sentence["shown_at"] >= shortest(text))  # by our own clock: the page's times can be invented
+                sentence["tries"] += 1
+                repo.save(session_id, session)
+            return SentenceResult(passed=sentence["passed"], tries_left=TRIES - sentence["tries"])
 
     def report(self, outcome: Outcome) -> None:
         self.outcome(outcome)

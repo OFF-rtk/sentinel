@@ -102,7 +102,7 @@ describe.each(BROWSERS)("a sentence instead of a code, in %s", (name) => {
         const answer = await ask();
         expect(answer).toMatchObject({ do: "ask_for_proof", proofs: ["code", "email", "passkey"] });
         sentences.push(answer.sentence);
-        await page.evaluate((t) => (window as any).show(t), answer.sentence);
+        await page.evaluate((t) => { void (window as any).show(t); }, answer.sentence); // it ends when they are done
         return answer.sentence as string;
       };
       const pasted = await show();

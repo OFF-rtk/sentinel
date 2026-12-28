@@ -46,7 +46,7 @@ describe("the app's server", () => {
 
   it("passes on what was typed, with the session and the user from its own memory", async () => {
     await challenge();
-    const reply = await type({ typed: TYPED, user: "somebody else", session: "ses_x" });
+    const reply = await type({ typed: TYPED.map((t) => ({ ...t, more: "x" })), user: "somebody else", session: "ses_x" });
     expect([reply.status, await reply.json()]).toEqual([200, { passed: true, tries_left: 4 }]);
     expect(sentinel.got.at(-1)).toMatchObject({ address: "/v1/sessions/ses_1/sentence", body: { user: "u-1", typed: TYPED } });
     expect(Object.keys(sentinel.got.at(-1)!.body).sort()).toEqual(["typed", "user"]);
@@ -89,6 +89,7 @@ describe("the app's server", () => {
     expect((await type(undefined, { "content-type": "text/plain" })).status).toBe(415);
     expect((await type({ typed: "x" })).status).toBe(400);
     expect((await type({ typed: Array(201).fill(TYPED[0]) })).status).toBe(400);
+    for (const one of [{ character: "ab", at: 1 }, { character: "a", at: "1" }, { character: { a: [[]] }, at: 1 }, { at: 1 }, null, "a"]) expect((await type({ typed: [one] })).status).toBe(400);
     expect(sentinel.got.length).toBe(before);
   });
 

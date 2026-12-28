@@ -24,6 +24,7 @@ ERRORS: Dict[str, Tuple[int, str]] = {
     "key_needed": (401, "A valid app key is needed."),
     "keys_away": (503, "The app key can't be checked now."),
     "no_session": (404, "No such session, or it has ended."),
+    "no_sentence": (404, "There is no sentence to type in this session, or not any more."),
     "other_user": (403, "This session belongs to another user."),
     "other_device": (403, "This session was started for another device."),
     "login_first": (409, "Nobody has logged in in this session yet."),

@@ -78,6 +78,7 @@ class SessionState:
     damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     proofs: Dict[str, float] = field(default_factory=dict)  # The same for each kind, also for one that not every action takes (/v1)
+    sentence: Optional[Dict[str, Any]] = None  # the one they may type now, or have typed (/v1). See new_sentence(). A block ends it, as it ends a proof
     
     # Behaviour that came through /v1
     last_batch: str = ""  # A fingerprint, to know the same batch when it comes again

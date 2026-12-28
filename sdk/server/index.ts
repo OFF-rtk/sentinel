@@ -17,6 +17,8 @@ export interface Answer {
   do: Do;
   /** For "ask_for_proof": any one of them. */
   proofs: Proof[];
+  /** For "ask_for_proof" about something harmless: typing this is enough too. Give it to typeSentence() in the page, then ask again. */
+  sentence: string | null;
   /** From a test key. */
   test: boolean;
   /** For your own records. Never show it to the user: it would tell an attacker what to change. */
@@ -111,10 +113,10 @@ export class Sentinel {
     };
     const outcome = await inTime(work(), until);
     if ("said" in outcome) {
-      const { decision, reasons, missing, proofs, reference } = outcome.said;
+      const { decision, reasons, missing, proofs, sentence, reference } = outcome.said;
       void this.reports.send();
       const what: Do = decision === "allow" ? "go_on" : decision === "challenge" ? "ask_for_proof" : "stop";
-      return { do: what, proofs: what === "ask_for_proof" ? proofs : [], test: this.test, record: { decision, reasons, missing, reference, problem: null } };
+      return { do: what, proofs: what === "ask_for_proof" ? proofs : [], sentence: (what === "ask_for_proof" && sentence) || null, test: this.test, record: { decision, reasons, missing, reference, problem: null } };
     }
     if (!outcome.blocked) this.problem(`no answer about "${question.action}": ${outcome.word}${outcome.where ? ` (${outcome.where})` : ""}`);
     return this.withoutAnswer(action, question, outcome, blocked || outcome.blocked === true);
@@ -123,7 +125,7 @@ export class Sentinel {
   /** The action's own rule. A refusal means that Sentinel works and said no to this request, so it never becomes a "go_on" by rule. */
   private withoutAnswer(action: Action, question: Question, outcome: { word: string; refused: boolean }, blocked: boolean): Answer {
     const record = { decision: blocked ? ("block" as const) : null, reasons: [], missing: [], reference: null, problem: outcome.word };
-    const answer = (what: Do): Answer => ({ do: what, proofs: what === "ask_for_proof" ? action.proofs : [], test: this.test, record });
+    const answer = (what: Do): Answer => ({ do: what, proofs: what === "ask_for_proof" ? action.proofs : [], sentence: null, test: this.test, record });
     if (blocked || outcome.word === "other_user" || outcome.word === "other_device") return answer("stop"); // somebody took the session along
     const rule = action.without_answer === "go_on" && outcome.refused ? "hold" : action.without_answer;
     if (question.user !== null) {
@@ -170,7 +172,7 @@ export class Sentinel {
   }
 
   /**
-   * Two addresses for the page: GET /sentinel/browser.js and POST /sentinel/behaviour. True: it was one of them and is answered.
+   * Three addresses for the page: GET /sentinel/browser.js, POST /sentinel/behaviour and POST /sentinel/sentence. True: it was one of them and is answered.
    * It fits into plain Node.js, `if (await sentinel.route(req, res)) return;`, and into Express, `app.use(sentinel.route)`.
    */
   readonly route = async (req: IncomingMessage, res: ServerResponse, next?: () => void): Promise<boolean> => {
@@ -186,15 +188,20 @@ export class Sentinel {
       res.writeHead(status).end(); // never why: that is nobody's business in the page
       return true;
     }
+    if (req.method === "POST" && path === "/sentinel/sentence") {
+      const result = await this.sentence(req, res).catch((error) => { this.problem(`a typed sentence failed: ${nameOf(error)}`); return 503; });
+      if (result === 413) res.setHeader("connection", "close");
+      if (typeof result === "number") res.writeHead(result).end();
+      else res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(result));
+      return true;
+    }
     next?.();
     return false;
   };
 
   private async behaviour(req: IncomingMessage, res: ServerResponse): Promise<number> {
-    if (![undefined, "same-origin"].includes(req.headers["sec-fetch-site"] as string | undefined)) return 403; // another website
-    if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return 415;
-    const body = await bodyOf(req);
-    if (body === "too large") return 413;
+    const body = await fromOurPage(req);
+    if (typeof body === "number") return body;
     const batch = body as { keys?: unknown; pointer?: unknown } | null;
     const { keys, pointer } = batch ?? {};
     if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > 1_000 || pointer.length > 5_000) return 400;
@@ -205,6 +212,30 @@ export class Sentinel {
       const status = await this.passOn(browser, visit, { keys, pointer });
       await this.save(browser, visit);
       return status;
+    });
+  }
+
+  /** What was typed goes on to Sentinel and is kept nowhere here. A refusal says only that no try is left, never why. 503: the page may send it again. */
+  private async sentence(req: IncomingMessage, res: ServerResponse): Promise<number | { passed: boolean; tries_left: number }> {
+    const body = await fromOurPage(req);
+    if (typeof body === "number") return body;
+    const typed = (body as { typed?: unknown } | null)?.typed;
+    if (!Array.isArray(typed) || typed.length > 200 || !typed.every(isTyped)) return 400;
+    const browser = await this.browser(req, res);
+    if (this.queue.length(browser.visit) >= MOST_WAITING) return 429;
+    return this.queue.run(browser.visit, async () => {
+      const { session, user } = await this.load(browser);
+      if (!session || user === null) return { passed: false, tries_left: 0 };
+      const result = await this.twice(`sessions/${session}/sentence`, { user, typed: typed.map(({ character, at }) => ({ character, at })) }, performance.now() + WHOLE);
+      if (result.kind === "refused" && result.word === "too_many") return 503;
+      if (result.kind === "refused") {
+        if (result.word !== "no_sentence") this.problem(`a typed sentence was refused: ${result.word}`);
+        return { passed: false, tries_left: 0 };
+      }
+      const { passed, tries_left } = ((result.kind === "ok" && result.body) || {}) as { passed?: unknown; tries_left?: unknown };
+      if (typeof passed === "boolean" && Number.isInteger(tries_left)) return { passed, tries_left: tries_left as number };
+      this.problem(`a typed sentence got no answer: ${result.kind === "none" ? result.word : "one that can't be read"}`);
+      return 503;
     });
   }
 
@@ -343,6 +374,8 @@ export class Sentinel {
 }
 
 const isBlocked = (visit: Visit | undefined): boolean => (visit?.blockedUntil ?? 0) > Date.now();
+const isTyped = (one: any): one is { character: string | null; at: number } =>
+  Number.isFinite(one?.at) && (one.character === null || (typeof one.character === "string" && [...one.character].length === 1));
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : "unknown");
 
 /** The result, or after `until` that there is none. What still runs then sends nothing any more, because it has no time left. */
@@ -351,6 +384,15 @@ async function inTime(work: Promise<Outcome>, until: number): Promise<Outcome> {
   const late = new Promise<Outcome>((done) => { timer = setTimeout(() => done({ word: "too slow", refused: false }), until - performance.now()); });
   const failed = (error: unknown): Outcome => ({ word: `your own storage failed: ${nameOf(error)}`, refused: false });
   try { return await Promise.race([work.catch(failed), late]); } finally { clearTimeout(timer); }
+}
+
+/** The body of a request that our script in the app's own page sent, or the status that refuses it. */
+async function fromOurPage(req: IncomingMessage): Promise<unknown> {
+  if (![undefined, "same-origin"].includes(req.headers["sec-fetch-site"] as string | undefined)) return 403; // another website
+  if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return 415;
+  const body = await bodyOf(req);
+  if (body === "too large") return 413;
+  return typeof body === "number" ? 400 : body;
 }
 
 async function bodyOf(req: IncomingMessage): Promise<unknown> {

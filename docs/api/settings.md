@@ -20,6 +20,7 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 | `strictness` | `strict`, `normal`, `relaxed` | From which risk Sentinel asks for a proof. It never changes who is blocked, and a new device always needs a proof |
 | `without_answer` | `ask_for_proof`, `hold`, `go_on` | What **your server** does when Sentinel is away, slow or gives an error. Sentinel only keeps it. `go_on` means that an outage lets everybody through. The [ready-made code](../../sdk/README.md) holds such an action when Sentinel *refuses* the question (4xx) |
 | `proofs` | `code`, `email`, `passkey`; at least one | Which of your second proofs count for this action. A thief often has the mailbox too, so leave `email` out where money moves. See below |
+| `sentence` | `true` or `false`; may be left out | Typing a sentence is enough too. Only for something harmless, see [below](#a-typed-sentence) |
 
 **A weak proof opens only what takes it.** Only a proof that every action of the app takes makes a device known. With `email` allowed for `change language` alone, somebody who passed it can change the
 language, and is still a stranger when they withdraw. *The other side of it*: if a login takes a proof that another action doesn't, users who pass that one are asked again in each new session.
@@ -27,6 +28,12 @@ language, and is still a stranger when they withdraw. *The other side of it*: if
 **When you take a proof away from an action later**, the devices that it made known stay known: Sentinel keeps no note of how a device was proven. If those devices should all prove themselves again, for example
 because mailboxes were stolen, give your browsers new device numbers. Then every device is a new one.
 
+## A typed sentence
+With `"sentence": true` somebody can type [a sentence that Sentinel shows](README.md#a-sentence-instead-of-a-code) instead of a code. It says nothing about who types, so the settings refuse it unless both are true:
+- `without_answer` is `go_on` and `strictness` isn't `strict`. You let the action happen when Sentinel is away, so you have said yourself that it harms nobody.
+- The name has nothing like login, password, passkey, withdraw, pay, transfer, money, bank, iban or mail in it. This is only a net below the first rule: Sentinel can't know what "update profile" does. **Never set it for an action that changes how money leaves, the email address, or how somebody logs in.**
+
+## How strict
 | From which risk (0 to 1) a proof is asked | `strict` | `normal` | `relaxed` |
 |---|---|---|---|
 | Ordinary | 0.40 | 0.50 | 0.60 on a known device, else 0.50 |
@@ -53,6 +60,7 @@ last 5 minutes, or the risk is under 0.40, the strictest limit. A test asks for 
 | The pause in learning after a risky place | Goes on | Goes on | Ends with time |
 | The note that batches are missing | Stays | Stays | Told once, then over. So also after any other full allow |
 | The kept answer to the same `question` | For that action only | For that action only | For that action only |
+| The note that batches are missing, and everything above, after a typed sentence | Stays, also when the risk is low | | |
 | The review of a login on a new device | Still needed | Still needed | Not needed, when the login itself was asked again and allowed |
 
 What always counts, also from a small action: a block, a challenge, and trust that falls. The price: a user who passes only weak proofs teaches Sentinel nothing, and is asked again.

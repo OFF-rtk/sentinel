@@ -171,9 +171,26 @@ class Answer(Form):
     reasons: List[Reason] = Field(..., description="Why it is no allow. Not for the user's eyes")
     missing: List[Missing] = Field(..., description="What Sentinel didn't have")
     proofs: List[Proof] = Field(..., description="For a challenge: any one of them")
+    sentence: Optional[str] = Field(..., description="For a challenge about something harmless: typing this is enough too")
     reference: str = Field(..., description="Sentinel's record of this answer")
     counts_until: datetime
     test: bool
+
+
+class Typed(Form):
+    """One character of the sentence, as it was typed."""
+    character: Annotated[Optional[str], Field(min_length=1, max_length=1)] = Field(..., description="null: another one than the sentence has here. Never say which")
+    at: Milliseconds
+
+
+class TypedSentence(Form):
+    user: User
+    typed: List[Typed] = Field(..., max_length=200)
+
+
+class SentenceResult(Form):
+    passed: bool = Field(..., description="Now ask again, with a new question")
+    tries_left: int = Field(..., description="0: this sentence is over. Use your own proof, or ask again for another one")
 
 
 IN_A_SESSION = {OutcomeKind.login_worked, OutcomeKind.login_failed, OutcomeKind.proof_passed, OutcomeKind.proof_failed}
@@ -227,4 +244,4 @@ def names_in(*forms: Any) -> frozenset:
     return frozenset(names)
 
 
-NAMES = names_in(NewSession, Batch, Question, Outcome)
+NAMES = names_in(NewSession, Batch, Question, Outcome, TypedSentence)

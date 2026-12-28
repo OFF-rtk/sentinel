@@ -16,7 +16,7 @@ from core.sentences import COUNTS_FOR, FASTEST, SENTENCES, TRIES
 from main import state
 from tests.test_bad_input import stored as everything_stored
 from tests.v1.helpers import ANNA, BOB, SETTINGS, Shop, Visit, action, at, word
-from tests.v1.test_full_allow import EVIDENCE, NEW_YORK, assert_not_milder, from_place, map_of_places, stored, strange_typing, twin  # noqa: F401 (a fixture)
+from tests.v1.test_full_allow import EVIDENCE, NEW_YORK, assert_not_milder, from_place, map_of_places, on_a_new_device, silent, stored, strange_typing, strict_device, twin  # noqa: F401 (a fixture)
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -283,6 +283,22 @@ def test_the_session_changes_only_where_it_must(shop):
     assert visit.decision("language") == "allow"
     only_about_the_question = {"last_decision", "last_risk", "last_eval_ts", "last_eval_id", "last_activity_ts", "last_verified_ts", "last_strike_decay_ts", "sentence"}
     assert {k for k, v in visit.state().items() if v != before[k]} <= only_about_the_question
+
+
+@pytest.mark.parametrize("evidence", [silent, strict_device, on_a_new_device])
+def test_a_quiet_session_changes_as_little(shop, map_of_places, evidence):  # noqa: F811
+    """The risk is low here and only something is missing, so without a rule for sentences this allow would count as one for every action."""
+    visit = twin(shop, ANNA, evidence)
+    visit.send(number=visit.number + 3)
+    challenged(shop, visit=visit, **from_place(NEW_YORK))
+    before, others = visit.state(), stored(shop, "KEYBOARD_STATE", "MOUSE_STATE", "STRICT", "LAST_PLACE")
+    passes(visit, SENTENCES[visit.state()["sentence"]["number"]])
+    answer = visit.answer("language", **from_place(NEW_YORK))
+    assert (answer["decision"], "behaviour_incomplete" in answer["missing"]) == ("allow", True)
+    after = visit.state()
+    assert (after["missed_batches"], after["consecutive_allows"], after["trust_score"]) == (2, before["consecutive_allows"], before["trust_score"])
+    assert stored(shop, "KEYBOARD_STATE", "MOUSE_STATE", "STRICT", "LAST_PLACE") == others
+    assert "behaviour_incomplete" in visit.answer("withdraw", **from_place(NEW_YORK))["missing"]
 
 
 @pytest.mark.parametrize("evidence", EVIDENCE)

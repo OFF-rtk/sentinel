@@ -13,8 +13,8 @@
 
 ## Behaviour today
 - A CHALLENGE becomes an ALLOW only when nothing is wrong or a proof is fresh (`engine/core/orchestrator.py:607`)
-- `every_action` says whether an ALLOW may change what counts later (`engine/core/rules.py:33-40`). It gets the risk from **before** what is missing raises it to 0.50 (`engine/core/orchestrator.py:602-605`). So for a new device without another sign it says
-  yes, which did no harm while such a question could only be a CHALLENGE. With a sentence it would be an ALLOW that moves the last place, ends the lower limits and forgets missing batches
+- `every_action` says whether an ALLOW may change what counts later (`engine/core/rules.py:33-40`). It gets the risk from **before** what is missing raises it to 0.50 (`engine/core/orchestrator.py:602-605`). A new device has a risk of 0.50 by itself
+  (`engine/core/models/navigator.py:90`), so there it says no. But on a known device where nothing came, or somebody was blocked, it says yes. That did no harm while such a question could only be a CHALLENGE. With a sentence it would be an ALLOW that moves the last place and forgets missing batches
 - A proof of the session makes the device count as known for it, and ends "strict" (`engine/core/orchestrator.py:446`, `engine/core/orchestrator.py:508`). A sentence must not go that way
 - A proof that every action takes makes the device known (`engine/persistence/apps.py:29-31`). A sentence listed among the proofs would be one, in an app whose actions all take it
 - A BLOCK ends the session's proofs (`engine/core/orchestrator.py:755`)

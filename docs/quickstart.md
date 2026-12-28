@@ -29,7 +29,7 @@ npm install /path/to/sentinel/sdk
 ```
 Now three files.
 
-**`settings.json`**: which actions you ask about. This page only uses `withdraw`; `login` is there for later. For each action:
+**`settings.json`**: which actions you ask about. This page only uses `withdraw`; `login` is there for later, and `change language` for step 7. For each action:
 - `strictness`: how soon Sentinel asks for a proof, `strict`, `normal` or `relaxed`;
 - `without_answer`: what *your* server does when Sentinel is away: `hold`, `ask_for_proof` or `go_on`;
 - `proofs`: which second proofs of yours count: `code`, `passkey`, `email`. [More about settings](api/settings.md)
@@ -37,7 +37,8 @@ Now three files.
 {
   "actions": {
     "login": { "strictness": "normal", "without_answer": "ask_for_proof", "proofs": ["code", "passkey"] },
-    "withdraw": { "strictness": "strict", "without_answer": "hold", "proofs": ["code", "passkey"] }
+    "withdraw": { "strictness": "strict", "without_answer": "hold", "proofs": ["code", "passkey"] },
+    "change language": { "strictness": "relaxed", "without_answer": "go_on", "proofs": ["code", "passkey"], "sentence": true }
   }
 }
 ```
@@ -177,11 +178,23 @@ Say, "change payout account". In this order:
 4. **The page**: `await sentinel.flush()` before it sends the action. One `start()` is enough for the whole page.
 5. **Restart your server**: it reads the settings when it starts.
 
+## 7. Something small: a sentence instead of a code
+For an action that harms nobody, such as `change language`, you can set `"sentence": true`. Then somebody whom Sentinel doesn't know can type a short sentence instead of a code. It shows that a person types now, **not who**. So it is refused in
+the settings of an action that matters ([when it is allowed](api/settings.md#a-typed-sentence)), and it never makes a browser known.
+1. **Your server** gives `answer.sentence` to the page, beside `answer.do`. It is `null` when no sentence is enough.
+2. **The page** shows the box, and sends the action again when it was right:
+   ```text
+   import { start, typeSentence } from "/sentinel/browser.js";
+   if (await typeSentence(document.querySelector("#sentence"), answer.sentence)) sendAgain();
+   else showYourOwnCodeField();
+   ```
+Try it: in the folder `sdk` of this repo, with the real key of step 5, `npm run example:sentence`. In a browser that hasn't typed a code yet, press Change and type the sentence. Press Change again and paste it: that is not enough.
+
 ## The four words
 | `answer.do` | Do this |
 |---|---|
 | `go_on` | Do the action, now and once |
-| `ask_for_proof` | Not yet. Ask for one of `answer.proofs`, your own second proof. When it was right, ask again with `proof` |
+| `ask_for_proof` | Not yet. Ask for one of `answer.proofs`, your own second proof. When it was right, ask again with `proof`. When there is an `answer.sentence`, typing that is enough too (step 7) |
 | `hold` | Not now. Say that it isn't possible at the moment |
 | `stop` | Don't do it. End their login with `sentinel.forget(req, res)` and your own logout |
 

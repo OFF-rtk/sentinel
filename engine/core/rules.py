@@ -20,6 +20,7 @@ class Rules:
     fingerprint: Optional[str] = None  # of the question as the app asked it. Set only by /v1
     last_batch: Optional[int] = None  # the last one the app passed on
     login: bool = False  # it may be asked before the session has a user, and not after the login
+    sentence_for: Optional[str] = None  # what was asked (the action with its details), when a typed sentence is enough for it. None: it isn't
     kept_for: int = 60  # seconds in which the same question gets the same answer
 
     def limit(self, usual: float, mode: str, known_device: bool) -> float:
