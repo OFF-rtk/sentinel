@@ -5,7 +5,7 @@ from common import *
 
 class SkippedBatches(unittest.TestCase):
     def state(self, s):
-        k, n = json.loads(redis("GET", f"KEYBOARD_STATE:{s}") or "{}"), json.loads(redis("GET", f"SESSION:{s}") or "{}")
+        k, n = json.loads(redis("GET", kept("KEYBOARD_STATE", s)) or "{}"), json.loads(redis("GET", kept("SESSION", s)) or "{}")
         return {"strikes": n.get("strikes"), "keystrokes counted": k.get("processor", {}).get("keystroke_count"), "score": k.get("last_score")}
 
     def test_gap_adds_a_strike(self):

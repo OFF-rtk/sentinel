@@ -46,7 +46,7 @@ graph LR
 ```
 
 ## Core Components
-- **Client:** the backend of the app. It holds the app key, starts each session for one user and one device, passes on the events of its
+- **Client:** the backend of the app. It holds a key of its app, starts each session for one user and one device, passes on the events of its
   page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
@@ -77,7 +77,7 @@ Statistical and ML models that analyze behavior.
 
 ### Persistence Layer (Memory)
 *   **Redis (Hot Storage)**: Stores session state, trust score, typing and mouse state, strikes, each device's last place and rate limits. Only the engine uses it. One lock per session and one transaction per change ([storage.md](storage.md#one-request-at-a-time-for-each-session)).
-*   **Postgres (Cold Storage)**: Persists learned models, known devices, audit logs and blocks. One schema and one login per service; tables in `db/migrations/`. Details: [storage.md](storage.md).
+*   **Postgres (Cold Storage)**: Persists learned models, known devices, audit logs and blocks. One schema and one login per service, the app on every row, and a rule in Postgres that shows the engine only the app it serves; tables in `db/migrations/`. Details: [storage.md](storage.md).
 
 ## Scaling Strategy
 
@@ -93,7 +93,8 @@ A part that is stopped, hangs, refuses writes or fails once is never a way in (D
 | Any call to Redis | CHALLENGE, risk 0.5, sign `storage_unreachable`, recorded. BLOCK if this session is blocked: blocks are in Postgres | 503, nothing was kept |
 | Reading a device or a model in Postgres, while the record can be saved | The same CHALLENGE | 503 |
 | A stored model is damaged | The same CHALLENGE with the sign `damaged_model`, until the app reports a proof | 503 for typing. A proof replaces the model |
-| Reading the block, or saving the record | 503, no answer | 503. A mouse batch needs no Postgres |
+| Reading the block, or saving the record | 503, no answer | 503. A mouse batch needs no Postgres, for the first minute |
+| Reading the app keys, for more than 60 seconds (D-081) | 503, no answer | 503, also for a mouse batch |
 | Keeping the answer for a repeated question, or learning | Nothing: the answer is already decided and recorded | - |
 
 What is written first decides what is true when a part goes away in the middle:
@@ -102,6 +103,6 @@ What is written first decides what is true when a part goes away in the middle:
    If the record can't be saved, the session and its strikes are put back as they were: a question that ends in a 503 changes nothing.
 2. **A proof**: the typing from before it is dropped, then the device is saved in Postgres, then the session counts as proven. Only then comes the 204.
 
-Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. The time limits are in
+Every request has its own thread (up to 40 at once), so one that waits doesn't hold up the others. One app gets at most 30 of them, so its waiting requests leave room for other apps. A request takes one only when its whole body is there. The time limits are in
 [storage.md](storage.md#connections-and-when-postgres-is-down), the measured times in
 [RESULT.md](../../attacks/security/RESULT.md). The engine needs Redis to start, and goes on by itself when a part is back.

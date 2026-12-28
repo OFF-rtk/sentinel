@@ -3,7 +3,7 @@ Sentinel Audit Logger
 
 Saves one record in the Postgres table `engine.audit_logs` for every answer of /evaluate, before the answer is given.
 A block is saved in the same statement as its record (`engine.blocks`), so neither can exist without the other (D-057).
-The tables are in db/migrations/0002_engine.sql and 0008_blocks.sql.
+The tables are in db/migrations/0002_engine.sql, 0008_blocks.sql and 0014_app_on_every_row.sql.
 """
 
 from __future__ import annotations
@@ -29,21 +29,21 @@ BLOCK_LASTS = timedelta(hours=1)
 STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of the same user on the same device
 BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
 
-INSERT_LOG = "INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s)"
+INSERT_LOG = "INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%(app)s, %(event_id)s, %(payload)s)"
 
 INSERT_LOG_AND_BLOCK = """
-    WITH record AS (INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s))
-    INSERT INTO engine.blocks (event_id, session_id, user_id, device_id, reason, created_at, ends_at)
-    VALUES (%(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
+    WITH record AS (INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%(app)s, %(event_id)s, %(payload)s))
+    INSERT INTO engine.blocks (app, event_id, session_id, user_id, device_id, reason, created_at, ends_at)
+    VALUES (%(app)s, %(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
 """
 
-# The block that stops this session, else the last one that makes it strict, else nothing
+# The block that stops this session, else the last one that makes it strict, else nothing. A lifted one doesn't count (D-086)
 SELECT_BLOCK = """
     SELECT id, session_id = %(session_id)s AND user_id = %(user_id)s AND ends_at > %(now)s AS stops,
         ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
     FROM engine.blocks
-    WHERE (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
-        AND created_at > %(strict_since)s
+    WHERE app = %(app)s AND (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
+        AND created_at > %(strict_since)s AND lifted_at IS NULL
     ORDER BY stops DESC, ends_at DESC LIMIT 1
 """
 
@@ -51,11 +51,11 @@ SELECT_BLOCK = """
 INSERT_BLOCKED_TRY = """
     WITH allowed AS (
         UPDATE engine.blocks SET last_answer_at = %(now)s
-        WHERE id = %(block_id)s AND (last_answer_at IS NULL OR last_answer_at <= %(answered_before)s)
+        WHERE app = %(app)s AND id = %(block_id)s AND (last_answer_at IS NULL OR last_answer_at <= %(answered_before)s)
         RETURNING id
     )
-    INSERT INTO engine.audit_logs (event_id, payload, needs_review)
-    SELECT %(event_id)s, %(payload)s, false FROM allowed
+    INSERT INTO engine.audit_logs (app, event_id, payload, needs_review)
+    SELECT %(app)s, %(event_id)s, %(payload)s, false FROM allowed
     RETURNING true AS saved
 """
 

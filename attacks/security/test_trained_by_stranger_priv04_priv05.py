@@ -36,7 +36,7 @@ def ask(user, make, seed):
     """Type, wait until the score counts, then ask for a withdrawal. Returns (decision, risk, raw typing score)."""
     s = start_session(user)
     stream("keyboard", s, user, make(seed))
-    raw = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))["last_score"]
+    raw = json.loads(redis("GET", kept("KEYBOARD_STATE", s)))["last_score"]
     time.sleep(21)
     r = evaluate(s, user).json()
     return r["decision"], round(r["risk"], 2), round(raw, 2)
@@ -104,7 +104,7 @@ class IdentityModel(unittest.TestCase):
             stream("keyboard", s, u, OWNER(40000 + i, 60), batch=i + 1)
             got.append(evaluate(s, u).json()["decision"])
             time.sleep(0.3)
-        n = json.loads(redis("GET", f"SESSION:{s}"))
+        n = json.loads(redis("GET", kept("SESSION", s)))
         rows = sql(f"SELECT count(*) FROM engine.user_behavior_models WHERE user_id='{u}' AND model_type='keyboard_identity'")
         show("20 normal questions", {d: got.count(d) for d in sorted(set(got))})
         show("trust (0.65 needed), allows in a row (5 needed), mode", [round(n["trust_score"], 2), n["consecutive_allows"], n["mode"]])

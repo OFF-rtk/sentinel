@@ -147,9 +147,9 @@ class PartDown(unittest.TestCase):
             started.append(start_session(user, f"device-{n}"))
             stream("keyboard", started[-1], user, typing(60, seed=n))
         # counted by name: the number of all keys includes counters that ended and that Redis hasn't removed yet
-        kept = {what: int(redis("EXISTS", *(f"{what}:{s}" for s in started))) for what in ("SESSION", "KEYBOARD_STATE")}
-        show("300 sessions of one account", {"kept in Redis": kept, "more memory, KB": (used() - memory) // 1024})
-        self.assertLessEqual(max(kept.values()), 20)
+        left = {what: int(redis("EXISTS", *(kept(what, s) for s in started))) for what in ("SESSION", "KEYBOARD_STATE")}
+        show("300 sessions of one account", {"kept in Redis": left, "more memory, KB": (used() - memory) // 1024})
+        self.assertLessEqual(max(left.values()), 20)
         newest = start_session(user)
         stream("mouse", newest, user, clicks(1, 12))
         self.assertEqual(decision(evaluate(newest, user)), "CHALLENGE")  # a new session is never refused: nobody is locked out

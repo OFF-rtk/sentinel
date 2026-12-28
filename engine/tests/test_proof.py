@@ -145,7 +145,7 @@ def test_the_first_device_of_an_account_needs_the_proof_too(client):
 def test_a_device_remembered_without_proof_by_an_older_version_is_unknown(client, database):
     user = new_id("user")
     with psycopg.connect(database["owner"], autocommit=True) as conn:
-        conn.execute("INSERT INTO engine.user_context (user_id, known_devices) VALUES (%s, '{laptop}')", (user,))
+        conn.execute("INSERT INTO engine.user_context (app, user_id, known_devices) VALUES ('first', %s, '{laptop}')", (user,))
     state.repo.client.sadd(f"PROFILE:{user}:devices", "laptop")
     assert App(client, user).like_a_person().decision() == "CHALLENGE"
 
@@ -519,7 +519,7 @@ def test_a_stranger_does_not_move_the_owner(client, later, place):
 def test_no_place_is_kept_without_the_location_file(client):
     session = proven(client, new_id("user")).send("mouse", moves())
     assert session.decision() == "ALLOW"
-    assert not state.repo.client.keys("LAST_PLACE:*")
+    assert not state.repo.client.keys("*LAST_PLACE:*")
 
 
 # --- Nothing that can never appear is left ------------------------------------------------------------
@@ -532,10 +532,10 @@ def test_the_network_type_sign_is_gone():
 
 def test_a_session_saved_by_the_version_before_goes_on(client):
     session = App(client, new_id("user"))
-    kept = json.loads(state.repo.client.get(f"SESSION:{session.id}"))
+    kept = json.loads(state.repo.client.get(f"first:SESSION:{session.id}"))
     kept.pop("proven_at", None)
-    state.repo.client.set(f"SESSION:{session.id}", json.dumps({**kept, "identity_ready": True, "keyboard_first_window_ts": now_ms()}))
-    state.repo.client.set(f"KEYBOARD_STATE:{session.id}", json.dumps({"last_score": 0.4, "last_batch_at": now_ms(), "completed_windows": [
+    state.repo.client.set(f"first:SESSION:{session.id}", json.dumps({**kept, "identity_ready": True, "keyboard_first_window_ts": now_ms()}))
+    state.repo.client.set(f"first:KEYBOARD_STATE:{session.id}", json.dumps({"last_score": 0.4, "last_batch_at": now_ms(), "completed_windows": [
         {"features": {}, "score": 0.4, "event_ts": 1.0, "vectors": []}]}))
     reply = client.post("/stream/keyboard", json=batch(session.id, session.user, typing(60)))
     assert reply.status_code == 204

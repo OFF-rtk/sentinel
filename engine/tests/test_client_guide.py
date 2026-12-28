@@ -115,7 +115,7 @@ def client(guide, local_stack):
 
 
 def end(session):
-    state.repo.client.delete(f"SESSION:{session}", f"KEYBOARD_STATE:{session}", f"MOUSE_STATE:{session}")
+    state.repo.client.delete(f"first:SESSION:{session}", f"first:KEYBOARD_STATE:{session}", f"first:MOUSE_STATE:{session}")
 
 
 def test_the_engine_answers_the_client(guide, client):

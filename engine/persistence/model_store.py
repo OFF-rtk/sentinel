@@ -24,6 +24,7 @@ from typing import Any, Callable, Optional
 
 import psycopg
 
+from .apps import current_app
 from .database import get_database
 
 
@@ -36,20 +37,20 @@ class DamagedModel(psycopg.DataError):
 
 SELECT_MODEL = """
     SELECT model_blob, feature_window_count, model_version, checksum
-    FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+    FROM engine.user_behavior_models WHERE app = %(app)s AND user_id = %(user_id)s AND model_type = %(model_type)s
 """
 
 SELECT_COUNT = """
     SELECT feature_window_count
-    FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+    FROM engine.user_behavior_models WHERE app = %(app)s AND user_id = %(user_id)s AND model_type = %(model_type)s
 """
 
 # A model without a known version replaces whatever is there, and starts again at version 1.
 INSERT_MODEL = """
     INSERT INTO engine.user_behavior_models
-        (user_id, model_type, model_blob, feature_window_count, checksum, model_version)
-    VALUES (%(user_id)s, %(model_type)s, %(model_blob)s, %(feature_window_count)s, %(checksum)s, 1)
-    ON CONFLICT (user_id, model_type) DO UPDATE SET
+        (app, user_id, model_type, model_blob, feature_window_count, checksum, model_version)
+    VALUES (%(app)s, %(user_id)s, %(model_type)s, %(model_blob)s, %(feature_window_count)s, %(checksum)s, 1)
+    ON CONFLICT (app, user_id, model_type) DO UPDATE SET
         model_blob = excluded.model_blob,
         feature_window_count = excluded.feature_window_count,
         checksum = excluded.checksum,
@@ -68,12 +69,12 @@ UPDATE_MODEL = """
         model_version = model_version + 1,
         last_trained_at = now(),
         updated_at = now()
-    WHERE user_id = %(user_id)s AND model_type = %(model_type)s AND model_version = %(expected_version)s
+    WHERE app = %(app)s AND user_id = %(user_id)s AND model_type = %(model_type)s AND model_version = %(expected_version)s
     RETURNING model_version
 """
 
 DELETE_MODEL = """
-    DELETE FROM engine.user_behavior_models WHERE user_id = %(user_id)s AND model_type = %(model_type)s
+    DELETE FROM engine.user_behavior_models WHERE app = %(app)s AND user_id = %(user_id)s AND model_type = %(model_type)s
 """
 
 
@@ -107,7 +108,7 @@ class ModelStore:
     MAX_RETRIES = 3
     LEARN_WAIT = 3.0  # seconds
     
-    # Per-user locks to serialize learn_with_retry calls
+    # One lock per app, user and model, to serialize learn_with_retry calls
     _learn_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
     _lock_guard = threading.Lock()  # Protects _learn_locks dict itself
     
@@ -207,7 +208,7 @@ class ModelStore:
     
     def _get_learn_lock(self, user_id: str, model_type: ModelType) -> threading.Lock:
         """Get or create a per-user per-model lock."""
-        lock_key = f"{user_id}:{model_type.value}"
+        lock_key = f"{current_app().app}:{user_id}:{model_type.value}"
         with self._lock_guard:
             return self._learn_locks[lock_key]
     

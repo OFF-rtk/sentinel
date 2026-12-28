@@ -538,7 +538,7 @@ def test_an_honest_client_whose_session_ends_collects_no_strikes(client, owner, 
                 session.send(kind, events)
         assert session.strikes() == 0
         assert session.decision() != "BLOCK"
-        state.repo.client.delete(f"SESSION:{session.id}")  # it ended while they work
+        state.repo.client.delete(f"first:SESSION:{session.id}")  # it ended while they work
         assert client.post("/evaluate", json=session.question(), headers=KEY).status_code == 404
     assert App(client, user).strikes() == 0
     assert not blocks(owner, user)
@@ -630,8 +630,9 @@ def test_the_database_refuses_a_block_without_a_record_and_a_change_of_its_end(c
     assert App(client, user).send("mouse", line()).decision() == "BLOCK"
     with psycopg.connect(database["engine"], autocommit=True) as conn:
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
-            conn.execute("INSERT INTO engine.blocks (event_id, session_id, user_id, reason, created_at, ends_at) "
-                         "VALUES ('evt_none', 's', 'u', 'r', now(), now() + interval '1 hour')")
+            conn.execute("SET sentinel.app = 'first'")
+            conn.execute("INSERT INTO engine.blocks (app, event_id, session_id, user_id, reason, created_at, ends_at) "
+                         "VALUES ('first', 'evt_none', 's', 'u', 'r', now(), now() + interval '1 hour')")
         for change in ("UPDATE engine.blocks SET ends_at = now()", "DELETE FROM engine.blocks"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(change)
@@ -664,7 +665,7 @@ def test_a_blocked_session_that_ended_is_still_blocked(client, owner):
     """A session ends 30 minutes after its last use, a block after an hour. A 404 would tell the app to start a new session."""
     session = App(client, new_id("user")).send("mouse", line())
     assert session.decision() == "BLOCK"
-    state.repo.client.delete(f"SESSION:{session.id}")
+    state.repo.client.delete(f"first:SESSION:{session.id}")
     answer = session.ask().json()
     assert (answer["decision"], answer["mode"]) == ("BLOCK", "BANNED")
     assert records(owner, session.user) == [(session.id, "BLOCK", True), (session.id, "BLOCK", False)]
@@ -697,7 +698,7 @@ def test_a_user_has_a_limit_over_all_sessions_but_each_session_keeps_one_questio
     limit = state.repo.USER_EVAL_RATE_LIMIT
     time.sleep(1.02 - time.time() % 1)  # the start of a second
     second = int(time.time())
-    key = f"USER_EVAL_RATE:{user}:{second}"
+    key = f"first:USER_EVAL_RATE:{user}:{second}"
     state.repo.client.set(key, limit, ex=5)
     got = [[s.ask().status_code for _ in range(2)] for s in (*sessions[:2], late)]
     if int(time.time()) != second:

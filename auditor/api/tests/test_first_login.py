@@ -40,13 +40,13 @@ def worker(fake_embeddings, provider, monkeypatch):
     return run
 
 
-def write(payload, session="ses_1", user="priya", **seen):
+def write(payload, session="ses_1", user="priya", app="first", **seen):
     """One record, as the engine adds it."""
     payload, event = copy.deepcopy(payload), f"evt_{uuid.uuid4()}"
     payload["event_id"] = event
     payload["actor"].update(session_id=session, user_id=user)
     payload["sentinel_analysis"].update(seen)
-    query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)", (event, Jsonb(payload)), "engine")
+    query("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%s, %s, %s)", (app, event, Jsonb(payload)), "engine", app)
     return event
 
 

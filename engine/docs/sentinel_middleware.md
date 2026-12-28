@@ -98,7 +98,7 @@ sequenceDiagram
 | **Sync Evaluation** | Evaluate endpoint returns decision synchronously |
 | **Session Isolation** | Each session belongs to one user and one device; user_id links identity |
 | **Anti-Replay** | batch_id must rise within a session, for keyboard and mouse separately |
-| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session. Also per user: [8.3](#83-rate-limiting) |
+| **Rate Limiting** | 20 batches/sec (keyboard and mouse together), 10 evals/sec, per session. Also per user and per app: [8.3](#83-rate-limiting) |
 
 ---
 
@@ -198,7 +198,8 @@ GET /health
 
 ### 4.1a Start a Session
 
-Every request from here on needs the header `Authorization: Bearer <SENTINEL_APP_KEY>`.
+Every request from here on needs the header `Authorization: Bearer <your app's key>`. On a laptop that is `SENTINEL_APP_KEY`
+in `.env`. The admin makes more apps and keys with [one command](storage.md#apps-keys-and-limits). To change a key, get a second one, use it everywhere, then have the first one revoked.
 
 ```http
 POST /sessions
@@ -533,16 +534,17 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 |------|---------|--------|
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
-| `401` | No valid app key | Check the setting; nothing was stored |
+| `401` | No valid app key, or a revoked one | Check the setting; nothing was stored |
 | `403` | The session belongs to another user or device, or a blocked session has ended ("This session is blocked", for a batch) | Don't send it again. Blocked: see [6.3](#63-after-a-block). Else find out why your app mixed them up, or who tried |
 | `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
 | `409` | This `eval_id` was used for another question, or a proof for a blocked session | Use a new `eval_id` for each question. A block stays: see [6.3](#63-after-a-block) |
 | `400` | Bad Request | `batch_id` is not higher than the last one: see [Sending again](#sending-again) |
+| `408` | The body took longer than 10 seconds to arrive | Read the whole body on your server first, then send it to Sentinel |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
-| `429` | Rate limited, or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
+| `429` | Rate limited (the session, the user, or your whole app), or a try in a blocked session | Reduce request frequency. With a `Retry-After` header: the session is blocked, see [6.3](#63-after-a-block) |
 | `500` | Server Error | There is no answer, see below |
-| `503` | A session or batch can't be stored, or an answer can't be recorded | There is no answer, see below |
+| `503` | A session or batch can't be stored, an answer can't be recorded, or your key can't be checked | There is no answer, see below |
 | Nothing | Sentinel is down, or too slow | There is no answer, see below |
 
 ### A refusal is not a missing answer
@@ -610,8 +612,10 @@ batch_id: 1 → 2 → 3 → 4 → ...
 
 | Endpoint | Limit | Scope |
 |----------|-------|-------|
-| `/stream/keyboard` and `/stream/mouse` together | 20/sec, 60/sec | Per session, per user |
-| `/evaluate` | 10/sec, 30/sec | Per session, per user. The first of a session in a second is never refused for the user's limit |
+| `/stream/keyboard` and `/stream/mouse` together | 20/sec, 60/sec, 300/sec | Per session, per user, per app |
+| `POST /sessions` | 20/sec | Per app. A login that gets a 429 can try again a second later |
+| `POST /sessions/{id}/proof` | 20/sec | Per app, the same number as for new sessions. After a 429, send the proof again a second later |
+| `/evaluate` | 10/sec, 30/sec, 50/sec | Per session, per user, per app. The first of a session in a second is never refused for the user's limit |
 
 ### 8.4 Data Minimization
 

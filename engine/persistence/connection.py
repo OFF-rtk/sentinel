@@ -1,19 +1,31 @@
+import hashlib
 import os
 import logging
 from functools import lru_cache
-from typing import Any
+from typing import Any, List
 
 import redis
 from redis.backoff import NoBackoff
 from redis.exceptions import AuthenticationError, ConnectionError, MaxConnectionsError, RedisError
 from redis.retry import Retry
 
+from .apps import current_app
 from .pause import Pause
 
 # Configure module-level logger
 logger = logging.getLogger(__name__)
 
 REDIS_TIMEOUT = 1.0  # seconds, to connect and for each answer. Redis normally answers in under a millisecond
+
+
+def name_of(kind: str, *of: str) -> str:
+    """The name of a key in Redis. It starts with the app that is served now, so two apps can never mean the same key (FR-003)."""
+    return ":".join((current_app().app, kind, *of))
+
+
+def one_of(user_id: str, device_id: str) -> List[str]:
+    """A user's device in a name, not readable. The user stands apart, so that everything of a user can be found and deleted."""
+    return [hashlib.sha256(part.encode()).hexdigest() for part in (user_id, device_id)]
 
 
 class PausingPool(redis.ConnectionPool):

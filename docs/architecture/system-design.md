@@ -192,7 +192,7 @@ uses a second port that is closed to the internet. Requests are limited per sess
 **User IDs** are the app's own IDs, unreadable to Sentinel. The same person in two apps is two users.
 
 **Which app is asking** comes from the key, and every row and cache entry carries it. The database checks it a second
-time, so one forgotten filter in code is not enough to mix two apps up.
+time, so one forgotten filter in code is not enough to mix two apps up. *Built in issue 44: [how](../../engine/docs/storage.md#two-apps-in-one-database). Copies of keys count for a minute, also during an outage (D-081).*
 
 **Settings an app can change**, per action: strictness (three levels, not raw numbers), the rule when there is no answer,
 and which extra proofs it accepts. Every decision records the version of the settings used.

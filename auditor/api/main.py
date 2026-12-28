@@ -35,13 +35,13 @@ def what_failed(error: Exception) -> str:
 
 
 @contextmanager
-def step(event_id: str, role: str, msg: str, **more: object):
+def step(app: str, event_id: str, role: str, msg: str, **more: object):
     """One step of a review. An error leaves a trace, and ends this try of the review."""
-    log_trace(event_id, role, "THINKING", {"msg": msg, **more})
+    log_trace(app, event_id, role, "THINKING", {"msg": msg, **more})
     try:
         yield
     except Exception as e:
-        log_trace(event_id, role, "FAILED", {"error": what_failed(e)})
+        log_trace(app, event_id, role, "FAILED", {"error": what_failed(e)})
         print(f" {role}: failed. {type(e).__name__}")
         raise
 
@@ -50,33 +50,34 @@ def process_audit_log(log_entry: dict) -> None:
     """
     One review: triage, policies, judge. It ends in a result for a person to read, and changes nobody's access (D-060).
     """
-    event_id = log_entry.get("event_id", "unknown_event")
+    app, event_id = log_entry["app"], log_entry.get("event_id", "unknown_event")
     record = {
+        "app": app,
         "event_id": event_id,
         "user_id": as_text((log_entry.get("actor") or {}).get("user_id", ""), 10_000),
         "engine_decision": log_entry.get("sentinel_analysis", {}).get("decision"),
     }
     print(f"\n [New Record] Analyzing {event_id}...")
 
-    with step(event_id, "TRIAGE", "Analyzing intent..."):
+    with step(app, event_id, "TRIAGE", "Analyzing intent..."):
         plan = brain_triage(log_entry)
 
     if plan["status"] == "SAFE":
-        log_trace(event_id, "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": plan.get("reason")})
+        log_trace(app, event_id, "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": plan.get("reason")})
         save_result(record, "CLEARED", plan.get("reason", ""))
         return
-    log_trace(event_id, "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": plan.get("search_terms")})
+    log_trace(app, event_id, "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": plan.get("search_terms")})
 
-    with step(event_id, "INTEL", "Searching Vector DB..."):
+    with step(app, event_id, "INTEL", "Searching Vector DB..."):
         policies = brain_intel(plan["search_terms"])
-    log_trace(event_id, "INTEL", "COMPLETED", {"found_docs": len(policies), "policies": policies})
+    log_trace(app, event_id, "INTEL", "COMPLETED", {"found_docs": len(policies), "policies": policies})
 
     request = prepare(log_entry, policies)
-    with step(event_id, "JUDGE", "Deliberating...", hard_because=request.hard, for_the_model=f"{request.instructions}\n\n{request.record}"):
+    with step(app, event_id, "JUDGE", "Deliberating...", hard_because=request.hard, for_the_model=f"{request.instructions}\n\n{request.record}"):
         verdict = brain_judge(log_entry, policies)
 
     word, reason, model = verdict.get("decision"), as_text(verdict.get("reasoning", "")), verdict.get("model_used", "Junior Analyst")
-    log_trace(event_id, "CISO" if model == "CISO" else "JUDGE", "COMPLETED", {
+    log_trace(app, event_id, "CISO" if model == "CISO" else "JUDGE", "COMPLETED", {
         "verdict": None if word is None else as_text(word, 100),
         "reason": reason,
         "policies": verdict.get("policies"),
@@ -97,7 +98,7 @@ def review(record: DictRow) -> bool:
     known = record["for_triage"]
     if is_settled_by_code(known):
         if new_device_proven(record["event_id"]):
-            log_trace(record["event_id"], "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": cleared_by_code(known)})
+            log_trace(record["app"], record["event_id"], "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": cleared_by_code(known)})
             save_result(record, "CLEARED", cleared_by_code(known))
             return True
         if asks_for_code(known) and record["waited"] < CODE_LOOKS[-1]:
@@ -110,7 +111,8 @@ def review(record: DictRow) -> bool:
     elif not isinstance(record["payload"], dict):
         save_result(record, WAITS, "The record doesn't have the form of an audit record")
     else:
-        process_audit_log({**record["payload"], "event_id": record["event_id"], "block_reason": block_reason(record)})
+        # The app and the event are those of the row: what the record says about them doesn't count
+        process_audit_log({**record["payload"], "app": record["app"], "event_id": record["event_id"], "block_reason": block_reason(record)})
     return True
 
 

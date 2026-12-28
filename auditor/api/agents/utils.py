@@ -27,17 +27,17 @@ def get_embeddings() -> Embeddings:
 
 
 ADD_TRACE = """
-    INSERT INTO auditor.agent_traces (event_id, agent_role, status, output)
-    VALUES (%(event_id)s, %(role)s, %(status)s, %(output)s)
+    INSERT INTO auditor.agent_traces (app, event_id, agent_role, status, output)
+    VALUES (%(app)s, %(event_id)s, %(role)s, %(status)s, %(output)s)
 """
 
 
-def log_trace(event_id: str, role: str, status: str, output: dict):
+def log_trace(app: str, event_id: str, role: str, status: str, output: dict):
     """
     Writes a 'Thought' to the auditor.agent_traces table, where the dashboard finds it.
     """
     try:
-        execute(ADD_TRACE, {"event_id": event_id, "role": role, "status": status, "output": Jsonb(output)})
+        execute(ADD_TRACE, {"app": app, "event_id": event_id, "role": role, "status": status, "output": Jsonb(output)})
         print(f" TRACE SENT: [{role}] {status}")
     except Exception as e:
         print(f" Failed to log trace: {e}")

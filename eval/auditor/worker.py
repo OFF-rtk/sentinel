@@ -283,7 +283,7 @@ def review_since_issue_24():
 
     def review(record: dict) -> dict:
         try:
-            main.process_audit_log(record)
+            main.process_audit_log({**record, "app": "first"})
         except Exception as e:  # it would be tried again, then wait for a person
             return {"outcome": "FAILED", "word": None, "confidence": None, "reason": type(e).__name__}
         [result] = now.results

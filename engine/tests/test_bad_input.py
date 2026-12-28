@@ -290,8 +290,8 @@ def test_typed_text_is_nowhere(client, database, caplog, capfd):
     with caplog.at_level(logging.DEBUG):
         for number, at in enumerate(range(0, len(events), 7), start=1):
             assert client.post("/stream/keyboard", json={**body, "batch_id": number, "events": events[at:at + 7]}).status_code == 204
-            look("Redis, while typing", "".join(filter(None, [state.repo.client.get(f"KEYBOARD_STATE:{body['session_id']}")])))
-            state.repo.client.delete(*(state.repo.client.keys("STREAM_RATE:*") or ["none"]))
+            look("Redis, while typing", "".join(filter(None, [state.repo.client.get(f"first:KEYBOARD_STATE:{body['session_id']}")])))
+            state.repo.client.delete(*(state.repo.client.keys("first:STREAM_RATE:*") or ["none"]))
         client.post("/stream/keyboard", json={**body, "batch_id": number, "events": events[:7]})  # refused: an old batch
         client.post("/stream/keyboard", json={**body, "batch_id": number + 1, "events": [{**events[0], "timestamp": -1}]})  # refused
         client.post("/evaluate", json=changed(question(session_id=body["session_id"]), "request_context.user_id", body["user_id"]))
@@ -309,6 +309,6 @@ def test_the_same_key_is_marked_differently_in_every_session(client):
     for user in ("same", "same", "other"):
         body = {**batch([{"key": "a", "event_type": "DOWN", "timestamp": 1000.0}]), "user_id": user}
         assert client.post("/stream/keyboard", json=body).status_code == 204
-        kept = json.loads(state.repo.client.get(f"KEYBOARD_STATE:{body['session_id']}"))
+        kept = json.loads(state.repo.client.get(f"first:KEYBOARD_STATE:{body['session_id']}"))
         marks.append(kept["processor"]["downs"][0][0])
     assert len(set(marks)) == 3
