@@ -149,6 +149,25 @@ def test_the_owner_goes_on_while_another_session_is_blocked(client, owner):
     assert [b[:2] for b in blocks(owner, user)] == [(stranger.id, "strangers_device")]
 
 
+def test_the_auditor_can_ask_why_this_record_blocked(client, owner, database):
+    """The reason is not in the record. The auditor's login gets it for one record, also when the block is over, and nothing else (P-098)."""
+    user = new_id("user")
+    session = App(client, user).send("mouse", line())
+    assert session.decision() == "BLOCK"
+    [(*_, event)] = blocks(owner, user)
+    with psycopg.connect(database["auditor"], autocommit=True) as auditor:
+        def why(record):
+            return auditor.execute("SELECT auditor.block_reason(%s)", (record,)).fetchone()[0]
+        assert why(event) == "robot_mouse"
+        assert session.ask().json()["mode"] == "BANNED"
+        [[tried]] = owner.execute("SELECT event_id FROM engine.audit_logs WHERE payload->'actor'->>'user_id' = %s AND event_id <> %s", (user, event)).fetchall()
+        assert why(tried) is None  # a try during the block, which has no block of its own
+        owner.execute("UPDATE engine.blocks SET ends_at = now() - interval '1 second', created_at = now() - interval '1 hour' WHERE user_id = %s", (user,))
+        assert why(event) == "robot_mouse"
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            auditor.execute("SELECT reason FROM engine.blocks")
+
+
 def test_a_block_has_a_reason_an_end_and_its_record(client, owner):
     user = new_id("user")
     session = App(client, user).send("mouse", line())

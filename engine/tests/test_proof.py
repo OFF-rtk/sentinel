@@ -164,6 +164,19 @@ def test_one_proof_is_enough_for_several_actions_and_for_later_visits(client, da
     assert App(client, session.user, "another").like_a_person().decision() == "CHALLENGE"
 
 
+def test_a_proof_in_another_session_also_lets_this_one_in_and_the_auditor_is_told_no_more(client, database):
+    """The device is the user's from then on. The database can't say in which session the code was typed, so no text may claim it was this one."""
+    first = App(client, new_id("user"), "new_phone").like_a_person()
+    assert first.decision() == "CHALLENGE"
+    second = proven(client, first.user, "new_phone")
+    assert first.decision() == "ALLOW"  # nobody typed a code here
+    assert second.id != first.id
+    with psycopg.connect(database["owner"]) as conn:
+        [[question], _] = conn.execute("SELECT event_id FROM engine.audit_logs WHERE payload->'actor'->>'user_id' = %s ORDER BY id", (first.user,)).fetchall()
+    with psycopg.connect(database["auditor"]) as conn:
+        assert conn.execute("SELECT auditor.new_device_proven(%s)", (question,)).fetchone() == (True,)
+
+
 def test_an_owner_who_types_differently_on_a_new_device_gets_in(client):
     """Another keyboard, and three questions before the code is typed: no strike and no block."""
     session = App(client, trained(client), "new_laptop").send("mouse", moves())

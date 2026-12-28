@@ -11,8 +11,10 @@ from agents.database import connect
 from agents.judge import prepare
 from agents.model import NoLanguageModel
 from agents.policies import store_policies
-from agents.reviews import CLAIM, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, as_text, save_result
-from agents.triage import CLEARED, is_harmless
+from agents.reviews import (
+    CLAIM, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, WAIT_FOR_CODE, as_text, block_reason, new_device_proven, save_result
+)
+from agents.triage import CLEARED, CLEARED_BY_CODE, asks_for_code, is_harmless, is_settled_by_code
 from agents.utils import log_trace
 
 load_dotenv()
@@ -90,8 +92,16 @@ def process_audit_log(log_entry: dict) -> None:
         save_result(record, WAITS, f"The AI answered {as_text(word, 100)!r}, which is neither ALLOW nor BLOCK", model=model)
 
 
-def review(record: DictRow) -> None:
-    """The review of one record from the queue, or the reason why the AI doesn't get to see it."""
+def review(record: DictRow) -> bool:
+    """The review of one record from the queue, or the reason why the AI doesn't get to see it. False: it has to wait for a code first."""
+    known = record["for_triage"]
+    if is_settled_by_code(known):
+        if new_device_proven(record["event_id"]):
+            log_trace(record["event_id"], "TRIAGE", "COMPLETED", {"risk": "LOW", "reason": CLEARED_BY_CODE})
+            save_result(record, "CLEARED", CLEARED_BY_CODE)
+            return True
+        if asks_for_code(known) and record["waited"] < CODE_LOOKS[-1]:
+            return False
     if record["size"] > MAX_FOR_MODELS:
         if is_harmless(record["for_triage"]):
             save_result(record, "CLEARED", CLEARED)
@@ -100,7 +110,8 @@ def review(record: DictRow) -> None:
     elif not isinstance(record["payload"], dict):
         save_result(record, WAITS, "The record doesn't have the form of an audit record")
     else:
-        process_audit_log({**record["payload"], "event_id": record["event_id"]})
+        process_audit_log({**record["payload"], "event_id": record["event_id"], "block_reason": block_reason(record)})
+    return True
 
 
 def review_next_record() -> bool:
@@ -110,6 +121,7 @@ def review_next_record() -> bool:
     The record stays in the queue, locked, until its review has ended. If the auditor stops before that, its connection
     closes, Postgres drops the lock, and the next start finds the record again. A record that has its result already is
     only taken out of the queue. After an error it is tried again later, 3 times in all; then it waits for a person.
+    A first login on a new device is looked at again after 1 and 10 minutes, to see whether the user typed their code (D-074).
     """
     with connect() as conn:
         claimed = conn.execute(CLAIM).fetchone()
@@ -123,7 +135,9 @@ def review_next_record() -> bool:
                 save_result(record, WAITS, f"The review was cut off {MAX_TRIES} times")
             elif not record["has_result"]:
                 try:
-                    review(record)
+                    if not review(record):
+                        conn.execute(WAIT_FOR_CODE, {"id": record["id"], "look": next(s for s in CODE_LOOKS if s > record["waited"])})
+                        return True
                 except Exception as e:
                     print(f" REVIEW: {type(e).__name__}, try {record['tries']} of {MAX_TRIES}")
                     if record["tries"] < MAX_TRIES and not isinstance(e, NoLanguageModel):

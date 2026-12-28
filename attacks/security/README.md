@@ -149,3 +149,4 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   `test_priv30_auditor_big_records.py` expects (1 instead of 2, because search terms no longer need a model). What the tests ask is the same. They passed on `5271375`, and (run on `73e0492`)
   `results/after-issue-27/must-fail-without-a-real-review.txt` shows that PRIV-29, PRIV-32 and A-2 fail when no real review happens. For the code before issue 27, use
   the versions in `f011982`.
+- **Changed with issue 45**: PRIV-29 has a new test, what 6 blocked sessions of the same user do to the review of the next one. It takes about a minute.

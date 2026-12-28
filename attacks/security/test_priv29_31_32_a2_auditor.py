@@ -97,6 +97,26 @@ class Queue(unittest.TestCase):
         show("its records that wait for a review, reviews before the attack's turn", [waiting, turn])
         self.assertEqual((waiting, turn), (1, 1), "only the block itself is a case")
 
+    def test_priv29_blocks_of_one_user_delay_a_review_and_lose_none(self):
+        """What the limit of 5 reviews of blocks per user and minute costs: 6 blocked sessions, then the one that matters. An accepted price."""
+        u = new_id("u")
+        self.assertEqual([attack(u) for _ in range(6)], ["BLOCK"] * 6, "setup")
+        s = block(u)
+        start, first_look, took = time.time(), None, None
+        while took is None and time.time() - start < 240:
+            review_queue(u, [["", "BLOCK"]])
+            done = int(sql(f"""SELECT count(*) FROM auditor.reviews r JOIN engine.audit_logs l USING (event_id)
+                               WHERE l.payload->'actor'->>'session_id' = '{s}' AND r.outcome = 'RECOMMENDED'"""))
+            if first_look is None:
+                first_look = [len(reviews(u)), done, records(u)[1], evaluate(s, u).json().get("decision")]
+            took = round(time.time() - start) if done else None
+            time.sleep(0 if done else 5)
+        show("first look: reviews of this user, of the real block, records that still wait, and the blocked session's answer", first_look)
+        show("seconds until the real block was reviewed, reviews of this user then", [took, len(reviews(u))])
+        self.assertEqual(first_look, [5, 0, 2, "BLOCK"], "5 now, and the block holds meanwhile")
+        self.assertIsNotNone(took, "the review of the real block was lost")
+        self.assertEqual(reviews(u), [REVIEWED] * 7, "nothing is lost")
+
     def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
         u = new_id("u")
         s = block(u)
