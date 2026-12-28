@@ -772,7 +772,7 @@ def test_a_crowd_that_waits_does_not_stop_the_others_for_long(client, relays, cr
         return took
 
     tries, take = [], Database._take
-    monkeypatch.setattr(Database, "_take", lambda self: tries.append(1) or take(self))
+    monkeypatch.setattr(Database, "_take", lambda self, app: tries.append(1) or take(self, app))
     crowded(1, 200)  # the first one also opens connections
     healthy = crowded(2, 200)
     relays["postgres"].hangs = True

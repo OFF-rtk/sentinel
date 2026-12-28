@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app, state
-from persistence import apps
+from persistence import app_keys, apps
 from tests.test_app_keys import KEY, batch, requests_of
 from tests.test_bad_input import empty_redis, moves, new_id, stored, typing  # noqa: F401 (empty_redis runs by itself)
 from tests.test_blocks import App, line
@@ -32,7 +32,7 @@ class Caller:
     def __init__(self, http, name, key):
         self.http, self.name, self.key = http, name, key
 
-    def post(self, path, **request):
+    def post(self, path, headers=None, **request):  # the helpers of other tests send the first app's key: not here
         return self.http.post(path, headers={"Authorization": f"Bearer {self.key}"}, **request)
 
 
@@ -223,11 +223,12 @@ def test_what_is_kept_for_a_device_can_be_found_by_its_user(two):
 def clock(monkeypatch):
     """Moves the clock that says how old the copy of the keys is."""
     real, ahead = time.monotonic, [0.0]
-    monkeypatch.setattr(apps, "monotonic", lambda: real() + ahead[0])
+    monkeypatch.setattr(app_keys, "monotonic", lambda: real() + ahead[0])
 
     def move(seconds):
         ahead[0] += seconds
-    return move
+    yield move
+    state.keys._read_at = float("-inf")  # it was read "in the future"
 
 
 def works(http, key):

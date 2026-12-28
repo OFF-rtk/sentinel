@@ -5,13 +5,13 @@ Redis-based session state management. Two rules hold for all of it (issue 25):
 - An error is an error. A read or write that fails raises RedisError and is never taken for "nothing there" or "done" (FR-017)
 - Who changes a session has its lock, reads it after that, and writes everything in one transaction (FR-018)
 
-Key Schemas:
+Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so on (FR-003)
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
-    STRICT:{hash}                → Until when a user's next sessions on one device are asked for more proof
+    STRICT:{hash of the user}:{hash of the device} → Until when a user's next sessions on one device are asked for more proof
     REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
-    EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
+    EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second}, APP_...:{second} → Rate limit counters
     LOCK:{session_id}            → Which request works on this session now
     USER_SESSIONS:{user_id}      → The user's sessions, at most 20
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
@@ -19,7 +19,6 @@ Key Schemas:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import secrets
@@ -30,7 +29,8 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
-from .connection import get_redis_client
+from .apps import current_app
+from .connection import get_redis_client, name_of, one_of
 
 
 logger = logging.getLogger(__name__)
@@ -167,19 +167,22 @@ class SessionRepository:
     # -------------------------------------------------------------------------
     
     def _session_key(self, session_id: str) -> str:
-        return f"SESSION:{session_id}"
+        return name_of("SESSION", session_id)
     
     def _keyboard_key(self, session_id: str) -> str:
-        return f"KEYBOARD_STATE:{session_id}"
+        return name_of("KEYBOARD_STATE", session_id)
     
     def _mouse_key(self, session_id: str) -> str:
-        return f"MOUSE_STATE:{session_id}"
+        return name_of("MOUSE_STATE", session_id)
     
     def _lock_key(self, session_id: str) -> str:
-        return f"LOCK:{session_id}"
+        return name_of("LOCK", session_id)
     
     def _eval_dedup_key(self, eval_id: str) -> str:
-        return f"EVAL_DEDUP:{eval_id}"
+        return name_of("EVAL_DEDUP", eval_id)
+    
+    def _list_key(self, user_id: Optional[str]) -> str:
+        return name_of("USER_SESSIONS", str(user_id))
     
     # -------------------------------------------------------------------------
     # One request at a time for each session (FR-018)
@@ -277,8 +280,8 @@ class SessionRepository:
                     else:
                         pipe.delete(key)
                 # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
-                pipe.sadd(f"USER_SESSIONS:{session.user_id}", session_id)
-                pipe.expire(f"USER_SESSIONS:{session.user_id}", self.SESSION_TTL)
+                pipe.sadd(self._list_key(session.user_id), session_id)
+                pipe.expire(self._list_key(session.user_id), self.SESSION_TTL)
                 try:
                     pipe.execute()
                     return lambda: self._take_back(lock, session_id, now, before)
@@ -329,7 +332,7 @@ class SessionRepository:
         now = time.time() * 1000.0
         session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
                                strict_until=self._strict_until(user_id, device_id))
-        list_key = f"USER_SESSIONS:{user_id}"
+        list_key = self._list_key(user_id)
         with self.client.pipeline() as pipe:
             pipe.sadd(list_key, session_id)
             pipe.expire(list_key, self.SESSION_TTL)
@@ -351,7 +354,7 @@ class SessionRepository:
     # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
     
     def _strict_key(self, user_id: str, device_id: str) -> str:
-        return "STRICT:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+        return name_of("STRICT", *one_of(user_id, device_id))
     
     def _keys_of(self, session_id: str) -> List[str]:
         return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
@@ -381,7 +384,7 @@ class SessionRepository:
         return int(self.client.get(self._refused_key(session_id, kind)) or 0)  # type: ignore[arg-type]
     
     def _refused_key(self, session_id: str, kind: str) -> str:
-        return f"REFUSED_BATCH:{session_id}:{kind}"
+        return name_of("REFUSED_BATCH", session_id, kind)
     
     def drop_typing(self, session_id: str) -> None:
         """What was typed before a proof may be someone else's, so it is never learned."""
@@ -455,12 +458,23 @@ class SessionRepository:
         The limit of the user never refuses the first request of a session in a second: else a stranger with a few sessions
         on the account could use it up, and lock the owner out.
         """
-        count = self._count(f"{prefix}:{session_id}")
-        return count <= limit and (self._count(f"USER_{prefix}:{user_id}") <= user_limit or count == 1)
+        count = self._count(prefix, session_id)
+        return count <= limit and (self._count(f"USER_{prefix}", user_id) <= user_limit or count == 1)
     
-    def _count(self, name: str) -> int:
+    # An app's own limits. They are asked first, because a refusal must cost as little as possible: other apps wait for the same engine
+    
+    def app_may_send_behaviour(self) -> bool:
+        return self._count("APP_STREAM_RATE") <= current_app().behaviour_per_second
+    
+    def app_may_ask(self) -> bool:
+        return self._count("APP_EVAL_RATE") <= current_app().questions_per_second
+    
+    def app_may_start_a_session(self) -> bool:
+        return self._count("APP_SESSION_RATE") <= current_app().sessions_per_second
+    
+    def _count(self, kind: str, *of: str) -> int:
         """How many times this was counted in this second."""
-        key = f"{name}:{int(time.time())}"
+        key = name_of(kind, *of, str(int(time.time())))
         count = self.client.incr(key)
         if count == 1:
             self.client.expire(key, 2)  # Auto-cleanup

@@ -1,21 +1,20 @@
 """
 Sentinel Orchestrator API
 
-FastAPI application exposing, to callers with the app key:
+FastAPI application exposing, to callers with the key of an app:
 - POST /sessions → JSON response
 - POST /sessions/{id}/proof → 204 (no body)
 - POST /stream/keyboard → 204 (no body)
 - POST /stream/mouse → 204 (no body)
 - POST /evaluate → JSON response
 
-Streams and questions have a limit per second, counted in Redis. GET /health needs no key.
+New sessions, streams and questions have a limit per second, counted in Redis. GET /health needs no key.
 """
 
+import asyncio
+from collections import defaultdict
 from contextlib import asynccontextmanager
-import hashlib
-import hmac
 import logging
-import os
 import secrets
 from typing import Optional
 
@@ -44,7 +43,10 @@ from core.schemas.inputs import (
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
 from persistence.session_repository import SessionEnded, SessionRepository, SessionState
+from persistence.app_keys import AppKeys
+from persistence.apps import App, current_app, serving
 from persistence.audit_logger import AuditLogger, Block, RecordError
+from persistence.database import get_database
 from persistence.model_store import DamagedModel
 
 
@@ -65,20 +67,15 @@ class AppState:
     orchestrator: SentinelOrchestrator
     repo: SessionRepository
     audit_logger: AuditLogger
-    app_key_hash: bytes  # the key itself is not kept
+    keys: AppKeys
+    places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppKeyCheck
 
 
 state = AppState()
 
-MIN_KEY_LENGTH = 32
-
-
-def read_app_key() -> bytes:
-    """The hash of the app key from the environment. Without a good key the engine doesn't start."""
-    key = os.environ.get("SENTINEL_APP_KEY", "")
-    if len(key) < MIN_KEY_LENGTH:
-        raise RuntimeError(f"SENTINEL_APP_KEY is missing or shorter than {MIN_KEY_LENGTH} characters. To get one, delete its line in .env and run scripts/create-env.sh.")
-    return hashlib.sha256(key.encode()).digest()
+# How many requests of one app the engine works on at once. It has 40 threads (the default of the library), and a request can wait a second for
+# another one of its session. So an app whose requests all wait leaves 10 threads for the others (FR-004)
+AT_ONCE = 30
 
 
 @asynccontextmanager
@@ -86,7 +83,8 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
     logger.info("Starting Sentinel Orchestrator API...")
-    state.app_key_hash = read_app_key()
+    state.keys = AppKeys(get_database())
+    state.places = defaultdict(lambda: asyncio.Semaphore(AT_ONCE))
     state.repo = SessionRepository()
     state.audit_logger = AuditLogger()
     state.orchestrator = SentinelOrchestrator(repo=state.repo, records=state.audit_logger)
@@ -181,32 +179,41 @@ async def refuse_unreadable(request: Request, error: StarletteHTTPException) -> 
 
 
 # =============================================================================
-# The App Key (FR-001): only the backend of a known app may ask
+# The App Keys (FR-001, FR-002): only the backend of a known app may ask, and its key says which app it is
 # =============================================================================
 
 class AppKeyCheck:
     """
-    Refuses every request without "Authorization: Bearer <the app key>", before its body is read. Only /health needs no key.
+    Refuses every request without "Authorization: Bearer <a key>", before its body is read. Only /health needs no key.
     
-    There is no CORS rule on purpose: a browser doesn't call the engine, the app's backend does (D-055).
+    Whatever the request does then is done for the app of its key (persistence/apps.py). There is no CORS rule on purpose: a browser
+    doesn't call the engine, the app's backend does (D-055).
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["path"] != "/health" and not self.has_key(scope):
+        if scope["type"] != "http" or scope["path"] == "/health":
+            return await self.app(scope, receive, send)
+        try:
+            caller = await self.app_of(scope)
+        except psycopg.Error as e:
+            logger.error(f"The app keys can't be read: {e}")
+            return await JSONResponse({"detail": "The app key can't be checked now"}, status.HTTP_503_SERVICE_UNAVAILABLE)(scope, receive, send)
+        if caller is None:
             refusal = JSONResponse({"detail": "A valid app key is needed"}, status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
             return await refusal(scope, receive, send)
-        await self.app(scope, receive, send)
+        async with state.places[caller.app]:
+            with serving(caller):
+                await self.app(scope, receive, send)
 
     @staticmethod
-    def has_key(scope: Scope) -> bool:
+    async def app_of(scope: Scope) -> Optional[App]:
         given = [value for name, value in scope["headers"] if name == b"authorization"]
         scheme, _, key = (given[0] if len(given) == 1 else b"").partition(b" ")
-        # Hashes have one length, so the time says nothing about the key's length either
-        same = hmac.compare_digest(hashlib.sha256(key).digest(), state.app_key_hash)
-        return same and scheme.lower() == b"bearer"
+        caller = await state.keys.find(key)
+        return caller if scheme.lower() == b"bearer" else None
 
 
 app.add_middleware(AppKeyCheck)  # added last, so it runs first
@@ -245,6 +252,8 @@ def start_session(payload: SessionPayload):
     """Start a session for a user who logged in. It ends 30 minutes after its last use."""
     session_id = f"ses_{secrets.token_urlsafe(32)}"
     try:
+        if not state.repo.app_may_start_a_session():
+            raise too_many(current_app().sessions_per_second, "new sessions")
         state.repo.start_session(session_id, payload.user_id, payload.device_id)
     except RedisError as e:
         logger.error(f"Session start failed: {e}")
@@ -309,11 +318,16 @@ def check_owner(session_id: str, user_id: str) -> SessionState:
     return session
 
 
+def too_many(limit: int, what: str) -> HTTPException:
+    return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Rate limit exceeded (max {limit} {what}/sec for this app)")
+
+
 def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
-    """Before anything of a batch is stored: whose session it is, then the limit per second."""
+    """Before anything of a batch is stored: the app's limit, whose session it is, then the limits of the session and its user."""
     try:
+        app_may_send = state.repo.app_may_send_behaviour()
         check_owner(payload.session_id, payload.user_id)
-        within_limit = state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
+        within_limit = app_may_send and state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
         if not within_limit:
             kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
             state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
@@ -321,6 +335,8 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY
     
+    if not app_may_send:
+        raise too_many(current_app().behaviour_per_second, "batches")
     if not within_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -459,6 +475,8 @@ def judge(payload: EvaluatePayload) -> EvaluateResponse:
     """Whose session it is, then the limits, then a block, then the question itself."""
     user_id, device_id = payload.request_context.user_id, device_of(payload)
     block: Optional[Block] = None
+    if not state.repo.app_may_ask():
+        raise too_many(current_app().questions_per_second, "evaluations")
     try:
         session = check_owner(payload.session_id, user_id)
         if session.device_id != device_id:  # also when the question leaves out a device that the session has

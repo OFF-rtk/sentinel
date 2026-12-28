@@ -70,7 +70,7 @@ def test_every_table_names_its_app_and_has_the_rule(owner):
 
 P = {"user_id": "anna", "device_id": "laptop", "session_id": "session", "model_type": "keyboard_hst", "most": 20}
 READS = {
-    "devices": (repository.SELECT_DEVICES, {}), "model": (model_store.SELECT_MODEL, {}), "count": (model_store.SELECT_COUNT, {}),
+    "devices": (repository.SELECT_DEVICES, {}), "read model": (model_store.SELECT_MODEL, {}), "count": (model_store.SELECT_COUNT, {}),
     "block": (audit_logger.SELECT_BLOCK, {"now": NOW, "strict_since": NOW - timedelta(hours=24)}),
 }
 MODEL = {"model_blob": "stolen", "feature_window_count": 1, "checksum": None}
