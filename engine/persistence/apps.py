@@ -8,16 +8,42 @@ app from here, never from what a request says. Without an app there is an error,
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Iterator
+from typing import Dict, FrozenSet, Iterator, Optional
+
+
+@dataclass(frozen=True)
+class Action:
+    """An app's settings for one action (docs/api/settings.md). `without_answer` is for the app's own server."""
+    strictness: str
+    without_answer: str
+    proofs: FrozenSet[str]
+
+
+@dataclass(frozen=True)
+class Settings:
+    """All settings of an app, with the number under which they are stored."""
+    number: int
+    actions: Dict[str, Action]
+
+    @property
+    def full_proofs(self) -> FrozenSet[str]:
+        """The proofs that every action takes. Only these make a device known: else a weak one would open what doesn't take it."""
+        return frozenset.intersection(*(action.proofs for action in self.actions.values()))
+
+    @property
+    def any_proofs(self) -> FrozenSet[str]:
+        return frozenset().union(*(action.proofs for action in self.actions.values()))
 
 
 @dataclass(frozen=True)
 class App:
-    """A row of engine.apps: its name, and how much it may send in a second."""
+    """A row of engine.apps: its name, and how much it may send in a second. With its newest settings, and the kind of key that was used."""
     app: str
     behaviour_per_second: int = 300
     questions_per_second: int = 50
     sessions_per_second: int = 20
+    test: bool = False  # the key is one for tests (v1/trial.py)
+    settings: Optional[Settings] = None  # what each action needs. None: the app has none yet
 
 
 _serving: ContextVar[App] = ContextVar("app")

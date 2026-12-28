@@ -14,6 +14,8 @@ import fakeredis
 import psycopg
 import pytest
 
+from core.rules import Rules
+from core.schemas.outputs import Inside
 from persistence import model_store, repository
 from persistence.audit_logger import AuditLogger, RecordError
 from persistence.database import Database
@@ -60,14 +62,14 @@ def off(memory, monkeypatch):
 def evaluation(details=None):
     """What main.py hands to the audit logger."""
     payload = SimpleNamespace(
-        eval_id="e1", session_id="s1", session_start_time=0, role="analyst", mfa_status="verified",
+        rules=Rules(), eval_id="e1", session_id="s1", session_start_time=0, role="analyst", mfa_status="verified",
         client_fingerprint=None,
         request_context=SimpleNamespace(user_id="u1", ip_address="127.0.0.1", user_agent="test"),
         business_context=SimpleNamespace(
             service="bank", action_type="transfer", resource_target="a1", transaction_details=details or {}
         ),
     )
-    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"], block_reason=None)
+    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"], block_reason=None, inside=Inside())
 
 
 class TestKnownDevices:

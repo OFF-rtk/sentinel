@@ -13,7 +13,7 @@ Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so o
     REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
     EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second}, APP_...:{second} → Rate limit counters
     LOCK:{session_id}            → Which request works on this session now
-    USER_SESSIONS:{user_id}      → The user's sessions, at most 20
+    USER_SESSIONS:{user_id}      → The user's sessions, at most 20. Not those before a login
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
@@ -53,6 +53,9 @@ class SessionState:
     """Session state stored in Redis."""
     user_id: Optional[str] = None  # Who the app started it for. None: nobody started it, so nobody may use it
     device_id: Optional[str] = None
+    open: bool = False  # Started before a login (/v1): it has no user yet, and gets one by a login that works or a proof
+    logged_in: bool = True  # False until the app says that the login worked
+    started_ts: float = 0.0
     mode: str = "NORMAL"
     strikes: float = 0.0  # Only this session's own
     strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
@@ -74,6 +77,13 @@ class SessionState:
     trust_score: float = 0.0
     damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
+    proofs: Dict[str, float] = field(default_factory=dict)  # The same for each kind, also for one that not every action takes (/v1)
+    
+    # Behaviour that came through /v1
+    last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
+    missed_batches: int = 0  # Since the last question
+    input_before_login: bool = False  # Dropped at the login, but not missing
+    typing_model_version: Optional[int] = None  # Of the user's model that the last typing was compared with
     
     keyboard_window_count: int = 0
     
@@ -280,8 +290,9 @@ class SessionRepository:
                     else:
                         pipe.delete(key)
                 # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
-                pipe.sadd(self._list_key(session.user_id), session_id)
-                pipe.expire(self._list_key(session.user_id), self.SESSION_TTL)
+                if not session.open:
+                    pipe.sadd(self._list_key(session.user_id), session_id)
+                    pipe.expire(self._list_key(session.user_id), self.SESSION_TTL)
                 try:
                     pipe.execute()
                     return lambda: self._take_back(lock, session_id, now, before)
@@ -330,7 +341,7 @@ class SessionRepository:
         starts many could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
         """
         now = time.time() * 1000.0
-        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
+        session = SessionState(user_id=user_id, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now,
                                strict_until=self._strict_until(user_id, device_id))
         list_key = self._list_key(user_id)
         with self.client.pipeline() as pipe:
@@ -339,6 +350,11 @@ class SessionRepository:
             pipe.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
             pipe.smembers(list_key)
             others = sorted(pipe.execute()[-1] - {session_id})
+        self._end_unused(list_key, others)
+    
+    def _end_unused(self, list_key: str, others: List[str]) -> None:
+        """The user has one session more than `others`. End those that are too many."""
+        with self.client.pipeline() as pipe:
             for other in others:
                 pipe.pttl(self._session_key(other))
             left = dict(zip(others, pipe.execute())) if others else {}  # every use sets it to 30 minutes again
@@ -349,6 +365,31 @@ class SessionRepository:
                 pipe.delete(*(key for other in ended for key in self._keys_of(other)))
                 pipe.srem(list_key, *ended)
                 pipe.execute()
+    
+    def start_open_session(self, session_id: str, device_id: Optional[str]) -> None:
+        """A session before any login (/v1). Nobody's limit of 20 holds for it, only the app's own per second."""
+        now = time.time() * 1000.0
+        self._save_session(session_id, SessionState(
+            open=True, logged_in=False, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now))
+    
+    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> None:
+        """
+        An open session belongs to this user from now on; one that is theirs already only notes the login. Call it with the lock.
+        
+        What was typed before is dropped, so it is never learned: nobody can say whose it was.
+        """
+        session = self.get_open_session(session_id, before_login=True)
+        if not session.open:
+            if logged_in and not session.logged_in:
+                session.logged_in = True
+                self.save(session_id, session)
+            return
+        session.input_before_login = bool(self.get_keyboard_state(session_id).processor.get("keystroke_count"))
+        session.open, session.user_id, session.logged_in = False, user_id, logged_in
+        session.strict_until = self._strict_until(user_id, session.device_id)
+        self.save(session_id, session, also={self._keyboard_key(session_id): None})
+        list_key = self._list_key(user_id)
+        self._end_unused(list_key, sorted(self.client.smembers(list_key) - {session_id}))  # type: ignore[operator]
     
     # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
     # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
@@ -390,16 +431,23 @@ class SessionRepository:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
-    def prove_session(self, session_id: str) -> bool:
+    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> bool:
         """
         The user of this session passed a second proof. False: the session has ended.
         
-        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor.
+        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
+        full, because not every action of the app takes it: it only answers for those that do (/v1).
         """
         session = self.get_session(session_id)
         if session is None:
             return False
-        session.proven_at = time.time() * 1000.0
+        now = time.time() * 1000.0
+        if kind:
+            session.proofs[kind] = now
+        if not full:
+            self.save(session_id, session)
+            return True
+        session.proven_at = now
         session.mode, session.strikes, session.strict_until, session.consecutive_allows = "NORMAL", 0.0, 0.0, 0
         mouse = self.get_mouse_state(session_id)
         jumped = mouse.only_jumped
@@ -409,14 +457,15 @@ class SessionRepository:
                   also={self._strict_key(session.user_id or "", session.device_id or ""): None})
         return True
     
-    def get_started_session(self, session_id: str) -> Optional[SessionState]:
-        """The session, or None when the app never started it or it has ended."""
+    def get_started_session(self, session_id: str, before_login: bool = False) -> Optional[SessionState]:
+        """The session, or None when the app never started it or it has ended. One without a user only counts with before_login."""
         data = self._read(self._session_key(session_id))
-        return SessionState.from_dict(data) if data and data.get("user_id") is not None else None
+        usable = data and (data.get("user_id") is not None or before_login and data.get("open"))
+        return SessionState.from_dict(data) if data and usable else None
     
-    def get_open_session(self, session_id: str) -> SessionState:
+    def get_open_session(self, session_id: str, before_login: bool = False) -> SessionState:
         """The session, to change it. Raises SessionEnded: only start_session() makes one."""
-        session = self.get_started_session(session_id)
+        session = self.get_started_session(session_id, before_login)
         if session is None:
             raise SessionEnded("The session ended meanwhile")
         return session
@@ -443,7 +492,7 @@ class SessionRepository:
     # Rate Limiting
     # -------------------------------------------------------------------------
     
-    def check_stream_rate_limit(self, session_id: str, user_id: str) -> bool:
+    def check_stream_rate_limit(self, session_id: str, user_id: Optional[str]) -> bool:
         """20 batches a second per session, 60 per user."""
         return self._check_rate_limit("STREAM_RATE", session_id, self.STREAM_RATE_LIMIT, user_id, self.USER_STREAM_RATE_LIMIT)
     
@@ -451,15 +500,15 @@ class SessionRepository:
         """10 questions a second per session, 30 per user."""
         return self._check_rate_limit("EVAL_RATE", session_id, self.EVAL_RATE_LIMIT, user_id, self.USER_EVAL_RATE_LIMIT)
     
-    def _check_rate_limit(self, prefix: str, session_id: str, limit: int, user_id: str, user_limit: int) -> bool:
+    def _check_rate_limit(self, prefix: str, session_id: str, limit: int, user_id: Optional[str], user_limit: int) -> bool:
         """
         Count one request, and say if it is within both limits.
         
         The limit of the user never refuses the first request of a session in a second: else a stranger with a few sessions
-        on the account could use it up, and lock the owner out.
+        on the account could use it up, and lock the owner out. Before a login there is no user.
         """
         count = self._count(prefix, session_id)
-        return count <= limit and (self._count(f"USER_{prefix}", user_id) <= user_limit or count == 1)
+        return count <= limit and (user_id is None or self._count(f"USER_{prefix}", user_id) <= user_limit or count == 1)
     
     # An app's own limits. They are asked first, because a refusal must cost as little as possible: other apps wait for the same engine
     
@@ -471,6 +520,10 @@ class SessionRepository:
     
     def app_may_start_a_session(self) -> bool:
         return self._count("APP_SESSION_RATE") <= current_app().sessions_per_second
+    
+    def app_may_report(self) -> bool:
+        """As many as questions, counted apart."""
+        return self._count("APP_REPORT_RATE") <= current_app().questions_per_second
     
     def _count(self, kind: str, *of: str) -> int:
         """How many times this was counted in this second."""
@@ -488,13 +541,13 @@ class SessionRepository:
         """What keep_answer() stored for this eval_id, or None."""
         return self._read(self._eval_dedup_key(eval_id))
     
-    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any]) -> None:
+    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any], inside: Dict[str, Any], seconds: int = 60) -> None:
         """
-        Keep an answer for 60 seconds, with the fingerprint of the question it was given to.
+        Keep an answer, with the fingerprint of the question it was given to and what else is known about it.
         
         Never raises: the answer has its record by now and will be given. Without this, the same question is judged again.
         """
         try:
-            self.client.setex(self._eval_dedup_key(eval_id), 60, json.dumps({"question": question, "answer": answer}))
+            self.client.setex(self._eval_dedup_key(eval_id), seconds, json.dumps({"question": question, "answer": answer, "inside": inside}))
         except RedisError as e:
             logger.warning(f"Failed to keep an answer: {e}")
