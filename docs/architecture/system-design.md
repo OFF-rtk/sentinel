@@ -1,6 +1,6 @@
 # System design: Sentinel
 
-**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it, corrected to what M1 built (issue 43) and to D-080: behaviour goes through the app's own server (the developer, 2026-12-28) | **Date**: 2026-12-27
+**Status**: approved by the developer, 2026-12-27 (PR 12), with D-043 added after it, corrected to what M1 built (issue 43), to the typed sentence as built (issue 57, D-107 to D-109, proposed) and to D-080: behaviour goes through the app's own server (the developer, 2026-12-28) | **Date**: 2026-12-27
 **What and why**: the [system spec](../../specs/000-system/spec.md). **The developer's answers**:
 [questions](../../specs/000-system/open-questions.md), marked (Q1) to (Q10) here.
 
@@ -157,12 +157,12 @@ back to. Neither happens during a decision.
 | | M2a | M4 |
 |---|---|---|
 | Sentence | The engine picks one from a list | Random, and the place to click moves |
-| Shows | Someone types this sentence now, and does not look like a bot | Also, for well-known owners, whether it is them (FR-034) |
-| Counts for | Login and other actions, but not before money moves or a payout method or the account email changes (D-043) | Decided by the numbers |
+| Shows | Someone types this sentence now, one character after the other. Not who, and no judgement about bots | Also, for well-known owners, whether it is them (FR-034) |
+| Counts for | One question about an action that the app marked, which goes on without Sentinel too. **Not for the login** (D-107, proposed; the approved design said "login and other actions"), and not before money moves or a payout method or the account email changes (D-043) | Decided by the numbers |
 
 The browser sends a character only where it matches the sentence; anything else is sent as "wrong" (D-042). The engine
-checks that the whole sentence was typed. It never stores the characters, only positions and timing. **Limit**: a bot that reads the page can send the
-right characters too. So this check proves a fresh answer, not a human; that judgement rests on the timing.
+checks that the whole sentence was typed, and stores only its number and whether it was right: no characters, no timing. **Limit**: a bot that reads the page can send the
+right characters too, and make up the timing. So this check proves a fresh answer, not a human. It changes nothing for later questions (D-108).
 
 **The app's own proof.** Each app has its own. The app tells Sentinel which proofs a user has. If there is none, a
 challenge before money moves means "hold".
@@ -176,7 +176,7 @@ The contract for connecting apps is new in M2a and versioned (Q1, D-031). The v2
 |---|---|---|---|
 | Start session | App's server, app key | Device, and the user when they are logged in. Returns the session, which never reaches the browser | - |
 | Send behaviour | App's server, app key; the batch comes from its page | Batch number, key presses (number, *kind* of key, down and up time), mouse points | Characters, user name, field contents. In password fields also the kind |
-| Challenge | App's server, app key; for its page | Gets the sentence; sends timing, position, and matching characters | Any character that doesn't match |
+| Challenge | App's server, app key; for its page | The sentence comes with the decision; sends the time and matching character of each position | Any character that doesn't match |
 | Decide | App's server, app key | Session, user ID and proofs they have, action, details, the app's request number, question ID | Name, email, card or bank numbers |
 | Decision | Engine's answer | Allow, challenge or block; reasons; reference; "evidence missing"; challenge ID | - |
 | Report outcome | App's server, app key | Login failed, step-up result, fraud confirmed, what was decided without Sentinel | - |

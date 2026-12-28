@@ -26,7 +26,7 @@ const sentinel = new Sentinel({ url, key, settings });
 
 | Call | When |
 |---|---|
-| `await sentinel.route(req, res)` | First, for every request. It answers two addresses: `GET /sentinel/browser.js` and `POST /sentinel/behaviour`. With Express: `app.use(sentinel.route)` |
+| `await sentinel.route(req, res)` | First, for every request. It answers three addresses: `GET /sentinel/browser.js`, `POST /sentinel/behaviour` and `POST /sentinel/sentence`. With Express: `app.use(sentinel.route)` |
 | `await sentinel.ask(req, res, { action, user, role, details, proof })` | Before an action happens. `proof` only when they passed your own second proof just now for it |
 | `await sentinel.loggedIn(req, res, user)` | The login worked. Before that, ask about `login`: with `user: null` for a name you don't know |
 | `await sentinel.forget(req, res)` | They logged out, or you ended their login after a `stop` |
@@ -63,6 +63,17 @@ await sentinel.flush(); // before you send an action. Half a second at most, and
 ```
 **What leaves the page**: for each key press a number, its kind (letter, digit, space, punctuation, delete, enter, other) and when it went down and up; for the mouse where and when, at most 60 times a second. **Never which key.**
 Not even the kind is sent from passwords (also when the page shows them), one-time codes, card fields, and fields inside of closed components. Mark others yourself: `<input data-sentinel-secret>`. For codes and cards it goes by their `autocomplete`.
+
+### A sentence instead of a code
+```js
+import { typeSentence } from "/sentinel/browser.js";
+const passed = await typeSentence(place, answer.sentence); // `sentence` of what ask() returned, given to the page by your server
+```
+Only for [an action that harms nobody](../docs/api/settings.md#a-typed-sentence); otherwise `answer.sentence` is `null`. It shows a box in the element `place`. `true`: send the action again, and the next `ask` with the same `details` can say `go_on`. `false`: they can't type it, or no try is left, so ask for your own proof.
+- **What leaves the page**: a character only where it is the one that the sentence has there. Any other goes as "wrong". Your server passes it on and keeps nothing; Sentinel compares it and forgets it.
+- Text that comes in several characters at once (pasted, dropped, a whole suggested word) or from a script doesn't count. So a phone's keyboard that swipes words doesn't work here; the other button does.
+- What they type in the box isn't sent as behaviour, so Sentinel learns nothing from it.
+- **Limit**: a program that reads the page can type the sentence too. It is no proof of a person, and never one of *which* person.
 
 Not seen: what happens inside an iframe. A phone's keyboard often doesn't say which kind a key is; then it is `other`.
 

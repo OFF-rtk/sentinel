@@ -70,6 +70,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **The user is exchanged after the login** (`/v1`): a session that starts before a login belongs to the first user who logs in or passes a proof in it, and to no other after that. Before it only
     the login can be asked about, nothing is learned, and a block counts whatever name is tried next.
 *   **A thief with the mailbox** (`/v1`): a proof that only some actions take opens only those. The device becomes known only by a proof that every action of the app takes.
+*   **A typed sentence instead of a code** (`/v1`): anybody can type it, also a thief or a program that reads the page. So it opens one harmless action once, and no big one gets easier by it. *Left*: an app that marks a harmful action as harmless; the database refuses only names that sound like money, a payout method, email or a login.
 *   **What stays**:
     *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
         and types like people in general.

@@ -133,7 +133,7 @@ between, and the login ended well. Then no model is asked for the login (issue 4
 review as any other. Until then its case has no result. The auditor can't read the engine's records. It may ask the database one question about a session, and gets yes or no
 (`db/migrations/0011_new_device_proven.sql`).
 
-**At `/v1` only an ALLOW of the login itself counts**, not one of another action in the session: that one may take a weaker proof, such as an email code (`0016_contract.sql`).
+**At `/v1` only an ALLOW of the login itself counts**, not one of another action in the session: that one may take a weaker proof, such as an email code (`0016_contract.sql`). Nor one that was given for a typed sentence, which says nothing about who typed it (`0018_typed_sentence.sql`).
 
 **A login with a name that the app doesn't know** (`"user": null` at `/v1`) comes under one fixed name, `sentinel:no-account`. Nobody can type a code for it, so it is reviewed at once, and all of an app's together get the
 5 reviews per minute of one user. Anybody can cause such logins: 3,000 of them, one minute at an app's limit, delayed the case behind them by 0.9 seconds (172 before this rule; fixed answers instead of a model).

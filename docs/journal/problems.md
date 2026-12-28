@@ -338,6 +338,14 @@ Entry format:
 
 ## Fixed
 
+## P-120: No test noticed that a typed sentence cleared "batches are missing"
+- **Status**: Fixed in issue 57, before the first push (verified by `test_a_quiet_session_changes_as_little` in `engine/tests/v1/test_sentence.py`: 2 of its 3 cases fail without the rule).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time. Without the rule that an allow for a sentence is never a full one, the 16 tests chosen for it still passed, with 13 kinds of evidence among them.
+- **What we saw**: on a known device whose batches are missing the risk is low, so the allow counted as one for every action and set the number of missing batches to 0. The withdrawal after it would no longer have heard that behaviour is missing.
+- **Cause**: `every_action` looks at the risk before missing evidence raises it to 0.50. That did no harm while such a question could only be a challenge. The shared tests excuse `behaviour_incomplete`, because a normal full allow may tell it once.
+- **Fix**: the rule is written out (`typed_answers` in the orchestrator), with a test that looks at the session itself.
+- **Lesson**: as in P-117. And a new way to an ALLOW has to be checked against every rule that was written when that ALLOW couldn't happen.
+
 ## P-117: The page code would have dropped every second mouse move
 - **Status**: Fixed in issue 56, before the first push (verified by `sdk/tests/limits.test.ts`, two of whose tests failed first).
 - **Found**: 2026-12-28, by the agent, breaking its own guards one at a time: without the limit of 60 moves a second no test failed.

@@ -19,8 +19,8 @@ const now = () => performance.timeOrigin + performance.now();
 const typing = (from: number) => Array.from({ length: 12 }, (_, i) => ({ press: from + i, kind: "letter", down: now() + i * 130, up: now() + i * 130 + 70 + (i % 5) * 9 }));
 const batch = (from = 1) => ({ keys: typing(from), pointer: [{ kind: "move", x: 100, y: 100, at: now() }] });
 
-async function example(key: string): Promise<{ url: string; process: ChildProcess }> {
-  const server = fileURLToPath(new URL("../../example/server.mjs", import.meta.url));
+async function example(key: string, file = "server.mjs"): Promise<{ url: string; process: ChildProcess }> {
+  const server = fileURLToPath(new URL(`../../example/${file}`, import.meta.url));
   const process_ = spawn(process.execPath, [server], { env: { PATH: process.env.PATH, SENTINEL_URL: engineUrl(), SENTINEL_KEY: key, PORT: "0" }, stdio: ["ignore", "pipe", "pipe"] });
   const url = await new Promise<string>((done, fail) => {
     process_.stdout.on("data", (text) => { const found = String(text).match(/http:\S+/); if (found) done(found[0]!); });
@@ -63,6 +63,35 @@ describe.each(BROWSERS)("the example in %s", (name) => {
     } finally { app.process.kill(); }
   });
 });
+
+it.each(BROWSERS)("the example with a sentence in %s: typed it is enough, pasted it isn't, and the code is the other way", async (name) => {
+  const app = await example(keys.key, "sentence.mjs"), browser = await open(name);
+  try {
+    const page = await browser.newPage();
+    await page.goto(app.url);
+    const change = async (button = "form button") => {
+      await page.evaluate(() => { delete document.querySelector<HTMLElement>("#says")!.dataset.do; });
+      await page.click(button);
+      return (await page.waitForSelector("[data-do]"))!.evaluate((e) => (e as HTMLElement).dataset.do!);
+    };
+    const shown = () => page.waitForSelector("#sentence input").then(() => page.$eval("#sentence strong", (e) => e.textContent!));
+    expect(await change()).toBe("ask_for_proof");
+    await page.type("#sentence input", await shown(), { delay: 60 });
+    expect(await change("#sentence button")).toBe("go_on");
+    expect(await change()).toBe("ask_for_proof");
+    const text = await shown();
+    await page.focus("#sentence input");
+    await page.evaluate((t) => document.execCommand("insertText", false, t), text);
+    await page.click("#sentence button");
+    await page.waitForFunction("document.querySelector('#sentence [role=status]').textContent.includes('not the whole sentence')", { timeout: 5000 });
+    await page.click("#sentence button:last-of-type");
+    await page.waitForSelector("#code:not([hidden])");
+    await page.type("[name=code]", "123456");
+    expect(await change()).toBe("go_on");
+    const broken = await fetch(`${app.url}/language`, { method: "POST", body: "no JSON" });
+    expect([broken.status, (await fetch(app.url)).status]).toEqual([400, 200]);
+  } finally { await browser.close(); app.process.kill(); }
+}, 60_000);
 
 it("a login from start to end, then the next visit on the same device", async () => {
   const visitor = new Visitor(shop), user = "u-owner";

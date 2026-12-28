@@ -11,13 +11,13 @@
 - [x] T005 All of it with the real engine, and a search through everything it stored and logged, in `sdk/tests/engine/engine.test.ts`
 
 ## Phase 2: Code
-- [ ] T006 `db/migrations/0018_typed_sentence.sql`: the setting, the note beside the record, the auditor's function
-- [ ] T007 `engine/core/`: the sentences, their check, and what a typed one answers
-- [ ] T008 `engine/v1/`, `docs/api/`: the address, the answer, the saved copy
-- [ ] T009 `sdk/server/`, `sdk/browser/`, `sdk/example/`
+- [x] T006 `db/migrations/0018_typed_sentence.sql`: the setting, the note beside the record, the auditor's function
+- [x] T007 `engine/core/`: the sentences, their check, and what a typed one answers
+- [x] T008 `engine/v1/`, `docs/api/`: the address, the answer, the saved copy
+- [x] T009 `sdk/server/`, `sdk/browser/`, `sdk/example/`
 
 ## Phase 3: Records and checks
-- [ ] T010 Architecture docs, decisions, problems
+- [x] T010 Architecture docs, decisions, problems
 - [ ] T011 Engine suite in one run, SDK with the real engine, auditor, method, lint, types
 
 ## Coverage

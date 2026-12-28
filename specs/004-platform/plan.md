@@ -106,7 +106,7 @@ flowchart LR
 | `POST /v1/sessions/{id}/behaviour` | One numbered batch: key presses and mouse points. The app's key is option A of D-080; B adds a token for the browser | `/stream/*` |
 | `POST /v1/decisions` | Session, user, role, action, details, question number, number of the last batch; device, address and browser as the app's server sees them | `/evaluate` |
 | `POST /v1/outcomes` | Login worked or failed, proof passed or failed, fraud confirmed, what was done without an answer; the record it is about | M1's proof address |
-| `GET` and `POST /v1/challenges/{id}` | The sentence; what was typed (issue 7) | - |
+| `POST /v1/sessions/{session}/sentence` | What was typed. The sentence itself comes with the challenge (issue 7; planned as `GET` and `POST /v1/challenges/{id}`, see D-109) | - |
 | `DELETE /v1/users/{id}` | - | - |
 
 **What `/v1` has to bring along since M1 and M1b**, found in the trace:
@@ -136,7 +136,7 @@ word, one sentence, and a link into the list of errors. It never repeats the inp
 | FR-014 | `DELETE /v1/users/{id}` and the hourly job (D-089). A block's row points to its record (`db/migrations/0008_blocks.sql:5`), so it is kept as long, 90 days, and deleted just before it, in the same transaction. The job covers what M1 added: blocks, proven devices, the last place, the models set aside, and the old columns of `user_context`. User IDs leave the engine's log lines | Nothing is deleted because of its age |
 | FR-015 | A signature over each model (D-087); one read per question, learning included | A checksum beside the model. One read to judge, one more of each model to learn |
 | FR-016 | Table for verdicts and looks; the function that lifts a block; both on the case page. In the engine: the evidence from before a lift is dropped | Read-only pages; the evidence stays in the session |
-| FR-018 | The engine picks a sentence of 60 to 80 characters, so one sample of typing (50 presses) fits. It checks that all of it was typed, and uses the existing typing score | Checked in the page only |
+| FR-018 | The engine picks a sentence of 60 to 80 characters, so one sample of typing (50 presses) fits. It checks that all of it was typed, one character after the other. Planned with the existing typing score too, not built: D-107 | Checked in the page only |
 
 **The three levels**: from which risk on a question becomes a challenge.
 | The session | Strict | Normal, as today | Relaxed |
