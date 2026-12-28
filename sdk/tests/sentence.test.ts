@@ -373,6 +373,48 @@ describe.each(BROWSERS)("the box in %s", (name) => {
     });
   });
 
+  describe("a key whose end never comes", () => {
+    const cannot = () => page.evaluate(() => document.querySelector<HTMLElement>("#place button:last-of-type")!.click());
+
+    it("holds nobody up for more than 2 seconds", async () => {
+      await page.focus(field);
+      await page.keyboard.down("x");
+      const from = performance.now();
+      await cannot();
+      expect(await result()).toBe(false);
+      expect(performance.now() - from).toBeGreaterThan(1500);
+      expect(performance.now() - from).toBeLessThan(3000);
+      await page.keyboard.up("x");
+    });
+
+    it("events that a script makes count neither as down nor as up", async () => {
+      const made = (type: string) => page.evaluate((t) => document.querySelector("#place input")!.dispatchEvent(new KeyboardEvent(t, { key: "x", code: "KeyX", bubbles: true })), type);
+      await made("keydown");
+      const from = performance.now();
+      await cannot();
+      expect(await result()).toBe(false);
+      expect(performance.now() - from).toBeLessThan(1000);
+      await page.evaluate((s) => (window as any).show(s), SENTENCE);
+      await page.focus(field);
+      await page.keyboard.down("x");
+      await made("keyup");
+      await cannot();
+      await new Promise((done) => setTimeout(done, 300));
+      expect(await page.evaluate("window.result")).toBeUndefined();
+      await page.keyboard.up("x");
+      expect(await result()).toBe(false);
+    });
+  });
+
+  it("the box takes the keyboard from something that is a button by its role", async () => {
+    await page.evaluate((s) => {
+      document.body.insertAdjacentHTML("beforeend", '<div id="role" role="button" tabindex="0">Change</div>');
+      document.querySelector<HTMLElement>("#role")!.focus();
+      (window as any).show(s);
+    }, SENTENCE);
+    expect(await page.evaluate(() => document.activeElement!.closest("#place") !== null)).toBe(true);
+  });
+
   it("a key that goes down outside and up in the box is one whole press, and holding Enter sends nothing", async () => {
     await page.evaluate((s) => {
       document.querySelector("#place")!.replaceChildren();
