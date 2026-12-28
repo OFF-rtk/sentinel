@@ -3,6 +3,27 @@ import unittest
 from common import *
 
 
+def jump():
+    """A little movement, then 1,900 px in 5 ms, and a click."""
+    t, ev = time.time() * 1000 - 3000, []
+    for i in range(12):
+        ev.append({"x": 20 + i * 4, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": t + i * 17 + i % 4})
+    ev.append({"x": 1920, "y": 900, "event_type": "MOVE", "timestamp": ev[-1]["timestamp"] + 5})
+    for i in range(1, 5):
+        ev.append({"x": 1920 - i * 3, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": ev[-1]["timestamp"] + 17 + i % 3})
+    ev.append({"x": 1908, "y": 900, "event_type": "CLICK", "timestamp": ev[-1]["timestamp"] + 90})
+    return ev
+
+
+def edge():
+    """600 px down the left edge of the screen, which holds the cursor: uneven steps, and one point a pixel away from it."""
+    rng, y, t, ev = random.Random(42), 0, time.time() * 1000 - 5000, []
+    for i in range(40):
+        y, t = y + max(4, round(rng.gauss(15, 6))), t + rng.choice((15, 16, 17, 18, 24))
+        ev.append({"x": int(i == 20), "y": y, "event_type": "MOVE", "timestamp": t})
+    return [*ev, {**ev[-1], "event_type": "CLICK", "timestamp": t + 120}]
+
+
 class Signals(unittest.TestCase):
     def test_person_using_the_keyboard_is_not_blocked(self):
         """Enter on a focused button makes the browser report a click without any mouse movement."""
@@ -17,18 +38,48 @@ class Signals(unittest.TestCase):
         self.assertEqual(first, "ALLOW", "setup")
         self.assertNotEqual(second, "BLOCK")
 
+    def test_enter_and_one_jump_of_the_cursor_do_not_block_the_owner(self):
+        """P-078: a page that hung makes the cursor jump, and Enter clicks without movement. The device is known from an earlier login."""
+        u = new_id("u")
+        own_session(u)
+        s = start_session(u)
+        stream("mouse", s, u, jump())
+        stream("mouse", s, u, clicks(4, 0), batch=2)
+        first = decision(evaluate(s, u))
+        show("the owner, a jump and 4 clicks with Enter", [first, ban(u)])
+        self.assertEqual(first, "CHALLENGE")
+        prove(s, u)
+        after = decision(evaluate(s, u))
+        show("after one code", after)
+        self.assertEqual(after, "ALLOW")
+
+    def test_the_edge_of_the_screen_does_not_block_the_owner(self):
+        """P-078, P-091: the edge makes the line straight, not a robot."""
+        u = new_id("u")
+        own_session(u)
+        s = start_session(u)
+        stream("mouse", s, u, edge())
+        got = decision(evaluate(s, u))
+        show("the owner, along the edge of the screen", [got, ban(u)])
+        self.assertEqual(got, "ALLOW")
+
+    def test_a_stranger_gains_nothing_from_either(self):
+        """Control: the same movements on a device that nobody proved."""
+        u = new_id("u")
+        own_session(u)
+        for name, batches in (("jump and clicks", (jump(), clicks(4, 0))), ("edge", (edge(),))):
+            s = start_session(u, "strangers_device")
+            for n, events in enumerate(batches, 1):
+                stream("mouse", s, u, events, batch=n)
+            got = [decision(evaluate(s, u, device="strangers_device")) for _ in range(3)]
+            show(f"a stranger, {name}", got)
+            self.assertNotIn("ALLOW", got)
+
     def test_cursor_jump_across_the_screen_is_flagged(self):
         """1,900 px in 5 ms (380 px/ms), far above the rule's limit of 9 px/ms."""
         u = new_id("u")
         s = start_session(u)
-        t, ev = time.time() * 1000 - 3000, []
-        for i in range(12):
-            ev.append({"x": 20 + i * 4, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": t + i * 17 + i % 4})
-        ev.append({"x": 1920, "y": 900, "event_type": "MOVE", "timestamp": ev[-1]["timestamp"] + 5})
-        for i in range(1, 5):
-            ev.append({"x": 1920 - i * 3, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": ev[-1]["timestamp"] + 17 + i % 3})
-        ev.append({"x": 1908, "y": 900, "event_type": "CLICK", "timestamp": ev[-1]["timestamp"] + 90})
-        stream("mouse", s, u, ev)
+        stream("mouse", s, u, jump())
         m = json.loads(redis("GET", f"MOUSE_STATE:{s}"))
         show("mouse score, strokes judged", [m["last_score"], [{k: round(v, 2) for k, v in x["features"].items()} for x in m["completed_strokes"]]])
         self.assertGreaterEqual(m["last_score"], 1.0)
