@@ -18,7 +18,7 @@ export type AppDetails = {
 
 const STATUS: Record<string, number> = {
   no_login: 401, no_app: 404, no_key: 404, no_person: 404, no_invitation: 404, exists: 409, revoked_before: 409, changed_before: 409, known_email: 409, has_password: 409,
-  bad_email: 422, bad_name: 422, bad_limit: 422, no_limit: 422, wrong_settings: 422, bad_value: 422,
+  bad_email: 422, bad_name: 422, bad_limit: 422, no_limit: 422, wrong_settings: 422, bad_value: 422, too_large: 422,
 };
 
 /**
@@ -31,8 +31,10 @@ export async function ask(call: string, token: string | Buffer, values: unknown[
   try {
     answer = (await pool.query(`SELECT dashboard.${call}(${marks}) AS answer`, [token, ...values])).rows[0].answer;
   } catch (error) {
-    // Class 22: a value that fits no column, such as 1.5 or a text for a number
-    if (String((error as { code?: unknown }).code).startsWith("22")) return refuse("bad_value", 422);
+    const code = String((error as { code?: unknown }).code);
+    // Class 22: a value that fits no column, such as 1.5 or a text for a number. Class 54: nested too deep for Postgres
+    if (code.startsWith("22")) return refuse("bad_value", 422);
+    if (code.startsWith("54")) return refuse("too_large", 422);
     throw error;
   }
   const status = STATUS[answer.result];
@@ -49,7 +51,13 @@ type Body = Record<string, unknown>;
 /** `values` makes what the function gets out of the body that the admin sent. */
 export async function change(request: Request, call: "revoke_key" | "set_limits" | "save_settings" | "assign_app" | "remove_person", values: (body: Body) => unknown[]) {
   const sent = await readFromAdmin(request);
-  return sent instanceof Response ? sent : ask(call, sent.token, values(sent.body));
+  if (sent instanceof Response) return sent;
+  try {
+    return await ask(call, sent.token, values(sent.body));
+  } catch (error) {
+    if (error instanceof RangeError) return refuse("too_large", 422); // nested too deep to be written as text again
+    throw error;
+  }
 }
 
 /** Makes a key here, as db/apps.py does. The database gets its hash, and this answer is the only place where the key is ever shown. */

@@ -120,6 +120,7 @@ flowchart LR
 
 - **A key is shown once.** The dashboard's server makes it, gives the database its hash and the browser the key, and forgets it. The page keeps it only in its memory, until "I have saved it" or until the page is left.
 - **What is allowed in the settings is said by the database only.** The page has no list of its own: a setting that it doesn't know is shown in the text and kept. The one exception is the menu with the three words for how strict.
+- **At most 100 KB** in one save, about 1,300 actions. The command has no such limit, so larger settings can only be loaded with it.
 - **Two people at once**: settings are saved only when nobody saved others since you began. Of the limits only the one you changed is sent.
 
 ### 4. People (issue 59)
@@ -166,6 +167,7 @@ The feed and each case name the app, because the same user name in two apps is t
   Postgres that checks the login again (D-086).
 - `/api/apps...` (list and add; one app; its keys, limits and settings) goes through `lib/apps.ts`, the one place that reads or changes apps. It calls functions in Postgres that check the admin's login again; the dashboard's database login can't read or change those tables
   itself. Changes are taken only from the dashboard's own address, like a verdict.
+- **No other page can show the dashboard in a frame** (`next.config.ts`, for every path): in an invisible one, the clicks of a logged-in admin could change an app (P-128).
 - `/api/people...` works in the same way, through the same function.
 - **Who somebody is** is said in one place, `dashboard.who_is()` in the database. `getPerson()` and `getAdmin()` ask it for the routes; the row rules and every function in the database ask it again themselves.
 - `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that

@@ -174,7 +174,7 @@ test("the changes name the person, or the command", async () => {
   expect(text()).toContain("something_later");
 });
 
-test.each([[409, "exists", /already/i], [422, "bad_name", /small letter/i], [401, "no_login", /log in again/i], [500, "x", /nothing was saved/i]])(
+test.each([[409, "exists", /already/i], [422, "bad_name", /small letter/i], [401, "no_login", /log in again/i], [418, "x", /nothing was saved/i]])(
   "when it was not saved, the page says why (%i)", async (status, error, words) => {
     await openList([]);
     await write(/name/i, "shop");
@@ -200,4 +200,23 @@ test("what was wrong with dropped changes is dropped too", async () => {
   expect(alert()).toContain("later is missing");
   await click(/drop my changes/i);
   expect(alert()).toBe("");
+});
+
+// Postgres may have saved it and only its answer got lost, so a server error is no "nothing was saved" (review of PR 69)
+test.each([500, 502, 503])("after a server error (%i) the page doesn't say that nothing was saved", async (status) => {
+  await openApp();
+  reply = () => new Response("", { status });
+  await click(/new key$/i);
+  expect(alert()).not.toMatch(/nothing was saved/i);
+  expect(alert()).toMatch(/maybe it was saved/i);
+  expect(alert()).toMatch(/look at the list/i);
+  expect(alert()).toMatch(/revoke a key you don't know/i);
+});
+
+test("settings that are too large are refused in words", async () => {
+  await openApp();
+  await write(/pay/i, "strict");
+  reply = () => Response.json({ error: "too_large" }, { status: 422 });
+  await click(/save settings/i);
+  expect(alert()).toMatch(/too large.*too deep.*100 KB.*nothing was saved/i);
 });

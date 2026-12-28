@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { ask } from "./apps";
-import { readBody, readFromAdmin, refuse } from "./person";
+import { readFromAnybody, readFromAdmin, refuse } from "./person";
 
 /** `invited_until`: the end of their link, null when there is none. It may be over */
 export type Person = { id: string; email: string; role: string; apps: string[]; invited_until: string | null; can_log_in: boolean };
@@ -22,7 +22,7 @@ export async function changeWithLink(request: Request, call: "invite" | "new_lin
 
 /** For whoever has a link: without a password it says for whom it is, with one it lets them in. */
 export async function answerInvitation(request: Request) {
-  const body = await readBody(request);
+  const body = await readFromAnybody(request);
   if (body instanceof Response) return body;
   const { token, password } = body;
   if (typeof token !== "string") return refuse("no_invitation", 404);

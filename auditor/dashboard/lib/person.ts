@@ -1,5 +1,6 @@
 import { getAdmin, getPerson, NO_STORE, type Person } from "./access";
 import { pool } from "./database";
+import { fromText } from "./settings";
 
 /** The addresses at which the login works, and so our own pages. */
 const ourPages = () => [process.env.BETTER_AUTH_URL, ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "").split(",")]
@@ -7,19 +8,44 @@ const ourPages = () => [process.env.BETTER_AUTH_URL, ...(process.env.BETTER_AUTH
 
 type Body = Record<string, unknown>;
 
-/** What one of our pages sent, or the answer to send instead. A browser sends the login's cookie also for a page on another port of this computer. */
-export async function readBody(request: Request): Promise<Body | Response> {
-  if (!ourPages().includes(request.headers.get("origin") ?? "")) return refuse("other_page", 403);
-  const body = await request.json().catch(() => null);
-  return body !== null && typeof body === "object" ? body : {};
+/** Whether one of our own pages sent this. A browser sends the login's cookie also for a page on another port of this computer. */
+const isFromUs = (request: Request) => ourPages().includes(request.headers.get("origin") ?? "");
+
+const MOST = 100_000; // bytes, about 1,300 actions in the settings of an app
+
+/** The body, or null when it is larger than MOST. The rest of a larger one isn't read. */
+async function textOf(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+    size += part.value.length;
+    if (size > MOST) {
+      await reader?.cancel();
+      return null;
+    }
+    parts.push(part.value);
+  }
+  return Buffer.concat(parts).toString("utf8");
 }
 
-/** The same with who sent it, for somebody whom `who` lets in. */
+async function bodyOf(request: Request): Promise<Body | Response> {
+  const text = await textOf(request);
+  if (text === null) return refuse("too_large", 422);
+  const body = fromText(text);
+  return body !== null && typeof body === "object" ? body as Body : {};
+}
+
+/** What a stranger sent from one of our pages, or the answer to send instead. */
+export const readFromAnybody = async (request: Request) => isFromUs(request) ? bodyOf(request) : refuse("other_page", 403);
+
+/** The same with who sent it, for somebody whom `who` lets in. The body is read only then. */
 async function readFrom(request: Request, who: typeof getPerson): Promise<Person & { body: Body } | Response> {
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
+  if (!isFromUs(request)) return refuse("other_page", 403);
   const person = await who(request.headers);
-  return person instanceof Response ? person : { ...person, body };
+  if (person instanceof Response) return person;
+  const body = await bodyOf(request);
+  return body instanceof Response ? body : { ...person, body };
 }
 
 export const readFromAdmin = (request: Request) => readFrom(request, getAdmin);

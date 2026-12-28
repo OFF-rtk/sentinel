@@ -293,3 +293,35 @@ describe("the database asks for the admin's login itself (D-086)", () => {
 });
 
 test("the address where the login works, does", async () => expect((await add("shop", anna, { origin: SITE })).status).toBe(200));
+
+describe("too much at once is refused with a reason, and changes nothing (review of PR 69)", () => {
+  const nested = (levels: number) => `{"settings":${"[".repeat(levels)}${"]".repeat(levels)},"based_on":null}`;
+  const many = (actions: number) => JSON.stringify({ settings: { actions: Object.fromEntries(Array.from({ length: actions }, (_, i) => [`a${i}`, PAY])) }, based_on: null });
+  const send = (body: string) => postSettings(post("/shop/settings", body, anna, {}), of({ app: "shop" }));
+
+  test.each([["100 levels", nested(100), "wrong_settings"], ["5,000 levels", nested(5_000), "too_large"], ["45,000 levels", nested(45_000), "too_large"], ["20,000 actions", many(20_000), "too_large"]])(
+    "%s", async (_, body, error) => {
+      await add("shop");
+      const before = await everything();
+      const answer = await send(body);
+      expect([answer.status, (await answer.json()).error]).toEqual([422, error]);
+      expect(await everything()).toEqual(before);
+    });
+
+  test("the most actions that fit are saved, well within the 5 seconds a statement may take", async () => {
+    await add("shop");
+    const body = many(1_200);
+    expect(body.length).toBeGreaterThan(80_000);
+    const began = Date.now();
+    expect((await send(body)).status).toBe(200);
+    expect(Date.now() - began).toBeLessThan(2_500);
+  });
+
+  test("a very large body isn't read to its end", async () => {
+    let sent = 0;
+    const body = new ReadableStream({ pull(to) { if (sent++ < 480) to.enqueue(new Uint8Array(65_536).fill(32)); else to.close(); } }); // 30 MB
+    const answer = await postApp(new Request(`${SITE}/api/apps`, { method: "POST", headers: { cookie: anna, origin: SITE }, body, duplex: "half" } as RequestInit));
+    expect([answer.status, (await answer.json()).error]).toEqual([422, "too_large"]);
+    expect(sent).toBeLessThan(10);
+  });
+});

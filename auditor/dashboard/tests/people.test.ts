@@ -106,6 +106,10 @@ describe("an invitation", () => {
     for (const password of [undefined, PASSWORD]) expect((await answerTo(token, password)).status).toBe(404);
   });
 
+  test("a stranger can't make us read more than 100 KB", async () => {
+    expect((await answerTo("x".repeat(200_000))).status).toBe(422);
+  });
+
   test("is only taken from our own page", async () => {
     const token = await invited();
     expect((await answerTo(token, PASSWORD, { origin: "https://evil.example" })).status).toBe(403);
