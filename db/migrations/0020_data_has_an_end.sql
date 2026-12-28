@@ -209,6 +209,7 @@ DECLARE
     late CONSTANT timestamptz := now() - interval '24 hours';
     last bigint;
     done integer := 0;
+    counted integer := 0;
     n integer;
     many record;
     ended text[];
@@ -217,11 +218,20 @@ BEGIN
     IF place IS NULL OR place > pg_sequence_last_value('auditor.review_queue_id_seq') THEN RETURN 0; END IF;
     last := (SELECT max(id) FROM (SELECT id FROM auditor.review_queue WHERE id >= place AND id < place + 20 * most ORDER BY id LIMIT 2 * most) AS part);
     IF last IS NULL THEN RETURN place + 20 * most; END IF;
-    FOR many IN SELECT DISTINCT app, user_id, priority FROM auditor.review_queue WHERE id BETWEEN place AND last LOOP
+    -- Each user is counted once, where the record is that would stay longest. And when many of them have many, the part ends earlier
+    FOR many IN SELECT q.id, q.app, q.user_id, q.priority FROM auditor.review_queue q WHERE q.id BETWEEN place AND last
+            AND q.id = (SELECT f.id FROM auditor.review_queue f WHERE f.app = q.app AND f.user_id = q.user_id AND f.priority = q.priority ORDER BY f.weight DESC, f.id LIMIT 1)
+            ORDER BY q.id LOOP
         EXIT WHEN done >= most;
+        IF counted >= 20 * most THEN
+            last := many.id - 1;
+            EXIT;
+        END IF;
         SELECT count(*) INTO n FROM (SELECT FROM auditor.review_queue
-            WHERE app = many.app AND user_id = many.user_id AND priority = many.priority OFFSET 300 LIMIT most - done) AS over;
-        CONTINUE WHEN n = 0;
+            WHERE app = many.app AND user_id = many.user_id AND priority = many.priority LIMIT 300 + most - done) AS theirs;
+        counted := counted + n;
+        n := n - 300;
+        CONTINUE WHEN n <= 0;
         WITH over AS (
             DELETE FROM auditor.review_queue WHERE id IN (
                 SELECT id FROM auditor.review_queue WHERE app = many.app AND user_id = many.user_id AND priority = many.priority
@@ -241,12 +251,14 @@ BEGIN
     SELECT app, event_id, user_id, 'ALLOW', 'NOT_REVIEWED', 'There was no review within 24 hours. The engine allowed it and saw nothing strange' FROM quiet
     ON CONFLICT (event_id) DO NOTHING;
     FOR many IN SELECT DISTINCT app, user_id, priority FROM auditor.review_queue WHERE id BETWEEN place AND last AND created_at < late LOOP
+        IF done >= most THEN RETURN place; END IF; -- the same part again
         WITH old AS (
             DELETE FROM auditor.review_queue WHERE id IN (
                 SELECT id FROM auditor.review_queue WHERE app = many.app AND user_id = many.user_id AND priority = many.priority AND created_at < late AND NOT quiet
-                FOR UPDATE SKIP LOCKED)
+                LIMIT most FOR UPDATE SKIP LOCKED)
             RETURNING event_id, weight, id
         ) SELECT coalesce(array_agg(event_id ORDER BY weight DESC, id), '{}') INTO ended FROM old;
+        done := done + cardinality(ended);
         IF cardinality(ended) > 5 OR auditor.open_case(many.app, many.user_id, CASE many.priority WHEN 1 THEN 'BLOCK' WHEN 2 THEN 'CHALLENGE' ELSE 'ALLOW' END) IS NOT NULL THEN
             PERFORM auditor.into_one_case(many.app, many.user_id, many.priority, ended);
         ELSE
@@ -256,7 +268,7 @@ BEGIN
             ON CONFLICT (event_id) DO NOTHING;
         END IF;
     END LOOP;
-    RETURN last + 1;
+    RETURN CASE WHEN done >= most THEN place ELSE last + 1 END;
 END
 $$;
 

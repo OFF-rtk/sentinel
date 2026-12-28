@@ -143,10 +143,11 @@ def test_one_round_stays_small_when_many_users_have_many_late_records():
     for i in range(5):
         flood(300, user=f"many{i}")
     a_day_later()
-    query("SELECT engine.remove_old_data('waiting', 20, 1)")
-    assert 1500 - 40 <= waiting() < 1500
-    job(20)
-    assert waiting() == 0
+    left = "SELECT count(*) FROM auditor.review_queue"
+    query("SELECT engine.remove_old_data('waiting', 500, 1)")
+    assert query(left) == [(900,)]  # two users of 300, then it has done its 500
+    job()
+    assert query(left) == [(0,)]
     for i in range(5):
         assert [n for n, _ in case(f"many{i}")] == [300]
 
