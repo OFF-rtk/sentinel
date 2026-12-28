@@ -136,3 +136,14 @@ def test_wrong_settings_are_explained_and_not_kept(command, owner, text, says):
 def test_settings_for_an_app_that_is_not_there(command):
     done = command("settings", "nobody", text="{\"actions\": {%s}}" % LOGIN)
     assert done.returncode != 0 and "no app" in done.stderr
+
+
+def test_a_change_by_the_command_is_written_down_without_a_name(command, owner):
+    """The screens show it as made by the command: nobody logged in for it (issue 58)."""
+    owner.execute("DELETE FROM dashboard.app_changes")
+    command("add", "shop")
+    command("limits", "shop", "--questions", 7)
+    command("settings", "shop", text="{\"actions\": {%s}}" % LOGIN)
+    changes = owner.execute("SELECT what, details - 'key', analyst, changed_at > now() - interval '1 minute' FROM dashboard.app_changes WHERE app = 'shop' ORDER BY id").fetchall()
+    assert changes == [("app_added", {}, None, True), ("key_added", {"test": False}, None, True), ("limits", {"questions": [50, 7]}, None, True),
+                       ("settings", {"number": 1}, None, True)]

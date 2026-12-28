@@ -246,3 +246,28 @@ def test_the_queue_gets_the_app_from_the_record(owner, two):
     mine, theirs = two
     owner.execute("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%s, %s, %s)", (mine, f"evt_2_{mine}", Jsonb({"app": theirs})))
     assert owner.execute("SELECT app FROM auditor.review_queue WHERE event_id = %s", (f"evt_2_{mine}",)).fetchone() == (mine,)
+
+
+# --- The admin's screens (issue 58) ----------------------------------------------------------
+
+SCREENS = ["list_apps('x')", "show_app('x', 'first')", "add_app('x', 'shop', sha256('x'))", "add_key('x', 'first', sha256('x'), false)", "revoke_key('x', 'first', 1)",
+           "set_limits('x', 'first', 1, 1, 1)", "save_settings('x', 'first', '{}', NULL)"]
+
+
+@pytest.mark.parametrize("service", ["engine", "auditor"])
+@pytest.mark.parametrize("call", SCREENS)
+def test_only_the_dashboard_may_ask_for_what_the_screens_do(database, service, call):
+    """The engine can't make its own keys, also not through the screens' functions."""
+    with psycopg.connect(database[service]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute(f"SELECT dashboard.{call}")
+
+
+def test_every_function_that_runs_as_the_owner_is_known(owner):
+    """One that comes later is not forgotten: who may call it, and that it names its schemas itself."""
+    found = owner.execute("""
+        SELECT p.proname, p.proconfig, has_function_privilege('sentinel_engine', p.oid, 'EXECUTE'), has_function_privilege('sentinel_auditor', p.oid, 'EXECUTE'),
+            has_function_privilege('sentinel_dashboard', p.oid, 'EXECUTE')
+        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'dashboard'""").fetchall()
+    assert all(settings == ['search_path=""'] for _, settings, *_ in found)
+    assert {name for name, _, engine, auditor, _ in found if engine or auditor} == set()
+    assert {name for name, *_, dashboard in found if dashboard} == {call.split("(")[0] for call in SCREENS} | {"lift_block"}
