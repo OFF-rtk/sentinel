@@ -9,7 +9,7 @@ from .database import execute
 from .record import NOT_KNOWN
 
 MAX_TRIES = 3
-MAX_PER_USER = 5  # reviews by the AI per user in 60 seconds, counted apart for blocks and for the rest; what is over it waits
+MAX_PER_USER = 5  # reviews by the AI per user of an app in 60 seconds, counted apart for blocks and for the rest; what is over it waits
 CODE_LOOKS = (60, 600)  # seconds after a first login on a new device: was the code typed? After the last one it is reviewed as any other
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
 
@@ -19,10 +19,10 @@ CLAIM = f"""
     UPDATE auditor.review_queue SET tries = tries + 1, not_before = now() + interval '5 seconds'
     WHERE id = (
         SELECT id FROM auditor.review_queue
-        WHERE not_before <= now() AND (user_id, priority = 1) NOT IN (  -- priority 1: the engine blocked
-            SELECT user_id, engine_decision IS NOT DISTINCT FROM 'BLOCK' FROM auditor.reviews
+        WHERE not_before <= now() AND (app, user_id, priority = 1) NOT IN (  -- priority 1: the engine blocked
+            SELECT app, user_id, engine_decision IS NOT DISTINCT FROM 'BLOCK' FROM auditor.reviews
             WHERE created_at > now() - interval '60 seconds' AND outcome <> 'CLEARED'
-            GROUP BY 1, 2 HAVING count(*) >= {MAX_PER_USER})
+            GROUP BY 1, 2, 3 HAVING count(*) >= {MAX_PER_USER})
         ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING id
 """
@@ -31,7 +31,7 @@ CLAIM = f"""
 # for_triage: what triage looks at (triage.py), also for a record that is too large to be read whole.
 # The lock ends with the connection. If the auditor stops during a review, the record is free again.
 LOCK = f"""
-    SELECT id, event_id, user_id, tries, size, payload #>> '{{sentinel_analysis,decision}}' AS engine_decision,
+    SELECT id, app, event_id, user_id, tries, size, payload #>> '{{sentinel_analysis,decision}}' AS engine_decision,
         extract(epoch FROM now() - created_at)::float AS waited,
         jsonb_build_object(
             'sentinel_analysis', payload->'sentinel_analysis',
@@ -55,8 +55,8 @@ REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
 
 # The first result of a record stays
 ADD_RESULT = """
-    INSERT INTO auditor.reviews (event_id, user_id, engine_decision, outcome, recommendation, reason, model)
-    VALUES (%(event_id)s, %(user_id)s, %(engine_decision)s, %(outcome)s, %(recommendation)s, %(reason)s, %(model)s)
+    INSERT INTO auditor.reviews (app, event_id, user_id, engine_decision, outcome, recommendation, reason, model)
+    VALUES (%(app)s, %(event_id)s, %(user_id)s, %(engine_decision)s, %(outcome)s, %(recommendation)s, %(reason)s, %(model)s)
     ON CONFLICT (event_id) DO NOTHING
 """
 
@@ -82,7 +82,7 @@ def save_result(record: DictRow | dict, outcome: str, reason: object = "", recom
                 model: str | None = None) -> None:
     decision = record["engine_decision"]
     execute(ADD_RESULT, {
-        "event_id": record["event_id"], "user_id": record["user_id"],
+        "app": record["app"], "event_id": record["event_id"], "user_id": record["user_id"],
         "engine_decision": None if decision is None else as_text(decision, 100),
         "outcome": outcome, "recommendation": recommendation, "reason": as_text(reason), "model": model,
     })

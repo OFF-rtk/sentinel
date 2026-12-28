@@ -47,3 +47,22 @@ BEGIN
     RETURN NULL;
 END
 $$;
+
+-- As in 0011, and now a session, a user and a proof of another app don't count
+CREATE OR REPLACE FUNCTION auditor.new_device_proven(asked text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    WITH this AS (
+        SELECT id, app, payload #>> '{actor,session_id}' AS session, payload #>> '{actor,user_id}' AS person
+        FROM engine.audit_logs WHERE event_id = asked
+    ), of_session AS MATERIALIZED (
+        SELECT l.id, l.payload #>> '{sentinel_analysis,decision}' AS decision,
+            l.payload #> '{sentinel_analysis,anomaly_vectors}' ? 'unknown_device' AS new_device
+        FROM engine.audit_logs l JOIN this
+            ON l.payload #>> '{actor,session_id}' = this.session AND l.payload #>> '{actor,user_id}' = this.person AND l.app = this.app
+    )
+    SELECT EXISTS (
+        SELECT FROM this
+            JOIN of_session question ON question.id <= this.id AND question.decision = 'CHALLENGE' AND question.new_device
+            JOIN of_session answer ON answer.id >= this.id AND answer.id > question.id AND answer.decision = 'ALLOW'
+    ) AND NOT EXISTS (SELECT FROM of_session WHERE decision = 'BLOCK')
+$$;

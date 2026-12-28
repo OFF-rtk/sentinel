@@ -8,13 +8,13 @@ from conftest import query
 def test_a_trace_is_stored(database):
     from agents.utils import log_trace
 
-    log_trace("evt_1", "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": ["travel"]})
-    log_trace("evt_1", "JUDGE", "COMPLETED", {"verdict": "BLOCK"})
+    log_trace("shop", "evt_1", "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": ["travel"]})
+    log_trace("shop", "evt_1", "JUDGE", "COMPLETED", {"verdict": "BLOCK"})
 
-    rows = query("SELECT event_id, agent_role, status, output FROM auditor.agent_traces ORDER BY id")
+    rows = query("SELECT app, event_id, agent_role, status, output FROM auditor.agent_traces ORDER BY id")
     assert rows == [
-        ("evt_1", "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": ["travel"]}),
-        ("evt_1", "JUDGE", "COMPLETED", {"verdict": "BLOCK"}),
+        ("shop", "evt_1", "TRIAGE", "COMPLETED", {"risk": "HIGH", "search_vectors": ["travel"]}),
+        ("shop", "evt_1", "JUDGE", "COMPLETED", {"verdict": "BLOCK"}),
     ]
 
 
@@ -22,7 +22,7 @@ def test_a_trace_that_cannot_be_stored_does_not_stop_the_review(monkeypatch):
     from agents.utils import log_trace
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none")
-    log_trace("evt_1", "TRIAGE", "THINKING", {})
+    log_trace("shop", "evt_1", "TRIAGE", "THINKING", {})
 
 
 def test_policies_are_stored_once(fake_embeddings):

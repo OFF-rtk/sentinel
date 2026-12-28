@@ -20,8 +20,8 @@ def save(entry, reason=None, **more):
     record, block = entry["record"], entry["block"]
     event = write({**record, **more}, record["actor"]["session_id"], record["actor"]["user_id"])
     if block:
-        query("""INSERT INTO engine.blocks (event_id, session_id, user_id, device_id, reason, created_at, ends_at)
-                 VALUES (%s, %s, %s, 'laptop', %s, %s, %s)""",
+        query("""INSERT INTO engine.blocks (app, event_id, session_id, user_id, device_id, reason, created_at, ends_at)
+                 VALUES ('first', %s, %s, %s, 'laptop', %s, %s, %s)""",
               (event, record["actor"]["session_id"], record["actor"]["user_id"], reason or block["reason"], block["created_at"], block["ends_at"]), "engine")
     return event
 

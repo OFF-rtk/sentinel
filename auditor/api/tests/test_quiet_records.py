@@ -59,7 +59,7 @@ def ask(fake_embeddings, provider, monkeypatch):
 
     def reviewed(payload):
         event = f"evt_{uuid.uuid4()}"
-        query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)", (event, Jsonb({"event_id": event, **payload})), "engine")
+        query("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES ('first', %s, %s)", (event, Jsonb({"event_id": event, **payload})), "engine")
         while main.review_next_record():
             pass
         [(outcome,)] = query("SELECT outcome FROM auditor.reviews WHERE event_id = %s", (event,))
