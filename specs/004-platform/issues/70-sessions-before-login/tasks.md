@@ -14,5 +14,5 @@
 
 ## Phase 3: Checks
 - [x] T006 The flood again, each kind of it; an attack test for the study
-- [ ] T007 Every suite on an own stack
+- [x] T007 Every suite on an own stack
 - [x] T008 Docs and records
