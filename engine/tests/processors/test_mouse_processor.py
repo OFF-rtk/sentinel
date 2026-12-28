@@ -6,6 +6,7 @@ Validates stroke termination (click, pause), segment filtering,
 feature calculation, and human data integration.
 """
 
+import math
 import random
 
 import pytest
@@ -293,3 +294,38 @@ def hand_at_the_edge(processor, rng, off, pixels):
     events.append(events[-1].model_copy(update={"event_type": MouseEventType.CLICK, "timestamp": at + 120}))
     (features,) = [f for e in events if (f := processor.process_event(e))]
     return features
+
+
+def out_of_the_corner(rng):
+    """Out of the corner of the screen in a bow and back into it. The corner holds the cursor, so it ends on the pixel it began on."""
+    far, bow, points = rng.uniform(150, 300), rng.uniform(20, 60), [(0, 0)]
+    for i in range(1, 24):
+        way, side = far * math.sin(math.pi * i / 24), bow * math.sin(2 * math.pi * i / 24)
+        points.append((max(0, round(way + side)), max(0, round(way - side))))
+    return [*points, (0, 0)]
+
+
+def up_and_down_the_edge(rng, bump):
+    way = [0]
+    while way[-1] < 300:
+        way.append(way[-1] + max(4, round(rng.gauss(14, 6))))
+    way += way[-2::-1]
+    beside = rng.randrange(5, len(way) - 5)
+    return [(bump * (i == beside), y) for i, y in enumerate(way)]
+
+
+@pytest.mark.parametrize("path", [
+    out_of_the_corner, *[lambda rng, bump=bump: up_and_down_the_edge(rng, bump) for bump in (0, 4, 10, 40)],
+], ids=["corner", "edge", "edge, 4 px off", "edge, 10 px off", "edge, 40 px off"])
+def test_a_loop_that_ends_where_it_began_is_no_straight_line(mouse_model, path):
+    """There is no line between a point and itself, so nothing can be straight along it (P-091)."""
+    for seed in range(8):
+        rng, at, events = random.Random(seed), 0.0, []
+        for x, y in path(rng):
+            at += rng.choice((15, 16, 17, 18, 24))
+            events.append(MouseEvent(x=x, y=y, event_type=MouseEventType.MOVE, timestamp=at))
+        events.append(events[-1].model_copy(update={"event_type": MouseEventType.CLICK, "timestamp": at + 120}))
+        processor = MouseProcessor()
+        (features,) = [f for e in events if (f := processor.process_event(e))]
+        assert features["path_distance"] > 300
+        assert mouse_model.score_one(features) == (0.0, []), seed

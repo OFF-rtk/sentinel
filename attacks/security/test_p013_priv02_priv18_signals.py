@@ -24,6 +24,16 @@ def edge():
     return [*ev, {**ev[-1], "event_type": "CLICK", "timestamp": t + 120}]
 
 
+def corner():
+    """Out of the corner of the screen in a bow and back into it. The corner holds the cursor, so it ends on the pixel it began on."""
+    rng, t, ev = random.Random(42), time.time() * 1000 - 5000, []
+    for x, y in ((0, 0), (12, 4), (30, 11), (55, 22), (84, 40), (118, 66), (150, 98), (171, 130), (180, 158), (172, 170), (150, 166), (120, 148),
+                 (88, 121), (60, 92), (36, 63), (18, 38), (6, 16), (0, 0)):
+        t += rng.choice((15, 16, 17, 18, 24))
+        ev.append({"x": x, "y": y, "event_type": "MOVE", "timestamp": t})
+    return [*ev, {**ev[-1], "event_type": "CLICK", "timestamp": t + 120}]
+
+
 class Signals(unittest.TestCase):
     def test_person_using_the_keyboard_is_not_blocked(self):
         """Enter on a focused button makes the browser report a click without any mouse movement."""
@@ -55,19 +65,26 @@ class Signals(unittest.TestCase):
 
     def test_the_edge_of_the_screen_does_not_block_the_owner(self):
         """P-078, P-091: the edge makes the line straight, not a robot."""
+        self.owner_moves("along the edge of the screen", edge())
+
+    def test_a_corner_of_the_screen_does_not_block_the_owner(self):
+        """P-091: the corner holds the cursor, so a loop ends on its first pixel."""
+        self.owner_moves("out of a corner and back", corner())
+
+    def owner_moves(self, name, events):
         u = new_id("u")
         own_session(u)
         s = start_session(u)
-        stream("mouse", s, u, edge())
+        stream("mouse", s, u, events)
         got = decision(evaluate(s, u))
-        show("the owner, along the edge of the screen", [got, ban(u)])
+        show(f"the owner, {name}", [got, ban(u)])
         self.assertEqual(got, "ALLOW")
 
     def test_a_stranger_gains_nothing_from_either(self):
         """Control: the same movements on a device that nobody proved."""
         u = new_id("u")
         own_session(u)
-        for name, batches in (("jump and clicks", (jump(), clicks(4, 0))), ("edge", (edge(),))):
+        for name, batches in (("jump and clicks", (jump(), clicks(4, 0))), ("edge", (edge(),)), ("corner", (corner(),))):
             s = start_session(u, "strangers_device")
             for n, events in enumerate(batches, 1):
                 stream("mouse", s, u, events, batch=n)

@@ -14,7 +14,7 @@ LONDON, MILTON = "81.2.69.142", "216.160.83.56"  # both are in MaxMind's test fi
 TRAINED_USER = "trained_owner"
 # Whose laptop was proven before. The bots with accounts of their own ("typist_*", "mouse_*" with a made-up line) never prove anything
 HONEST = {"person", TRAINED_USER, "mouse_person", "traveller", "quiet", "script", "intern", "o'brien \"%s\" ключ", "repeat", "replayer",
-          "gapper", "hurry", "edge_person", "jump_person"}
+          "gapper", "hurry", "edge_person", "jump_person", "corner_person"}
 EPOCH_MS = 1_770_400_000_000.0
 
 
@@ -114,6 +114,17 @@ def _edge(rng, length=600):
     while y < length:
         y, at = y + max(3, round(rng.gauss(18, 9))), at + rng.choice((15, 16, 17, 18, 24))
         events.append({"x": 0, "y": y, "event_type": "MOVE", "timestamp": at})
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 120}]
+
+
+def _corner(rng):
+    """Out of the corner of the screen in a bow and back into it. The corner holds the cursor, so it ends on the pixel it began on."""
+    path = [(0, 0), (12, 4), (30, 11), (55, 22), (84, 40), (118, 66), (150, 98), (171, 130), (180, 158), (172, 170), (150, 166), (120, 148),
+            (88, 121), (60, 92), (36, 63), (18, 38), (6, 16), (0, 0)]
+    events, at = [], 0
+    for x, y in path:
+        at += rng.choice((15, 16, 17, 18, 24))
+        events.append({"x": x, "y": y, "event_type": "MOVE", "timestamp": at})
     return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 120}]
 
 
@@ -222,5 +233,10 @@ def all_sessions():
     for _ in range(4):
         s.stream("mouse", _line(1, 10, 5)).stream("mouse", _line(1, 10, 5)).evaluate()
     add(s)
+    for name, user in (("corner", "corner_person"), ("corner-stranger", "corner_stranger")):
+        s = Session(name, user, at)
+        for _ in range(4):
+            s.stream("mouse", _corner(rng)).evaluate()
+        add(s)
 
     return {s.name: s.steps for s in sessions}

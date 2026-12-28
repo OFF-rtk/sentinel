@@ -4,6 +4,7 @@ A block stops the attacker, not the owner (FR-003, FR-005, FR-006, FR-013, FR-01
 Everything goes through the real API, Redis and Postgres. The typing and the mouse events are made up.
 """
 
+import random
 import re
 import time
 
@@ -15,6 +16,7 @@ from redis.exceptions import ConnectionError as RedisIsAway
 from conftest import REPO
 from main import app, state
 from persistence.session_repository import KeyboardState
+from tests.replay.sessions import _corner
 from tests.test_app_keys import KEY, ask, batch, start
 from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
 
@@ -309,6 +311,17 @@ def test_the_cursor_along_the_edge_of_the_screen_is_no_robot(client, owner, side
     known(user, "laptop")
     assert App(client, user).send("mouse", edge(side, off=off)).decision() == "ALLOW"
     stranger = App(client, user, "strangers_device").send("mouse", edge(side, off=off))
+    assert [stranger.decision() for _ in range(6)] == ["CHALLENGE"] * 6
+    assert not blocks(owner, user)
+
+
+def test_out_of_a_corner_and_back_into_it_is_no_robot(client, owner):
+    """The corner holds the cursor, so the loop ends on the pixel it began on (P-091)."""
+    user = new_id("user")
+    known(user, "laptop")
+    loop = [{**e, "timestamp": e["timestamp"] + now_ms() - 5000} for e in _corner(random.Random(1))]
+    assert App(client, user).send("mouse", loop).decision() == "ALLOW"
+    stranger = App(client, user, "strangers_device").send("mouse", loop)
     assert [stranger.decision() for _ in range(6)] == ["CHALLENGE"] * 6
     assert not blocks(owner, user)
 

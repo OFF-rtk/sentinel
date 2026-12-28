@@ -54,10 +54,11 @@ laptops of the honest people were proven on an earlier day (HONEST in replay/ses
 - "mouse-only", "script", "old-batch": who doesn't type needs no extra proof on a known device.
 Changed by issue 25: no decision. Without a database a keyboard batch gets 503 instead of 204, because its typing can't be judged.
 
-Changed by issue 42, in three sessions that were added for it (before it: "BB--", "BB--" and "CBB-"). No older session changes.
+Changed by issue 42, in five sessions that were added for it (before it: "CBB-" for "jump-and-clicks", "BB--" for the others). No older session changes.
 - "edge": the cursor pushed along the edge of the screen, x always 0, on a known device. No robot, so allowed.
 - "edge-stranger": the same on a device nobody proved. Never blocked, never allowed.
 - "jump-and-clicks": one jump of the cursor and clicks without movement in one login. Asked for proof, no longer blocked.
+- "corner", "corner-stranger": out of the corner of the screen and back into it, so the loop ends on its first pixel. That was taken for a straight line.
 """
 
 import io
@@ -109,6 +110,8 @@ CHANGED_DECISIONS = {
     "edge": ("BBBB", "AAAA"),
     "edge-stranger": ("BBBB", "CCCC"),
     "jump-and-clicks": ("CBBB", "CCCC"),
+    "corner": ("BBBB", "AAAA"),
+    "corner-stranger": ("BBBB", "CCCC"),
 }
 
 
