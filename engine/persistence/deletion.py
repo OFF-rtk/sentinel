@@ -15,7 +15,8 @@ from .errors import said
 logger = logging.getLogger(__name__)
 
 DELETE_USER = "SELECT engine.forget_user(%(app)s, %(user_id)s)"
-REMOVE_OLD = "SELECT engine.remove_old_data(500) AS done"  # rows in one round, far below the 2 seconds that a statement may take
+REMOVE_OLD = "SELECT engine.remove_old_data(%(part)s, 500, %(place)s) AS place"  # rows in one round, far below the 2 seconds that a statement may take
+PARTS = ("deleted users", "waiting", "expired")  # a part that fails stops no other
 
 
 class Cleaner:
@@ -55,16 +56,22 @@ class Cleaner:
             if self._stopped:
                 return
             wait = self.EVERY
-            try:
-                self.remove_old_data()
-            except Exception as e:
-                logger.error(f"Old data could not be removed, it is tried again in an hour: {said(e)}")
+            self.remove_old_data()
 
     def remove_old_data(self) -> None:
-        """One round after the other, until nothing is left to do."""
+        """Every part, whatever happens to the others."""
+        for part in PARTS:
+            try:
+                rounds = self._finish(part)
+                logger.info(f"Old data ({part}): {rounds} rounds")
+            except Exception as e:
+                logger.error(f"Old data could not be removed ({part}), it is tried again in an hour: {said(e)}")
+
+    def _finish(self, part: str) -> int:
+        """One round after the other, until nothing is left to do or another engine does it. Each goes on where the one before ended."""
         assert self.db
-        rows = 0
-        while not self._stopped and (done := self.db.execute_for_no_app(REMOVE_OLD)[0]["done"]):  # None: another engine does it
-            rows += done
-        if rows:
-            logger.info(f"Removed or cleaned {rows} rows")
+        rounds, place = 0, 1
+        while place and not self._stopped:
+            place = self.db.execute_for_no_app(REMOVE_OLD, {"part": part, "place": place})[0]["place"]
+            rounds += 1
+        return rounds

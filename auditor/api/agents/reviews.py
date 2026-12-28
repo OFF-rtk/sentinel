@@ -9,7 +9,7 @@ from .database import execute
 from .record import NOT_KNOWN
 
 MAX_TRIES = 3
-MAX_PER_USER = 5  # reviews by the AI per user of an app in 60 seconds, counted apart for blocks and for the rest; what is over it waits
+MAX_PER_USER = 5  # reviews by the AI per user of an app in 60 seconds, counted apart for blocks, challenges and allowed actions; what is over it waits
 NO_ACCOUNT = "sentinel:no-account"  # logins with a name that the app doesn't know (engine/v1/forms.py). Nobody can type a code for them
 CODE_LOOKS = (60, 600)  # seconds after a first login on a new device: was the code typed? After the last one it is reviewed as any other
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
@@ -20,8 +20,8 @@ CLAIM = f"""
     UPDATE auditor.review_queue SET tries = tries + 1, not_before = now() + interval '5 seconds'
     WHERE id = (
         SELECT id FROM auditor.review_queue
-        WHERE not_before <= now() AND (app, user_id, priority = 1) NOT IN (  -- priority 1: the engine blocked
-            SELECT app, user_id, engine_decision IS NOT DISTINCT FROM 'BLOCK' FROM auditor.reviews
+        WHERE not_before <= now() AND (app, user_id, priority) NOT IN (  -- 1: the engine blocked, 2: it asked for a proof, 3: the rest
+            SELECT app, user_id, CASE engine_decision WHEN 'BLOCK' THEN 1 WHEN 'CHALLENGE' THEN 2 ELSE 3 END FROM auditor.reviews
             WHERE created_at > now() - interval '60 seconds' AND outcome NOT IN ('CLEARED', 'NOT_REVIEWED')
             GROUP BY 1, 2, 3 HAVING count(*) >= {MAX_PER_USER})
         ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)

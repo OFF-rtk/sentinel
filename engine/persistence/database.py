@@ -61,9 +61,9 @@ class Database:
         app = current_app().app
         return self._run(sql, {"app": app, **params}, app)
 
-    def execute_for_no_app(self, sql: str) -> List[Dict[str, Any]]:
-        """For what is read before the app is known: the apps and their keys. No row of any app can be seen this way."""
-        return self._run(sql, {}, "")
+    def execute_for_no_app(self, sql: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """For what is read before the app is known, the apps and their keys, and for the hourly job. No row of any app can be seen this way."""
+        return self._run(sql, params or {}, "")
 
     def _run(self, sql: str, params: Dict[str, Any], app: str) -> List[Dict[str, Any]]:
         if not self.pause.may_try():

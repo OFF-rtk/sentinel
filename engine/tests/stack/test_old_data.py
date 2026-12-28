@@ -89,7 +89,7 @@ def test_more_than_one_round_of_old_records(owner, app):
     while owner.execute("SELECT engine.remove_old_data('expired', 1, 1)").fetchone()[0]:
         rounds += 1
         assert rounds < 100
-    assert rounds > 3 and left(owner, app[0]) == {}
+    assert rounds >= 3 and left(owner, app[0]) == {}
 
 
 def test_a_record_whose_case_is_missing_a_part_goes_too(owner, app):

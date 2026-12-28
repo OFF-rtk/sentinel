@@ -83,7 +83,7 @@ developer), **Open** (not decided).
 | D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
-| D-119 to D-124 | Data has an end: deleting a user, the hourly job, waiting records, the signing key | Proposed |
+| D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 
@@ -1033,17 +1033,18 @@ developer), **Open** (not decided).
 - *Rejected*: a pause of its own for the reading of the keys, or no reading of them during a pause (users who ask at the same moment would still be refused); letting everybody try (a crowd would use up all threads while Postgres hangs, P-017);
   a shorter pause than 1 second (fewer refusals, the same cause); trying again in the app (every app would have to).
 
-## D-119 to D-124: Data has an end
+## D-119 to D-123, D-128: Data has an end
 - **Proposed**: agent, 2026-12-29, issue 55. **Status**: Proposed; accepted by merging its PR. They carry out D-087 and D-089. What the plan leaves open is marked *assumption*.
 - **D-119, how a user is deleted**: `DELETE /v1/users/{user}` with the app's key, as the plan says. Models, devices and live data are gone before the 204; the records follow in the background, because one user can have more of them than fit in the 2 seconds of a statement.
   *Assumption*: what is written in the first minute after a deletion belongs to it, because a request or a lesson may have been on its way. *Rejected*: a lock that every write has to take (each request would pay for something that hardly ever happens); an answer only after
   everything is done (the app would time out).
 - **D-120, what stays of a record is a list of what stays**, not of what goes, so a field that is added later is removed by itself. *Assumption*: the session's random number stays, because it names nobody and keeps the records of one session together. *Rejected*: a name made from the old
   one with a hash (whoever has a list of users can try them all).
-- **D-121, the hourly job** runs in the engine and calls one database function, 500 rows at a time. The engine's login may call it, and still can't read or change a record. *Assumptions*: the last visit is the newest record, proof or lesson; the first run is a minute after a start.
+- **D-121, the hourly job** runs in the engine and calls one database function for three parts, 500 rows at a time, each round a transaction of its own (review of PR 72: strangers who fill the queue must not stop a deletion). The engine's login may call it, and still can't read or change a record. *Assumptions*: the last visit is the newest record, proof or lesson; the first run is a minute after a start.
   *Rejected*: the right to delete records for the engine's login; one large statement.
-- **D-122, an end for waiting records, not one review for many** (P-107). Of one user 300 wait at most, those with the highest risk, blocks apart. The rest becomes one case for a person and `NOT_REVIEWED`. *Why it is safer*: one review of many would be the AI's word about records it never saw, and one harmless
-  example could clear an attack. *Assumptions*: 300, an hour of reviews; 24 hours. *Rejected*: deleting what is over the limit (nobody would know); a higher limit of reviews (each costs a call to the model); one case for each record.
+- **D-122, an end for waiting records, not one review for many** (P-107). Of one user 300 blocks, 300 challenges and 300 allowed actions wait at most, those with the highest risk. **What was refused never pushes out what was let in** (review of PR 72). The rest becomes one case for a person and `NOT_REVIEWED`. *Why it is safer*: one review of many would be the AI's word about records it never saw, and one harmless
+  example could clear an attack. *Assumptions*: 300, an hour of reviews; 24 hours, and more than 5 of one user are then one case; the AI's 5 reviews a minute count for each of the three, so one user can cost 15 a minute instead of 10, else a flood that goes on would delay the
+  withdrawal behind it by a day. *Rejected*: deleting what is over the limit (nobody would know); a higher limit of reviews (each costs a call to the model); one case for each record; a list of the actions that move money (the policies' names are in the auditor's code, and an app has its own).
 - **D-123, the key that signs models** is `MODEL_SIGNING_KEY`, made by `scripts/create-env.sh`, and only the engine gets it. Without it the engine doesn't start, so it can't be forgotten. Models from before have no signature and count as damaged: each of their users gives one proof and
   learning starts again. *Rejected*: signing what is there once (whoever put a model there before the update would get it signed).
-- **D-124, a list of what holds a user**: every table and every kind of Redis key is in one, and a test fails for a new one. The code refuses a kind of key that isn't in it. The logs name nobody.
+- **D-128, a list of what holds a user**: every table and every kind of Redis key is in one, and a test fails for a new one. The code refuses a kind of key that isn't in it. The logs name nobody.

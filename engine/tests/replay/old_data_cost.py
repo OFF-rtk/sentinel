@@ -2,6 +2,7 @@
 How long one round of the hourly job takes with many rows (issue 55). A statement of the engine may take 2 seconds.
 
 By hand, in engine/, with the local stack running: `.venv/bin/python tests/replay/old_data_cost.py`. It takes about a minute, in a database of its own.
+With `--queue 800000`: only a waiting queue of that size, as in the review of PR 72. That takes some minutes and about 2 GB of disk.
 """
 
 import sys
@@ -14,6 +15,7 @@ from dotenv import load_dotenv
 ENGINE = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ENGINE / "tests"), str(ENGINE)]
 import conftest  # noqa: E402
+from persistence.deletion import PARTS, REMOVE_OLD  # noqa: E402
 
 NAME = "sentinel_old_data_cost"
 ADD = """
@@ -25,12 +27,26 @@ ADD = """
 
 
 def rounds(conn, title):
-    took, done = [], 1
-    while done:
-        begun = time.monotonic()
-        done = conn.execute("SELECT engine.remove_old_data(500)").fetchone()[0]
-        took.append(time.monotonic() - begun)
-    print(f"{title}: {len(took)} rounds, the longest {max(took) * 1000:.0f} ms, together {sum(took):.1f} s", flush=True)
+    """The rounds as the engine calls them, with its limit of 2 seconds."""
+    conn.execute("SET statement_timeout = '2s'")
+    for part in PARTS:
+        took, place = [], 1
+        while place:
+            begun = time.monotonic()
+            place = conn.execute(REMOVE_OLD, {"part": part, "place": place}).fetchone()[0]
+            took.append(time.monotonic() - begun)
+        print(f"{title}, {part}: {len(took)} rounds, the longest {max(took) * 1000:.0f} ms, together {sum(took):.1f} s", flush=True)
+    conn.execute("SET statement_timeout = 0")
+
+
+def long_queue(conn, count):
+    """Half from one user, a quarter from 100 others, a quarter from users who came once. Added without statistics, as after a sudden flood."""
+    for part, user in ((2, "'flood'"), (4, "'many' || i % 100"), (4, "'once' || i")):
+        conn.execute(ADD.format(count=count // part, user=user, decision="CHALLENGE", age="1 hour"))
+    print(f"{count:,} records wait", flush=True)
+    rounds(conn, "A long queue")
+    print("Left:", conn.execute("SELECT count(*), max(n) FROM (SELECT count(*) AS n FROM auditor.review_queue GROUP BY user_id) AS u").fetchone(),
+          "cases:", conn.execute("SELECT count(*), sum(stands_for) FROM auditor.reviews WHERE stands_for IS NOT NULL").fetchone())
 
 
 def measure(conn):
@@ -65,6 +81,6 @@ if __name__ == "__main__":
             address = conftest.with_database(owner, NAME)
             conftest.load_migrate().migrate(address, {})
             with psycopg.connect(address, autocommit=True) as conn:
-                measure(conn)
+                long_queue(conn, int(sys.argv[2])) if sys.argv[1:2] == ["--queue"] else measure(conn)
         finally:
             server.execute(f"DROP DATABASE {NAME} WITH (FORCE)")

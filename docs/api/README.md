@@ -163,12 +163,13 @@ Your own name for the user, written for an address: `a/b` is `a%2Fb`. No body. 2
 | | |
 |---|---|
 | Gone with the 204 | What was learned about their typing, their devices, their sessions |
-| Soon after | Their name in every record, and with it address, place, device, browser, `details`, your own numbers of reports, and every text of a review |
+| Soon after | Their name in every record, and with it address, place, device, browser, `details`, your own numbers of reports, and every text of a review of theirs |
 | Stays, up to 90 days | The records themselves under a random name: which action, when, what Sentinel answered and why. So nobody can wipe the trace of a theft by deleting the account |
 | A block | Runs to its end, at most an hour. Then it loses the name too |
 
 - **They are logged in right now?** Their session has ended for Sentinel: the next request gets `no_session`. Log them out too.
 - **Delete them on your side first.** Whoever still sends requests for them makes them known again. What arrives in the first minute after the deletion is removed as well; so the same name can be used again after a minute.
+- **Not found: their name in what belongs to another user**, such as another user's `details`, or an analyst's verdict on somebody else. It goes with that record, after 90 days at most. So don't put names of other people into `details`.
 - Your own copies, such as the `reference` beside an order, are yours to delete.
 
 ## Try it with a test key
