@@ -48,7 +48,7 @@
 - A block stops one session for an hour. For 24 hours the same user's sessions on that device are asked for proof (`engine/persistence/audit_logger.py:28-29`, `engine/persistence/audit_logger.py:41-48`)
 - **What led to a block stays in the session.** The mouse score only ever goes up (`engine/core/orchestrator.py:325`), a proof takes back only a jump (`engine/persistence/session_repository.py:119-122`),
   and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes and ends the session's own proof (`engine/core/orchestrator.py:691-695`). So by this code, a session whose
-  block is only ignored is blocked again at its next question. Read, not run
+  block is only ignored is blocked again at its next question. Read here; the reviewer of PR 46 also ran it, by removing the block's row
 - The guide's client asks nothing more after a BLOCK until the user logs in again (`engine/docs/sentinel_middleware.md:775-776`)
 - Skipped batches (more than 10 numbers) are half a strike, and what was collected is dropped (`engine/core/orchestrator.py:178-184`, `engine/core/orchestrator.py:251-252`). A batch that comes
   after a later one is refused (`engine/core/orchestrator.py:171-175`)
@@ -112,11 +112,29 @@ Searched again on `22d3574`:
 
 ## Not verifiable locally
 - What issue 42 and the auditor's small issue will still change.
-- That a session is blocked again after a lift (read, not run: nothing can lift a block yet).
 - How long an answer takes with the record saved first, and what passing behaviour through the app's server costs. M3 measures both.
 - Whether the old demo app is online anywhere (D-053). The developer knows.
 
 ## Open questions
-- Does behaviour go through the app's server or straight to Sentinel? (the developer: D-080. Blocks the last part of issue 6, and issue 7)
-- Must decisions go on while Postgres is down? (the developer: D-081. Blocks no issue)
-- May the admin screen and each app's own analysts wait? (the developer: D-083. Blocks no issue; whether issue 7 is built is theirs too)
+All the developer's. What each shapes, and what would be redone: the table at the top of the [plan](plan.md).
+- Does behaviour go through the app's server or straight to Sentinel? (D-080. The last part of issue 6, and issue 7, wait)
+- Must decisions go on while Postgres is down? (D-081. No issue waits)
+- May the admin screen and each app's own analysts wait? Is the typing challenge built? (D-083. Issue 7 waits)
+- Is a command enough for apps, keys and settings? (D-085. No issue waits)
+- May a database function lift a block, and does nobody make one longer? (D-086. No issue waits)
+
+<a id="question-us3"></a>
+### After a block, who needs a new proof?
+The system spec (US3, scenario 4) and the system design (section 5) want the *account's* sensitive actions to need the app's own proof until the block ends, an hour. M1 built something
+else (D-065): the *same user on the same device* is asked, for every action, for 24 hours, and a session that already gave its proof isn't asked again. An unknown device needs a proof either way
+(D-066). So the difference is the account's **other known devices**: M1 judges them as usual.
+
+| | A: as M1 built it | B: as the spec says | C: both |
+|---|---|---|---|
+| **Who is asked** | The device of the block, 24 hours | Every device of the account, 1 hour, only for sensitive actions | A, and B on top |
+| **Good** | A stranger's block costs the owner nothing on their other devices (PRIV-8) | Also stops a thief who sits at a second known device of the owner | The most careful |
+| **Costs** | That thief is judged as usual there | Someone with the owner's password can make the owner type codes everywhere, again and again. The device itself is free after an hour | Both costs |
+| **To build** | Nothing. The sentence in the spec and the design changes | One more look into `engine.blocks` by user, and it needs to know which actions are sensitive: from issue 3 on. The 24 hours go | The same look; nothing goes |
+
+**Recommended: A.** What B adds is a thief at another device where the owner has already proven themselves, and its price can be forced on the owner from outside. *Changing it later is small*: C is one more
+condition in the engine after issue 3. No issue waits for it. Until the developer answers, the spec and the design stay as they are.

@@ -32,7 +32,7 @@ Entry format:
 
 ## P-092: The draft plan of M2a would have lifted blocks that come back at once
 - **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
-- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code, not run: nothing can lift a block yet.
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
 - **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
   score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:692`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
 - **Cause**: the plan was written before the code it builds on, from M1's plan.

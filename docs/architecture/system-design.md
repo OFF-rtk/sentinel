@@ -54,7 +54,7 @@ Postgres once it is released.
 
 | Path | Steps | Speed | Rule |
 |---|---|---|---|
-| Decision | 4, 5 | 95% within 100 ms | Reads what is ready in Redis. No AI, no learning. Postgres only for a key or profile not loaded yet, with a short time limit |
+| Decision | 4, 5 | 95% within 100 ms | Reads what is ready in Redis. No AI, no learning. Postgres only for a key or profile not loaded yet, with a short time limit. *Since M1, blocks and known devices are read there for every question (D-065, D-066); whether they get a copy in Redis waits for D-081* |
 | Behaviour | 3 | About once a second | Never answers with a decision |
 | Review | 6 to 9 | Seconds to hours | May be late, may not lose anything |
 
@@ -257,7 +257,7 @@ in the name of an analyst who is logged in.
 | What breaks | What the user notices | What Sentinel does |
 |---|---|---|
 | Engine slow or down | The action's rule: own proof, hold, or nothing (Q4) | The server SDK stops waiting after half a second (assumption) and applies the rule |
-| Redis down | One more proof. At a new login: the action's rule | The engine answers "challenge", never "allow" (D-059); a session that is already blocked stays blocked. New sessions and behaviour are refused until Redis is back (D-068) |
+| Redis down | "One more proof" at every question, until Redis is back. At a new login: the action's rule | The engine answers "challenge", never "allow" (D-059). It can't save a proof either (503), so the next question is a "challenge" again; the app decides whether its own proof is enough meanwhile. A session that is already blocked stays blocked. New sessions and behaviour are refused until Redis is back (D-068) |
 | Postgres down | Nothing for up to an hour | Decisions go on from Redis, with the copied keys and settings. An app not seen in that hour gets "can't decide". An owner whose profile isn't loaded counts as "not known yet", and the decision says evidence was missing. Records wait in Redis; when it is full: "can't decide" |
 | Auditor down | Nothing | Cases wait in the mailbox. Bans are not lengthened, so they end after an hour (D-065) unless an analyst acts |
 | One app or session sends too much | That app: its no-answer rule. Others: nothing | Refuses what is above the limit |

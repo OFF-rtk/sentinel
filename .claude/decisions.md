@@ -78,7 +78,10 @@ developer), **Open** (not decided).
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
 | D-083 | What of the platform waits until after the first public version | Proposed |
-| D-084 to D-090 | M2a's smaller choices: contract, settings, lifting a block, models, keys, deletion, ready-made code | Proposed |
+| D-084 | The contract may change until an app that isn't ours uses it | Proposed |
+| D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
+| D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
+| D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 
 ---
 
@@ -865,8 +868,17 @@ developer), **Open** (not decided).
 
 ## D-080 to D-090: How M2a builds the platform
 - **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
-  Corrected on 2026-12-28 to M1 as it was built (issue 43). **D-080, D-081 and D-083 are the developer's to decide**; their options are in the plan.
-  D-080 and D-081 differ from the approved system design, and D-083 from the system spec, so each needs the developer's word.
+  Corrected on 2026-12-28 to M1 as it was built (issue 43). **Five differ from what the developer approved, so each needs their word: D-080, D-081, D-085 and D-086 from the system design,
+  D-083 from the system spec.** Options, reasons and what a "no" would cost are in the plan:
+
+  | | Changes | Shapes issue | Redone if the developer decides the other way |
+  |---|---|---|---|
+  | D-080 | Behaviour through the app's server, not straight from the browser | The end of 6, and 7 wait; one address in 3 | 3: a token is added. 6: the route, so it isn't built before |
+  | D-081 | No answers while Postgres is down, not an hour from Redis | How long copies count, in 2 and 3 | One function and two tests; the waiting records are an extra issue |
+  | D-083 | Screen, analysts, second app and packages later | 7 waits; one Postgres rule in 2 | About two extra issues |
+  | D-085 | A command, not the dashboard and a closed port | 2 and 3 | The thin command; the database functions behind it stay |
+  | D-086 | A database function lifts a block; nobody starts one by hand or makes it longer | 4; one column in 2 | 4: the function and the call to it |
+
 - **D-080** (big): keeps the way of D-055 for M2a. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
   section 3). It opens Sentinel to the internet and needs tokens, a list of allowed addresses and limits for a public door. *Cost*: the app's server carries the
   requests, and every app adds one route. *Changes if* a speed test shows that this is too much for apps.
@@ -879,18 +891,18 @@ developer), **Open** (not decided).
   build Sentinel for can connect, that the code installs outside this repo, and the 15 minutes for a person new to it.
 - **D-084**: the contract `/v1` may change until an app that isn't ours uses it; a check compares it with a saved copy. *Rejected*: freezing it before
   the payouts app has tried it.
-- **D-085**: the admin adds apps, keys and settings with a command, as the database's owner; settings are one file per app; the three levels are the limits the code
-  has already: 0.40, 0.50 and 0.60 for asking for proof. Since M1 no risk alone blocks, so a level never changes who is blocked. An app may start 20 sessions a second (chosen, not
+- **D-085** (differs from the system design, sections 1, 3 and 5): the admin adds apps, keys and settings with a command, as the database's owner, which only calls database functions, so that a screen can use them later; settings are one file per app; the three levels are the limits the code
+  has already: 0.40, 0.50 and 0.60 for asking for proof; "normal" is today's behaviour, which uses all three. Since M1 no risk alone blocks, so a level never changes who is blocked. An app may start 20 sessions a second (chosen, not
   measured), which closes what D-064 left open. *Rejected* for that: a limit per user or device (a stranger could use up the owner's). *Rejected*: a second port on the engine; new limits nobody has measured.
-- **D-086**: a person lifts a block through one database function that checks their open login and records who, when and why. Nothing makes a block longer. The AI
+- **D-086** (differs from the system design, sections 3 and 5): a person lifts a block through one database function that checks their open login and records who, when and why. Nobody starts a block by hand or makes one longer. The AI
   goes on only recommending. What the session did before the lift no longer counts, because M1 keeps
-  the mouse score and the strikes, and the next question would be blocked again (read, not run). *Rejected*: signed logins between dashboard and engine (more parts, same limit);
+  the mouse score and the strikes, and the next question would be blocked again (the reviewer of PR 46 ran it). *Rejected*: signed logins between dashboard and engine (more parts, same limit);
   the auditor lengthening blocks; only ignoring the lifted block.
 - **D-087**: models keep their form and get a signature that is checked before they are opened (ML-7). *Rejected*: a new format now, because M4 replaces
   the models. M1's plan expected one in M2a. A wrong signature is a damaged model (D-068), so *the cost* of losing the key is a proof from every user, and what was learned.
 - **D-088**: a key press is sent as a number, its kind and two times; from password fields without the kind. *Rejected*: the key itself (D-012); leaving out
   password fields. It changes what the engine sees, for M3 to measure.
-- **D-089**: deleting a user removes models, devices and live data; records stay for their 90 days without the person; blocks stay until they end, then lose the name. The models
+- **D-089**: deleting a user removes models, devices and live data; records stay for their 90 days without the person; blocks stay until they end, then lose the name, and go with their record. The models
   that M1 set aside go too (D-066). An hourly job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
 - **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
   *Rejected*: more languages now; a number made by the page.
