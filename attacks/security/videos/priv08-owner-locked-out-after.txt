@@ -1,0 +1,14 @@
+# priv08-owner-locked-out-after.mp4
+- **Hole**: PRIV-8, after the fix (issue 22, and issue 23 for the proof). The block is on the session of whoever caused it, not on the account. The video before: `priv08-owner-locked-out.mp4`.
+- **Length**: 40 seconds, 1280 x 720, no sound.
+- **Commit**: `e5d0640`, on an isolated copy on one laptop.
+- **What the engine answered**: owner ALLOW; the stranger CHALLENGE, then BLOCK (reason `robot_mouse`); owner ALLOW.
+- **Real on screen**: two real Firefox windows (new profile) on a separate virtual desktop. The page sends the mouse and key events it gets to the engine, in the format and 300 ms rhythm of the old app, and shows the answers and risk numbers the engine returns. The commit in the first caption is read from the tested copy.
+- **Built only for the video**: the shop page, the balance and the withdrawal (no money or payment exists), and the captions. A script moves the mouse and types, through the desktop's normal input. Both windows run on one computer; each has its own session and device ID.
+- **Built new for this video**: a small backend between the page and the engine, because the engine answers only an app with its key now. It starts the sessions, adds the key and passes everything else on unchanged. There is no login.
+- **The code is only a line of text**: under every single CHALLENGE the page writes "Proof needed: a code that only the owner gets". No code is sent and none can be typed in. What a real app does here is up to the app.
+- **Different from the video before**: the same three clicks no longer get a block, only a CHALLENGE, because clicks without movement can be an honest person using the keyboard (P-013). To show the owner after a real block, the stranger then tries a second time, with a perfectly straight mouse movement. That try is new.
+- **Prepared before**: the owner's account has a typing model past 50 windows (generated typing), and its device is known because the app's proof was reported for it once.
+- **Don't claim**: that a stranger can no longer bother the owner at all. Someone who is logged in as the owner and knows the name of the owner's device can still cost them one code per login for 24 hours (RESULT.md, PRIV-8). Nor that only robots are blocked: an honest person can still cause a BLOCK with the mouse (P-078).
+- **Make it again**: in attacks/security, with a test copy of `e5d0640` running: python3 -B recording/record.py lockout <output.mp4> (README.md, "How the videos were made")
+- **The script's last check**: it saves the video only if every answer of the engine, in order, is the one the captions tell. On the attacked version `026b149` it saved none: there the same steps still gave the old, bad answers (results/after-issue-47/videos.txt).
