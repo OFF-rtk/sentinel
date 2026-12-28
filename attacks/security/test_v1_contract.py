@@ -95,10 +95,11 @@ class Contract(unittest.TestCase):
         """The thief has a copy of the owner's device number, and the mailbox. Their cursor jumps. Is that forgotten after a small action?"""
         user = new_id("owner")
         Visit(self.key, user, device="laptop").report("proof_passed", user, proof="code")
-        jump = [{"x": 100 + 9 * i, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": 1000.0 + 17 * i} for i in range(12)]
-        jump += [{"x": 1900 - 3 * i, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": 1192.0 + 18 * i} for i in range(5)]
+        t = time.time() * 1000
+        jump = [{"x": 100 + 9 * i, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": t + 17 * i} for i in range(12)]
+        jump += [{"x": 1900 - 3 * i, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": t + 192 + 18 * i} for i in range(5)]
         got = {"control, the owner": Visit(self.key, user, device="laptop").person().ask("withdraw", user)}
-        v = Visit(self.key, user, device="laptop").person(2).send([], jump + [jump[-1] | {"event_type": "CLICK", "timestamp": 1400.0}])
+        v = Visit(self.key, user, device="laptop").person(2).send([], jump + [jump[-1] | {"event_type": "CLICK", "timestamp": t + 400}])
         got |= {"withdraw": v.ask("withdraw", user), "email": v.report("proof_passed", user, proof="email"), "language": v.ask("change language", user),
                 "withdraw after it": v.ask("withdraw", user)}
         show("a jump, then an email code", got)
