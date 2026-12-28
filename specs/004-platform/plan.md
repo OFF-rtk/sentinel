@@ -112,6 +112,8 @@ flowchart LR
 - **The role, and when the session started.** Without the role `customer` and an age of the session, every quiet record is reviewed (D-072). The app says the role; the engine notes the start
   itself, instead of believing the app.
 - **Action names** in the settings file have the form that the auditor reads: letters, digits, spaces, `_` and `-`, at most 60. An app's own details are added to the auditor's list (D-070).
+- **The name of the login is fixed.** A code clears whatever an app sends as `Login` (D-074), so an app that gives another action that name takes it out of the review. `/v1` fixes at least this name
+  and refuses an unknown one; the app's server names the action, never the page.
 - **One batch holds keys and mouse, the engine counts them apart.** Both halves are saved in one step under the session's lock. Else a batch that is sent again after an error is refused as old,
   although one half was lost.
 - **A session without a user** counts as never started in M1. When a login works, the engine binds the user, checks whether the device is strict (M1 does that only at the start) and counts the

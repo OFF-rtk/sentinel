@@ -334,7 +334,7 @@ Entry format:
 - **What we saw**: `auditor.new_device_proven` looks for records with the same session and user name. It runs as the owner of the tables, so the new rule in Postgres
   doesn't hold for it. Session names are made by the engine, so a real mix-up would need an old record with an ID that an app chose.
 - **Cause**: two issues written side by side; each was right alone.
-- **Fix**: the function compares the app too (`0014_app_on_every_row.sql`).
+- **Fix**: the function compares the app too, and so does `auditor.block_reason`, where a mix-up needs a wrong row first (`0014_app_on_every_row.sql`).
 - **Lesson**: a function that runs with the owner's rights is outside the second check. Each one has to compare the app itself, and a merge is the moment to look for them.
 
 ## P-101: An app could start any number of sessions

@@ -66,3 +66,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
             JOIN of_session answer ON answer.id >= this.id AND answer.id > question.id AND answer.decision = 'ALLOW'
     ) AND NOT EXISTS (SELECT FROM of_session WHERE decision = 'BLOCK')
 $$;
+
+-- As in 0012, and only a block of the record's own app
+CREATE OR REPLACE FUNCTION auditor.block_reason(asked text) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+    SELECT b.reason FROM engine.blocks b JOIN engine.audit_logs l ON l.event_id = b.event_id AND l.app = b.app WHERE b.event_id = asked
+$$;

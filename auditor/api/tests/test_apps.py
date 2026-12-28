@@ -51,3 +51,13 @@ def test_a_proof_in_another_app_does_not_clear_a_login(evaluate, review_all):
     later(60)
     review_all()
     assert (outcome(first), outcome(others)) == ("waits", "CLEARED")
+
+
+def test_the_reason_of_a_block_is_only_told_for_a_record_of_the_same_app(evaluate):
+    """Can't happen through the engine. The function runs with the owner's rights, so Postgres' rule doesn't check it (P-102)."""
+    event = evaluate(app="bank")
+    for app, reason in (("bank", "strikes"), ("shop", None)):
+        query("TRUNCATE engine.blocks")
+        query("""INSERT INTO engine.blocks (app, event_id, session_id, user_id, reason, created_at, ends_at)
+                 VALUES (%s, %s, 's', 'maker', 'strikes', now(), now() + interval '1 hour')""", (app, event))
+        assert query("SELECT auditor.block_reason(%s)", (event,), "auditor") == [(reason,)]
