@@ -18,7 +18,7 @@
 
 ## Phase 3: Records and checks
 - [x] T010 Architecture docs, decisions, problems
-- [ ] T011 Engine suite in one run, SDK with the real engine, auditor, method, lint, types
+- [x] T011 Engine suite in one run, SDK with the real engine, auditor, method, lint, types
 
 ## Coverage
 | Acceptance criterion | Test | Code |

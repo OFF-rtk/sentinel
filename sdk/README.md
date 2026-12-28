@@ -62,7 +62,7 @@ Ask also when the password was wrong. Else the time your answer takes tells whic
 | **A visitor**: a value that Sentinel refuses or stumbles over. More questions or new sessions than the app may send in a second. Or many of their requests stood before it, and each was quick | `hold` | `hold`, also with a proof. A moment later it works | `hold` |
 
 Whoever really slows Sentinel down causes an outage too, and that can't be told from others. Then `go_on` opens, and at a login a stolen code is enough. So choose `go_on` only where a wrong yes costs nothing.
-To make that hard, `POST /sentinel/behaviour` lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again. When the whole app reaches its limit, `onProblem` says so.
+To make that hard, `POST /sentinel/behaviour` (and `/sentinel/sentence`, which counts into the same share) lets two of the largest batches through at once for one address and three for the whole app. The rest gets a 429, and the page sends it again. When the whole app reaches its limit, `onProblem` says so.
 One person with two addresses can use up the limit of the whole app. Nothing opens then, but others are asked for a proof more often: 24 of 48 withdrawals on known devices in our try, none of 48 with one address (D-103).
 
 ## In the page
