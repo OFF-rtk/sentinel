@@ -448,6 +448,12 @@ class SessionRepository:
             return {**now, "lift": json.loads(stored)["lift"], "taken_back": False}
         return None if new else json.loads(stored)
     
+    def taken_back(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
+        """The note of a report whose change was undone and that still has to bring it. Call it with the lock."""
+        stored = self.client.hget(self._tries_key(session_id), report)
+        note = json.loads(stored) if stored else {}  # type: ignore[arg-type]
+        return note if note.get("taken_back") else None
+    
     def note_taken_back(self, session_id: str, report: str, first: Dict[str, Any]) -> None:
         """Never raises: the reason for taking it back is what the app has to hear."""
         try:
