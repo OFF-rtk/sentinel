@@ -38,7 +38,7 @@ test("the feed is the newest 25 records, and a new one comes first", async () =>
 
 test("an investigation has the record and its steps in order, and new steps show up", async () => {
   const add = (role: string) => owner.query(
-    "INSERT INTO auditor.agent_traces (event_id, agent_role, status, output) VALUES ('evt_20', $1, 'COMPLETED', '{}')", [role]);
+    "INSERT INTO auditor.agent_traces (app, event_id, agent_role, status, output) VALUES ('first', 'evt_20', $1, 'COMPLETED', '{}')", [role]);
   await add("TRIAGE");
   const before = await (await investigation("evt_20", admin)).json();
   expect(before.log).toMatchObject({ event_id: "evt_20", payload: { event_id: "evt_20" } });
