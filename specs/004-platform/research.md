@@ -1,6 +1,6 @@
 # Trace Brief: M2a The platform
 
-**Spec**: `spec.md` | **Traced at commit**: `22d3574` (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
+**Spec**: `spec.md` | **Traced at commit**: `22d3574`, and again where `25-part-down` changed the engine after it (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
 **Citation check**: passed on 2026-12-28 (86 citations), and each cited line of today's code was read again
 
 > The first trace (2026-12-27, `1fb6a5a`) was made before M1's issues 21, 22, 23 and 25 existed. This one replaces it. All of it was read, not run. Issue 42 and a small issue for the
@@ -47,14 +47,14 @@
   `engine/core/orchestrator.py:480`). No risk alone blocks. Three rules do, and two signs together (`engine/core/orchestrator.py:487-493`, `engine/core/orchestrator.py:535-562`)
 - A block stops one session for an hour. For 24 hours the same user's sessions on that device are asked for proof (`engine/persistence/audit_logger.py:28-29`, `engine/persistence/audit_logger.py:41-48`)
 - **What led to a block stays in the session.** The mouse score only ever goes up (`engine/core/orchestrator.py:325`), a proof takes back only a jump (`engine/persistence/session_repository.py:119-122`),
-  and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes (`engine/core/orchestrator.py:691-692`). So by this code, a session whose
+  and a robot's line blocks at every question (`engine/core/orchestrator.py:490-491`). A BLOCK also adds two strikes and ends the session's own proof (`engine/core/orchestrator.py:691-695`). So by this code, a session whose
   block is only ignored is blocked again at its next question. Read, not run
 - The guide's client asks nothing more after a BLOCK until the user logs in again (`engine/docs/sentinel_middleware.md:775-776`)
 - Skipped batches (more than 10 numbers) are half a strike, and what was collected is dropped (`engine/core/orchestrator.py:178-184`, `engine/core/orchestrator.py:251-252`). A batch that comes
   after a later one is refused (`engine/core/orchestrator.py:171-175`)
 
 **When a part is away**
-- The session is saved in Redis, then the record with its block in Postgres. If the record fails, the session is put back and there is no answer (`engine/core/orchestrator.py:883-888`)
+- The session is saved in Redis, then the record with its block in Postgres. If the record fails, the session is put back and there is no answer (`engine/core/orchestrator.py:884-889`)
 - Every question reads blocks and known devices from Postgres (`engine/main.py:477`, `engine/core/orchestrator.py:457`)
 - A Postgres statement may take 2 seconds (`engine/persistence/database.py:22`), so an answer can come after an app has stopped waiting
 
@@ -68,7 +68,7 @@
   model can write the checksum
 - A model that can't be read asks for proof, and is deleted after one (`engine/persistence/model_store.py:168-175`)
 - A question reads the identity model to judge (`engine/core/orchestrator.py:597`), and both models once more to learn, before the answer is sent
-  (`engine/core/orchestrator.py:892`, `engine/persistence/model_store.py:248`)
+  (`engine/core/orchestrator.py:893`, `engine/persistence/model_store.py:248`)
 - Models learned before issue 23 are set aside in a table that no service may read (`db/migrations/0010_models_from_proven_sessions.sql:4-6`)
 
 **Records, reviews and rights**
