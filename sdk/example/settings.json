@@ -1,0 +1,6 @@
+{
+  "actions": {
+    "login": { "strictness": "normal", "without_answer": "ask_for_proof", "proofs": ["code", "passkey"] },
+    "withdraw": { "strictness": "strict", "without_answer": "hold", "proofs": ["code", "passkey"] }
+  }
+}

@@ -1,9 +1,10 @@
 # Sentinel Client Middleware Integration Guide
 
 > **Purpose**: How an app sends typing and mouse events to the engine, asks for a decision and acts on it.
-> The code here is an example to start from, not a tested library. A tested SDK replaces this guide in M2.
+> The code here is an example to start from, not a library.
 
-> **Connecting a new app? Use the contract [`/v1`](../../docs/api/README.md).** This guide is about the older addresses.
+> **Connecting a new app? Follow the [quickstart](../../docs/quickstart.md)**: [ready-made code](../../sdk/README.md) for the contract [`/v1`](../../docs/api/README.md). This guide is only about the older addresses,
+> which send the name of each key. The ready-made code never does.
 
 ## Table of Contents
 1. [Architecture Overview](#1-architecture-overview)

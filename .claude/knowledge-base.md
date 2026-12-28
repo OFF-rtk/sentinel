@@ -27,6 +27,7 @@ One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into i
 |---|---|---|---|
 | `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Postgres | ~5,200 lines, and ~4,800 of tests; version 2.1.0 (D-052) |
 | `auditor/` | sentinel-auditor | LLM auditor (Groq, `gpt-oss-20b`, and `gpt-oss-120b` for hard cases) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; storage, reviews and login are tested, the language models' verdicts are not |
+| `sdk/` | new | Ready-made code for an app that asks Sentinel: `browser/`, `server/`, `example/` (issue 56) | Used from this repo, not published (D-090). Tested against the real engine, in Firefox and Chromium |
 | `attacks/` | sentinel-bot | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
 | `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
 
@@ -44,7 +45,7 @@ milestone brings what). They describe the goal; the engine and auditor docs desc
 - Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and type checks, for the engine, the auditor and the dashboard (`.github/workflows/checks.yml`, D-050, D-051).
 - The fixes for BUG-002 and BUG-003 (`engine/bugs.md`) are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).
 - The old demo app's browser code skips password, tel and number fields but sends the real keys typed everywhere else
-  (`legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:18`, `:126`, P-004).
+  (`legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:18`, `:126`, P-004). The new code in `sdk/browser` sends only the kind of a key, and from secret fields not even that.
 - The open security holes are in `docs/journal/problems.md`; those that were attacked have a test, in `attacks/security/RESULT.md`. M1 closes them
   (`specs/002-security-fixes/plan.md`).
 - The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005). The engine runs without it (`engine/assets/README.md`).

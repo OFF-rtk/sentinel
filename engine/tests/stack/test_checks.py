@@ -10,7 +10,7 @@ from conftest import REPO
 
 WORKFLOWS = REPO / ".github" / "workflows"
 # The developer makes these required on main, by name. A renamed check would block every PR: it never reports.
-REQUIRED = {"Engine tests", "Method tests", "Lint", "Types", "Auditor", "Dashboard"}
+REQUIRED = {"Engine tests", "Method tests", "Lint", "Types", "Auditor", "Dashboard", "SDK"}
 
 
 @pytest.fixture(scope="module")
@@ -92,6 +92,14 @@ def test_all_of_the_dashboard_is_checked(jobs):
     assert "docker compose up --wait postgres" in run
     for command in ("eslint --max-warnings 0", "tsc --noEmit", "vitest run --silent"):  # silent: these logs are public
         assert re.search(rf"^npx {command}$", run, re.M), command
+
+
+def test_all_of_the_sdk_is_checked(jobs):
+    run = commands(jobs["SDK"])
+    for command in ("npm ci --no-audit --no-fund", "npm run check", "npm test -- --silent", "npm run test:engine -- --silent"):
+        assert re.search(rf"^{command}$", run, re.M), command
+    scripts = json.loads((REPO / "sdk/package.json").read_text())["scripts"]
+    assert scripts["test"] == "vitest run --exclude 'tests/engine/**'" and scripts["test:engine"] == "vitest run tests/engine"  # together: all
 
 
 def test_checks_use_the_versions_of_the_images(jobs):

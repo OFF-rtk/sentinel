@@ -6,10 +6,11 @@ import logging
 from typing import Annotated, Any, Callable, Coroutine, Dict, Union
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from redis.exceptions import RedisError
+from starlette.exceptions import HTTPException  # FastAPI's own is a kind of it. What it raises for a body that it can't read is this one
 
 from core.orchestrator import AnotherQuestionError, ReplayAttackError
 from persistence.audit_logger import RecordError
@@ -56,7 +57,7 @@ def server(request: Request) -> Union[Desk, Trial]:
 
 
 def behaviour_sender(request: Request) -> Union[Desk, Trial]:
-    """Who may send behaviour: only the app's server (D-080, still open). If browsers may too some day, this is the place."""
+    """Who may send behaviour: only the app's server (D-080). If browsers may too some day, this is the place."""
     return server(request)
 
 

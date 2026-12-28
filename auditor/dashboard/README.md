@@ -133,7 +133,7 @@ flowchart LR
 - The only login addresses open to the outside are `sign-in/email` and `sign-out`.
 
 ### Live feed
-The admin sees the cases of all apps (D-083); the feed and each case name the app, because the same user name in two apps is two people.
+The admin sees the cases of all apps (each app's own analysts come with issue 59, D-083); the feed and each case name the app, because the same user name in two apps is two people.
 
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
   (`sentinel_dashboard`: audit records, traces and blocks are read-only).

@@ -3,6 +3,7 @@
 An app asks Sentinel before it lets somebody do something that matters: log in, withdraw money, change the payout account. Sentinel answers **allow**, **challenge** (ask for
 your own second proof) or **block**. This page is the whole contract. Every example on it is run by a test.
 
+- **New here? Start with the [quickstart](../quickstart.md).** An app in JavaScript or TypeScript has [ready-made code](../../sdk/README.md) for all of this.
 - **Your server calls Sentinel, never the page.** Who has the key is the app.
 - **Your server says who is asking**: the user from your own login, the device from your own cookie, the action from your own code. Take none of them from what the page sends.
 - **The version** is in the address. `/v1` may still change until an app that isn't ours uses it (D-084). [openapi.v1.json](openapi.v1.json) is its exact form, and a check fails when the engine differs from it.
@@ -18,8 +19,8 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 - **The address** is `http://127.0.0.1:8100` on that server itself, and nowhere else: Sentinel opens no port to the network. For an app on another computer the admin has to put a connection with TLS
   in front of it, because the key travels in every request.
 - **The key** belongs in your server's secrets, never in the page or the code. A new one works within a second or two, a revoked one stops within 60 seconds.
-- **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
-  Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps.
+- **How long to wait for an answer**: the [ready-made code](../../sdk/README.md) gives one request half a second and all of it 0.9 seconds; then the action's rule counts. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
+  Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps. An answer that comes after you stopped waiting is kept: ask again with the same `question`.
 
 ## Four addresses
 | | When | Answer |
@@ -93,7 +94,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 | `allow` | Go on |
 | `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question` |
 | `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on. A person can lift a block earlier, so a later question may get another answer |
-| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md) |
+| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md). But hold a `go_on` when the error isn't 502, 503 or 504: a visitor can cause others with a strange value ([the whole table](../../sdk/README.md#without-an-answer)) |
 
 - **An answer is for one action with its details, once.** Do the action in the same step in which you mark the answer as used, and only before `counts_until`: 5 minutes for `allow` and
   `challenge`, the end of the block for `block`. Sentinel can't see whether you use it twice.
@@ -132,7 +133,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 - **`number`** starts at 1 and goes up by 1 for each batch of the session, also over several pages. The same batch sent again is fine and counts once. One that is older than the last is refused.
   Missing numbers are noticed: more than 10 in a row drop what was collected and count against the session.
 - **After an error, send the same batch again.** A batch is kept whole or not at all.
-- **`keys`: never which key, only its kind**: `letter`, `digit`, `space`, `punctuation`, `delete`, `enter`, `other`. For a password field leave the kind out. `press` is the number of the press in this session.
+- **`keys`: never which key, only its kind**: `letter`, `digit`, `space`, `punctuation`, `delete`, `enter`, `other`. For a password field leave the kind out. `press` is the number of the press; it only has to be another one for each press of the session.
   When a key goes up only in a later batch, send its `press` again with `up`, and the same kind. A key that is held down is one press.
 - **`pointer`**: `move` or `click`, at most 60 a second.
 - **Times** are milliseconds. Only their differences count, so the clock may be wrong, but it has to be one clock for the whole session.

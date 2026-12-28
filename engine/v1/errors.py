@@ -15,7 +15,7 @@ MORE = "https://github.com/OFF-rtk/sentinel/blob/main/docs/api/errors.md#"
 
 ERRORS: Dict[str, Tuple[int, str]] = {
     "bad_value": (422, "A value is missing, unknown or not allowed."),
-    "unreadable": (422, "The body is not JSON."),
+    "unreadable": (422, "The body is not JSON, or can't be read as it."),
     "too_large": (413, "The body is over 1 MB."),
     "too_slow": (408, "The body took longer than 10 seconds to arrive."),
     "unknown_action": (422, "This action is not in the settings of the app."),
