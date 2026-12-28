@@ -2,7 +2,7 @@
 import { createServer } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Shop, Visitor } from "./shop.js";
-import { StandIn, decision, json, refuse, silence } from "./standin.js";
+import { StandIn, decision, json, later, refuse, silence, taken } from "./standin.js";
 
 let sentinel: StandIn, shop: Shop, visitor: Visitor;
 beforeEach(async () => {
@@ -26,7 +26,7 @@ describe.each(RULES)("%s without an answer", (action, rule) => {
     "silent at the question": () => { sentinel.replies.decisions = silence; },
     "silent at the start of a session": () => { sentinel.replies.sessions = silence; },
     "silent in the middle of the answer": () => { sentinel.replies.decisions = (res) => { res.writeHead(200, { "content-type": "application/json" }); res.write('{"decision": "allow"'); }; },
-    "broken (500)": () => { sentinel.replies.decisions = refuse(500, "internal"); },
+    "away behind a proxy (502)": () => { sentinel.replies.decisions = json(502, "Bad gateway"); },
     "without storage (503)": () => { sentinel.replies.decisions = refuse(503, "not_kept"); },
     "without its keys (503)": () => { sentinel.replies.sessions = refuse(503, "keys_away"); },
     "cut off": () => { sentinel.replies.decisions = (res) => { res.destroy(); }; },
@@ -74,13 +74,34 @@ it("a storage of the app that hangs is no answer either", async () => {
 });
 
 describe("a refusal is never a go_on, also when the action's rule says so", () => {
-  const REFUSALS = [[401, "key_needed"], [403, "something_new"], [404, "no_such_address"], [409, "question_used"], [413, "too_large"],
-    [422, "bad_value"], [422, "unknown_action"], [429, "too_many"], [302, "moved"]] as const;
-  it.each(REFUSALS)("%i %s", async (status, word) => {
+  const OF_THE_APP = [[401, "key_needed"], [404, "no_such_address"], [422, "unknown_action"], [429, "too_many"], [302, "moved"]] as const;
+  it.each(OF_THE_APP)("%i %s comes from the app's side: the rule counts, and the proof it asks for is enough", async (status, word) => {
     sentinel.replies.decisions = refuse(status, word);
     expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
     expect((await visitor.ask({ action: "login" })).do).toBe("ask_for_proof");
-    expect((await visitor.ask({ action: "withdraw" })).do).toBe("hold");
+    expect((await visitor.ask({ action: "login", proof: "code" })).do).toBe("go_on"); // a revoked key locks nobody out
+    expect((await visitor.ask({ action: "withdraw", proof: "code" })).do).toBe("hold");
+  });
+
+  const OF_THIS_REQUEST = [[403, "something_new"], [409, "question_used"], [413, "too_large"], [422, "bad_value"], [422, "unreadable"], [500, "internal"]] as const;
+  it.each(OF_THIS_REQUEST)("%i %s comes from what is in this request: hold, for a login and with a proof too", async (status, word) => {
+    sentinel.replies.decisions = refuse(status, word);
+    for (const action of ["change language", "login", "withdraw"]) {
+      expect((await visitor.ask({ action })).do).toBe("hold");
+      expect((await visitor.ask({ action, proof: "code" })).do).toBe("hold");
+    }
+  });
+
+  it("an error 500 that says nothing", async () => {
+    sentinel.replies.decisions = json(500, "oh");
+    expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
+  });
+
+  it("details that can't be written as text are not sent, and not an outage", async () => {
+    // Somebody puts 10,000 lists in each other into a field of the page, and the app passes it on
+    const deep = (s: any, req: any, res: any) => s.ask(req, res, { action: "change language", user: "u-1", role: "customer", details: { amount: JSON.parse("[".repeat(100_000) + "]".repeat(100_000)) } });
+    expect((await visitor.does(deep)).do).toBe("hold");
+    expect(sentinel.to("decisions")).toEqual([]);
   });
 
   const NONSENSE: Record<string, unknown> = {
@@ -100,6 +121,40 @@ describe("a refusal is never a go_on, also when the action's rule says so", () =
   it("an answer of a test key, when ours is a real one", async () => {
     sentinel.replies.decisions = decision("allow", { test: true });
     expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
+  });
+});
+
+describe("time that went by behind the visitor's own batches is no outage", () => {
+  beforeEach(async () => { await visitor.behave(); }); // the visit exists
+
+  async function behind(batches: number, each: number, question: object) {
+    sentinel.replies.behaviour = later(each, taken);
+    const sent = Array.from({ length: batches }, () => visitor.behave());
+    await new Promise((done) => setTimeout(done, 50));
+    const { answer, took } = await timed(question);
+    expect(took).toBeLessThan(1000);
+    await Promise.all(sent);
+    return answer.do;
+  }
+
+  it("the question never began", async () => { expect(await behind(5, 300, { action: "change language" })).toBe("hold"); });
+  it("it began too late for one whole try", async () => {
+    sentinel.replies.decisions = later(450, decision("allow"));
+    expect(await behind(3, 200, { action: "change language" })).toBe("hold");
+  });
+  it("behind the visitor's own questions too", async () => {
+    sentinel.replies.decisions = silence;
+    const first = visitor.ask({ action: "change language" });
+    await new Promise((done) => setTimeout(done, 20));
+    expect((await visitor.ask({ action: "change language" })).do).toBe("hold");
+    expect((await first).do).toBe("go_on");
+  });
+  it("a passed proof is enough, so a slow Sentinel locks nobody out", async () => {
+    expect(await behind(5, 300, { action: "login", user: "u-1", proof: "code" })).toBe("go_on");
+  });
+  it("a short wait changes nothing: Sentinel is away, and the rule counts", async () => {
+    sentinel.replies.decisions = silence;
+    expect(await behind(1, 150, { action: "change language" })).toBe("go_on");
   });
 });
 

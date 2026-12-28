@@ -14,6 +14,8 @@ export const decision = (what: string, more: object = {}): Reply => json(200, {
   reference: "evt_1", counts_until: new Date(Date.now() + (what === "block" ? 3600_000 : 300_000)).toISOString(), test: false, ...more,
 });
 export const silence: Reply = () => {};
+export const later = (wait: number, reply: Reply): Reply => (res, got) => { setTimeout(() => reply(res, got), wait); };
+export const taken: Reply = (res) => { res.writeHead(204).end(); };
 
 export class StandIn {
   got: Got[] = [];

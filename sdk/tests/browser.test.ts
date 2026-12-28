@@ -7,10 +7,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { BROWSERS, open } from "./browsers.js";
 import { PAGE } from "./fields.js";
 
+/** The form of the quickstart: it stays on the page, waits for flush, and only then sends the action. */
+const FORM = `<!doctype html><title>Form</title><form><input id="text"><button>go</button></form><script type="module">
+  import { start } from "/sentinel/browser.js";
+  const sentinel = window.sentinel = start();
+  document.querySelector("form").addEventListener("submit", async (event) => { event.preventDefault(); await sentinel.flush(); await fetch("/action", { method: "POST" }); window.done = true; });
+  window.ready = true;
+</script>`;
 const TYPED = "Az5 ?q"; // letter letter digit space punctuation letter
 
 const site = {
-  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0,
+  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0, order: [] as string[],
   server: null as unknown as Server, url: "",
 };
 
@@ -24,8 +31,11 @@ beforeAll(async () => {
       const status = site.status.shift() ?? 204;
       if (status === 204) site.batches.push(JSON.parse(text));
       if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
+      site.order.push(...(status === 204 ? JSON.parse(text).keys.filter((k: any) => k.down).map(() => "key") : [String(status)]));
       return void res.writeHead(status).end();
     }
+    if (req.url === "/action") { site.order.push("action"); return void res.writeHead(204).end(); }
+    if (req.url === "/form") return void res.writeHead(200, { "content-type": "text/html" }).end(FORM);
     res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/fields" ? PAGE : "<!doctype html><title>Next</title>next");
   });
   await new Promise<void>((done) => site.server.listen(0, "127.0.0.1", done));
@@ -38,7 +48,7 @@ describe.each(BROWSERS)("%s", (name) => {
   beforeAll(async () => { browser = await open(name); });
   afterAll(async () => { await browser.close(); });
   beforeEach(async () => {
-    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0 });
+    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0, order: [] });
     page = await browser.newPage();
     await page.goto(site.url + "/fields");
     await page.waitForFunction("window.ready", { timeout: 3000 });
@@ -226,6 +236,93 @@ describe.each(BROWSERS)("%s", (name) => {
       await Promise.all([page.waitForNavigation(), page.click(leave)]);
       await expect.poll(() => keys().filter((k) => k.kind === "letter" && k.down).length, { timeout: 5000 }).toBe(4);
     }
+  });
+
+  describe("a form that stays on the page", () => {
+    beforeEach(async () => {
+      await page.goto(site.url + "/form");
+      await page.waitForFunction("window.ready", { timeout: 3000 });
+      await focus("text");
+    });
+    const send = async () => { await page.keyboard.press("Enter"); await page.waitForFunction("window.done", { timeout: 3000 }); };
+
+    it.each([0, 100, 100, 100])("the action comes after every key, and after the answer to them (%i ms)", async (delay) => {
+      site.delay = delay;
+      await page.keyboard.type("sixkey");
+      await send();
+      expect(site.order).toEqual([...Array(7).fill("key"), "action"]); // the answer brings a new visitor's cookies: before it, they would be two
+    });
+
+    it("keys that were not taken are sent again", async () => {
+      site.status = [503];
+      await page.keyboard.type("abc");
+      await send();
+      await expect.poll(() => keys().filter((k) => k.down).length, { timeout: 5000 }).toBe(4);
+      await flush();
+      expect(new Set(keys().filter((k) => k.down).map((k) => k.press)).size).toBe(4);
+      expect(site.raw[1]).toBe(site.raw[0]);
+    });
+
+    it("what was sent when the page was hidden: flush waits for it, and it is sent again when it was not taken", async () => {
+      const hide = () => page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      site.delay = 150;
+      await page.keyboard.type("ab");
+      await hide();
+      await flush();
+      expect(site.order).toEqual(["key", "key"]);
+      site.status = [503];
+      await page.keyboard.type("cd");
+      await hide();
+      await expect.poll(() => keys().filter((k) => k.down).length, { timeout: 8000 }).toBe(4);
+    });
+  });
+
+  it("a mark around an open component counts inside of it", async () => {
+    await page.evaluate(() => document.getElementById("wrapped")!.shadowRoot!.querySelector("input")!.focus());
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("a password in an open component that is shown before its first key", async () => {
+    await page.evaluate(() => {
+      const field = document.getElementById("open")!.shadowRoot!.querySelector<HTMLInputElement>("[type=password]")!;
+      field.type = "text";
+      field.focus();
+    });
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("a closed component inside of a text that can be edited", async () => {
+    await page.evaluate("window.focusInner()");
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+    await focus("around");
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds().slice(2)).toEqual(["letter", "digit"]);
+  });
+
+  it("a field shown as dots is a secret, also after it is shown", async () => {
+    await focus("dots");
+    await page.keyboard.type("1");
+    await page.evaluate(() => { document.getElementById("dots")!.style.setProperty("-webkit-text-security", "none"); });
+    await page.keyboard.type("2");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("where somebody clicks in a marked area stays in the page", async () => {
+    await page.click("#pad");
+    await page.click("#button");
+    await flush();
+    expect(site.batches.flatMap((b) => b.pointer).filter((p) => p.kind === "click")).toHaveLength(1);
   });
 
   it("started twice it collects once; stopped, it collects nothing", async () => {

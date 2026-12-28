@@ -271,6 +271,23 @@ describe("the route that passes behaviour on", () => {
     expect(sentinel.to("behaviour")).toEqual([]);
   });
 
+  it("takes what the page sends at most, and nothing larger", async () => {
+    const many = (keys: number, points: number) => ({ keys: Array(keys).fill(BATCH.keys[0]), pointer: Array(points).fill(BATCH.pointer[0]) });
+    const status = async (keys: number, points: number) => (await visitor.behave(many(keys, points))).status;
+    expect([await status(500, 1000), await status(501, 0), await status(0, 1001)]).toEqual([204, 400, 400]);
+    expect((await visitor.behave({ keys: [{ press: "x".repeat(300_000) }], pointer: [] })).status).toBe(413);
+  });
+
+  it("one address can't use up the app's new sessions, and who is here already goes on", async () => {
+    await visitor.behave();
+    const status = await Promise.all(Array.from({ length: 60 }, async () => (await new Visitor(shop).behave()).status));
+    expect(status.filter((s) => s === 204).length).toBeLessThanOrEqual(20);
+    expect(status.filter((s) => s === 429).length).toBeGreaterThanOrEqual(40);
+    expect(sentinel.to("sessions").length).toBeLessThanOrEqual(20);
+    expect((await visitor.behave()).status).toBe(204);
+    expect((await new Visitor(shop).ask({})).do).toBe("go_on"); // a question is never refused for this
+  });
+
   it("another website can't send behaviour in the visitor's name", async () => {
     await visitor.behave();
     expect((await visitor.behave(BATCH, { "sec-fetch-site": "cross-site" })).status).toBe(403);
