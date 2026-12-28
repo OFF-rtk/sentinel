@@ -89,8 +89,8 @@ Entry format:
 - **PRIV-26**: fixed in issues 21 and 22, see below.
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
-- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with one
-  limit: PRIV-16 is only harder. The engine refuses PRIV-30's records since issue 20. What the real language model
+- **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
+  limits: PRIV-16 is only harder, and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
