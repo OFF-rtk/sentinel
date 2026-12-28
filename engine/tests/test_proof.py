@@ -214,6 +214,27 @@ def test_on_a_strict_device_one_code_is_enough_for_a_login(client, later):
     assert App(client, user).like_a_person().decision() == "CHALLENGE"
 
 
+def test_a_block_ends_the_proof_of_its_own_session(client, later, place):
+    """An app that keeps the session after the block: the code from before it answers nothing any more."""
+    user = new_id("user")
+    session = proven(client, user).send("mouse", moves())
+    before = {**session.question(), "eval_id": new_id("eval")}
+    assert session.ask(before).json()["decision"] == "ALLOW"
+    kept_place = state.orchestrator.context_processor.repo.get_last_place(user, "laptop")
+    place[0] = MILTON
+    session.send("mouse", line())
+    assert session.decision() == "BLOCK"
+    assert session.ask(before).json()["decision"] != "ALLOW"  # the answer from before the block is not given again
+    assert state.orchestrator.context_processor.repo.get_last_place(user, "laptop") == kept_place
+    place[0] = LONDON
+    state.repo.reset_mouse_state(session.id)  # what blocked is gone, only the block itself is left to judge
+    later(61 * MINUTE)
+    session.send("mouse", moves())
+    assert [session.decision() for _ in range(3)] == ["CHALLENGE"] * 3
+    assert prove(session).status_code == 204
+    assert session.decision() == "ALLOW"
+
+
 def test_a_session_with_a_proof_goes_on_when_someone_elses_is_blocked_under_the_same_device(client, later):
     user = new_id("user")
     home = proven(client, user).like_a_person()
