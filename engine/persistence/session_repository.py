@@ -173,6 +173,7 @@ class SessionRepository:
     """
     
     SESSION_TTL: int = 1800  # 30 minutes
+    NOTES_PER_SESSION: int = 20  # Reports that are not settled
     MAX_RETRIES: int = 5
     LOCK_WAIT: float = 1.0  # seconds a request waits for the one before it in the same session
     LOCK_LASTS: float = 10.0  # seconds until the lock of a request that died ends by itself
@@ -308,6 +309,7 @@ class SessionRepository:
                         pipe.setex(key, *value)
                     else:
                         pipe.delete(key)
+                pipe.expire(self._tries_key(session_id), self.SESSION_TTL)
                 # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
                 if not session.open:
                     pipe.sadd(self._list_key(session.user_id), session_id)
@@ -412,23 +414,59 @@ class SessionRepository:
         self._take_strictness(session)
         return self.save(session_id, session, also={self._keyboard_key(session_id): left})
     
-    # The first try of a report that ended in an error. So a proof that is sent again is as old as it is, and one from before a lift
-    # stays ended (D-086). `taken_back`: Postgres may have the report although its change was undone here, so sent again it has to
-    # bring the change. Without that a report that Postgres has changes nothing: it had its change, and this was a repeat
+    # Every report that can change a session (a login, a proof) is noted when it comes, before anything can fail, until it is settled:
+    # its change is made and Postgres has it. So one that is sent again is known, wherever its first try ended: a proof is as old as
+    # that try, and one from before a lift stays ended (D-099). The notes last exactly as long as the session, see save()
     
-    def first_try(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
-        """When it came and the session's lift at that time, or None."""
-        return self._read(name_of("TAKEN_BACK", session_id, report))
+    def _tries_key(self, session_id: str) -> str:
+        return name_of("FIRST_TRIES", session_id)
     
-    def note_first_try(self, session_id: str, report: str, first: Dict[str, Any], taken_back: bool) -> None:
-        """An older note stays, unless the change was taken back. Never raises: the reason for the error is what the app has to hear."""
+    def note_first_try(self, session_id: str, report: str, now: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Note this report, unless it is noted already: then this gives that note. None: this is its first try, as far as is known.
+        
+        now: when it came, and the session's lift. `taken_back` in a note: Postgres may have the report although its change was undone.
+        A session has room for 20. After that one more note, "", says since which lift some have none: such a report counts as that old for a lift.
+        """
+        key = self._tries_key(session_id)
+        with self.client.pipeline() as pipe:
+            pipe.hget(key, report)
+            pipe.hget(key, "")
+            pipe.hlen(key)
+            earlier, no_room, count = pipe.execute()
+            if earlier:
+                return json.loads(earlier)
+            note = json.dumps({**now, "taken_back": False})
+            full = no_room is not None or count >= self.NOTES_PER_SESSION
+            name = "" if full else report
+            pipe.hsetnx(key, name, note)
+            pipe.expire(key, self.SESSION_TTL)
+            pipe.hget(key, name)
+            new, _, stored = pipe.execute()
+        if full:
+            return {**now, "lift": json.loads(stored)["lift"], "taken_back": False}
+        return None if new else json.loads(stored)
+    
+    def taken_back(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
+        """The note of a report whose change was undone and that still has to bring it. Call it with the lock."""
+        stored = self.client.hget(self._tries_key(session_id), report)
+        note = json.loads(stored) if stored else {}  # type: ignore[arg-type]
+        return note if note.get("taken_back") else None
+    
+    def note_taken_back(self, session_id: str, report: str, first: Dict[str, Any]) -> None:
+        """Never raises: the reason for taking it back is what the app has to hear."""
         try:
-            self.client.set(name_of("TAKEN_BACK", session_id, report), json.dumps({**first, "taken_back": taken_back}), ex=self.SESSION_TTL, nx=not taken_back)
+            if self.client.hexists(self._tries_key(session_id), report):
+                self.client.hset(self._tries_key(session_id), report, json.dumps({**first, "taken_back": True}))
         except RedisError as e:
-            logger.error(f"The first try of a report could not be noted: {e}")
+            logger.error(f"A report was taken back without a note: {e}")
     
-    def forget_taken_back(self, session_id: str, report: str) -> None:
-        self.client.delete(name_of("TAKEN_BACK", session_id, report))
+    def forget_first_try(self, session_id: str, report: str) -> None:
+        """The report is settled. Never raises: a note that stays does no harm."""
+        try:
+            self.client.hdel(self._tries_key(session_id), report)
+        except RedisError as e:
+            logger.warning(f"The note of a settled report stays: {e}")
     
     def end_unused(self, session_id: str, user_id: str) -> None:
         """This session is one of the user's now, so another one may be too many."""
@@ -444,7 +482,7 @@ class SessionRepository:
     
     def _keys_of(self, session_id: str) -> List[str]:
         return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
-                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
+                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse"), self._tries_key(session_id)]
     
     def _take_strictness(self, session: SessionState) -> None:
         """A session on this device begins: until when it is asked for more proof, and because of whom."""
