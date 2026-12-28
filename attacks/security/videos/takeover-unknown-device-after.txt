@@ -1,0 +1,18 @@
+# takeover-unknown-device-after.mp4
+- **Holes**: PRIV-20 and PRIV-35, after the fixes (issues 21 and 23). The video before: `takeover-unknown-device.mp4`.
+- **Length**: 50 seconds, 1280 x 720, no sound.
+- **Commit**: `e5d0640`, on an isolated copy on one laptop.
+- **What the engine answered**: owner ALLOW; the stranger CHALLENGE, 15 times CHALLENGE for the pages, refused (HTTP 403), CHALLENGE. Read from the copy afterwards: only the owner's device is known, and the trust in both of the stranger's sessions is 0.
+- **Real on screen**: two real Firefox windows (new profile) on a separate virtual desktop. The page sends the mouse and key events it gets to the engine, in the format and 300 ms rhythm of the old app, and shows the answers and risk numbers the engine returns. The commit in the first caption is read from the tested copy.
+- **Built only for the video**: the shop page, the balance and the withdrawal (no money or payment exists), and the captions. A script moves the mouse and types, through the desktop's normal input. Both windows run on one computer; each has its own session and device ID.
+- **Built new for this video**: a small backend between the page and the engine, because the engine answers only an app with its key now. It starts the sessions, adds the key and passes everything else on unchanged. There is no login.
+- **The code is only a line of text**: under every single CHALLENGE the page writes "Proof needed: a code that only the owner gets". No code is sent and none can be typed in. What a real app does here is up to the app.
+- **Different from the video before**: the box "Leave out the device ID" is ticked before "New session", not after it, because a session now keeps the device it starts with. For the same reason, turning the device ID back on is refused. The last step, leaving it out again and asking once more, is new: it is the way that was still open after issue 21.
+- **Prepared before**: the owner's typing model was taught with the developer's own typing recording; the owner's device is known because the app's proof was reported for it once.
+- **"Leave out the device ID"** and **"New session"** are buttons for the video. An attacker would do the same by changing what their browser sends.
+- **"Open 15 pages"** sends 15 real questions to the engine; no pages open.
+- **Repeated without the browser**: on `e2ae2f3`, 0 of 10 accounts taken over, the owner allowed 10 of 10 (results/after-issue-25/test_takeover_10_accounts.txt). All 10 accounts were taught from the same recording, so this is not a success rate for real people.
+- **Takes**: three on this version's kit, two of this scene, all with the same answers. This one was chosen because the laptop was less busy when it began.
+- **Don't claim**: that the stranger's typing gave them away; the unknown device did. Nor that no takeover works: with a young typing model, a stranger at the owner's own device is still allowed (P-072), and whoever also gets the owner's code counts as the owner.
+- **Make it again**: in attacks/security, with a test copy of `e5d0640` running: python3 -B recording/record.py takeover <output.mp4> (README.md, "How the videos were made")
+- **The script's last check**: it saves the video only if every answer of the engine, in order, is the one the captions tell. On the attacked version `026b149` it saved none: there the same steps still gave the old, bad answers (results/after-issue-47/videos.txt).
