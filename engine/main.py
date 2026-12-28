@@ -68,7 +68,7 @@ class AppState:
     repo: SessionRepository
     audit_logger: AuditLogger
     keys: AppKeys
-    places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppKeyCheck
+    places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppPlaces
 
 
 state = AppState()
@@ -114,12 +114,33 @@ app = FastAPI(
 
 MAX_BODY_BYTES = 1024 * 1024  # the largest allowed batch is about half of this
 MAX_THROWN_AWAY = 16 * 1024 * 1024
+BODY_SECONDS = 10.0  # for the whole body, not for each part
 UNREADABLE = "There was an error parsing the body"  # what FastAPI says about a body that json can't read
+
+
+class AppPlaces:
+    """
+    Lets at most AT_ONCE requests of one app work at the same time, because each needs one of the engine's threads. The others wait.
+    
+    It runs after BodyLimit: a body that is still on its way uses no thread, so it must not take a place either.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] == "/health":  # no key, so no app
+            return await self.app(scope, receive, send)
+        async with state.places[current_app().app]:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(AppPlaces)
 
 
 class BodyLimit:
     """
-    Refuses a body that is too large with 413, before it is read as JSON.
+    Refuses a body that is too large with 413 and one that takes too long with 408, before it is read as JSON.
     
     It counts what really arrives, because a request need not say its length. The rest of a body that is too large is
     thrown away as it comes in, so that the sender gets an answer and not a broken connection; after 16 MB it is cut off.
@@ -133,20 +154,28 @@ class BodyLimit:
             return await self.app(scope, receive, send)
         
         parts: list[bytes] = []
-        size, more = 0, True
-        while more and size <= MAX_THROWN_AWAY:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            part, more = message.get("body", b""), message.get("more_body", False)
-            size += len(part)
-            if size <= MAX_BODY_BYTES:
-                parts.append(part)
-            else:
-                parts.clear()
+        size, more, late = 0, True, False
+        try:
+            async with asyncio.timeout(BODY_SECONDS):
+                while more and size <= MAX_THROWN_AWAY:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    part, more = message.get("body", b""), message.get("more_body", False)
+                    size += len(part)
+                    if size <= MAX_BODY_BYTES:
+                        parts.append(part)
+                    else:
+                        parts.clear()
+        except TimeoutError:
+            late = True
         
+        closes = {"Connection": "close"} if late else None  # what still comes is not the next request
         if size > MAX_BODY_BYTES:
-            refusal = JSONResponse({"detail": f"The body is too large (max {MAX_BODY_BYTES} bytes)"}, status.HTTP_413_CONTENT_TOO_LARGE)
+            refusal = JSONResponse({"detail": f"The body is too large (max {MAX_BODY_BYTES} bytes)"}, status.HTTP_413_CONTENT_TOO_LARGE, closes)
+            return await refusal(scope, receive, send)
+        if late:
+            refusal = JSONResponse({"detail": f"The body took too long (max {BODY_SECONDS:g} seconds)"}, status.HTTP_408_REQUEST_TIMEOUT, closes)
             return await refusal(scope, receive, send)
         
         whole: list[Message] = [{"type": "http.request", "body": b"".join(parts), "more_body": False}]
@@ -204,9 +233,8 @@ class AppKeyCheck:
         if caller is None:
             refusal = JSONResponse({"detail": "A valid app key is needed"}, status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
             return await refusal(scope, receive, send)
-        async with state.places[caller.app]:
-            with serving(caller):
-                await self.app(scope, receive, send)
+        with serving(caller):
+            await self.app(scope, receive, send)
 
     @staticmethod
     async def app_of(scope: Scope) -> Optional[App]:
@@ -270,6 +298,8 @@ def prove_session(session_id: Id, payload: ProofPayload):
     - It doesn't end a block (409)
     """
     try:
+        if not state.repo.app_may_prove():
+            raise too_many(current_app().sessions_per_second, "proofs")
         session = check_owner(session_id, payload.user_id)
         with state.repo.locked(session_id):
             block = state.audit_logger.find_block(session_id, payload.user_id, session.device_id)
@@ -324,19 +354,21 @@ def too_many(limit: int, what: str) -> HTTPException:
 
 def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
     """Before anything of a batch is stored: the app's limit, whose session it is, then the limits of the session and its user."""
+    kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
     try:
-        app_may_send = state.repo.app_may_send_behaviour()
+        if not state.repo.app_may_send_behaviour():
+            session = state.repo.get_started_session(payload.session_id)  # Redis only: without a session, check_owner also asks Postgres
+            if session and session.user_id == payload.user_id:
+                state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
+            raise too_many(current_app().behaviour_per_second, "batches")
         check_owner(payload.session_id, payload.user_id)
-        within_limit = app_may_send and state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
+        within_limit = state.repo.check_stream_rate_limit(payload.session_id, payload.user_id)
         if not within_limit:
-            kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
             state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
     except (RedisError, RecordError) as e:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY
     
-    if not app_may_send:
-        raise too_many(current_app().behaviour_per_second, "batches")
     if not within_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

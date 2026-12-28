@@ -472,6 +472,10 @@ class SessionRepository:
     def app_may_start_a_session(self) -> bool:
         return self._count("APP_SESSION_RATE") <= current_app().sessions_per_second
     
+    def app_may_prove(self) -> bool:
+        """As many proofs as new sessions: a login has at most one of each."""
+        return self._count("APP_PROOF_RATE") <= current_app().sessions_per_second
+    
     def _count(self, kind: str, *of: str) -> int:
         """How many times this was counted in this second."""
         key = name_of(kind, *of, str(int(time.time())))
