@@ -119,9 +119,9 @@ Ignoring the block is not enough: what led to it is still in the session, and th
 - **What comes after the lift counts**: a new robot's line blocks again at once.
 - **Limits**: a session that wasn't used for 30 minutes has ended, so after a later lift the user starts a new one; its device is no longer strict because of the lifted block. If Redis failed at the moment of the block, what comes between
   the lift and the next question is forgotten too, once.
-- **An old proof that the app sends again after a lift stays ended**, also when its first report failed. That needs a note in Redis of the first try, for 30 minutes. There is none when Redis was away for the whole first report, when it was refused for the app's limit
-  (429; a note for each would let one app fill Redis), or when it was refused before the engine knew the app, such as when Postgres is away for over a minute. Such a repeat counts as a new proof. The other way round: when Postgres was away
-  at the first report after a lift, the engine couldn't see the lift, so that code is taken for an old one and the user is asked for another.
+- **An old proof that the app sends again after a lift stays ended**, wherever its first try failed: it is noted when it comes, before anything can fail, for as long as the session lasts. [The table of every case](../../.claude/decisions.md#d-099-to-d-101-a-person-judges-a-case-and-lifts-a-block-as-built).
+  It counts as a new one only when the engine never knew of its first try: Redis was away or full, the report didn't reach this code, or it came through the older address, where a proof has no number.
+- **A new code can be taken for an old one**, when its first report after the lift fails before the engine saw the lift (Postgres away, the session busy, the app's limit). Then the user is asked for another, which counts.
 
 ## Logic & Gating
 
