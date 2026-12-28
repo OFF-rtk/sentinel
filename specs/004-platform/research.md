@@ -3,8 +3,8 @@
 **Spec**: `spec.md` | **Traced at commit**: `22d3574`, and again where `25-part-down` and issue 42 changed the engine after it (issues 18 to 25 of M1, and 26, 27 and 37 of M1b, together for the first time) | **Date**: 2026-12-28
 **Citation check**: passed on 2026-12-28 (86 citations), and each cited line of today's code was read again
 
-> The first trace (2026-12-27, `1fb6a5a`) was made before M1's issues 21, 22, 23 and 25 existed. This one replaces it. All of it was read, not run. Issue 42 and a small issue for the
-> auditor still change some of this code, so each M2a issue traces again before it starts.
+> The first trace (2026-12-27, `1fb6a5a`) was made before M1's issues 21, 22, 23 and 25 existed. This one replaces it. All of it was read, not run. Issue 42
+> is in it since `d8caf89`. A small issue for the auditor (45) still changes some of this code, so each M2a issue traces again before it starts.
 
 ## Scope traced
 - How apps are told apart, what is stored under which name, how behaviour travels, what a record holds, how models are loaded, what is deleted, what a block leaves behind,

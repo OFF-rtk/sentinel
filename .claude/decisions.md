@@ -848,8 +848,8 @@ developer), **Open** (not decided).
 
 ## D-073: A jump with clicks without movement asks for proof, and a level or upright line is no robot's
 - **Proposed**: agent, 2026-12-28, issue 42, which the coordinator added to M1 that night. **Status**: Proposed; the developer has to confirm the issue itself, and accepts
-  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 are
-  not in this branch.
+  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 were
+  taken in the auditor's branches.
 - **Clicks without movement and a jump of the cursor together ask for proof.** So no sum and no pair of signs blocks any more: only strikes, a robot's stroke and the context rule.
   *Rejected*: more clicks or more jumps before it blocks (a touch user makes any number of them); keeping it for unknown devices (the owner's new phone is one).
   *The price*: a bot that does both gets CHALLENGE for ever, no BLOCK, and its device isn't strict for 24 hours. It gets no ALLOW without a proof.
