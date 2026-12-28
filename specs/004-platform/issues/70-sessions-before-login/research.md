@@ -31,7 +31,7 @@
 | With 3 batches: 400 keys and 1,000 moves each | 52 KB |
 | A kept answer | 0.5 KB |
 
-The flood itself: `results/issue-70/` in `attacks/security/`.
+The flood itself: `results/after-issue-70/` in `attacks/security/`.
 
 ## Completeness claims
 - Only one function starts a session without a user: `grep -rn "start_open_session" engine --include=*.py` returned its definition and its call in `engine/main.py:344`

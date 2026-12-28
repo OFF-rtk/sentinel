@@ -1,0 +1,22 @@
+       0 s:   2.1 of 96 MB,  0.0 by this app's sessions before a login
+      10 s:   3.6 of 96 MB,  1.4 by this app's sessions before a login
+      20 s:   4.8 of 96 MB,  2.6 by this app's sessions before a login
+      30 s:   6.3 of 96 MB,  4.1 by this app's sessions before a login
+      40 s:   7.5 of 96 MB,  5.3 by this app's sessions before a login
+      50 s:   8.8 of 96 MB,  6.5 by this app's sessions before a login
+      60 s:  10.0 of 96 MB,  7.7 by this app's sessions before a login
+      70 s:  11.1 of 96 MB,  8.8 by this app's sessions before a login
+      80 s:  12.1 of 96 MB,  9.8 by this app's sessions before a login
+      90 s:  13.1 of 96 MB, 10.8 by this app's sessions before a login
+     100 s:  14.1 of 96 MB, 11.6 by this app's sessions before a login
+     110 s:  14.8 of 96 MB, 12.5 by this app's sessions before a login
+     120 s:  15.7 of 96 MB, 13.4 by this app's sessions before a login
+     130 s:  16.7 of 96 MB, 14.3 by this app's sessions before a login
+     140 s:  17.8 of 96 MB, 15.5 by this app's sessions before a login
+     150 s:  18.3 of 96 MB, 16.0 by this app's sessions before a login
+     160 s:  18.3 of 96 MB, 16.0 by this app's sessions before a login
+     170 s:  18.3 of 96 MB, 16.0 by this app's sessions before a login
+     180 s:  18.3 of 96 MB, 16.0 by this app's sessions before a login
+     190 s:  18.4 of 96 MB, 16.0 by this app's sessions before a login
+     200 s:  18.6 of 96 MB, 16.0 by this app's sessions before a login
+    result: {"kind": "typing", "attacker tried": 4200, "attacker started": 4049, "full after seconds": null, "most memory MB": 18.6, "most before a login MB": 16.0, "honest": {"logged in": 198}, "honest, first try": 187, "honest, details": {}, "a user of this app": {"(204, 'allow')": 36}, "a user of another app": {"(204, 'allow')": 70}}

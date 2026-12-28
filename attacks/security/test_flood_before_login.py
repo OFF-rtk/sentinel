@@ -1,6 +1,6 @@
 """PRIV-22, what was left of it (issue 70): a stranger fills Redis with sessions that never log in. Needs the code of issue 52; before issue 70 it fails.
 
-One minute each, with 16 MB for the copy's Redis, so that it is full in seconds. The real 96 MB take about 3 minutes: flood_before_login.py, results/issue-70/.
+About a minute each, with 16 MB for the copy's Redis, so that a flood is felt soon. The real 96 MB take about 3 minutes: flood_before_login.py, results/after-issue-70/.
 """
 import unittest
 from flood_before_login import run
