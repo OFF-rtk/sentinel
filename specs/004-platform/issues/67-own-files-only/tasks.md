@@ -15,5 +15,5 @@
 
 ## Phase 3: Checks
 - [x] T007 The browser test on every pull request, in `.github/workflows/checks.yml`
-- [ ] T008 Every suite on an own stack, the attack tests of the dashboard, both browsers
+- [x] T008 Every suite on an own stack, the attack tests of the dashboard, both browsers
 - [x] T009 Docs and records
