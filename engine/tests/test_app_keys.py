@@ -5,12 +5,15 @@ Everything goes through the real API, Redis and Postgres. The typing is made up.
 """
 
 import copy
+import hashlib
 import json
 import logging
 import os
+import secrets
 import subprocess
 import sys
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisIsAway
@@ -127,14 +130,49 @@ def test_the_key_is_in_no_log_answer_or_storage(client, database, caplog, capfd)
 
 
 @pytest.mark.parametrize("key", [None, "", "tiny-key"], ids=["no key", "an empty key", "a short key"])
-def test_the_engine_does_not_start_without_a_good_key(tmp_path, key):
+def test_the_stack_does_not_start_without_a_good_key(database, key):
+    """Since issue 44 the step before the engine reads it: compose starts the engine only when db/migrate.py ended well."""
     env = {k: v for k, v in os.environ.items() if k != "SENTINEL_APP_KEY"} | ({} if key is None else {"SENTINEL_APP_KEY": key})
-    code = "import main\nfrom fastapi.testclient import TestClient\nwith TestClient(main.app): print('started')"
-    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env={**env, "PYTHONPATH": str(REPO / "engine")},
+    count = lambda: len(stored(database)["engine.app_keys"])
+    before = count()
+    done = subprocess.run([sys.executable, REPO / "db" / "migrate.py"], env={**env, "ADMIN_DATABASE_URL": database["owner"]},
                           capture_output=True, text=True, timeout=60)
-    assert done.returncode != 0 and "started" not in done.stdout
+    assert done.returncode != 0
     assert "SENTINEL_APP_KEY" in done.stderr
-    assert not key or key not in done.stderr
+    assert not key or key not in done.stdout + done.stderr
+    assert count() == before
+
+
+def keys_of(owner):
+    return owner.execute("SELECT key_hash, revoked_at IS NULL FROM engine.app_keys WHERE from_settings ORDER BY id").fetchall()
+
+
+def test_another_key_in_the_settings_takes_the_place_of_the_one_before(database):
+    """As in M1. One that the admin revoked doesn't come back with the next start, and the admin is told."""
+    old, new = (secrets.token_hex(24) for _ in range(2))
+    digest = lambda key: hashlib.sha256(key.encode()).digest()
+
+    def start_with(key):
+        done = subprocess.run([sys.executable, REPO / "db" / "migrate.py"], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "ADMIN_DATABASE_URL": database["owner"], "SENTINEL_APP_KEY": key})
+        assert done.returncode == 0 and key not in done.stdout + done.stderr, done.stderr
+        return done.stdout + done.stderr
+
+    with psycopg.connect(database["owner"], autocommit=True) as owner:
+        before = keys_of(owner)
+        try:
+            for _ in range(2):  # a second start changes nothing
+                start_with(old)
+                assert keys_of(owner)[-1] == (digest(old), True)
+            assert "revoked" not in start_with(new)
+            assert keys_of(owner)[-2:] == [(digest(old), False), (digest(new), True)]
+            owner.execute("SELECT engine.revoke_key(id) FROM engine.app_keys WHERE key_hash = %s", (digest(new),))
+            assert "revoked" in start_with(new)
+            assert keys_of(owner)[-1] == (digest(new), False)
+        finally:  # the key of the other tests works again
+            owner.execute("DELETE FROM engine.app_keys WHERE key_hash = ANY(%s)", ([digest(old), digest(new)],))
+            owner.execute("UPDATE engine.app_keys SET revoked_at = NULL WHERE key_hash = %s", (digest(APP_KEY),))
+            assert keys_of(owner) == before
 
 
 def test_a_browser_gets_no_permission_to_call(client):
@@ -197,7 +235,7 @@ def test_nobody_else_can_find_a_held_key_by_trying_key_ups(client):
         return client.post("/stream/keyboard", json=body, headers=headers).status_code
 
     def kept():
-        return state.repo.client.get(f"KEYBOARD_STATE:{session}")
+        return state.repo.client.get(f"first:KEYBOARD_STATE:{session}")
 
     assert send("DOWN") == 204
     held = kept()

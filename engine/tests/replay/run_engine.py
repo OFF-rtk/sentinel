@@ -9,6 +9,8 @@ The current folder is where the engine looks for `assets/GeoLite2-City.mmdb`.
 
 import argparse
 import contextlib
+import contextvars
+import hashlib
 import json
 import logging
 import os
@@ -54,11 +56,19 @@ def use_fake_database(storage, tables):
         from persistence import database
     except ImportError:
         return
+    from persistence import apps
+    apps._serving = contextvars.ContextVar("app", default=apps.App("first"))  # for what is prepared outside of a request
     sys.modules.pop("supabase", None)
     if storage != "postgres":
         from fakes import FakeDatabase
         fake = FakeDatabase(tables, down=storage == "down")
         database.Database.execute = lambda self, sql, params: fake.execute(sql, params)
+        # Also with the database "down": it knew the key less than a minute ago. Without that every answer would be a 503
+        database.Database.execute_for_no_app = lambda self, sql: [{"key_hash": hashlib.sha256(APP_KEY.encode()).digest(), **vars(apps.App("first"))}]
+    else:
+        with psycopg.connect(os.environ["OWNER_DATABASE_URL"]) as conn:
+            conn.execute("DELETE FROM engine.app_keys WHERE key_hash = %s", (hashlib.sha256(APP_KEY.encode()).digest(),))
+            conn.execute("SELECT engine.add_key('first', %s)", (hashlib.sha256(APP_KEY.encode()).digest(),))
 
 
 def read_postgres(tables):
