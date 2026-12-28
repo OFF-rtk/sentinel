@@ -44,6 +44,9 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-33 | A strange amount breaks a case | closed | `test_priv15_16_33_34_dashboard` | Both open |
 | PRIV-34 | "Don't remember me" gives a longer login | closed | `test_priv15_16_33_34_dashboard` | 12 hours |
 
+**The auditor's fixes together with the engine's** (issue 43, `c876cb3`): the study above ran before the newest auditor (issue 37) was joined with the engine. The four files about the auditor and the dashboard ran again on both together: 17 of 18 tests pass, the same one fails (PRIV-16). Outputs: `results/after-issue-43/`.
+In the A-2 test the five harmless records now get a review too, 6 model calls in all, because the test's user is a `seller` and only a `customer`'s quiet records are cleared (D-072).
+
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
 **Still open besides these**: a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),

@@ -16,8 +16,8 @@
 - [X] T008 Records: P-092, the missing rows in the index of decisions
 
 ## Phase 3: Checks
-- [ ] T009 All tests of the engine, the auditor, the dashboard and the method on the merged code
-- [ ] T010 The diff searched for secrets, emails and home folders
+- [X] T009 All tests of the engine, the auditor, the dashboard and the method on the merged code
+- [X] T010 The diff searched for secrets, emails and home folders
 
 ## Coverage
 | Acceptance criterion | Checked by |
