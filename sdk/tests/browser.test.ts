@@ -17,7 +17,7 @@ const FORM = `<!doctype html><title>Form</title><form><input id="text"><button>g
 const TYPED = "Az5 ?q"; // letter letter digit space punctuation letter
 
 const site = {
-  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0, order: [] as string[],
+  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0, order: [] as string[], test: 0,
   server: null as unknown as Server, url: "",
 };
 
@@ -28,36 +28,43 @@ beforeAll(async () => {
       let text = "";
       for await (const part of req) text += part;
       site.raw.push(text); site.headers.push(req.headers);
+      if (!req.headers.referer?.endsWith(`?${site.test}`)) { site.raw.pop(); site.headers.pop(); return void res.writeHead(204).end(); } // the last keys of an earlier test's page
       const status = site.status.shift() ?? 204;
       if (status === 204) site.batches.push(JSON.parse(text));
       if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
       site.order.push(...(status === 204 ? JSON.parse(text).keys.filter((k: any) => k.down).map(() => "key") : [String(status)]));
       return void res.writeHead(status).end();
     }
+    if (req.url!.startsWith("/flushed")) { site.order.push(req.url!.split("=")[1]!); return void res.writeHead(204).end(); }
+    if (req.url!.startsWith("/hangs")) return; // the form's next page never comes
+    if (req.url!.startsWith("/nothing")) return void res.writeHead(204).end(); // the browser stays where it is
     if (req.url === "/action") { site.order.push("action"); return void res.writeHead(204).end(); }
-    if (req.url === "/form") return void res.writeHead(200, { "content-type": "text/html" }).end(FORM);
-    res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/fields" ? PAGE : "<!doctype html><title>Next</title>next");
+    if (req.url!.startsWith("/form")) return void res.writeHead(200, { "content-type": "text/html" }).end(FORM);
+    res.writeHead(200, { "content-type": "text/html" }).end(req.url!.startsWith("/fields") ? PAGE : "<!doctype html><title>Next</title>next");
   });
   await new Promise<void>((done) => site.server.listen(0, "127.0.0.1", done));
   site.url = `http://127.0.0.1:${(site.server.address() as AddressInfo).port}`;
 });
 afterAll(() => { site.server.closeAllConnections(); site.server.close(); });
 
+/** For a page that may be leaving: the remote control then gives an error, or no answer at all. What the page did is checked at the server. */
+const soon = (step: Promise<unknown>) => Promise.race([step.catch(() => {}), new Promise((done) => setTimeout(done, 2000))]);
+
 describe.each(BROWSERS)("%s", (name) => {
   let browser: Browser, page: Page;
   beforeAll(async () => { browser = await open(name); });
   afterAll(async () => { await browser.close(); });
   beforeEach(async () => {
-    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0, order: [] });
+    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0, order: [], test: site.test + 1 });
     page = await browser.newPage();
-    await page.goto(site.url + "/fields");
+    await visit("/fields");
+  });
+  afterEach(async () => { await soon(page.close()); });
+
+  async function visit(path: string): Promise<void> {
+    await page.goto(`${site.url}${path}?${site.test}`);
     await page.waitForFunction("window.ready", { timeout: 3000 });
-  });
-  afterEach(async () => {
-    Object.assign(site, { status: [], delay: 0 });
-    await page.evaluate("window.sentinel?.flush()").catch(() => {}); // else its last keys arrive in the next test
-    await page.close();
-  });
+  }
 
   const flush = () => page.evaluate("window.sentinel.flush()");
   const keys = () => site.batches.flatMap((b) => b.keys);
@@ -78,7 +85,7 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.keyboard.type(TYPED);
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Enter");
-    await flush().catch(() => {}); // Enter sends the form
+    await soon(flush()); // Enter sends the form
     await expect.poll(() => keys().filter((k) => k.down).length).toBeGreaterThanOrEqual(7);
     expect(new Set(kinds())).toEqual(new Set([undefined]));
     onlyTimesAndKinds();
@@ -233,8 +240,7 @@ describe.each(BROWSERS)("%s", (name) => {
   it("the last keys arrive when the page is left by a link or a form", async () => {
     for (const leave of ["#far", "#send"]) {
       site.batches = [];
-      await page.goto(site.url + "/fields");
-      await page.waitForFunction("window.ready", { timeout: 3000 });
+      await visit("/fields");
       await focus("text");
       await page.keyboard.type("last");
       await Promise.all([page.waitForNavigation(), page.click(leave)]);
@@ -244,8 +250,7 @@ describe.each(BROWSERS)("%s", (name) => {
 
   describe("a form that stays on the page", () => {
     beforeEach(async () => {
-      await page.goto(site.url + "/form");
-      await page.waitForFunction("window.ready", { timeout: 3000 });
+      await visit("/form");
       await focus("text");
     });
     const send = async () => { await page.keyboard.press("Enter"); await page.waitForFunction("window.done", { timeout: 3000 }); };
@@ -327,6 +332,20 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.click("#button");
     await flush();
     expect(site.batches.flatMap((b) => b.pointer).filter((p) => p.kind === "click")).toHaveLength(1);
+  });
+
+  it.each(["/hangs", "/nothing"])("flush ends while the page is leaving, also when it never gets away: %s", async (to) => {
+    await focus("text");
+    await page.keyboard.type("ab");
+    site.delay = 5000;
+    await page.evaluate((address) => {
+      const form = document.getElementById("form") as HTMLFormElement;
+      form.action = address;
+      form.addEventListener("submit", () => { const from = performance.now(); (window as any).sentinel.flush().then(() => fetch(`/flushed?ms=${Math.round(performance.now() - from)}`)); });
+    }, to);
+    await page.keyboard.press("Enter");
+    // The page tells the server, because the remote control may not answer for a page that is leaving
+    await expect.poll(() => Number(site.order.find((o) => /^\d+$/.test(o))), { timeout: 3000 }).toBeLessThan(1000);
   });
 
   it("started twice it collects once; stopped, it collects nothing", async () => {

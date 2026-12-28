@@ -1,5 +1,5 @@
 /** What a real browser can't be made to do on a 60 Hz screen: faster mice, uneven frames, and events that a script made. */
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let send: (event: object) => void, sent: any[], collector: { flush(): Promise<void>; stop(): void };
 beforeEach(async () => {
@@ -44,4 +44,37 @@ it("flush sends what is there, also when it is more than one batch, and then sto
   await collector.flush();
   await new Promise((done) => setTimeout(done, 100));
   expect(sent.map((b) => b.pointer.length)).toEqual([1000, 501]);
+});
+
+describe("flush always ends, and never fails", () => {
+  const WAYS: Record<string, () => unknown> = {
+    "a request that never answers": () => new Promise(() => {}),
+    "a send that fails": async () => { throw new TypeError("network"); },
+    "a send that fails at once": () => { throw new TypeError("blocked"); },
+    "a refusal": async () => ({ status: 503 }),
+  };
+  it.each(Object.keys(WAYS))("%s", async (way) => {
+    vi.stubGlobal("fetch", WAYS[way]);
+    for (let i = 0; i < 3; i++) { // the second and third find a batch that is still under way
+      send({ type: "mousemove", timeStamp: 1000 + i * 100 });
+      const from = performance.now();
+      await collector.flush();
+      expect(performance.now() - from).toBeLessThan(700);
+    }
+  });
+
+  it("a request that never answers doesn't hold up the batches after it for ever", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { const end = new AbortController(); setTimeout(() => end.abort(), ms); return end.signal; }); // the real one doesn't follow the made-up clock
+    try {
+      const given: AbortSignal[] = [];
+      vi.stubGlobal("fetch", (_: string, init: { signal: AbortSignal; body: string }) => {
+        if (given.push(init.signal) > 1) { sent.push(JSON.parse(init.body)); return Promise.resolve({ status: 204 }); }
+        return new Promise((_, fail) => init.signal?.addEventListener("abort", () => fail(new Error("too slow"))));
+      });
+      send({ type: "mousemove", timeStamp: 1000 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(sent).toHaveLength(1);
+    } finally { vi.restoreAllMocks(); vi.useRealTimers(); }
+  });
 });

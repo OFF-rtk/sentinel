@@ -16,6 +16,7 @@ export interface Collector {
 const ADDRESS = "/sentinel/behaviour";
 const EVERY = 1_000;
 const FLUSH_WAITS = 500;
+const ONE_TRY = 10_000; // your server needs a second at most. Without an end, one lost request would hold up all batches after it
 const BETWEEN_MOVES = 1_000 / 60;
 const UNEVEN = 2; // frames come a little early or late. Without this every second one would be dropped
 const MOST_KEYS = 500; // in one batch. Sentinel takes 1,000
@@ -147,7 +148,7 @@ function collect(): Collector {
 
   async function post(body: string): Promise<number> {
     try {
-      const reply = await fetch(ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE_BYTES, credentials: "same-origin" });
+      const reply = await fetch(ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE_BYTES, credentials: "same-origin", signal: AbortSignal.timeout(ONE_TRY) });
       return reply.status;
     } catch { return 0; }
   }

@@ -344,6 +344,9 @@ Entry format:
 - **Cause**: at a `submit` event the page code sent everything at once and forgot it, in case the page goes away. `flush()` then found nothing to wait for. When that batch wasn't taken, it was lost.
 - **Fix**: a batch is kept until it was taken, however it was sent, and `flush()` waits for all of them. A form that the page handles itself isn't a page that goes away.
 - **Lesson**: no test had the form that the quickstart shows. An example needs a test of its order, not only of its result.
+- **Found beside it**, the same day: on GitHub a test of a leaving page timed out once after 30 s, in Firefox, on the branch of issue 57. `flush()` itself always ended within its half second, also in a page that is leaving (tested in both browsers). But a request that never got an answer
+  held up every batch after it, until the browser gave up. It ends after 10 seconds now and is sent again (`sdk/tests/limits.test.ts`, failed first). *The time-out itself, likely but not proven*: a browser's remote control may give no answer for a leaving page. We saw that in Chromium; Firefox didn't hang in 197 tries.
+  The tests now wait 2 seconds at most for such a page and look at what reached the server.
 
 ## P-118: A visitor could turn Sentinel's refusal into a yes
 - **Status**: Fixed in issue 56, before the merge (verified by `sdk/tests/rules.test.ts`, by `sdk/tests/engine/engine.test.ts` with the real engine, and by `test_a_broken_body_is_the_senders_mistake_not_ours`; they failed first, except those with the real engine, which came after the fix).
