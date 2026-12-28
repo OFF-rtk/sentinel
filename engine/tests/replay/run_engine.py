@@ -59,6 +59,7 @@ def use_fake_database(storage, tables):
         from fakes import FakeDatabase
         fake = FakeDatabase(tables, down=storage == "down")
         database.Database.execute = lambda self, sql, params: fake.execute(sql, params)
+        return fake
 
 
 def read_postgres(tables):

@@ -1,6 +1,9 @@
 """The records that this engine writes when ordinary customers use an app. The auditor's tests count what a review of them costs.
 
     PYTHONHASHSEED=0 .venv/bin/python tests/replay/ordinary_use.py > ../eval/auditor/engine-records.json     # from engine/
+    PYTHONHASHSEED=0 .venv/bin/python tests/replay/ordinary_use.py blocks > ../eval/auditor/engine-blocks.json
+
+With "blocks": one robot's session instead, blocked twice, and what the engine keeps in engine.blocks next to each record.
 
 Storage is in memory and the clock is fixed. The typing is one person's recording, the mouse and the taps are made up: examples, no rates.
 """
@@ -68,7 +71,7 @@ class Customer:
         run_engine.Clock.now += 12 * HOUR
 
 
-def run(client):
+def run(client, _):
     regular = Customer(client, "regular")
     regular.visit("a first login with a code")
     regular.visit("a second visit")
@@ -94,9 +97,35 @@ def run(client):
     owner.visit("a strict device")
 
 
-def write():
+def robot(client, held):
+    """A straight line, a try during that block, and after its end so many missing batches that the reason is another one: strikes."""
+    Customer.now, visit = Customer, visits.Visit(client, "robot")
+
+    def ask(step):
+        blocks, before = len(held), len(visits.tables["audit_logs"])
+        assert visit.ask()["decision"] == "BLOCK", step
+        [row] = visits.tables["audit_logs"][before:]
+        kept = {key: value for key, value in row["payload"].items() if key not in ("event_id", "correlation_id")}
+        kept["actor"]["session_id"] = "robot-1"
+        block = {"reason": held[-1]["reason"], **{key: held[-1][key].isoformat() for key in ("created_at", "ends_at")}} if len(held) > blocks else None
+        records.append({"step": step, "record": kept, "block": block})
+
+    visit.send("mouse", sessions._line(60, 10, 10))
+    ask("a robot's line")
+    run_engine.Clock.now += 60
+    ask("a try during the block")
+    for _ in range(4):  # a session without any event for long ends
+        run_engine.Clock.now += HOUR / 4
+        visit.send("mouse", visits.curve(random.Random(2), 12)[:-1])
+    for _ in range(16):
+        visit.batches["mouse"] += 20
+        visit.send("mouse", visits.curve(random.Random(2), 12)[:-1])
+    ask("after the first block has ended, with many batches missing")
+
+
+def write(what):
     run_engine.install_fakes("fake", visits.tables)
-    run_engine.use_fake_database("fake", visits.tables)
+    database = run_engine.use_fake_database("fake", visits.tables)
     import main as engine
     from fastapi.testclient import TestClient
     from persistence import audit_logger
@@ -112,9 +141,9 @@ def write():
         engine.state.orchestrator.context_processor._resolve_ip = lambda ip: {
             "country": Customer.now.place[0], "city": "unknown", "coords": Customer.now.place[1:]}
         engine.state.audit_logger._resolve_ip = lambda ip: dict(zip(("country", "lat", "lng"), Customer.now.place), city="unknown")
-        run(client)
+        what(client, database._blocks)
     return records
 
 
 if __name__ == "__main__":
-    print(json.dumps(write(), indent=1))
+    print(json.dumps(write(robot if sys.argv[1:] == ["blocks"] else run), indent=1))
