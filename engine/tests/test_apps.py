@@ -197,6 +197,8 @@ def test_everything_that_is_kept_names_its_app(two, owner):
         assert session.ask(session.question(eval_id=new_id("eval"))).json()["decision"] == "ALLOW"
         assert App(caller, ANNA).send("mouse", line()).decision() == "BLOCK"
         App(caller, ANNA).send("keyboard", typing(3), skip=11)
+        owner.execute("SELECT engine.add_settings(%s, %s::jsonb)", (caller.name, '{"actions": {"pay": {"strictness": "strict", "without_answer": "hold", "proofs": ["code"]}}}'))
+        assert caller.post("/v1/outcomes", json={"report": "1", "outcome": "login_failed", "session": session.id, "user": ANNA}).status_code == 204
     names = {name.partition(":")[::2] for name in state.repo.client.scan_iter("*") if "_RATE:" not in name}
     assert {name for name, _ in names} == {shop.name, bank.name}
     kinds = {name: {rest.split(":")[0] for app_name, rest in names if app_name == name} for name in (shop.name, bank.name)}
