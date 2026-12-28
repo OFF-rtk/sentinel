@@ -50,7 +50,7 @@ Ask also when the password was wrong. Else the time your answer takes tells whic
 ### What it does by itself
 - **It answers within a second** (SC-003): half a second for one request, 0.9 seconds for all of it. A question without an answer is asked once more with the same number, so it counts once.
 - **No answer is never an allow**, unless that action's `without_answer` is `go_on` and it is an outage: see [below](#without-an-answer).
-- **After a block** it stays in the blocked session and goes on asking, so it notices when a person lifts the block. Only `forget` starts anew, or Sentinel saying that the session is over.
+- **After a block** it stays in the blocked session and goes on asking, so it notices when a person lifts the block: the user goes on in the same login. A code from before the lift doesn't count any more, also when its report comes again; the user is asked for a new one. Only `forget` starts anew, or Sentinel saying that the session is over.
 - **One session per visit**, with its numbers and its user. A new user, a new login or an ended session gets a new one. Without an answer it tells Sentinel later what your app did, as long as your app isn't restarted.
 - **Two cookies that scripts can't read**: a random number for the browser, which Sentinel knows as the device, and one for the visit. Sentinel's session stays on your server.
 

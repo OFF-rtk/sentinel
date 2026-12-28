@@ -1,0 +1,8 @@
+test_gap_adds_a_strike (__main__.SkippedBatches.test_gap_adds_a_strike) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.364s
+
+OK
+    after batch 1: {"strikes": 0.0, "keystrokes counted": 20, "score": 0.0}
+    after batch 15 (HTTP 204): {"strikes": 0.5, "keystrokes counted": 3, "score": 0.0}

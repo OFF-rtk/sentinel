@@ -93,7 +93,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 |---|---|
 | `allow` | Go on |
 | `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question` |
-| `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on |
+| `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on. A person can lift a block earlier, so a later question may get another answer |
 | **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md). But hold a `go_on` when the error isn't 502, 503 or 504: a visitor can cause others with a strange value ([the whole table](../../sdk/README.md#without-an-answer)) |
 
 - **An answer is for one action with its details, once.** Do the action in the same step in which you mark the answer as used, and only before `counts_until`: 5 minutes for `allow` and
@@ -106,7 +106,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 - **`user`: `null`** is for a login with a name that you don't know. It is judged like a new device, and the name itself is not sent. So your answer needs as long as for a real account.
 - **`last_batch`** is the number of the last behaviour you passed on. When Sentinel has less than that, or something in between never came, `missing` has `behaviour_incomplete`.
   **It is told once**: after an `allow` that counts for every action, the next answer doesn't have it any more. An app that holds a payout because of it has to remember it for the session.
-- **After the login, go on sending behaviour.** What came before it counts for the login only: when nothing came since, `missing` has `no_behaviour` and the answer is a challenge, unless a proof of the last login covers it.
+- **After the login, go on sending behaviour.** What came before it counts for the login only, except that typing which could not be read stays `unreadable_typing` until typing comes that can, or a proof that every action takes. When nothing came since the login, `missing` has `no_behaviour` and the answer is a challenge, unless a proof of the last login covers it.
 - **`role`**: `customer`, `staff` or `admin`. Ordinary actions of a `customer` are not looked at by a person or the AI when nothing was noticed. So never call your staff a customer.
 - **`client`** is who sends this request now. When the device isn't the one of the session, there is no answer: somebody took the session along.
   `address` is the user's own. Behind a proxy, take it from where your proxy puts it; with the proxy's address Sentinel sees nobody travel.
@@ -150,7 +150,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 | `fraud_confirmed` | `user`, `reference` | Kept. Also weeks later |
 | `went_on_without_answer` | `user`, `action`, `did`: `asked_for_proof`, `held` or `went_on` | Kept. `session` when there is one |
 
-- **`proof_passed` means your own second proof**, never the password: whoever stole it would be the owner to Sentinel. **Report it at once or not at all.** The 5 minutes start when Sentinel hears of
+- **`proof_passed` means your own second proof**, never the password: whoever stole it would be the owner to Sentinel. **Report it at once or not at all.** The 5 minutes start when Sentinel first hears of
   it. When the user is gone by then, don't send it later; they type a new code next time.
 - For now, what is "kept" changes no decision. M3 uses it to measure how good the decisions are.
 

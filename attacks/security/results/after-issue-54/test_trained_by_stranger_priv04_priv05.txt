@@ -1,0 +1,25 @@
+test_identity_model_appears_in_normal_use (__main__.IdentityModel.test_identity_model_appears_in_normal_use) ... ok
+test_asking_at_once_does_not_help (__main__.WhoIsAccepted.test_asking_at_once_does_not_help) ... ok
+test_control_owner_is_allowed (__main__.WhoIsAccepted.test_control_owner_is_allowed) ... ok
+test_stranger_cannot_train_their_way_in (__main__.WhoIsAccepted.test_stranger_cannot_train_their_way_in) ... ok
+test_stranger_is_not_allowed (__main__.WhoIsAccepted.test_stranger_is_not_allowed) ... ok
+test_typing_bot_is_not_allowed (__main__.WhoIsAccepted.test_typing_bot_is_not_allowed) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 333.845s
+
+OK
+    20 normal questions: {"ALLOW": 20}
+    trust (0.65 needed), allows in a row (5 needed), mode: [1.0, 20, "NORMAL"]
+    identity models stored: 1
+    {'windows': 379, 'owner': ('ALLOW', 0.0, 0.75), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 399, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 399, 'owner': ('ALLOW', 0.0, 0.71), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 419, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 362, 'owner': ('ALLOW', 0.0, 0.7), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 382, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 398, 'owner': ('ALLOW', 0.0, 0.6), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 418, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 391, 'owner': ('ALLOW', 0.0, 0.61), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 411, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 398, 'owner': ('ALLOW', 0.0, 0.51), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 418, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 385, 'owner': ('ALLOW', 0.0, 0.71), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 405, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 376, 'owner': ('ALLOW', 0.0, 0.97), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 393, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 385, 'owner': ('ALLOW', 0.0, 0.93), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 404, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    {'windows': 376, 'owner': ('ALLOW', 0.0, 0.49), 'stranger': ('CHALLENGE', 0.7, 1.0), 'bot': ('CHALLENGE', 0.7, 1.0), 'stranger at once': ('CHALLENGE', None, None), 'bot at once': ('CHALLENGE', None, None), 'windows after': 396, 'stranger after training': ('CHALLENGE', 0.7, 1.0), 'new: stranger': ('CHALLENGE', 0.5, 0.0), 'new: owner': ('CHALLENGE', 0.5, 0.0)}
+    allowed, of 10: {"owner": 10, "stranger": 0, "bot": 0, "stranger at once": 0, "bot at once": 0, "stranger after training": 0, "new: stranger": 0, "new: owner": 0}

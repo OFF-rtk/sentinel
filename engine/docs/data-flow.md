@@ -93,7 +93,7 @@ When `POST /evaluate` or `POST /v1/decisions` is called (the second first takes 
 10. Update trust score, strikes, and mode.
 11. Save the session in Redis, in one transaction. After any ALLOW with it: the device's place. If that fails: CHALLENGE, except for a BLOCK.
 12. Save the audit record in the Postgres table `engine.audit_logs`. If that fails: 503, and no answer.
-13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour.
+13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour, unless a [person lifts it](storage.md#a-block-from-start-to-end) earlier.
 14. After an ALLOW without a bad sign: both models learn the new windows.
 15. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
     The anomaly vectors are only in the audit log.

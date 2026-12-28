@@ -1,0 +1,12 @@
+test_events_without_credentials_are_refused (__main__.NoAuthentication.test_events_without_credentials_are_refused) ... ok
+test_question_without_credentials_is_refused (__main__.NoAuthentication.test_question_without_credentials_is_refused) ... ok
+test_stranger_cannot_train_someone_elses_typing_model (__main__.NoAuthentication.test_stranger_cannot_train_someone_elses_typing_model) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.394s
+
+OK
+    POST /stream/*, no credentials: {"keyboard": 401, "mouse": 401}
+    POST /evaluate, no credentials: [401, "{\"detail\":\"A valid app key is needed\"}"]
+    stream, evaluate: [401, 401, "{\"detail\":\"A valid app key is needed\"}"]
+    victim's learned windows, before and after: [0, 0]

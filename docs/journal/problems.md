@@ -40,15 +40,6 @@ Entry format:
 - **What follows**: a measurement on them says how a review judges older records. New cases should be made from records of the engine as it is.
 - **Lesson**: cases that copy a format by hand need a check against what the real program writes.
 
-## P-092: The draft plan of M2a would have lifted blocks that come back at once
-- **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
-- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
-- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
-  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
-- **Cause**: the plan was written before the code it builds on, from M1's plan.
-- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
-- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
-
 ## P-091: Other honest lines still count as a robot's
 - **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
@@ -144,7 +135,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
+- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
   Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
@@ -381,6 +372,48 @@ Entry format:
 - **Cause**: a fault in npm, while it works out packages that the test tool `vitest` could use but doesn't need.
 - **Fix**: `legacy-peer-deps=true` in `sdk/.npmrc`, which skips that step. No package is missing by it.
 - **Lesson**: after a failed install, `npx tsc` fetches a stranger's package of that name. `npx --no-install tsc` only runs what is there.
+
+## P-092: The draft plan of M2a would have lifted blocks that come back at once
+- **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
+- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
+  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
+- **Cause**: the plan was written before the code it builds on, from M1's plan.
+- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
+- **Found while building it** (issue 54): how long a device is strict was one time in Redis for all its sessions, so a lift could not take back its own part; a new session on the device was still asked for a code. And `/v1` keeps an answer for 5 minutes, so the same question heard BLOCK
+  after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
+- **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
+- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+
+## P-112: A proof that a lift had ended came back when its report was sent again
+- **Status**: Fixed in issue 54, before any merge (verified by `test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended` in `engine/tests/test_lifts.py` and `test_a_proof_sent_again_is_as_old_as_at_its_first_try` in `engine/tests/v1/test_full_allow.py`; 8 cases failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 53.
+- **What we saw**: a proof whose saving got no answer is taken back, and the app sends the report again (P-109). It then counted from the moment of the repeat, up to 30 minutes after the user typed the code. And after a block and a lift, the repeat made the old proof count, although
+  D-086 says that it stays ended.
+- **Cause**: the note about a report that was taken back said only that there was one, not from when.
+- **Fix**: the note holds the time of the first try and the session's lift at that time.
+- **The first fix was not enough** (found by the reviewer of PR 64): the note was written only when the change itself failed. With Postgres away from the start (503), or a report during the block (409), there was none, and after the lift the old code opened an unproven phone.
+  Now every error of a proof report leaves the note. It also says whether a change was taken back: else a repeat that fails would renew a proof that had already counted. Shown by `test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift` and
+  `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
+- **The second fix was not enough either** (found by the second review of PR 64): the note lasted 30 minutes and a block can be lifted for 24 hours; and a 429, which a stranger can cause with many wrong logins, left none. Now every report is noted when it comes and not when it fails, for as long as the session
+  lasts. `test_a_proof_stays_ended_wherever_its_first_report_failed` lets every call to Redis and Postgres fail in turn, in three ways.
+- **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
+  (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
+
+## P-113: What a robot did after a late lift was forgotten once
+- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 64.
+- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
+- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
+- **Fix**: the session notes that it was blocked, and only a lift takes that away.
+
+## P-111: The case page asked again and again without a pause, in its tests
+- **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
+- **Found**: 2026-12-28, by the agent of issue 54, when the page's old tests stopped answering after its own change.
+- **Cause**: the page now stored a new object with every answer, so every answer drew it again. The tests' stand-in for the router is a new one at each drawing, which makes the page ask at once instead of after 2 seconds. In the real app the router stays the same,
+  so there it would only have drawn itself every 2 seconds for nothing.
+- **Fix**: an answer that says the same as the last one changes nothing.
 
 ## P-109: A report could be confirmed without its effect
 - **Status**: Fixed in issue 52, before the merge (verified by `test_a_report_whose_saving_got_no_answer_works_when_sent_again` in `engine/tests/v1/test_full_allow.py`, which failed first).

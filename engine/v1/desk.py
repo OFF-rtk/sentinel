@@ -8,7 +8,7 @@ import hashlib
 import json
 import time
 from datetime import datetime, timezone
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel
 
@@ -131,35 +131,51 @@ class Desk(Checks):
 
     def report(self, outcome: Outcome) -> None:
         self.outcome(outcome)
-        kind = outcome.outcome
-        if not main.state.repo.app_may_report() or kind == OutcomeKind.proof_passed and not main.state.repo.app_may_prove():
+        repo, kind = main.state.repo, outcome.outcome
+        first, now = None, {"at": time.time() * 1000.0, "lift": 0}
+        changes = outcome.session is not None and kind in (OutcomeKind.login_worked, OutcomeKind.proof_passed)
+        if outcome.session and changes and (begun := repo.get_session(outcome.session)):
+            now["lift"] = begun.lift
+            first = repo.note_first_try(outcome.session, outcome.report, now)  # before anything can fail, the limit too: a stranger can cause that one
+        if not repo.app_may_report() or kind == OutcomeKind.proof_passed and not repo.app_may_prove():
             raise Refusal("too_many")
         if outcome.session is None or kind in (OutcomeKind.fraud_confirmed, OutcomeKind.went_on_without_answer):
             if not self._came_before(outcome):
                 self._keep(outcome)
             return
-        with main.state.repo.locked(outcome.session):
+        with repo.locked(outcome.session):
             session = main.check_owner(outcome.session, outcome.user, before_login=True)
-            if self._came_before(outcome) and not main.state.repo.was_taken_back(outcome.session, outcome.report):
+            came_before = self._came_before(outcome)
+            if not changes:
+                if not came_before:
+                    self._keep(outcome)
                 return
-            if kind not in (OutcomeKind.login_worked, OutcomeKind.proof_passed):
-                self._keep(outcome)
-                return
-            assert outcome.user is not None  # the form asks for it
-            main.refuse_if_blocked(outcome.session, outcome.user, session)
-            self._change_and_keep(outcome, outcome.session, outcome.user, session.device_id)
+            # Read again: another copy of this report may just have been taken back, or settled, while this one waited for the lock
+            taken_back = repo.taken_back(outcome.session, outcome.report)
+            first = taken_back or first
+            if not came_before or taken_back:
+                assert outcome.user is not None  # the form asks for it
+                main.refuse_if_blocked(outcome.session, outcome.user, session)
+                latest = repo.get_session(outcome.session)  # read again: a lift may have changed it just now
+                if latest is None:
+                    raise main.SESSION_ENDED
+                first = first or {**now, "lift": latest.lift}
+                if kind == OutcomeKind.login_worked or first["lift"] >= latest.lift:
+                    self._change_and_keep(outcome, outcome.session, outcome.user, session.device_id, first)
+                elif not came_before:  # a lift ended this proof, and sending it again doesn't change that (D-086)
+                    self._keep(outcome)
+            repo.forget_first_try(outcome.session, outcome.report)
 
-    def _change_and_keep(self, outcome: Outcome, session_id: str, user_id: str, device_id: Optional[str]) -> None:
+    def _change_and_keep(self, outcome: Outcome, session_id: str, user_id: str, device_id: Optional[str], first: Dict[str, Any]) -> None:
         """
         A login or a proof changes the session, and is kept as a report. Both or neither: after a 503 the app sends it again. Call it with the lock.
 
         First Redis, which can be taken back, then all of Postgres in one statement. When its answer gets lost on the way, Postgres may have kept
-        the report, and the device of a full proof, while the session is put back. So a note says that the same report, sent again, still has to
-        bring its change. Only when Redis goes away in that moment too, after the session was put back, is there no note: then a new report helps.
+        the report, and the device of a full proof, while the session is put back. So its note says that the same report, sent again, still has to
+        bring its change, as old as it was at its first try. Only when Redis goes away in that moment too, the note doesn't say so: then a new report helps.
         """
         repo, take_back = main.state.repo, []
         try:
-            repo.forget_taken_back(session_id, outcome.report)  # before the change, so that it never comes twice
             take_back.append(repo.give_to(session_id, user_id, logged_in=outcome.outcome == OutcomeKind.login_worked))
             if outcome.outcome == OutcomeKind.login_worked:
                 self._keep(outcome)
@@ -167,7 +183,7 @@ class Desk(Checks):
                 assert outcome.proof is not None and self.app.settings
                 full = outcome.proof in self.app.settings.full_proofs
                 damaged = main.state.orchestrator.model_store.damaged(user_id) if full else []
-                proven = repo.prove_session(session_id, outcome.proof.value, full)
+                proven = repo.prove_session(session_id, outcome.proof.value, full, first["at"])
                 if proven is None:
                     raise main.SESSION_ENDED
                 take_back.append(proven)
@@ -178,7 +194,7 @@ class Desk(Checks):
         except Exception:
             for undo in reversed(take_back):
                 undo()
-            repo.note_taken_back(session_id, outcome.report)
+            repo.note_taken_back(session_id, outcome.report, first)
             raise
         repo.end_unused(session_id, user_id)
 

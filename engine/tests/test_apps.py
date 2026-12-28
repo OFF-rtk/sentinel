@@ -495,22 +495,19 @@ def test_over_its_limit_an_app_does_not_reach_postgres(two, owner, one_second, m
 # --- A block that is marked as lifted ------------------------------------------------------------
 
 def test_a_lifted_block_no_longer_counts(two, owner):
-    """
-    Nothing can mark one yet: that is issue 4 of M2a, which also drops what the session did before. So the robot's line is taken away by hand here.
-    """
-    shop, _ = two
-    proven(shop)
-    robot = App(shop, ANNA).send("mouse", line())
-    assert robot.decision() == "BLOCK"
-    assert App(shop, ANNA).like_a_person().decision() == "CHALLENGE"
+    """In this app only. How a person lifts one, and what the engine then forgets, is in test_lifts.py."""
+    shop, bank = two
+    robots = []
+    for caller in two:
+        proven(caller)
+        robots.append(App(caller, ANNA).send("mouse", line()))
+        assert robots[-1].decision() == "BLOCK"
+        assert App(caller, ANNA).like_a_person().decision() == "CHALLENGE"
     owner.execute("UPDATE engine.blocks SET lifted_at = now() WHERE app = %s", (shop.name,))
-    session = state_of(shop, robot)
-    session.strikes, session.mode = 0.0, "NORMAL"
-    with apps.serving(apps.App(shop.name)):
-        state.repo._save_session(robot.id, session)
-    state.repo.client.delete(f"{shop.name}:MOUSE_STATE:{robot.id}", *state.repo.client.scan_iter(f"{shop.name}:STRICT:*"))
-    assert robot.ask().json()["mode"] != "BANNED"
+    assert robots[0].decision() == "ALLOW"
     assert App(shop, ANNA).like_a_person().decision() == "ALLOW"  # the device is no longer strict because of it
+    assert robots[1].ask().json()["mode"] == "BANNED"
+    assert App(bank, ANNA).like_a_person().decision() == "CHALLENGE"
 
 
 def test_the_engine_can_not_lift_a_block(database):

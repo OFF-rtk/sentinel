@@ -202,6 +202,23 @@ describe("after a block", () => {
   });
 });
 
+describe("the number of a proof's report: with it Sentinel knows an old code after a lift", () => {
+  const proofs = () => sentinel.to("outcomes").filter((o) => o.outcome === "proof_passed");
+  const hangUp = (res: any) => { res.socket.destroy(); };
+
+  it.each([["the line broke", hangUp, 2], ["the answer was not_kept", refuse(503, "not_kept"), 2], ["no answer in time", silence, 1]])("%s: sent again it is the same, and the next code has a new one", async (_, reply, sent) => {
+    sentinel.replies.outcomes = [reply, taken];
+    await visitor.ask({ action: "login", proof: "code" });
+    const first = proofs();
+    expect(first).toHaveLength(sent); // after half a second there is no time left to send it again
+    expect(first.every((o) => JSON.stringify(o) === JSON.stringify(first[0]))).toBe(true);
+    sentinel.replies.outcomes = taken;
+    await visitor.ask({ action: "login", proof: "code" });
+    expect(proofs()).toHaveLength(sent + 1);
+    expect(proofs().at(-1).report).not.toBe(first[0].report);
+  });
+});
+
 describe("what Sentinel refuses because of the session", () => {
   it.each(["other_user", "other_device"])("%s: somebody took the session along", async (word) => {
     sentinel.replies.decisions = refuse(403, word);

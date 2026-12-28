@@ -133,6 +133,7 @@ class Inside:
     causes: List[str] = field(default_factory=list)  # what made it no ALLOW, and what was missing
     answered_at: float = 0.0  # seconds, by the engine's clock
     typing_model_version: Optional[int] = None  # of the user's model that the last typing was compared with
+    lift: int = 0  # SessionState.lift at that time: an answer from before a lift isn't given again
 
 
 class EvaluateResponse(BaseModel):

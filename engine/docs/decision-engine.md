@@ -22,7 +22,7 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 
 **A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
 ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because
-the block may come from someone else's session. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
+the block may come from someone else's session. A block that a person lifted no longer counts here. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
 
 ### Trusted sessions
 From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
@@ -103,6 +103,25 @@ strike, at most 24 hours), a new session there gets CHALLENGE instead of ALLOW. 
 happened in it must not block the owner. Sessions without a device share nothing.
 
 A batch that the engine refused for the rate limit doesn't count as skipped.
+
+### After a person lifted a block
+Ignoring the block is not enough: what led to it is still in the session, and the next question would block again (P-092). So once for each lifted block the session starts over (D-099):
+
+| Forgotten | Stays |
+|---|---|
+| Strikes, mode, trust, ALLOWs in a row, proofs | Whose session it is, on which device, and whether its login worked |
+| Typing and mouse from before the lift. The typing is never learned | Batch numbers, so an old batch can't be sent again. That some input had come, so `no_input` isn't asked |
+| This session's part in making the device strict, in Redis and in Postgres, also for sessions that began meanwhile | Blocks and strikes of other sessions on the device, each until it ends or is lifted |
+| Every kept answer from before the lift, 60 seconds at `/evaluate` and 5 minutes at `/v1`: the same question is judged anew | All records, the block's row, the models, the known devices, other apps |
+
+- **A forbidden action stays forbidden**: asked again, it blocks again. A lift frees the session, not the action.
+- **A lift is no proof**: on a device that nobody has proven, the user is asked for a new one.
+- **What comes after the lift counts**: a new robot's line blocks again at once.
+- **Limits**: a session that wasn't used for 30 minutes has ended, so after a later lift the user starts a new one; its device is no longer strict because of the lifted block. If Redis failed at the moment of the block, what comes between
+  the lift and the next question is forgotten too, once.
+- **An old proof that the app sends again after a lift stays ended**, wherever its first try failed: it is noted when it comes, before anything can fail, for as long as the session lasts. [The table of every case](../../.claude/decisions.md#d-099-to-d-101-a-person-judges-a-case-and-lifts-a-block-as-built).
+  It counts as a new one only when the engine never knew of its first try: Redis was away or full, the report didn't reach this code, or it came through the older address, where a proof has no number.
+- **A new code can be taken for an old one**, when its first report after the lift fails before the engine saw the lift (Postgres away, the session busy, the app's limit). Then the user is asked for another, which counts.
 
 ## Logic & Gating
 

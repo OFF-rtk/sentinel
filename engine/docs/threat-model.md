@@ -149,6 +149,9 @@ When Sentinel issues a BLOCK:
 2.  **Audit log**: The evaluation result is written to Postgres in the same statement, for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
 3.  **Agent review**: The Auditor's pipeline (Triage → Intel → Judge or CISO) reviews the event against the policies and recommends ALLOW or BLOCK. The language model gets listed facts in a marked block, no free text, address, name or email ([what a model gets](../../auditor/api/README.md#what-a-model-gets)). Whether a real model can still be swayed is not measured. Without a Groq key, or with an answer that isn't in the agreed form, the case waits for a person.
 4.  **No effect on the block**: whatever the AI answers, the block stays as the engine set it and ends after an hour.
+5.  **Only a person lifts it earlier**: an admin with an open login, through one function in Postgres that checks the login itself. The logins of the engine and the auditor can't call it.
+    *   **What stays**: whoever controls the dashboard's server, or has its database password, can use or make an admin's login, and lift blocks in that name (D-086, open).
+    *   A user who talks an admin into a lift gets a session that starts over: trust 0, no proof, and every rule holds again.
 
 ## Non-Goals
 

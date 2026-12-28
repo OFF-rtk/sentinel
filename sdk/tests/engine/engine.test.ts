@@ -2,11 +2,13 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "puppeteer-core";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BROWSERS, open } from "../browsers.js";
 import { PAGE } from "../fields.js";
 import { SETTINGS, Shop, Visitor } from "../shop.js";
-import { compose, engineUrl, everythingKept, newApp, sql } from "./stack.js";
+import { compose, engineUrl, everythingKept, newAdmin, newApp, sql } from "./stack.js";
 
 let keys: ReturnType<typeof newApp>, shop: Shop;
 beforeAll(async () => {
@@ -99,6 +101,78 @@ it("a robot's mouse is stopped, and the app goes on asking in that session", asy
   expect((await visitor.ask({ user, proof: "code" })).do).toBe("stop");
   expect((await visitor.behave(batch())).status).toBe(204);
   expect(sql(`SELECT count(DISTINCT session_id) FROM engine.blocks WHERE app = '${keys.app}'`)).toBe("1");
+});
+
+describe("after a person lifted the block", () => {
+  let admin: ReturnType<typeof newAdmin>;
+  beforeAll(async () => { admin = newAdmin(); expect(await admin.lift("evt_none")).toBe("no_block"); });
+  afterAll(() => admin.done());
+  const robot = () => ({ keys: [], pointer: [now() - 10_000, now() - 5_000].flatMap((at) => [...Array.from({ length: 60 }, (_, i) => ({ kind: "move", x: 100 + i * 10, y: 100 + i * 10, at: at + i * 10 })),
+    { kind: "click", x: 690, y: 690, at: at + 1000 }]) });
+  const sessionsOf = (user: string) => sql(`SELECT count(DISTINCT payload #>> '{actor,session_id}') FROM engine.audit_logs WHERE app = '${keys.app}' AND payload #>> '{actor,user_id}' = '${user}'`);
+
+  it("the user goes on in the same session, without a new login", async () => {
+    const visitor = new Visitor(shop), user = "u-lifted", withdraw = { action: "withdraw", user };
+    await visitor.behave(batch());
+    expect((await visitor.ask({ action: "login", user, proof: "code" })).do).toBe("go_on");
+    await visitor.login(user);
+    await visitor.behave(batch(100));
+    expect((await visitor.ask(withdraw)).do).toBe("go_on");
+    await visitor.behave(robot());
+    const blocked = await visitor.ask(withdraw);
+    expect(blocked).toMatchObject({ do: "stop", record: { reasons: ["robot_mouse"] } });
+    expect((await visitor.behave(batch(200))).status).toBe(204); // during the block
+    expect((await visitor.ask({ ...withdraw, proof: "code" })).do).toBe("stop");
+
+    expect(await admin.lift(blocked.record.reference)).toBe("lifted");
+    expect((await visitor.behave(batch(300))).status).toBe(204);
+    expect(await visitor.ask(withdraw)).toMatchObject({ do: "go_on", record: { decision: "allow", missing: [], problem: null } });
+    expect((await visitor.ask({ action: "change language", user })).do).toBe("go_on");
+    expect(sessionsOf(user)).toBe("1");
+  });
+
+  it("an old code whose report comes again only now doesn't count: the user is asked for a new one", async () => {
+    const reports: { report: string; status: number }[] = [];
+    let event = "", lifted = "";
+    // Between the app and Sentinel: the first report of the code reaches Sentinel, its answer gets lost, and the block is lifted before it comes again
+    const between = createServer(async (req, res) => {
+      const parts: Buffer[] = [];
+      for await (const part of req) parts.push(part as Buffer);
+      const body = Buffer.concat(parts).toString(), said = JSON.parse(body);
+      const reply = await fetch(engineUrl() + req.url, { method: "POST", headers: { authorization: req.headers.authorization!, "content-type": "application/json" }, body });
+      const text = await reply.text();
+      if (said.outcome === "proof_passed") {
+        reports.push({ report: said.report, status: reply.status });
+        if (event && !lifted) {
+          lifted = await admin.lift(event);
+          return void res.socket!.destroy();
+        }
+      }
+      res.writeHead(reply.status, { "content-type": "application/json" }).end(reply.status === 204 ? undefined : text);
+    });
+    await new Promise<void>((done) => between.listen(0, "127.0.0.1", done));
+    const other = await new Shop(`http://127.0.0.1:${(between.address() as AddressInfo).port}`, { key: keys.key }).start();
+    try {
+      const visitor = new Visitor(other), user = "u-old-code", login = { action: "login", user };
+      await visitor.behave(batch());
+      await visitor.behave(robot());
+      const blocked = await visitor.ask(login);
+      expect(blocked.do).toBe("stop");
+      event = blocked.record.reference;
+      const old = await visitor.ask({ ...login, proof: "code" });
+      expect(lifted).toBe("lifted");
+      expect(reports.map((r) => r.status)).toEqual([409, 204]); // blocked, then taken without counting
+      expect(reports[1]!.report).toBe(reports[0]!.report);
+      expect(old).toMatchObject({ do: "ask_for_proof", record: { decision: "challenge" } });
+      expect((await visitor.ask({ ...login, proof: "code" })).do).toBe("go_on"); // a new one
+      expect(reports[2]!.report).not.toBe(reports[0]!.report);
+      expect(sessionsOf(user)).toBe("1");
+    } finally {
+      await other.stop();
+      between.closeAllConnections();
+      between.close();
+    }
+  });
 });
 
 it("0 characters of any field are in anything that Sentinel stored or logged", async () => {

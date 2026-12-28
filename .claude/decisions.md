@@ -84,6 +84,7 @@ developer), **Open** (not decided).
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
 
 ---
@@ -986,6 +987,43 @@ developer), **Open** (not decided).
   The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
 - *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
 
+## D-099 to D-101: A person judges a case and lifts a block, as built
+- **Proposed**: agent, 2026-12-28, issue 54. **Status**: Proposed. They carry out D-086, which is open: the developer hasn't seen it yet.
+- **D-099, the engine forgets, not the function that lifts.** The function only marks the block. The engine sees the mark at the session's next question, proof or batch and drops there, under the session's lock, what came before
+  ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
+  (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
+- **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
+  the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
+- **A proof from before a lift stays ended, also when its report is sent again** (three reviews found ways around it: P-112). **The rule: each login or proof report is noted in Redis when it comes, before anything can fail, with the time and the session's lift, until it is settled.** The notes last as long as
+  the session, because in a session that has ended nothing can count. What the same proof report does when it is sent again, after a block and a lift:
+
+  | How the first try ended | Known? | Sent again after the lift |
+  |---|---|---|
+  | 204, it counted | It is in Postgres | 204, nothing changes |
+  | 204, but the app never heard it | It is in Postgres | 204, nothing changes |
+  | 409 `blocked` | Noted | 204, kept in the record, doesn't count |
+  | 409 `report_used`, 403 `other_user` | Noted | Refused again |
+  | 429, the app's limit | Noted | 204, doesn't count |
+  | 503, Postgres away at any of its calls, or its answer lost | Noted | 204, doesn't count |
+  | 503, the session is busy | Noted | 204, doesn't count |
+  | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
+  | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
+  | 404, the session has ended | Not needed | 404 |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue) | **No** | **It counts as new** |
+  | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
+  | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
+  | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |
+
+  *What it costs honest users*: a new code whose first report after a lift fails before the engine saw the lift (Postgres away, a busy session, the limit) is taken for an old one, and they are asked for another. After more than 20 unsettled reports in one session a new code there no longer counts after a lift, until they log in again.
+  *What would close the last rows*: the app says when the user typed the code. That changes the contract and trusts the app's clock, so it isn't built; it would be the developer's choice.
+  *Rejected*: deleting the notes at a lift (a report that Postgres never got would look new); a note only after an error (each round found another exit without one); a note for 30 minutes or 24 hours (a block may come long after the first try, and be lifted a day later).
+- **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
+- **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
+  (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
+- **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
+- *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.
+
 ## D-102 to D-105: The ready-made code, as built
 - **Proposed**: agent, 2026-12-28, issue 56. **Status**: Proposed. They carry out D-080 (Accepted), D-088 and D-090.
 - **D-102, the visit stays on the app's server.** The browser gets two random numbers in cookies that scripts can't read: the device, and the visit. Behind the visit the server keeps Sentinel's session, its user, the number of the last batch and a block.
@@ -1024,7 +1062,7 @@ developer), **Open** (not decided).
     *A storage of the app that hangs*: each call to `store` ends after 2 seconds (chosen). Before, 14 batches that hung kept their share until a restart, and everybody got 429. *Rejected*: only giving the share back after some time, because the visit itself would still hang. *Left*: a `set` that was given up can arrive later and bring back an older visit.
     *The visitor's address*: when the app gives none, or not one address, that is its mistake. The connection's address counts, the log says so, and Sentinel still decides. *Rejected*: following the rule as if Sentinel were away; then a strange header would switch the check off.
   - *When Sentinel answers but could not keep the proof*, it counts like an outage. Else the user types codes for ever.
-  - *After a block* the code stays in that session and goes on asking, so it notices a lift. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
+  - *After a block* the code stays in that session and goes on asking, so it notices a lift (tried with the real engine and `dashboard.lift_block()`: `sdk/tests/engine/engine.test.ts`, "after a person lifted the block"). A proof's report keeps its number when it is sent again and each new code gets a new one, which D-099 needs. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
 - **D-104, what counts as a secret in the page.** Times only, without the kind, are sent from: passwords (also when the page shows them later), fields shown as dots, fields whose `autocomplete` names a password, a one-time code or a card, areas that the app marks, and everything that we can't see into, such as closed components.
   **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area no place of the mouse or a finger is sent either, of a click or a move: on a PIN pad it is the digit. A mark inside a closed component can't be seen, so it belongs on the component or around it.
   Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: guessing by names such as `cvv` or `otp`: it misses the next one, and other languages; sending no kind from any text field, because Sentinel then can't tell typing from deleting.

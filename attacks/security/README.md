@@ -95,6 +95,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_v1_contract.py` | The contract `/v1`: another user after the login, a withdrawal called a login, a thief with the mailbox, a blocked robot with other names, which accounts exist, a flood with a test key, what errors repeat (added with issue 52; needs its code) | `SECTEST_STACK`; adds an app to the copy |
 | `test_two_apps.py` | One app against another, with a good key of its own: sessions, proofs, blocks, SQL as the engine, a flood of new sessions, a revoked key (added with issue 44; needs its code) | `SECTEST_STACK`; adds apps to the copy |
+| `test_lift.py` | Lifting a block: without a login, as a viewer, from another page, with SQL as each service; what a robot gains by it (added with issue 54; needs its code) | `SECTEST_STACK`; adds analysts to the copy for a moment |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
 | `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22, 2 since issue 23, 1 since issue 25 | |

@@ -7,7 +7,8 @@ import { usePolling } from "@/lib/usePolling";
 import AgentCard from "@/components/dashboard/investigate/AgentCard";
 import InspectorPanel from "@/components/dashboard/investigate/InspectorPanel";
 import MetadataPanel from "@/components/dashboard/investigate/MetadataPanel";
-import type { LogEntry, Review } from "@/lib/records";
+import PersonStrip from "@/components/dashboard/investigate/PersonStrip";
+import type { Block, LogEntry, Look, Review, Verdict } from "@/lib/records";
 import { text } from "@/lib/text";
 import Link from "next/link";
 import { ArrowLeft, Play, Activity } from "lucide-react";
@@ -36,14 +37,15 @@ const COL_WIDTH = 350;
 const ROW_HEIGHT = 180;
 
 /** What the review ended in. It never sounds like something was done: the AI only recommends (D-060). */
-function ReviewResult({ review }: { review: Review }) {
-    const waits = review.outcome === "WAITS_FOR_PERSON";
+function ReviewResult({ review, judged }: { review: Review; judged: boolean }) {
+    const waits = review.outcome === "WAITS_FOR_PERSON" && !judged;
     return (
         <div role="status" className={`flex-none px-4 py-2 border-b border-zinc-800 text-xs break-words ${waits ? "bg-amber-950/60 text-amber-200" : "bg-zinc-900 text-zinc-300"}`}>
             <strong>
                 {waits ? "Waits for a person."
                     : review.outcome === "RECOMMENDED" ? `The AI recommends ${review.recommendation}. This changed nothing.`
-                        : "No review by the AI was needed."}
+                        : review.outcome === "CLEARED" ? "No review by the AI was needed."
+                            : "The AI had no recommendation."}
             </strong>{" "}
             {text(review.reason)}
             {/* What a model gets: auditor/api/agents/record.py */}
@@ -58,6 +60,7 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
     // State
     const [log, setLog] = useState<LogEntry | null>(null);
     const [review, setReview] = useState<Review | null>(null);
+    const [byPeople, setByPeople] = useState<{ verdict: Verdict | null; block: Block | null; looks: Look[] }>({ verdict: null, block: null, looks: [] });
     const [missing, setMissing] = useState(false);
     const [traceHistory, setTraceHistory] = useState<Trace[]>([]);
     const [visibleCount, setVisibleCount] = useState<number>(0);
@@ -65,10 +68,14 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
     const [selectedNode, setSelectedNode] = useState<Node | null>(null);
 
     // Fetch Logic: new steps show up at once, unless a replay is running
-    usePolling<{ log: LogEntry; traces: Trace[]; review: Review | null }>(`/api/logs/${encodeURIComponent(id)}`, ({ log, traces, review }) => {
+    const url = `/api/logs/${encodeURIComponent(id)}`;
+    const askNow = usePolling<{ log: LogEntry; traces: Trace[]; review: Review | null } & Partial<typeof byPeople>>(url, ({ log, traces, review, verdict = null, block = null, looks = [] }) => {
         setLog((shown) => shown ?? log);
         setTraceHistory((shown) => shown.length === traces.length ? shown : traces);
         setReview((shown) => shown ?? review); // the first result stays
+        // The same answer comes every 2 seconds: only a change draws the page again
+        const now = { verdict, block, looks };
+        setByPeople((shown) => JSON.stringify(shown) === JSON.stringify(now) ? shown : now);
         if (!isReplaying) setVisibleCount(traces.length);
     }, () => setMissing(true));
 
@@ -208,7 +215,8 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
                 </div>
             </header>
 
-            {review && <ReviewResult review={review} />}
+            {review && <ReviewResult review={review} judged={byPeople.verdict !== null} />}
+            <PersonStrip key={id} url={url} ofCase={log.event_id} {...byPeople} onDone={askNow} />
             {log.cut && (
                 <p className="flex-none px-4 py-2 border-b border-zinc-800 text-xs text-zinc-400">
                     This record is too large to show whole ({log.cut.characters.toLocaleString()} characters). Long values are cut, and
