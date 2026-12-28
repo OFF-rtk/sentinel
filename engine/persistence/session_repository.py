@@ -82,6 +82,7 @@ class SessionState:
     damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     proofs: Dict[str, float] = field(default_factory=dict)  # The same for each kind, also for one that not every action takes (/v1)
+    sentence: Optional[Dict[str, Any]] = None  # the one they may type now, or have typed (/v1). See new_sentence(). A block ends it, as it ends a proof
     
     # Behaviour that came through /v1
     last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
@@ -568,7 +569,7 @@ class SessionRepository:
         session.input_before_lift = session.input_before_lift or self.any_input(self.get_keyboard_state(session_id), self.get_mouse_state(session_id))
         session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
         session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
-        session.proven_at, session.proofs = 0.0, {}
+        session.proven_at, session.proofs, session.sentence = 0.0, {}, None
         session.keyboard_window_count, session.missed_batches, session.last_decision, session.was_blocked = 0, 0, None, False
         self.save(session_id, session, also={self._keyboard_key(session_id): None, self._mouse_key(session_id): None})
         return True

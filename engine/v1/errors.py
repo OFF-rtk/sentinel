@@ -15,7 +15,7 @@ MORE = "https://github.com/OFF-rtk/sentinel/blob/main/docs/api/errors.md#"
 
 ERRORS: Dict[str, Tuple[int, str]] = {
     "bad_value": (422, "A value is missing, unknown or not allowed."),
-    "unreadable": (422, "The body is not JSON."),
+    "unreadable": (422, "The body is not JSON, or can't be read as it."),
     "too_large": (413, "The body is over 1 MB."),
     "too_slow": (408, "The body took longer than 10 seconds to arrive."),
     "unknown_action": (422, "This action is not in the settings of the app."),
@@ -24,6 +24,7 @@ ERRORS: Dict[str, Tuple[int, str]] = {
     "key_needed": (401, "A valid app key is needed."),
     "keys_away": (503, "The app key can't be checked now."),
     "no_session": (404, "No such session, or it has ended."),
+    "no_sentence": (404, "There is no sentence to type in this session, or not any more."),
     "other_user": (403, "This session belongs to another user."),
     "other_device": (403, "This session was started for another device."),
     "login_first": (409, "Nobody has logged in in this session yet."),

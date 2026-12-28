@@ -50,8 +50,8 @@ graph LR
 - **The contract for apps, `/v1`** (`v1/`, [explained here](../../docs/api/README.md)): translates into what `main.answer()` takes and its answer back. It decides nothing itself, so there is one decision path.
   `desk.py` is for real keys, `trial.py` for test keys, `forms.py` and `errors.py` hold every field and word, `routes.py` says who may call what
 - **Client:** the backend of the app. It holds a key of its app, starts each session for one user and one device, passes on the events of its
-  page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
-  (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
+  page, asks for decisions, and reports when the user passed its own second proof. A page never calls the engine itself (D-055). Not in this folder: the ready-made code
+  for it is in [`sdk/`](../../sdk/README.md)
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
 - **State Store (Redis):** sessions for 30 minutes after their last use, and for how long a device is strict
 - **Blocks (Postgres):** one session each, saved together with the record (`engine.blocks`)

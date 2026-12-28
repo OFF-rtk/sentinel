@@ -1,8 +1,8 @@
 # Feature Specification: M2a The platform
 
 **Milestone**: M2a | **Feature Branch**: `43-m2a-plan` | **Base commit**: `22d3574` (M1 and the built parts of M1b; issue 42 came in later)
-**Created**: 2026-12-27, corrected on 2026-12-28 to M1 as it was built | **Status**: Draft. The goal and "done when" below are the agent's proposal: the developer has not seen them.
-**Input**: [system spec](../000-system/spec.md) (what is due "by M2a"), D-016, D-031 to D-043, D-054, and the developer's wish to keep M2a small
+**Created**: 2026-12-27, corrected on 2026-12-28 to M1 as it was built, and the same day to the developer's two answers (Clarifications, last session) | **Status**: Draft. The goal and "done when" below are the agent's proposal: the developer has not confirmed them.
+**Input**: [system spec](../000-system/spec.md) (what is due "by M2a"), D-016, D-031 to D-043, D-054, the developer's wish to keep M2a small, and their answers of 2026-12-28
 
 **Goal**: Sentinel can serve more than one app. Each app has its own keys, rules and data, connects through one written contract, and a person can judge a
 case and lift a wrong block. It is ready for the payouts app (M2b).
@@ -31,8 +31,15 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - Q: What happens to the records of a deleted user? → A: The decision, its reasons and any verdict stay for their 90 days, without anything that points to the
   person (agent-resolved for the case: system spec, edge cases; agent assumption that it holds for every record).
 - Q: Who may do what in the dashboard? → A: Only the platform admin gets in, as today. An app's own analysts come later (agent assumption; system
-  spec Q7: "Start with only you"). *Changed on 2026-12-28: the developer had each app's own analysts built in M2a too (issue 59). They see, judge and lift only the
+  spec Q7: "Start with only you"). *Changed on 2026-12-28, see below: the developer had each app's own analysts built in M2a too (issue 59). They see, judge and lift only the
   cases of their apps.*
+
+### Session 2026-12-28
+- Q: Does what the page collects go through the app's own server, or straight to Sentinel? → A: Through the app's own server (answered by developer: "okay" to the recommendation, D-080).
+- Q: May the typing challenge, the admin screen and each app's own analysts wait? → A: No, all three are built in M2a (answered by developer: "why keep it as a backlog just make them",
+  D-083). The second demo app and published packages still wait.
+- Q: What else is new in M2a? → A: A page that shows how to connect, with a console to try it, and a landing page (answered by developer, passed on by the coordinator with issues 60 and 61).
+  There is no form to sign up: the admin adds apps by hand.
 
 ## User Scenarios & Testing
 
@@ -91,6 +98,35 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 3. **Given** a wrong character, **then** it leaves the page only as "wrong" (D-042).
 4. **Must not**: passing it counts before money moves or a payout method or the account email changes (D-043); makes a device known; or lets Sentinel learn.
 
+### US7: The admin does it on a screen (P2)
+**Why this priority**: until now only somebody with access to the server can add an app or revoke a key.
+**Independent Test**: an app is added, asked with, and its key revoked, without a command.
+1. **Given** the dashboard, **when** the admin adds an app or a key, **then** the key is shown once and never again.
+2. **Given** a wrong setting, **when** the admin saves it, **then** it is refused with a clear reason and nothing changes.
+3. **Given** any change, **then** who made it and when is kept.
+4. **Must not**: a change without an open admin login, or one that another website sends in the admin's name; a readable key in anything stored or shown later.
+
+### US8: Each app has its own analysts (P2)
+**Why this priority**: more than one person can judge cases only if each sees no more than they should (D-037).
+**Independent Test**: two apps, an analyst of one of them.
+1. **Given** an invited analyst with one app, **then** they see and judge the cases of that app, and nothing of the other: no case, name or number.
+2. **Given** an analyst whose app or login is taken away, **then** it works at their next click.
+3. **Given** a look, a verdict or a lifted block, **then** it carries that person's name.
+4. **Must not**: an analyst opens an admin screen, changes their own apps, or gets in without an invitation.
+
+### US9: A developer sees how to connect, and tries it (P2)
+**Why this priority**: it shortens the way to a first protected action (US3).
+**Independent Test**: someone gets all three answers in the console with a test key.
+1. **Given** the page "How to connect", **then** it says the same as the quickstart and the contract, and each example works as it stands.
+2. **Given** a test key, **when** they send a question, **then** they see the request and the answer; an error says what to do.
+3. **Must not**: the console takes a real key, keeps a key after the page is closed, or leaves anything in real data.
+
+### US10: A stranger understands what Sentinel is (P3)
+**Why this priority**: it is the first thing a visitor of the first public version sees.
+**Independent Test**: opened on a laptop and a phone, without a login.
+1. **Given** the landing page, **then** it says what Sentinel is, how it decides, what was measured and what isn't solved yet, and leads to US9 and the login.
+2. **Must not**: a claim without a measured result, a made-up customer or quote, or a form to sign up.
+
 ### Edge Cases
 - Nobody has logged in yet, and three accounts are tried in one session: each question names its account. The session belongs to nobody until a login works.
 - The app says that it doesn't know the account: it is judged the same way, and nothing is saved about that name.
@@ -122,6 +158,10 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - **FR-017** Each decision's record names the app, its settings, and the versions of engine and model.
 - **FR-018** Sentinel can show a sentence to type as an extra check, where the app allows it and D-043 doesn't forbid it.
 - **FR-019** The old request formats and their answers stay as M1 leaves them (D-008).
+- **FR-020** The admin manages apps, keys, limits and settings on a screen. Each change says who made it and when (system spec, FR-033).
+- **FR-021** The admin invites analysts and gives them apps. An analyst reaches only those, by two separate checks (system spec, FR-019).
+- **FR-022** A page shows how to connect, made from the same text as the quickstart and the contract, with a console that takes test keys only.
+- **FR-023** A landing page says what Sentinel is and what was measured, each number with its source. It needs no login and reads no data.
 
 ## Success Criteria
 - **SC-001** Every kind of request and every kind of stored data is tried across two apps: 0 succeed, also with the first of the two checks switched off.
@@ -132,6 +172,8 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 - **SC-006** Someone with only the quickstart protects a first action. The time and every place where they got stuck are reported, and who it was.
 - **SC-007** The old formats: 100% of the comparison sessions get the same answer before and after M2a.
 - **SC-008** 100% of looks, verdicts and lifted blocks have a person, a time and, for the last two, a reason.
+- **SC-009** An analyst reaches 0 cases, names or numbers of an app that isn't theirs, also with the first of the two checks switched off.
+- **SC-010** 100% of the numbers on the landing page name their source and commit.
 
 ## Assumptions
 **What waits until after the first public version, and what stays unproven until then**
@@ -141,10 +183,8 @@ case and lift a wrong block. It is ready for the payouts app (M2b).
 | The second demo app | That an app we didn't build Sentinel for can connect without a change to Sentinel (system spec, SC-002). Two made-up apps in tests prove only that data stays apart |
 | Published packages | That the ready-made code installs and works outside this repo |
 | A person new to Sentinel following the quickstart | The 15 minutes of the system spec's SC-001. An agent session with only the docs can find gaps, but its time says nothing about people |
-| A screen for apps, keys and settings (system spec, FR-033) | That someone without access to the server can run the platform |
-| Each app's own analysts (system spec, FR-019) | D-037 for more than one person |
 
-The first two are the developer's words. **The last two are the agent's proposal and need a yes**, because the approved system spec has them in M2a.
+The first two are the developer's words. The screen for apps and each app's own analysts, which the agent wanted to let wait too, are built in M2a (the developer, 2026-12-28).
 
 - No answer about how *good* the decisions are: that is M3. The three levels use limits that are in the code already.
 - The quality of the AI's review (system spec, SC-008) is M1b's.

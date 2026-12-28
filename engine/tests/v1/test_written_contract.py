@@ -40,7 +40,7 @@ def test_a_changed_contract_does_not_match(change):
 def test_a_change_in_the_code_reaches_the_copy(monkeypatch):
     """The copy is made from the forms that the addresses really use."""
     paths = json.loads(saved_copy.text())["paths"]
-    assert set(paths) == {"/v1/sessions", "/v1/sessions/{session}/behaviour", "/v1/decisions", "/v1/outcomes"}
+    assert set(paths) == {"/v1/sessions", "/v1/sessions/{session}/behaviour", "/v1/sessions/{session}/sentence", "/v1/decisions", "/v1/outcomes"}
     for path in paths.values():
         assert path["post"]["requestBody"] and {"401", "422", "429", "503"} <= set(path["post"]["responses"])
         assert "HTTPValidationError" not in str(path)

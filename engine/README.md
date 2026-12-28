@@ -32,8 +32,8 @@ each user types.
 - **Storage (Postgres):** learned models, known devices, the audit log
 - **Auditor** (its own service, [auditor/](../auditor/README.md)): reviews flagged sessions against the policies
 
-The code that collects events in the browser is not here: today it is only in the old demo app (`legacy/`), and becomes
-an SDK in M2. How a client sends events: [docs/sentinel_middleware.md](docs/sentinel_middleware.md).
+The code that collects events in the browser is not here: it is in [`sdk/`](../sdk/README.md), and the [quickstart](../docs/quickstart.md) shows how to use it.
+How a client of the older addresses sends events: [docs/sentinel_middleware.md](docs/sentinel_middleware.md).
 
 ---
 

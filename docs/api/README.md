@@ -3,6 +3,7 @@
 An app asks Sentinel before it lets somebody do something that matters: log in, withdraw money, change the payout account. Sentinel answers **allow**, **challenge** (ask for
 your own second proof) or **block**. This page is the whole contract. Every example on it is run by a test.
 
+- **New here? Start with the [quickstart](../quickstart.md).** An app in JavaScript or TypeScript has [ready-made code](../../sdk/README.md) for all of this.
 - **Your server calls Sentinel, never the page.** Who has the key is the app.
 - **Your server says who is asking**: the user from your own login, the device from your own cookie, the action from your own code. Take none of them from what the page sends.
 - **The version** is in the address. `/v1` may still change until an app that isn't ours uses it (D-084). [openapi.v1.json](openapi.v1.json) is its exact form, and a check fails when the engine differs from it.
@@ -19,15 +20,16 @@ Or in the dashboard, under **APPS**.
 - **The address** is `http://127.0.0.1:8100` on that server itself, and nowhere else: Sentinel opens no port to the network. For an app on another computer the admin has to put a connection with TLS
   in front of it, because the key travels in every request.
 - **The key** belongs in your server's secrets, never in the page or the code. A new one works within a second or two, a revoked one stops within 60 seconds.
-- **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
-  Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps.
+- **How long to wait for an answer**: the [ready-made code](../../sdk/README.md) gives one request half a second and all of it 0.9 seconds; then the action's rule counts. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
+  Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps. An answer that comes after you stopped waiting is kept: ask again with the same `question`.
 
-## Four addresses
+## Five addresses
 | | When | Answer |
 |---|---|---|
 | `POST /v1/sessions` | Somebody opens your page, or has logged in | 201 with the session |
 | `POST /v1/sessions/{session}/behaviour` | About once a second while they type or move the mouse | 204 |
 | `POST /v1/decisions` | Before an action happens | 200 with the decision |
+| `POST /v1/sessions/{session}/sentence` | They typed [a sentence](#a-sentence-instead-of-a-code) instead of a code | 200 with right or wrong |
 | `POST /v1/outcomes` | You know more: the login worked, the code was right, it was fraud | 204 |
 
 Every request carries your key, `Authorization: Bearer <key>`, and JSON. A field that isn't in this contract is refused.
@@ -61,7 +63,7 @@ When your user is logged in already, add `"user"`: the session is theirs from th
   "last_batch": 1 }
 ```
 ```json answer 200
-{ "decision": "challenge", "reasons": ["unknown_device"], "missing": [], "proofs": ["code", "passkey"],
+{ "decision": "challenge", "reasons": ["unknown_device"], "missing": [], "proofs": ["code", "passkey"], "sentence": null,
   "reference": "evt_...", "counts_until": "2026-12-28T10:05:00Z", "test": false }
 ```
 
@@ -92,9 +94,9 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 | | Do this |
 |---|---|
 | `allow` | Go on |
-| `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question` |
+| `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question`. When there is a `sentence`, [typing it](#a-sentence-instead-of-a-code) is enough too |
 | `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on. A person can lift a block earlier, so a later question may get another answer |
-| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md) |
+| **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md). But hold a `go_on` when the error isn't 502, 503 or 504: a visitor can cause others with a strange value ([the whole table](../../sdk/README.md#without-an-answer)) |
 
 - **An answer is for one action with its details, once.** Do the action in the same step in which you mark the answer as used, and only before `counts_until`: 5 minutes for `allow` and
   `challenge`, the end of the block for `block`. Sentinel can't see whether you use it twice.
@@ -133,7 +135,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 - **`number`** starts at 1 and goes up by 1 for each batch of the session, also over several pages. The same batch sent again is fine and counts once. One that is older than the last is refused.
   Missing numbers are noticed: more than 10 in a row drop what was collected and count against the session.
 - **After an error, send the same batch again.** A batch is kept whole or not at all.
-- **`keys`: never which key, only its kind**: `letter`, `digit`, `space`, `punctuation`, `delete`, `enter`, `other`. For a password field leave the kind out. `press` is the number of the press in this session.
+- **`keys`: never which key, only its kind**: `letter`, `digit`, `space`, `punctuation`, `delete`, `enter`, `other`. For a password field leave the kind out. `press` is the number of the press; it only has to be another one for each press of the session.
   When a key goes up only in a later batch, send its `press` again with `up`, and the same kind. A key that is held down is one press.
 - **`pointer`**: `move` or `click`, at most 60 a second.
 - **Times** are milliseconds. Only their differences count, so the clock may be wrong, but it has to be one clock for the whole session.
@@ -154,6 +156,26 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
   it. When the user is gone by then, don't send it later; they type a new code next time.
 - For now, what is "kept" changes no decision. M3 uses it to measure how good the decisions are.
 
+## A sentence instead of a code
+For an action that harms nobody, [your settings can allow](settings.md#a-typed-sentence) a typed sentence. Then a challenge about it has a `sentence`; in every other answer it is `null`. Somebody who can't type it uses one of `proofs`.
+
+**It shows that somebody types now, not who.** So it is no proof: it answers one question about this action with the same `details`, within 5 minutes after it was shown, and nothing else. No device becomes known, nothing is learned, and what counts for your other actions stays as it was. A program that reads your page can type it too.
+
+Your page sends what was typed to your server, which passes it on. `character` only where it is the one that the sentence has there; for any other one send `null`, because somebody may type a secret into the wrong field. `at` is when it was typed.
+```text
+POST /v1/sessions/{session}/sentence
+{ "attempt": "7c1f", "user": "u-1001", "typed": [ { "character": "t", "at": 1767000000100.5 }, { "character": null, "at": 1767000000290.0 } ] }
+
+{ "passed": false, "tries_left": 4 }
+```
+- `attempt` is your own number of this try. After no answer, send the same again: it counts once.
+- It shares its limit with behaviour: [too many](errors.md) at once get a 429.
+- `passed`: ask again, with a new `question` and the same `details`. A time in the details would make it another question, so leave it out.
+- It has to be the whole sentence, typed one character after the other: at least 0.04 seconds each, also by Sentinel's own clock. So pasted text isn't enough. That limit is chosen, not measured.
+- Each challenge shows a new sentence, and only the last one of a session counts. After 5 wrong tries it is over.
+- Sentinel compares the characters and forgets them. It keeps the number of the sentence and whether it was right. The sentences are in English.
+- With a test key it is always the same sentence, and the next answer is still the one you ask for.
+
 ## Try it with a test key
 A test key gives the answer you ask for, so that you can build all three screens. It works on `/v1` only, keeps nothing, and never touches real data.
 ```json request POST /v1/decisions
@@ -171,5 +193,6 @@ A test key gives the answer you ask for, so that you can build all three screens
 | A batch | 1,000 keys, 5,000 pointer events, 1 MB |
 | A session | 20 batches and 10 questions a second. It ends 30 minutes after its last use |
 | A user | 60 batches and 30 questions a second, 20 sessions |
-| An app | 300 batches, 50 questions, 50 reports (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
+| An app | 300 batches and tries at a sentence together, 50 questions, 50 reports (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
+| A typed sentence | 200 characters |
 | Texts | 256 characters, `browser` 2,048, `question` and `report` 100. No control characters |

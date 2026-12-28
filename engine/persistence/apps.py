@@ -17,6 +17,7 @@ class Action:
     strictness: str
     without_answer: str
     proofs: FrozenSet[str]
+    sentence: bool = False  # typing one is enough. It is no proof, so it isn't among them
 
 
 @dataclass(frozen=True)

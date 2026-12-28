@@ -285,7 +285,7 @@ Entry format:
   as the bar for the whole system, not only the detector.
 
 ## P-004: The browser code sends the real keys users type
-- **Status**: Open. The engine's side is done in issue 20: it keeps no key (D-063). The browser still sends real keys; its code is written anew in M2a.
+- **Status**: Fixed for new apps in issue 56: `sdk/browser` sends the kind of a key and its times, never which key (verified by `sdk/tests/browser.test.ts` in Firefox and Chromium). Open in the old demo app (`legacy/`), until the payouts app replaces it (M2b). The engine keeps no key since issue 20 (D-063).
 - **Found**: 2026-12-27, agent, reading `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx`.
 - **What we saw**: password, tel and number fields are skipped (`:18`), but every other field sends `e.key`, the actual
   character (`:126`, `:137`). Text fields like a memo or an account name are sent as typed.
@@ -328,6 +328,81 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-125: The sentence's box took the keyboard while somebody typed a password elsewhere
+- **Status**: Fixed in issue 57, before the merge (verified by "somebody who has moved on to another field" in `sdk/tests/sentence.test.ts`, 12 of whose 18 runs failed first, in both browsers).
+- **Found**: 2026-12-29, by the second review of PR 65. It came with the fix for the first review, which wanted the keyboard back in the box after a wrong try.
+- **What we saw**: the answer took 0.4 seconds, meanwhile the person went to a password field. The field got `hun`, and the box showed `ater2` as readable text. No character left the page that isn't the sentence's own.
+- **Cause**: the box took the keyboard wherever it was by then. The same when it opened late. And when it went away with Enter still down, the key's repeats pressed the app's button.
+- **Fix**: it takes the keyboard only from a button or from nowhere, and gives it back only when nobody has it. It ends when the key is up, so the repeats reach neither the app's button nor its form.
+- **Lesson**: moving the keyboard after a wait is taking it from somebody. Each fix for accessibility needs the test "and if they are elsewhere by now?".
+
+## P-122: A sentence and a code together ended a pause in learning
+- **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
+- **Found**: 2026-12-29, by the review of PR 65. After impossible travel, a code alone left the pause running (20 windows learned, then 20). With a typed sentence beside it the pause was over (20, then 40).
+- **Cause**: the engine skipped the pause whenever a sentence was used up, not only when the sentence was what gave the answer. No test had both together.
+- **Fix**: the pause is worked out as for any other question, and put back as it was only when the sentence is what answers. The review's shorter fix covers a code; this one also covers a question that is allowed without either.
+- **Lesson**: "it changes nothing" has to be tested beside everything that does change something. Now each of the 13 kinds of evidence runs with a code, with and without a sentence, and the results have to be equal.
+
+## P-121: Second tries and lifts: five gaps in the typed sentence
+- **Status**: Fixed in issue 57, before the PR was ready. Verified by tests for the first four: `test_a_try_whose_answer_got_lost_counts_once`, `test_a_sentence_from_before_a_lift_does_not_count`, `test_tries_never_use_up_the_apps_reports` and "a block that it hears of here counts" in `sdk/tests/sentence.test.ts`. The fifth has no test of its own.
+- **Found**: 2026-12-29, by the agent, going through what the reviews of PR 63 and 64 kept finding: a second try, a repeat at the same moment, and each way out after an error.
+- **What was wrong**: (1) a wrong try whose answer got lost was sent again and counted twice. (2) The try was saved into the session as it was read before a lift, which would have undone the lift; only possible when Redis was away while the block was written.
+  (3) The app's server heard "blocked" and forgot it, so with Sentinel away right after, the rule `go_on` counted. (4) Tries counted against the app's reports, so a flood of them could have refused the codes of other users. (5) The box waited for its answer without an end.
+- **Fix**: each try has a number of its own (`attempt`); the session is read again after the lift; the block is noted; tries share the limits of behaviour, in the engine and in the app's server; the box gives up after 10 seconds and says so.
+- **Lesson**: what a review finds in one address is a list of questions for the next one.
+
+## P-120: No test noticed that a typed sentence cleared "batches are missing"
+- **Status**: Fixed in issue 57, before the first push (verified by `test_a_quiet_session_changes_as_little` in `engine/tests/v1/test_sentence.py`: 2 of its 3 cases fail without the rule).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time. Without the rule that an allow for a sentence is never a full one, the 16 tests chosen for it still passed, with 13 kinds of evidence among them.
+- **What we saw**: on a known device whose batches are missing the risk is low, so the allow counted as one for every action and set the number of missing batches to 0. The withdrawal after it would no longer have heard that behaviour is missing.
+- **Cause**: `every_action` looks at the risk before missing evidence raises it to 0.50. That did no harm while such a question could only be a challenge. The shared tests excuse `behaviour_incomplete`, because a normal full allow may tell it once.
+- **Fix**: the rule is written out (`typed_answers` in the orchestrator), with a test that looks at the session itself.
+- **Lesson**: as in P-117. And a new way to an ALLOW has to be checked against every rule that was written when that ALLOW couldn't happen.
+
+## P-119: In the quickstart's own form the question overtook the last keys
+- **Status**: Fixed in issue 56, before the merge (verified by "a form that stays on the page" in `sdk/tests/browser.test.ts`, which failed first in both browsers).
+- **Found**: 2026-12-28, by the review of PR 63: in 4 of 8 tries, and a first visit became two devices in 10 of 10.
+- **Cause**: at a `submit` event the page code sent everything at once and forgot it, in case the page goes away. `flush()` then found nothing to wait for. When that batch wasn't taken, it was lost.
+- **Fix**: a batch is kept until it was taken, however it was sent, and `flush()` waits for all of them. A form that the page handles itself isn't a page that goes away.
+- **Lesson**: no test had the form that the quickstart shows. An example needs a test of its order, not only of its result.
+- **Found beside it**, the same day: on GitHub a test of a leaving page timed out once after 30 s, in Firefox, on the branch of issue 57. `flush()` itself always ended within its half second, also in a page that is leaving (tested in both browsers). But a request that never got an answer
+  held up every batch after it, until the browser gave up. It ends after 10 seconds now and is sent again (`sdk/tests/limits.test.ts`, failed first). *The time-out itself, likely but not proven*: a browser's remote control may give no answer for a leaving page. We saw that in Chromium; Firefox didn't hang in 197 tries.
+  The tests now wait 2 seconds at most for such a page and look at what reached the server.
+- **And in the second review**: a batch whose answer got lost came again and counted twice, so honest typing could look like `unusual_mouse`. It has a number of its own now (`sdk/tests/visit.test.ts`, failed first). On a marked PIN pad only the click stayed in the page; the move before it told the digit (`sdk/tests/browser.test.ts`, failed first).
+
+## P-118: A visitor could turn Sentinel's refusal into a yes
+- **Status**: Fixed in issue 56, before the merge (verified by `sdk/tests/rules.test.ts`, by `sdk/tests/engine/engine.test.ts` with the real engine, and by `test_a_broken_body_is_the_senders_mistake_not_ours`; they failed first, except those with the real engine, which came after the fix).
+- **Found**: 2026-12-28, by the review of PR 63. Only actions with the rule `go_on` were open.
+- **What we saw**: lists nested 3,000 deep in a value from the page gave error 500, and 10,000 deep the question could not even be written. Both counted as "Sentinel is away", so the rule `go_on` counted. The same with a question that waited behind the visitor's own big batches.
+- **Cause**: (1) everything that wasn't a 4xx counted as an outage; (2) the engine answered 500 at `/v1` for a body it can't read, because the library raises another class of error than the one we caught. The old addresses answered 422 already.
+- **Fix**: only what a visitor can't cause is an outage (D-103). The engine answers 422 `unreadable`. The page's address takes no larger batches than the page sends.
+- **The second review found two more ways**, also fixed: load by the same person's other visits (30 large batches: `go_on` 4 of 4), and a real, stolen code while the own queue was full. The limits and what is left: D-103.
+- **And a third, found by our own test on GitHub**, whose faster machine used up the app's 50 questions a second: Sentinel then says `too_many`, we counted that as the app's side, and a stolen code was enough, 5 of 6 on the laptop. Now it is held. A test that fails on another machine isn't always the test's fault.
+- **The third review found a price of the new limits**: an app's own storage that hung for a moment kept its share for ever. After 14 such batches everybody got 429 until a restart, and the log said nothing. Each call to the storage has an end now, and the log names the limit (`sdk/tests/visit.test.ts`, failed first). A limit needs a way back for every way out, also for work that never ends.
+- **Lesson**: "when in doubt it is an outage" is an open door as soon as an outage opens doors. Ask of each error who can cause it.
+
+## P-117: The page code would have dropped every second mouse move
+- **Status**: Fixed in issue 56, before the first push (verified by `sdk/tests/limits.test.ts`, two of whose tests failed first).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time: without the limit of 60 moves a second no test failed.
+- **Cause**: a browser gives one move per frame, about every 16.6 ms, a little early or late. A limit of "not before 16.7 ms" drops the early ones: 41 of 60 were left. On real browsers nobody would have noticed, only that the mouse looks jerky to the engine.
+- **Fix**: the limit counts the places of 60 moves a second and lets each come up to 2 ms early. Tested with exact times, because a real browser on a 60 Hz screen can't go faster.
+- **Lesson**: a guard that no test misses isn't tested. Looking for the reason found the real fault beside it.
+
+## P-116: In Firefox a one-time code counted as an ordinary field
+- **Status**: Fixed in issue 56, before the first push (verified by `secret field once` in `sdk/tests/browser.test.ts`, which failed first in Firefox).
+- **Found**: 2026-12-28, by the test in a real Firefox. The same test passed in Chromium.
+- **What we saw**: for a field with `autocomplete="one-time-code"` the new page code sent the kind of each key: letter, digit, and so on. Never which key.
+- **Cause**: it read `field.autocomplete`. Firefox gives an empty text there for words it doesn't know, and it doesn't know this one.
+- **Fix**: it reads the attribute as it was written, in capitals too.
+- **Lesson**: as in P-032: one browser says nothing about the other. What a browser tells about a page isn't always what the page says.
+
+## P-115: npm crashed while it installed the tools of the ready-made code
+- **Status**: Fixed in issue 56 (`npm ci` in `sdk/` works, on GitHub too: the check "SDK").
+- **Found**: 2026-12-28, by the agent, with npm 10.9.9: "Cannot read properties of null (reading 'edgesOut')".
+- **Cause**: a fault in npm, while it works out packages that the test tool `vitest` could use but doesn't need.
+- **Fix**: `legacy-peer-deps=true` in `sdk/.npmrc`, which skips that step. No package is missing by it.
+- **Lesson**: after a failed install, `npx tsc` fetches a stranger's package of that name. `npx --no-install tsc` only runs what is there.
 
 ## P-092: The draft plan of M2a would have lifted blocks that come back at once
 - **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).

@@ -154,3 +154,31 @@ jobs:
           npx playwright install --with-deps chromium firefox
           npx next build
           npx vitest run --mode browser --silent
+
+  sdk:
+    name: SDK
+    runs-on: ubuntu-24.04 # has Firefox and Chrome
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Install
+        working-directory: sdk
+        run: npm ci --no-audit --no-fund
+      - name: Types and tests
+        working-directory: sdk
+        run: |
+          npm run check
+          npm test -- --silent
+      - name: Start the engine
+        run: |
+          bash scripts/create-env.sh
+          docker compose up --build --wait engine
+      - name: Test with the real engine
+        working-directory: sdk
+        env:
+          SENTINEL_TEST_COMPOSE: docker compose
+          SENTINEL_TEST_URL: http://127.0.0.1:8100
+        run: npm run test:engine -- --silent
