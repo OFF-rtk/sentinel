@@ -8,6 +8,8 @@ test.each(["/", "/login", "/apps", "/apps/shop", "/investigate/evt_1", "/api/log
   "%s says that nobody may frame it", async (path) => {
     const rules = await config.headers?.() ?? [];
     const sent = rules.filter((rule) => !rule.has && !rule.missing && pathToRegexp(rule.source).test(path)).flatMap((rule) => rule.headers);
-    expect(sent).toContainEqual({ key: "Content-Security-Policy", value: "frame-ancestors 'none'" });
+    const content = sent.filter(({ key }) => key === "Content-Security-Policy");
+    expect(content).toHaveLength(1); // of two with the same name only the last is sent
+    expect(content[0].value.split(";").map((part) => part.trim())).toContain("frame-ancestors 'none'");
     expect(sent).toContainEqual({ key: "X-Frame-Options", value: "DENY" });
   });

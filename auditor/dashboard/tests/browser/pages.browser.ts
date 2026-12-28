@@ -1,0 +1,169 @@
+/**
+ * No page of the dashboard asks another website for anything, and the browser would refuse it (issue 67, P-127).
+ * Opens every page of the built dashboard in Firefox and Chromium and lists what the page asks for.
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { cpSync, readdirSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
+import path from "node:path";
+import { chromium, firefox, type Browser, type BrowserContext, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { addPayload, addReview, analyst, assign, login, owner } from "../helpers";
+
+const DASHBOARD = path.resolve(import.meta.dirname, "../..");
+const BUILD = path.join(DASHBOARD, ".next/standalone");
+const ADMIN = "admin.browser@example.com", SARA = "sara.browser@example.com", NONE = "none.browser@example.com";
+const SECRET = "browserabcdefghijklmnopqrstuvwxyz0123456789";
+
+/**
+ * Every page, who opens it, and what stands on it when it works. A new page needs a line here, or the first test fails.
+ * `file` is the page's folder in app/, without the "(analyst)" that is not part of an address.
+ */
+const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | "none"; shows: string }[] = [
+  { file: "/login", address: "/login", as: "nobody", shows: "INITIATE VERIFICATION" },
+  { file: "/invitation", address: `/invitation#${SECRET}`, as: "nobody", shows: "This link doesn't work" },
+  { file: "/", address: "/", as: "admin", shows: "maker_of_evt_browser" },
+  { file: "/", address: "/", as: "none", shows: "No app is assigned to you" },
+  { file: "/investigate/[id]", address: "/investigate/evt_browser", as: "sara", shows: "a made-up step" },
+  { file: "/apps", address: "/apps", as: "admin", shows: "browser-shop" },
+  { file: "/apps", address: "/apps", as: "sara", shows: "Only an administrator" },
+  { file: "/apps/[app]", address: "/apps/browser-shop", as: "admin", shows: "browser-shop" },
+  { file: "/people", address: "/people", as: "admin", shows: SARA },
+  { file: "(no such page)", address: "/no/such/page", as: "admin", shows: "could not be found" },
+];
+
+let server: ChildProcess, site = "";
+const passwords: Record<string, string> = {};
+
+const freePort = () => new Promise<number>((done) => {
+  const probe = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = probe.address() as AddressInfo;
+    probe.close(() => done(port));
+  });
+});
+
+const addCase = async (event: string) => {
+  await addPayload(event, {
+    actor: { user_id: `maker_of_${event}` }, action_context: { action_type: "withdraw" }, sentinel_analysis: { decision: "BLOCK", risk_score: 1 },
+    network_context: { ip_address: "203.0.113.7", geo_location: { city: "London", country: "GB", lat: 51.5, lng: -0.1 } },
+  }, new Date().toISOString());
+  await owner.query("UPDATE engine.audit_logs SET app = 'browser-shop' WHERE event_id = $1", [event]);
+};
+
+beforeAll(async () => {
+  // As the Dockerfile does it
+  cpSync(path.join(DASHBOARD, ".next/static"), path.join(BUILD, ".next/static"), { recursive: true });
+  cpSync(path.join(DASHBOARD, "public"), path.join(BUILD, "public"), { recursive: true });
+
+  await owner.query("INSERT INTO engine.apps (app) VALUES ('browser-shop') ON CONFLICT DO NOTHING");
+  for (const [email, role] of [[ADMIN, "admin"], [SARA, "analyst"], [NONE, "analyst"]]) passwords[email] = await analyst(email, role);
+  await assign(SARA, "browser-shop");
+  await addCase("evt_browser");
+  await addReview("evt_browser", "WAITS_FOR_PERSON", null, "BLOCK", "browser-shop");
+  await owner.query("INSERT INTO auditor.agent_traces (app, event_id, agent_role, status, output) VALUES ('browser-shop', 'evt_browser', 'JUDGE', 'COMPLETED', $1)", [{ msg: "a made-up step" }]);
+
+  const port = await freePort();
+  site = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, ["server.js"], {
+    cwd: BUILD, stdio: "ignore",
+    env: { ...process.env, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port), BETTER_AUTH_URL: site },
+  });
+  await vi.waitFor(async () => expect((await fetch(`${site}/login`)).status).toBe(200), { timeout: 30_000, interval: 200 });
+});
+afterAll(async () => {
+  server?.kill();
+  await owner.end();
+});
+
+test("every page of the dashboard is in the list above", () => {
+  const files = readdirSync(path.join(DASHBOARD, "app"), { recursive: true, encoding: "utf8" })
+    .filter((file) => /(^|\/)page\.tsx$/.test(file))
+    .map((file) => `/${path.dirname(file).split("/").filter((part) => part !== "." && !part.startsWith("(")).join("/")}`);
+  expect([...new Set(PAGES.map((page) => page.file))].filter((file) => file.startsWith("/")).sort()).toEqual(files.sort());
+});
+
+describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", (name, kind) => {
+  let browser: Browser;
+  const people: Record<string, BrowserContext> = {};
+  beforeAll(async () => {
+    browser = await kind.launch();
+    for (const [who, email] of [["nobody", ""], ["admin", ADMIN], ["sara", SARA], ["none", NONE]]) {
+      people[who] = await browser.newContext();
+      const cookie = email ? await login(email, passwords[email]) : "";
+      await people[who].addCookies(cookie.split("; ").filter(Boolean).map((pair) => {
+        const [key, ...value] = pair.split("=");
+        return { name: key, value: value.join("="), url: site };
+      }));
+    }
+  });
+  afterAll(() => browser?.close());
+
+  /** A new page that keeps what it asked for, what the rule refused, and what went wrong in it. Nothing leaves this computer. */
+  async function open(context: BrowserContext) {
+    const page = await context.newPage();
+    const asked: string[] = [], problems: string[] = [];
+    await page.exposeFunction("tellRefused", (what: string) => { problems.push(`refused: ${what}`); });
+    await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => {
+      (window as unknown as { tellRefused: (what: string) => void }).tellRefused(`${e.effectiveDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber} ${e.sample}`);
+    }));
+    page.on("pageerror", (error) => problems.push(`error: ${error.message}`));
+    page.on("request", (request) => asked.push(request.url()));
+    await page.route((url) => url.origin !== site, (route) => route.abort());
+    const elsewhere = () => asked.filter((url) => !/^(data|blob):/.test(url) && new URL(url).origin !== site);
+    return { page, asked, problems, elsewhere };
+  }
+  const settled = (page: Page) => page.waitForTimeout(2500); // the globe loads late, and the feed asks every 2 seconds
+
+  test.concurrent.each(PAGES)("$address as $as asks only the dashboard, and works", async ({ address, as, shows }) => {
+    const { page, asked, problems, elsewhere } = await open(people[as]);
+    await page.goto(site + address);
+    await page.getByText(shows).first().waitFor({ timeout: 20_000 });
+    await settled(page);
+    expect(elsewhere()).toEqual([]);
+    expect(problems).toEqual([]);
+    expect(asked.length).toBeGreaterThan(3); // the page, its styles and its scripts: the list is not empty by mistake
+    await page.close();
+  });
+
+  test("a person logs in with the form, and a new record appears in the open feed", async () => {
+    const context = await browser.newContext();
+    const { page, problems, elsewhere } = await open(context);
+    await page.goto(`${site}/login`);
+    await page.locator("#email").fill(ADMIN);
+    await page.locator("#password").fill(passwords[ADMIN]);
+    await page.locator("button[type=submit]").click();
+    await page.getByText("maker_of_evt_browser").first().waitFor();
+    const event = `evt_new_${name.toLowerCase()}`;
+    await addCase(event);
+    await page.getByText(`maker_of_${event}`).first().waitFor({ timeout: 10_000 });
+    await page.locator("canvas, :text(\"The globe can't be shown\")").first().waitFor();
+    await page.getByText(`maker_of_${event}`).first().click(); // and its case opens, by a change of page without a new load
+    await page.getByText(`INVESTIGATION ID: ${event}`).waitFor();
+    expect(elsewhere()).toEqual([]);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  test("the browser refuses what the rule doesn't allow", async () => {
+    const { page, problems } = await open(people.nobody);
+    await page.goto(`${site}/login`);
+    await page.getByText("INITIATE VERIFICATION").waitFor();
+    await page.evaluate(() => {
+      const add = (tag: string, attributes: Record<string, string>, text = "") =>
+        document.body.append(Object.assign(document.createElement(tag), attributes, text && { textContent: text }));
+      const other = "https://elsewhere.example";
+      add("img", { src: `${other}/a.png` });
+      add("script", { src: `${other}/a.js` });
+      add("link", { rel: "stylesheet", href: `${other}/a.css` });
+      add("iframe", { src: `${other}/a` });
+      add("style", {}, `@font-face { font-family: other; src: url(${other}/a.woff2) } body { font-family: other }`);
+      fetch(`${other}/a.json`).catch(() => {});
+      add("script", {}, "window.ranInline = true");
+      document.body.insertAdjacentHTML("beforeend", '<img src="/none.png" onerror="window.ranInline = true">');
+    });
+    await expect.poll(() => new Set(problems.map((p) => p.split(" ")[1])), { timeout: 10_000 })
+      .toEqual(new Set(["img-src", "script-src-elem", "style-src-elem", "frame-src", "font-src", "connect-src", "script-src-attr"]));
+    expect(await page.evaluate(() => (window as unknown as { ranInline?: boolean }).ranInline)).toBeUndefined();
+    await page.close();
+  });
+});

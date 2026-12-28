@@ -1,0 +1,42 @@
+// The rule that every page brings (issue 67): only the dashboard's own files, and only scripts that carry this page's number.
+import { NextRequest } from "next/server";
+import { expect, test } from "vitest";
+import { proxy } from "@/proxy";
+import config from "@/next.config";
+import { analyst, login, SITE } from "./helpers";
+
+const parts = (rule: string | null) => Object.fromEntries((rule ?? "").split(";").map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]));
+const ask = (path: string, headers: Record<string, string> = {}) => proxy(new NextRequest(SITE + path, { headers }));
+const ruleOf = (answer: Response) => parts(answer.headers.get("content-security-policy"));
+const numbers = (rule: Record<string, string[]>) => rule["script-src"].filter((value) => value.startsWith("'nonce-"));
+
+test("every path has the rule, also those that proxy.ts never sees", async () => {
+  const [{ headers }] = await config.headers!();
+  const rule = parts(headers.find(({ key }) => key === "Content-Security-Policy")!.value);
+  expect(rule["default-src"]).toEqual(["'self'"]);
+  expect(rule["script-src"]).toEqual(["'self'"]);
+  expect(rule["frame-ancestors"]).toEqual(["'none'"]);
+  expect(JSON.stringify(rule)).not.toMatch(/https?:|\*|unsafe-eval/);
+});
+
+test("each page gets a number of its own, which Next.js finds in the request", async () => {
+  const cookie = await login("rule@example.com", await analyst("rule@example.com", "admin"));
+  const seen = new Set<string>();
+  for (const [path, headers] of [["/login", {}], ["/login", {}], ["/invitation", {}], ["/", { cookie }], ["/no/such/page", { cookie }]] as [string, Record<string, string>][]) {
+    const answer = await ask(path, headers);
+    const [number, ...more] = numbers(ruleOf(answer));
+    expect(number, path).toMatch(/^'nonce-[A-Za-z0-9+/=]{22,}'$/);
+    expect(more).toEqual([]);
+    expect(answer.headers.get("x-middleware-request-content-security-policy")).toBe(answer.headers.get("content-security-policy"));
+    seen.add(number);
+  }
+  expect(seen.size).toBe(5);
+});
+
+test("no script runs only because it stands in the page, and a visitor can't choose the number", async () => {
+  const answer = await ask("/login", { "content-security-policy": "script-src 'nonce-chosen' 'unsafe-inline'" });
+  const rule = ruleOf(answer);
+  expect(rule["script-src"].filter((value) => value.startsWith("'unsafe"))).toEqual([]);
+  expect(answer.headers.get("x-middleware-request-content-security-policy")).not.toContain("chosen");
+  expect({ ...rule, "script-src": [] }).toEqual({ ...parts((await config.headers!())[0].headers[0].value), "script-src": [] }); // one rule, not two that drift apart
+});
