@@ -316,8 +316,10 @@ def test_a_block_is_saved_also_without_room(shop, share, monkeypatch):
     assert there(robot) == [True]
 
 
-def test_the_script_fades_strikes_as_a_question_does():
+def test_numbers_that_stand_in_two_places_are_the_same():
     from core.orchestrator import MAX_STRIKE_DECAY_INTERVALS, STRIKE_DECAY_INTERVAL
+    from persistence.audit_logger import BLOCK_LASTS
     from persistence.before_login import SCRIPT
+    assert state.repo.BLOCK_LASTS == BLOCK_LASTS.total_seconds()
     assert state.repo.FADES_AT_ONCE == MAX_STRIKE_DECAY_INTERVALS * 0.5 == 3 and STRIKE_DECAY_INTERVAL == 10
     assert "strikes > 3 " in SCRIPT and "* 10000" in SCRIPT

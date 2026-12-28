@@ -206,7 +206,7 @@ server SDK for their language, they use the documented web requests.
 
 | Where | Holds | Who can reach it | Kept (Q6) |
 |---|---|---|---|
-| Redis | Live sessions and features, request counters, records waiting for Postgres | Engine | 30 minutes. Bans are in Postgres, saved with their record (D-057) |
+| Redis | Live sessions and features, request counters, records waiting for Postgres | Engine | 30 minutes, before a login less when the app's part of the memory is full (D-133). Bans are in Postgres, saved with their record (D-057) |
 | Redis, copies | App keys (only a hash) and settings | Engine | Refreshed every minute; used up to an hour if Postgres is down (both assumptions) |
 | Postgres `engine` | Apps, keys (only a hash), settings, profiles, models, bans, audit records | Engine. Dashboard reads audit records | 90 days for records and unused profiles |
 | Postgres `engine`, behaviour (M4) | Timing features per session, to find copies of earlier sessions and build profiles. No characters | Engine only | 30 days |

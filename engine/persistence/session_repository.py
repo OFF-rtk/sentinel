@@ -37,7 +37,6 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
 from .apps import current_app
-from .audit_logger import BLOCK_LASTS
 from .before_login import count_again, make_room
 from .connection import get_redis_client, hashed, name_of, one_of
 from .errors import OurOwn, said
@@ -208,6 +207,7 @@ class SessionRepository:
     STRICT_TTL: int = 86400
     MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
+    BLOCK_LASTS: float = 3600.0  # seconds, as in audit_logger.py, which can't be imported here: it needs core, and core needs this
     FADES_AT_ONCE: float = 3.0  # strikes, as in the orchestrator. More of them would block the next question
     PART_BEFORE_LOGIN: float = 0.5  # of Redis's memory, for the sessions without a user of all apps together
     USUAL_LIMIT: int = 96 * 1024 * 1024  # bytes, as in compose.yaml. For a Redis that has no limit
@@ -469,7 +469,7 @@ class SessionRepository:
     
     def _keeps_less(self, session: SessionState) -> bool:
         """These must stay when room is needed, so they have to be small. Their behaviour decides nothing now: the next question is a BLOCK anyway."""
-        blocked = session.last_decision == "BLOCK" and time.time() * 1000.0 < (session.last_eval_ts or 0.0) + BLOCK_LASTS.total_seconds() * 1000.0
+        blocked = session.last_decision == "BLOCK" and time.time() * 1000.0 < (session.last_eval_ts or 0.0) + self.BLOCK_LASTS * 1000.0
         return blocked or session.strikes > self.FADES_AT_ONCE
     
     def _keep_less(self, session_id: str, session: SessionState, keyboard: Optional[KeyboardState], mouse: Optional[MouseState]) -> Tuple[KeyboardState, MouseState]:

@@ -1,0 +1,31 @@
+"""PRIV-22, what was left of it (issue 70): a stranger fills Redis with sessions that never log in. Needs the code of issue 52; before issue 70 it fails.
+
+One minute each, with 16 MB for the copy's Redis, so that it is full in seconds. The real 96 MB take about 3 minutes: flood_before_login.py, results/issue-70/.
+"""
+import unittest
+from flood_before_login import run
+from common import *
+
+FINE = {str((204, "allow")), str((204, "challenge"))}  # kept, and an answer. A challenge: the proof of a session is asked again after 5 minutes
+
+
+class Flood(unittest.TestCase):
+    def others_go_on(self, kind):
+        got = run(kind, seconds=40, limit=16)
+        for who in ("a user of this app", "a user of another app"):
+            self.assertLessEqual(set(got[who]), FINE, who)
+        self.assertIsNone(got["full after seconds"])
+        self.assertGreater(got["attacker started"], 300)  # the control: there was a flood
+        return got
+
+    def test_much_behaviour(self):
+        got = self.others_go_on("typing")
+        self.assertGreaterEqual(got["honest"]["logged in"], 0.8 * sum(got["honest"].values()))  # the others met the limit of 20 new sessions a second
+
+    def test_sessions_that_must_stay(self):
+        """Blocked ones never end to make room. So new visitors may be refused, but nobody with a session."""
+        self.others_go_on("robot")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

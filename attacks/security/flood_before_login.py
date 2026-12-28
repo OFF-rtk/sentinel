@@ -1,12 +1,12 @@
 """Fills the TEST copy's Redis with sessions that never log in (issue 70), while others use Sentinel. Prints what each of them got.
 
-    python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries]
+    python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries] [seconds that a visitor reads first] [memory of Redis, MB]
 
 Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), gaps (each gets strikes).
-At the app's default limits. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
+At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
-import collections, concurrent.futures, sys, threading
+import collections, concurrent.futures, statistics, sys, threading
 from common import *
 from test_two_apps import new_app
 from test_v1_contract import BROWSER, load_settings
@@ -101,30 +101,44 @@ def honest(key, wait, log):
     log.append(("logged in" if good else "couldn't log in", "started again" if again else "" if good else str(got), tries))
 
 
-def goes_on(key, stop, log):
-    """A user who is logged in: a batch and a question each second."""
+def goes_on(key, stop, log, took):
+    """A user who is logged in: a batch and a question each second. took: the seconds of each pair."""
     c = Caller(key, new_id("user"))
     c.start(), c.report("proof_passed", c.user, proof="code")
     while not stop.wait(1):
+        begun = time.time()
         log[c.send(presses(12, 1 + c.number * 12, c.number), pointer(30)), c.ask("withdraw", c.user)] += 1
+        took.append(time.time() - begun)
 
 
 def memory():
+    """Used and allowed, in MB."""
     info = dict(line.split(":", 1) for line in redis("INFO", "memory").splitlines() if ":" in line)
     return int(info["used_memory"]) / 2**20, int(info["maxmemory"]) / 2**20
 
 
-def run(kind, seconds=60, rate=20, wait=0, apart=1.0, every=10):
+def run(kind, seconds=60, rate=20, wait=0, limit=96, apart=1.0, every=10):
     """The flood, with an honest visitor every `apart` seconds. Gives what happened to everybody."""
+    redis("FLUSHDB")  # what an earlier flood left
+    redis("CONFIG", "SET", "maxmemory", f"{limit}mb")
+    sql("UPDATE engine.app_keys SET revoked_at = now() WHERE app LIKE 'sectest-%' AND revoked_at IS NULL")  # three apps in every run: they share the room
+    try:
+        return _run(kind, seconds, rate, wait, apart, every)
+    finally:
+        redis("FLUSHDB")
+        redis("CONFIG", "SET", "maxmemory", "96mb")
+
+
+def _run(kind, seconds, rate, wait, apart, every):
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         (first, key), (other, other_key) = pool.map(lambda _: new_app(), range(2))
         list(pool.map(load_settings, (first, other)))
     time.sleep(1.1)
     post("/v1/sessions", {}, "a key that nobody has")  # so the engine reads keys and settings again now, and not in 30 seconds
     stop, visitors, mine, theirs = threading.Event(), [], collections.Counter(), collections.Counter()
-    started, full_at, lines, begun = 0, None, [], time.time()
+    full_at, lines, my_times, their_times, begun = None, [], [], [], time.time()
     with concurrent.futures.ThreadPoolExecutor(120) as pool:
-        users = [pool.submit(goes_on, key, stop, mine), pool.submit(goes_on, other_key, stop, theirs)]
+        users = [pool.submit(goes_on, key, stop, mine, my_times), pool.submit(goes_on, other_key, stop, theirs, their_times)]
         people, attacks, n, seen, came = [], [], 0, 0.0, 0.0
         while (now := time.time() - begun) < seconds:
             if n < now * rate:
@@ -135,9 +149,10 @@ def run(kind, seconds=60, rate=20, wait=0, apart=1.0, every=10):
                 came += apart
             if seen <= now:
                 used, limit = memory()
+                share = int(redis("HGET", f"{first}:OPEN_SIZES", "") or 0) / 2**20  # since issue 70
                 full_at = full_at or (round(now) if used >= limit * 0.99 else None)
-                lines.append((round(now), round(used, 1)))
-                print(f"    {now:4.0f} s: {used:5.1f} of {limit:.0f} MB", flush=True)
+                lines.append((round(used, 1), round(share, 1)))
+                print(f"    {now:4.0f} s: {used:5.1f} of {limit:.0f} MB, {share:4.1f} by this app's sessions before a login", flush=True)
                 seen += every
             time.sleep(0.005)
         concurrent.futures.wait([*attacks, *people])
@@ -146,10 +161,11 @@ def run(kind, seconds=60, rate=20, wait=0, apart=1.0, every=10):
     started = sum(a.result() for a in attacks)
     for work in (*people, *users):
         work.result()
-    result = {"kind": kind, "attacker tried": n, "attacker started": started, "full after seconds": full_at, "memory MB": lines[-1][1],
+    result = {"kind": kind, "attacker tried": n, "attacker started": started, "full after seconds": full_at, "most memory MB": max(used for used, _ in lines), "most before a login MB": max(share for _, share in lines),
               "honest": dict(collections.Counter(what for what, _, _ in visitors)), "honest, first try": sum(t == 1 for w, _, t in visitors if w == "logged in"),
               "honest, details": dict(collections.Counter(why for _, why, _ in visitors if why)),
-              "a user of this app": {str(k): v for k, v in mine.items()}, "a user of another app": {str(k): v for k, v in theirs.items()}}
+              "a user of this app": {str(k): v for k, v in mine.items()}, "a user of another app": {str(k): v for k, v in theirs.items()},
+              "their seconds, median and slowest": [[round(statistics.median(t), 2), round(max(t), 2)] for t in (my_times, their_times) if t]}
     show("result", result)
     return result
 

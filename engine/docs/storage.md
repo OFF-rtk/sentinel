@@ -34,6 +34,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
+| `OPEN_ENDS`, `OPEN_HELD`, `OPEN_SIZES` | Engine | 30 min after the last use of any of them | Which sessions have no user yet, and the answers given in them: when each ends, until when it must stay, how many bytes it takes ([why](#sessions-before-a-login)) |
 | `USER_SESSIONS:{user_id}` | Engine | 30 min after the last use of any of them | The IDs of the user's sessions, at most 20 |
 
 ### One request at a time for each session
@@ -45,6 +46,20 @@ and doesn't touch the session, so it starts after the lock is released.
 
 A user has at most 20 sessions. One more ends the one that wasn't used for the longest time. A new session is never refused, because then a stranger who starts many
 could lock the owner out. This limits what the sessions of one account take, not everything: an app may start 20 sessions a second (chosen, not measured), so many accounts together can still fill Redis (below).
+
+### Sessions before a login
+A stranger can start sessions without an account (`/v1`), so together they get a fixed part of Redis: **half of its memory, the same for each app** (D-133). With 96 MB and two apps that is 24 MB each. An app has its part also when others
+don't use theirs, so a flood in one is not felt in another. `persistence/before_login.py` counts the bytes with Redis's own `MEMORY USAGE`, in one script.
+
+- **When the part is full, whoever would end first ends now**: first kept answers of logins (the same question is then judged again), then the session that was not used for the longest time. Its browser gets `no_session` and the app starts a new one.
+- **Never ended for this**: a session with a user, with a block, with a strike that still counts (10 seconds for each half), with a report that isn't settled, or whose request is being worked on.
+- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. Sessions with a user go on.
+- **They are stored smaller**: only what differs from a new session, and the behaviour packed. When one is blocked, or has more than 3 strikes, its behaviour goes and only what was found in it stays (the score of the mouse, its clicks), because nothing else counts any more.
+- Requests at the same moment can go over the part by what they write.
+
+MEASURED
+
+**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine.
 
 Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
 account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute

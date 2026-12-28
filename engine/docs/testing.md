@@ -94,6 +94,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | Redis or Postgres down, slow or full; two requests at once, across files | `tests/test_part_down.py` |
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
 | `v1/`, `core/rules.py`, `docs/api/` | `tests/v1/` |
+| `persistence/before_login.py` | `tests/v1/test_room_before_login.py`; the flood itself `attacks/security/flood_before_login.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
 | `persistence/pause.py` | `tests/persistence/test_pause.py`; with the real parts `tests/test_part_down.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
