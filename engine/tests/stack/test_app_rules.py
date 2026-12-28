@@ -198,6 +198,26 @@ def test_the_auditor_and_the_dashboard_see_all_apps(database, two, service):
                 conn.execute(f"SELECT * FROM {table}")
 
 
+def test_the_dashboard_sees_a_block_but_not_whose_it_is_and_changes_none(database, two):
+    """The person and the device are in the record. Only the function lifts a block, and only for an admin who is logged in (D-086)."""
+    with psycopg.connect(database["dashboard"], autocommit=True) as conn:
+        seen = "SELECT count(DISTINCT app) FROM engine.blocks WHERE app = ANY(%s) AND lifted_at IS NULL AND reason = 'strikes'"
+        assert conn.execute(seen, (two,)).fetchone() == (2,)
+        for wrong in ("SELECT user_id FROM engine.blocks", "SELECT device_id FROM engine.blocks", "UPDATE engine.blocks SET lifted_at = now()",
+                      "INSERT INTO dashboard.lifts (event_id, app, analyst, reason) VALUES ('x', 'first', 'x', 'x')", "DELETE FROM dashboard.verdicts"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(wrong)
+        assert conn.execute("SELECT dashboard.lift_block('no login', %s, 'x')", (f"evt_{two[0]}",)).fetchone() == ("no_login",)
+        assert conn.execute(seen, (two,)).fetchone() == (2,)
+
+
+@pytest.mark.parametrize("service", ["engine", "auditor"])
+def test_no_other_service_can_lift_a_block(database, service):
+    """Not the engine, and not the auditor, whose AI only recommends."""
+    with psycopg.connect(database[service]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("SELECT dashboard.lift_block('x', 'x', 'x')")
+
+
 @pytest.mark.parametrize("service", SEEN)
 def test_neither_can_move_a_row_to_another_app(database, two, service):
     mine, theirs = two

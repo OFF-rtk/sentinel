@@ -1,0 +1,384 @@
+"""
+A person lifts a block, and the session goes on (issue 54: FR-016, US5.2, US5.4, D-086, P-092).
+
+A block that is only ignored comes back at the next question, because what led to it stays in the session. Everything goes through the
+real API, Redis and Postgres, and through the function that the dashboard calls. The typing and the mouse events are made up.
+"""
+
+import json
+import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from main import app, state
+from persistence import audit_logger
+from tests.test_app_keys import KEY, batch
+from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
+from tests.test_blocks import App, blocks, known, line, records
+from tests.test_part_down import HOW, PARTS, both, failing, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
+from tests.test_proof import learned, prove
+from tests.v1.helpers import ANNA, BOB, Visit
+
+pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, raise_server_exceptions=False, headers=KEY) as client:
+        yield client
+
+
+@pytest.fixture
+def owner(database):
+    with psycopg.connect(database["owner"], autocommit=True) as conn:
+        yield conn
+
+
+@pytest.fixture
+def lift(database, owner):
+    """What the dashboard does for an admin who is logged in. Gives the function's answer."""
+    login = secrets.token_hex(16)
+    owner.execute("WITH person AS (INSERT INTO dashboard.users (email, role) VALUES (%s, 'admin') RETURNING id) INSERT INTO dashboard.sessions "
+                  "(user_id, token, expires_at) SELECT id, %s, now() + interval '1 hour' FROM person", (f"{new_id('admin')}@example.com", login))
+
+    def lift(event):
+        with psycopg.connect(database["dashboard"], autocommit=True) as conn:
+            return conn.execute("SELECT dashboard.lift_block(%s, %s, 'It was the owner')", (login, event)).fetchone()[0]
+    return lift
+
+
+def robot_mouse(session):
+    session.send("mouse", line())
+    return session.question(eval_id=new_id("eval"))
+
+
+def strikes(session):
+    session.send("mouse", moves())
+    for _ in range(6):
+        session.send("mouse", moves(), skip=14)
+    return session.question(eval_id=new_id("eval"))
+
+
+def forbidden_action(session):
+    return changed(changed(session.question(eval_id=new_id("eval")), "role", "intern"), "business_context.resource_target", "prod-db")
+
+
+REASONS = pytest.mark.parametrize("cause", [robot_mouse, strikes, forbidden_action])
+
+
+def blocked(client, owner, cause=robot_mouse, user=None, device="laptop"):
+    """A session that behaved like a person, and was then blocked. Gives it with its block's record and the question."""
+    user = user or new_id("owner")
+    session = App(client, user, device).like_a_person()
+    body = cause(session)
+    assert session.decision(body) == "BLOCK"
+    [(event, reason)] = [(b[4], b[2]) for b in blocks(owner, user) if b[0] == session.id][-1:]
+    assert reason == cause.__name__
+    return session, event, body
+
+
+def ask_anew(session):
+    return session.ask(session.question(eval_id=new_id("eval"))).json()
+
+
+# --- The session goes on, whatever the reason was -----------------------------------------
+
+@REASONS
+def test_after_a_lift_the_next_question_is_judged_normally(client, owner, lift, cause):
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, cause, user)
+    assert ask_anew(session)["mode"] == "BANNED"
+    assert lift(event) == "lifted"
+    for _ in range(3):
+        answer = ask_anew(session)
+        assert (answer["decision"], answer["mode"], answer["ban_expires_in_seconds"]) == ("ALLOW", "NORMAL", None)
+    assert session.strikes() == 0 and len(blocks(owner, user)) == 1
+    assert session.like_a_person(seed=2).decision() == "ALLOW"
+
+
+@REASONS
+def test_after_a_lift_the_device_is_no_longer_strict_because_of_it(client, owner, lift, cause):
+    """Neither for a new session, nor for one that started during the block: that one took the strictness over when it started."""
+    user = new_id("owner")
+    known(user)
+    _, event, _ = blocked(client, owner, cause, user)
+    during = App(client, user).like_a_person()
+    assert during.decision() == "CHALLENGE"
+    assert lift(event) == "lifted"
+    assert during.decision() == "ALLOW"
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+@REASONS
+def test_on_an_unknown_device_a_lift_is_no_proof(client, owner, lift, cause):
+    """The user types one new code, as on every new device. A robot's line from before the lift no longer stands against it."""
+    session, event, _ = blocked(client, owner, cause)
+    assert prove(session).status_code == 409
+    assert lift(event) == "lifted"
+    assert ask_anew(session)["anomaly_vectors"] == ["unknown_device"]
+    assert prove(session).status_code == 204
+    assert ask_anew(session)["decision"] == "ALLOW"
+
+
+def test_a_code_right_after_the_lift_counts(client, owner, lift):
+    """No question in between, so the proof is the first thing that notices the lift."""
+    session, event, _ = blocked(client, owner)
+    assert lift(event) == "lifted"
+    assert prove(session).status_code == 204
+    assert ask_anew(session)["decision"] == "ALLOW"
+
+
+def test_the_block_is_not_given_again_to_the_same_question(client, owner, lift):
+    """The app waits and asks again with the same number. For a minute the engine keeps its answer, and that was a BLOCK."""
+    user = new_id("owner")
+    known(user)
+    session, event, body = blocked(client, owner, user=user)
+    assert session.decision(body) == "BLOCK"
+    lift(event)
+    assert session.decision(body) == "ALLOW"
+    assert session.decision(body) == "ALLOW" and len(records(owner, user)) == 2  # the new answer is kept again
+
+
+def test_what_was_typed_before_the_lift_is_never_learned(client, owner, lift):
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, user=user)
+    lift(event)
+    before = learned(user)
+    assert ask_anew(session)["decision"] == "ALLOW"
+    assert learned(user) == before
+    session.like_a_person(seed=2)
+    assert ask_anew(session)["decision"] == "ALLOW"
+    assert learned(user) != before
+
+
+def test_what_came_during_the_block_is_from_before_the_lift(client, owner, lift):
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, forbidden_action, user)
+    session.send("mouse", line())
+    for _ in range(6):
+        session.send("keyboard", typing(3), skip=14)
+    lift(event)
+    assert ask_anew(session)["decision"] == "ALLOW"
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+# --- What a lift must not do ----------------------------------------------------------------
+
+def test_a_forbidden_action_stays_forbidden(client, owner, lift):
+    """A lift frees the session, not the action."""
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, forbidden_action, user)
+    lift(event)
+    assert ask_anew(session)["decision"] == "ALLOW"
+    assert session.decision(forbidden_action(session)) == "BLOCK"
+    assert ask_anew(session)["mode"] == "BANNED"
+    assert [b[2] for b in blocks(owner, user)] == ["forbidden_action"] * 2
+
+
+@pytest.mark.parametrize("asked_first", [True, False])
+def test_a_robot_right_after_the_lift_is_blocked_again(client, owner, lift, asked_first):
+    """Its new line comes before any question noticed the lift: it must not be forgotten together with the old one."""
+    user = new_id("owner")
+    known(user)
+    session, first, _ = blocked(client, owner, user=user)
+    lift(first)
+    if asked_first:
+        assert ask_anew(session)["decision"] == "ALLOW"
+    assert session.decision(robot_mouse(session)) == "BLOCK"
+    assert ask_anew(session)["mode"] == "BANNED"
+    assert App(client, user).like_a_person().decision() == "CHALLENGE"  # strict again, for the new block
+    second = blocks(owner, user)[-1][4]
+    assert second != first and lift(second) == "lifted"
+    assert ask_anew(session)["decision"] == "ALLOW"
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+def test_another_block_on_the_device_still_counts(client, owner, lift):
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, user=user)
+    other, others_event, _ = blocked(client, owner, user=user)
+    lift(event)
+    assert ask_anew(session)["decision"] == "CHALLENGE"  # free, but the device is strict because of the other one
+    assert ask_anew(other)["mode"] == "BANNED"
+    assert App(client, user).like_a_person().decision() == "CHALLENGE"
+    lift(others_event)
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+def test_strikes_of_another_session_still_count(client, owner, lift):
+    """They make the device strict for some seconds without any block, so no lift can end that."""
+    user = new_id("owner")
+    known(user)
+    _, event, _ = blocked(client, owner, user=user)
+    gaps = App(client, user).send("mouse", moves())
+    for _ in range(4):
+        gaps.send("mouse", moves(), skip=14)
+    lift(event)
+    after = App(client, user).like_a_person()
+    assert after.decision() == "CHALLENGE"
+    state.repo.client.delete(*state.repo.client.scan_iter("first:STRICT:*"))
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+def test_only_the_newest_twenty_strikes_of_a_device_are_kept_apart(client):
+    """Else somebody who starts session after session makes one name in Redis longer and longer."""
+    user = new_id("owner")
+    for _ in range(25):
+        App(client, user).send("mouse", moves()).send("mouse", moves(), skip=14)
+    [name] = state.repo.client.scan_iter("first:STRICT:*")
+    assert len(json.loads(state.repo.client.get(name))) == 20
+    assert state.repo.get_session(App(client, user).id).strict_until > 0
+
+
+def test_the_records_stay_as_they_were(client, owner, lift):
+    session, event, _ = blocked(client, owner)
+    everything = "SELECT to_jsonb(l)::text FROM engine.audit_logs l WHERE payload #>> '{actor,user_id}' = %s ORDER BY id"
+    before = owner.execute(everything, (session.user,)).fetchall()
+    kept = owner.execute("SELECT to_jsonb(b) - 'lifted_at' FROM engine.blocks b WHERE event_id = %s", (event,)).fetchone()
+    lift(event)
+    ask_anew(session)
+    assert owner.execute(everything, (session.user,)).fetchall()[:len(before)] == before
+    assert owner.execute("SELECT to_jsonb(b) - 'lifted_at' FROM engine.blocks b WHERE event_id = %s", (event,)).fetchone() == kept
+
+
+# --- At the same moment ------------------------------------------------------------------------
+
+def test_a_lift_while_a_try_is_answered(client, owner, lift, monkeypatch):
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, user=user)
+    begun = slow(monkeypatch, state.audit_logger, "find_blocks")
+    answer, lifted = both(lambda: session.ask(session.question(eval_id=new_id("eval"))), lambda: lift(event), begun)
+    assert (answer.json()["mode"], lifted) == ("BANNED", "lifted")  # it was read before
+    assert ask_anew(session)["decision"] == "ALLOW"
+
+
+def test_a_lift_before_the_blocks_own_answer_is_given(client, owner, lift, monkeypatch):
+    """The block is saved, a person sees it at once, and only then the engine keeps its answer for the same question."""
+    user = new_id("owner")
+    known(user)
+    session = App(client, user)
+    body, keep = robot_mouse(session), state.repo.keep_answer
+
+    def lift_first(*args, **kwargs):
+        assert lift(blocks(owner, user)[-1][4]) == "lifted"
+        keep(*args, **kwargs)
+    with monkeypatch.context() as at_once:
+        at_once.setattr(state.repo, "keep_answer", lift_first)
+        assert session.decision(body) == "BLOCK"
+    assert session.decision(body) == "ALLOW"
+
+
+def test_a_batch_under_way_during_the_lift_brings_nothing_back(client, owner, lift, monkeypatch):
+    """It read the old mouse before the lift, and writes it back after it."""
+    user = new_id("owner")
+    known(user)
+    session, event, _ = blocked(client, owner, user=user)
+    begun = slow(monkeypatch, state.repo, "get_mouse_state")
+    both(lambda: session.send("mouse", moves()), lambda: lift(event), begun)
+    assert state.repo.get_mouse_state(session.id).last_score == 1.0  # it did
+    assert ask_anew(session)["decision"] == "ALLOW"
+
+
+def test_two_people_lift_the_same_block_at_once(client, owner, lift):
+    _, event, _ = blocked(client, owner)
+    ready = threading.Barrier(5)
+
+    def at_once(_):
+        ready.wait()
+        return lift(event)
+    with ThreadPoolExecutor() as pool:
+        assert sorted(pool.map(at_once, range(5))) == ["lifted"] + ["lifted_before"] * 4
+    assert owner.execute("SELECT count(*) FROM dashboard.lifts WHERE event_id = %s", (event,)).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("hours, answer", [(2, "lifted"), (25, "over")])
+def test_a_lift_after_the_block_has_ended(client, owner, lift, hours, answer):
+    """For 24 hours it still makes the device strict, so a lift has a use. After that it has none, and says so."""
+    user = new_id("owner")
+    known(user)
+    _, event, _ = blocked(client, owner, user=user)
+    owner.execute("UPDATE engine.blocks SET created_at = created_at - make_interval(hours => %s), ends_at = ends_at - make_interval(hours => %s) "
+                  "WHERE event_id = %s", (hours, hours, event))
+    state.repo.client.flushdb()  # everything there ended long ago
+    assert App(client, user).like_a_person().decision() == ("CHALLENGE" if hours < 24 else "ALLOW")
+    assert lift(event) == answer
+    assert App(client, user).like_a_person().decision() == "ALLOW"
+
+
+# --- When a part is away ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("how", HOW.values(), ids=HOW)
+@PARTS
+def test_the_question_after_a_lift_while_a_part_fails_at_any_moment(client, owner, lift, part, how):
+    def prepare():
+        user = new_id("owner")
+        known(user)
+        session, event, _ = blocked(client, owner, user=user)
+        assert lift(event) == "lifted"
+        return session
+
+    def check(session, reply, when):
+        assert reply.status_code == 503 or reply.json()["decision"] in ("ALLOW", "CHALLENGE"), when
+        state.repo.client.delete(f"first:LOCK:{session.id}")
+        assert ask_anew(session)["decision"] == "ALLOW", when
+
+    one_after_another(part, how, prepare, lambda session: session.ask(session.question(eval_id=new_id("eval"))), check)
+
+
+@pytest.mark.parametrize("kind, events", [("mouse", line), ("keyboard", lambda: typing(20))])
+def test_a_batch_of_a_blocked_session_is_not_accepted_without_knowing_the_block(client, owner, kind, events):
+    """Else it would be forgotten with what came before the lift. The app sends it again."""
+    session, _, _ = blocked(client, owner)
+    session.batches[kind] += 1
+    body = batch(session.id, session.user, events(), session.batches[kind])
+    with failing("postgres", at=1, on=True, only=query(audit_logger.SELECT_BLOCK)[1]) as count:
+        assert client.post(f"/stream/{kind}", json=body).status_code == 503
+    assert count.failed and client.post(f"/stream/{kind}", json=body).status_code == 204
+
+
+def test_a_session_that_is_not_blocked_asks_for_no_block_at_each_batch(client):
+    session = App(client, new_id("user"))
+    with failing("postgres", at=1, on=True, only=query(audit_logger.SELECT_BLOCK)[1]) as count:
+        session.like_a_person()
+    assert count.calls == 0
+
+
+# --- At /v1, and in two apps -------------------------------------------------------------------------
+
+def test_a_block_before_the_login_can_be_lifted(shop, lift):
+    shop.known(ANNA)
+    visit = Visit(shop).like_a_person().like_a_robot()
+    question = visit.question("login")
+    assert shop.post("/v1/decisions", question).json()["decision"] == "block"
+    [(event,)] = shop.rows("blocks", "event_id")
+    assert lift(event) == "lifted"
+    assert shop.post("/v1/decisions", question).json()["decision"] == "allow"
+    visit.log_in()
+    assert visit.decision() == "allow"
+
+
+def test_a_login_right_after_the_lift(shop, lift):
+    """The report of the login is the first thing that notices the lift."""
+    shop.known(BOB)
+    visit = Visit(shop).like_a_robot()
+    assert visit.decision("login", user=BOB) == "block"
+    lift(shop.rows("blocks", "event_id")[0][0])
+    assert visit.log_in(BOB).decision(user=BOB) == "allow"
+
+
+def test_a_robot_right_after_the_lift_is_blocked_again_at_v1(shop, lift):
+    shop.known(ANNA)
+    visit = Visit(shop, ANNA).like_a_robot()
+    assert visit.decision() == "block"
+    lift(shop.rows("blocks", "event_id")[0][0])
+    assert visit.like_a_robot().decision() == "block"
