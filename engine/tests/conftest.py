@@ -136,6 +136,35 @@ def local_stack(database):
 
 
 # =============================================================================
+# An app that is connected through /v1 (tests/v1)
+# =============================================================================
+
+@pytest.fixture(scope="module")
+def http(local_stack):
+    from fastapi.testclient import TestClient
+    from main import app
+    with TestClient(app, raise_server_exceptions=False) as http:
+        yield http
+
+
+@pytest.fixture
+def owner(database):
+    """The database owner's login: the engine's own can't read the records."""
+    with psycopg.connect(database["owner"], autocommit=True) as conn:
+        yield conn
+
+
+@pytest.fixture
+def shop(http, owner, monkeypatch):
+    """An app nobody has used yet, without a limit that a fast test would reach."""
+    from main import state
+    from tests.v1.helpers import Shop
+    for name in ("STREAM_RATE_LIMIT", "USER_STREAM_RATE_LIMIT", "EVAL_RATE_LIMIT", "USER_EVAL_RATE_LIMIT"):
+        monkeypatch.setattr(state.repo, name, 100_000)
+    return Shop(http, owner)
+
+
+# =============================================================================
 # Processor Fixtures
 # =============================================================================
 
