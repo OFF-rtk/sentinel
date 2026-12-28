@@ -197,7 +197,7 @@ class SentinelOrchestrator:
         go on right after the lift without being noticed.
         """
         session = self.repo.get_open_session(session_id, before_login)
-        if session.last_decision != SentinelDecision.BLOCK.value or not self.records:
+        if not session.was_blocked or not self.records:
             return session
         _, lifted = self.records.find_blocks(session_id, session.user_id or "", None, any_user=session.open)
         if session_id in lifted and self.repo.start_over(session_id, lifted[session_id]):
@@ -903,6 +903,7 @@ class SentinelOrchestrator:
         
         # Persist audit fields
         session.last_decision = decision.value
+        session.was_blocked = session.was_blocked or decision == SentinelDecision.BLOCK
         session.last_risk = risk
         session.last_eval_ts = now
         session.last_verified_ts = now  # For trust decay

@@ -15,6 +15,8 @@ Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the 
 - `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second (P-124). Not seen again in 12 runs on each engine.
 
 Compared with issue 52's run, no answer of the engine changed. New are the 5 tests about lifts, and a line on the case page about the block.
+After that run the review of PR 64 changed when an old proof counts and what a late lift forgets (P-112, P-113). On `5f6027c`, with those fixes, the 13 files about lifts, blocks, proof, `/v1`, two apps and outages ran again: 70 of 71 tests pass, outputs in
+`results/after-issue-54/after-review/`. The one that fails got the 503 described above in its setup, right after the file that takes Postgres down. The other 12 files were not run again on it.
 
 **The whole run before it** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
 Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
