@@ -872,7 +872,8 @@ developer), **Open** (not decided).
 - **A loop that ends on the pixel it began on is measured from that pixel.** Until now its distance from a straight line was given as 0, perfectly straight, because there is no line between a
   point and itself. That was a mistake in the rule and no sign of a robot, and a corner of the screen, which holds the cursor, brings a person back to the same pixel (P-091). *Rejected*:
   measuring from the line to the farthest point (a push up and down the edge with one bump stays a BLOCK). *The price*: a robot's exact diagonal out and back to the same pixel isn't caught any
-  more. It wasn't when it ended one pixel beside it, and such a loop doesn't bring the cursor to a new target.
+  more. Such a robot can reach a target: one fast step under the jump limit, then the loop there (known device: BLOCK before, ALLOW now, 6 of 6, reviewer of PR 48; CHALLENGE on an
+  unknown one). It wins nothing by it: with a loop that ends one pixel beside its start, or with no loop at all, it got that ALLOW before too.
 - **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.
 
 ## D-080 to D-090: How M2a builds the platform

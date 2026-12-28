@@ -70,4 +70,6 @@ weren't run again; they don't touch these rules, except that some use the diagon
   | off by up to 0.05, 0.1 or 1 ms | **BLOCK → ALLOW** | BLOCK → CHALLENGE |
 
   A robot with a slightly shaky line got that ALLOW before too. The diagonal line is a robot's with every clock, 10 of 10.
-- A robot's exact diagonal out and back to the same pixel isn't caught any more. It wasn't before either when it ended one pixel beside it.
+- A robot's exact diagonal out and back to the same pixel isn't caught any more. After one fast step to a
+  target, under the jump limit, that is BLOCK → ALLOW on a known device (6 of 6, reviewer of PR 48) and CHALLENGE on an unknown one. It wins nothing by it: with a loop that ends one pixel
+  beside its start, or with no loop at all, it got that ALLOW before too.
