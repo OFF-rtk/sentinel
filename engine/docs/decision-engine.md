@@ -100,8 +100,8 @@ This pushes trust up when risk is low (< 0.5) and down when risk is high (> 0.5)
 ### Gating Rules
 Not all signals are equal.
 *   **Mouse rules**: a stroke that breaks a fixed limit gives mouse risk 1.0 and a BLOCK, whatever the other signals say. Longer than 300 pixels and on
-    average less than 0.2 pixels from a straight line is such a stroke, **unless x or y never changes**: the edge of the screen holds the cursor, so there
-    a hand makes a perfect line too (D-073). Along one axis it takes even steps, even speed and 20 steps or more to be a robot's.
+    average less than 0.2 pixels from a straight line is such a stroke, **unless it stays within 3 pixels of level or upright**: the edge of the
+    screen holds the cursor, so there a hand makes such a line too (D-073). Then it takes even steps, even speed and 20 steps or more to be a robot's.
 *   **Jump of the cursor**: a step faster than 120 pixels per millisecond, the width of a full screen in one frame, is mouse risk
     1.0, but alone no BLOCK. In our recording of a real person the fastest step is 111.
 *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks counts from the second
@@ -147,15 +147,15 @@ needs one of these, and the first that applies is saved as the reason of the blo
 | Reason | Blocks |
 |---|---|
 | `strikes` | From 3 strikes on |
-| `robot_mouse` | A stroke no hand makes, such as a perfectly straight line that is not along one axis. The mouse rules answer only yes or no |
+| `robot_mouse` | A stroke no hand makes, such as a perfectly straight line that is neither level nor upright. The mouse rules answer only yes or no |
 | `forbidden_action` | The context rule |
 
 **Clicks without movement, a jump of the cursor, strange typing and impossible travel never block**, on any device and in any combination. They ask for
 proof. The owner may use a touch screen or the Enter key while a page hangs (P-078), have another keyboard, a phone or an injured hand (P-075), or a VPN (P-077).
 Blocks from before issue 42 can still have the reason `clicks_without_movement, mouse_jump`.
 
-**A person can still cause a BLOCK** by a few rare lines that count as a robot's: along the edge of the screen but with one to four of 40 points one pixel off it,
-exactly 45 degrees, or a loop that ends on the pixel it began on (P-091). These rules were chosen, not measured; the numbers come with M3.
+**A person can still cause a BLOCK** by a few rare lines that count as a robot's: exactly 45 degrees, a loop that ends on the pixel it began on, or the edge of the
+screen with a single point 4 to 6 pixels off it (P-091). These rules were chosen, not measured; the numbers come with M3.
 
 ## Risk Fusion & Decision Lifecycle
 

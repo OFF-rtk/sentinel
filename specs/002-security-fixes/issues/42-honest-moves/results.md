@@ -23,14 +23,16 @@ One question on a known device, `engine/tests/replay/visits.py honest`:
 | the edge, 250 px; or x moves by about a pixel | ALLOW, 25 of 25 | ALLOW, 25 of 25 |
 
 ## Other honest lines (P-091)
-Counted as a robot, of 10 lines each, `engine/tests/replay/honest_lines.py`. Only the first two rows were meant to change.
+Counted as a robot, of 10 lines of 40 points each, `engine/tests/replay/honest_lines.py`.
 
 | Line | Before | Now |
 |---|---|---|
-| x never changes | 10 | 0 |
-| x never changes, there and back | 10 | 0 |
-| **the edge, but 1, 2 or 4 of 40 points one pixel off** | 10 each | **10 each** |
-| the edge, but 8 or 20 of 40 points one pixel off | 0 | 0 |
+| x never changes; the same there and back | 10 | 0 |
+| the edge, 1 or 2 points 1, 2 or 3 pixels off | 10 each | 0 |
+| the edge, 4 points 1 pixel off | 10 | 0 |
+| the edge, 4 points 2 or 3 pixels off, or 10 points 1 to 3 pixels off | 0 | 0 |
+| **the edge, one point 4 or 6 pixels off** | 10 each | **10 each** |
+| the edge, one point 8 pixels off, or 2, 4 or 10 points 4 to 8 pixels off | 0 | 0 |
 | **exactly 45 degrees** | 10 | **10** |
 | straight at 1, 5, 10, 20, 30, 40 or 44 degrees, in whole pixels | 0 | 0 |
 | **a shaky circle that ends on its first pixel** | 10 | **10** |
@@ -38,7 +40,9 @@ Counted as a robot, of 10 lines each, `engine/tests/replay/honest_lines.py`. Onl
 | the same with a clock of 0.005 ms | robot | robot |
 | the same, diagonal, any clock | robot | robot |
 
+In our recording of a person (`human_mouse_recording.csv`), 224 strokes are over 300 px. None is within 5 pixels of level or upright, and none ends within 10 pixels of its start.
+
 ## What it costs
 - A bot that jumps and clicks without movement gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict afterwards.
-- A bot that moves only along one axis with uneven steps isn't noticed by its mouse. On an unknown device it never gets an ALLOW; on a known one it does, as did one with a slightly
+- A bot that moves only level or upright (within 3 pixels) with uneven steps isn't noticed by its mouse. On an unknown device it never gets an ALLOW; on a known one it does, as did one with a slightly
   shaky line before.

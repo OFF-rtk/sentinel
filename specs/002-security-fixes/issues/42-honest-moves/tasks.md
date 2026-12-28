@@ -6,6 +6,7 @@
 ## Phase 1: The edge of the screen
 - [x] T001 The mouse rules tell a line in which x or y never changes from other straight lines (`engine/tests/processors/test_mouse_processor.py`, `engine/tests/models/test_mouse_model.py`)
 - [x] T002 All four edges: ALLOW on a known device, CHALLENGE for ever on another; a robot's line in the same session still blocks (`engine/tests/test_blocks.py`)
+- [x] T011 The same when the hand leaves the edge: 1, 2, 4 and 10 of 40 points 1 to 3 pixels off (P-091, asked for by the coordinator)
 - [x] T003 `engine/core/processors/mouse.py`, `engine/core/models/mouse.py`
 
 ## Phase 2: Clicks without movement and a jump

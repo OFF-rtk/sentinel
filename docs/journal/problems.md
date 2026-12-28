@@ -20,17 +20,21 @@ Entry format:
 ## Open
 
 ## P-091: Other honest lines still count as a robot's
-- **Status**: Open. Issue 42 names only the line in which x or y never changes. M3 measures how often people make the others; the developer can choose to widen the rule before.
+- **Status**: Open for the lines below. The first part, a hand that leaves the edge of the screen by up to 3 pixels, is fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
-- **What we saw**, each a BLOCK on every device:
-  - Along the edge of the screen, but 1, 2 or 4 of 40 points one pixel off it: 10 of 10. From 8 points on: 0 of 10. **So pushing the mouse along the edge can still block**, when
-    the hand comes off the edge for a moment.
-  - A loop that ends exactly on the pixel it began on: 10 of 10, however shaky. The code measures the distance from the line between the first and last point; if they are the same it says 0.
-  - Exactly 45 degrees: 10 of 10. A hand hardly does that, but the number pad as a mouse (an assistive tool) moves so. Along the screen it is a robot's only with a very fine browser clock (0.005 ms; not with 0.1 ms).
-- **Looked at, not measured**: a remote desktop and a page that hung give jumps, which only ask for proof now. A touch screen gives taps without a line. A trackpad can make a line
-  along one axis, which is fine now, or almost, as in the first case. A small screen seldom has room for 300 px.
-- **Fix**: none yet. Possible: judge how far a line is from one axis, not only whether it is on it; and treat "ends where it began" as not straight. Both change what the rules see for
-  robots too, so they need their own tests.
+- **Fixed part**: along the edge, but 1 or 2 of 40 points 1 to 3 pixels off it, or 4 points 1 pixel off: 10 of 10 BLOCK. Now 0 of 10, also with 10 points.
+- **What still is a BLOCK**, on every device:
+  - **A loop that ends exactly on the pixel it began on**: 10 of 10, however shaky. The code measures the distance from the line between the first and the last point; if they are the same
+    it says 0. *How likely*: by chance rare: 0 of the 224 strokes over 300 px in our recording of a person end within even 10 pixels of their start. More likely in a corner of the
+    screen, which holds the cursor on one pixel: out of the corner and back into it without a pause of half a second. Not measured.
+  - **Exactly 45 degrees**: 10 of 10. *How likely*: by hand hardly, as every point must be on the line; at 44 degrees it is 0 of 10. With the number pad as a mouse, an assistive
+    tool, it is what its diagonal keys do: likely for the few who use it, with more than 300 px in one go. Not measured.
+  - **Along the edge, but one of 40 points 4 or 6 pixels off**: 10 of 10. With two such points, or one 8 pixels off: 0 of 10. *How likely*: unknown.
+  - **The number pad along the screen with a very fine browser clock** (0.005 ms; not with 0.1 ms).
+- **Looked at, not measured**: a remote desktop and a page that hung give jumps, which only ask for proof now. A touch screen gives taps without a line. A trackpad can make a level
+  line, which is fine now. A small screen seldom has room for 300 px.
+- **Fix**: none yet. Possible: treat "ends where it began" as not straight, and judge 45 degrees by its steps and times. Both change what the rules see for robots too, so
+  they need their own tests.
 - **Lesson**: an average hides one point. "Nearly always on the edge" is as honest as "always".
 
 ## P-084: A mouse stroke that runs over two batches loses its start
@@ -286,7 +290,7 @@ Entry format:
   - The cursor pushed 350 pixels or more along the edge of the screen: 15 of 15 BLOCK, because the line is perfectly straight. If it moves sideways by a pixel: 0 of 15.
 - **Cause**: the rules ask "can a hand do this?", and forget what a screen, a keyboard or another program adds. Both rules are older than issue 23 (D-065 and the straight line of `v2.1`).
 - **How bad**: that login ended and the device was strict for 24 hours. The next login got in with one code, so it was no lockout for good, unless the person did it again.
-- **Fix**: the pair asks for proof, and a line in which x or y never changes is no longer judged by its straightness alone.
+- **Fix**: the pair asks for proof, and a line that stays within 3 pixels of level or upright is no longer judged by its straightness alone.
 - **How we know it's fixed**: the same script: the pair C for 2 to 5 clicks, the edge 15 of 15 ALLOW. Tests in `engine/tests/test_blocks.py` and `test_proof.py`.
 - **Lesson**: ask for every rule that blocks "how could an honest person cause this?" before it ships.
 

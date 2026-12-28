@@ -32,7 +32,7 @@ class PhysicsMouseModel:
     Tier 1 - Non-Negotiable Physics (HARD FAIL):
         - Teleport speed: velocity_max > 9.0 px/ms
         - Impossible motor rate: time_diff < 4ms repeatedly (handled by processor)
-        - Inhuman linearity: path > 300px AND linearity_error < 0.2px, unless x or y never changes (the edge of the screen)
+        - Inhuman linearity: path > 300px AND linearity_error < 0.2px, unless the line is level or upright (the edge of the screen)
     
     Tier 2 - Suspicious Regularity (ADDITIVE):
         - Overly regular timing: segment_count >= 20 AND time_diff_std < 0.02ms (+0.35)
@@ -100,7 +100,7 @@ class PhysicsMouseModel:
         time_diff_std = features.get("time_diff_std", 10.0)
         segment_count = features.get("segment_count", 0)
         linearity_error = features.get("linearity_error", 1.0)
-        one_axis = features.get("one_axis", 0.0)  # 1.0 when x or y never changes
+        one_axis = features.get("one_axis", 0.0)  # 1.0 for a level or upright line, within 3 px
         
         # ======================================================================
         # TIER 1: NON-NEGOTIABLE PHYSICS (HARD FAIL)

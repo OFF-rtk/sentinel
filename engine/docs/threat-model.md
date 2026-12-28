@@ -9,8 +9,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: Simple scripts using Selenium, Playwright, or PyAutoGUI to perform actions.
 *   **Characteristics**: Perfect straight-line mouse movements, instant keystrokes (0ms dwell time), fixed timing intervals, cursor teleportation (click events with no preceding mouse movement).
 *   **What the code does**:
-    *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a stroke. A straight line along one axis is no sign of a robot,
-        because the edge of the screen makes one too (D-073). So a bot that moves only along one axis, with uneven steps, isn't noticed by its mouse.
+    *   **Mouse rules** (`PhysicsMouseModel`): fixed limits for straightness and regularity of a stroke. A level or upright line is no sign of a robot,
+        because the edge of the screen makes one too (D-073). So a bot that moves only like that, with uneven steps, isn't noticed by its mouse. On an unknown
+        device it still needs the app's proof. On a known one, if it also types nothing and makes no other sign, it gets an ALLOW.
     *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks is a risk of its
         own, from the second click on. Alone it is no BLOCK, because the Enter key does the same.
     *   **Jump of the cursor**: a step faster than a hand can make. It is no BLOCK either, also not together with such clicks (D-073). A bot that does

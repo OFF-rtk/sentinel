@@ -283,9 +283,10 @@ class MouseProcessor:
         # Linearity error (perpendicular distance from ideal straight line)
         linearity_error = self._calculate_linearity_error(segments)
         
-        # Does x or y never change? The edge of the screen holds the cursor, so there the straightest line is a hand's (P-078)
+        # Level or upright? The edge of the screen holds the cursor, so there the straightest line is a hand's (P-078). The hand may leave
+        # the edge by as much as the smallest step that counts as movement (P-091)
         points = [point for seg in segments for point in (seg.start_point, seg.end_point)]
-        one_axis = any(len(set(values)) == 1 for values in zip(*points))
+        one_axis = any(max(values) - min(values) <= MIN_SEGMENT_DISTANCE for values in zip(*points))
         
         return {
             "velocity_mean": self._mean(velocities),

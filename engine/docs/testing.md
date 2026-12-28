@@ -166,7 +166,7 @@ else:
 ### Mouse rules
 
 ```python
-# More than 300 px, on average less than 0.2 px from a straight line, and not along one axis (the edge of the screen)
+# More than 300 px, on average less than 0.2 px from a straight line, and neither level nor upright (the edge of the screen)
 assert mouse_model.score_one(stroke) == (1.0, ["inhuman_linearity"])
 ```
 

@@ -181,7 +181,7 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 
 ### 9. Honest movements are not taken for a robot
 **Added 2026-12-28, for the developer to confirm.** The coordinator created issue 42 after the review of PR 40 (P-078). The rest of M1 doesn't need it.
-- **What**: clicks without movement together with a jump of the cursor ask for proof; a line in which x or y never changes (the edge of the screen) is not judged as a robot's.
+- **What**: clicks without movement together with a jump of the cursor ask for proof; a line within 3 pixels of level or upright (the edge of the screen) is not judged as a robot's.
 - **Acceptance**: neither case ends in a BLOCK; after one code the owner goes on; the robots of the fixed sessions and of the attack study still never get an ALLOW from an unknown
   device; every changed decision is listed; must not: a new way for a stranger to get an ALLOW.
 - **You check**: push the mouse along the edge of the screen, then ask: no BLOCK.
