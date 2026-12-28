@@ -86,7 +86,8 @@ Only for [an action that harms nobody](../docs/api/settings.md#a-typed-sentence)
 - Text that comes in several characters at once (pasted, dropped, a whole suggested word) or from a script doesn't count. So a phone's keyboard that swipes words doesn't work here; the other button does.
 - What they type in the box isn't sent as behaviour, so Sentinel learns nothing from it.
 - The box takes the keyboard when it opens, keeps it after a wrong try, and gives it back when it goes. **Never from a field that somebody is typing into by then**: else the rest of a password could land in the box, in plain sight. After `false`, put it into the field of your own proof with the same care, as `example/sentence.html` does.
-- The answer comes when the key that ended the box is up. A held Enter would else press your page's button again and again. The box is marked as English (`lang`), like its sentences.
+- Somebody who can't see the page doesn't notice a box that didn't take the keyboard. So announce it yourself, in an element with `role="status"`, as the example does with "One more check, please."
+- The answer comes when the key that ended the box is up, or after 2 seconds. A held Enter would else press your page's button again and again. The box is marked as English (`lang`), like its sentences.
 - **Limit**: a program that reads the page can type the sentence too. It is no proof of a person, and never one of *which* person.
 
 Not seen: what happens inside an iframe. A phone's keyboard often doesn't say which kind a key is; then it is `other`.

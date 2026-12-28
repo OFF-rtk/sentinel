@@ -17,6 +17,7 @@ const ADDRESS = "/sentinel/behaviour";
 const SENTENCE_ADDRESS = "/sentinel/sentence";
 const EVERY = 1_000;
 const FLUSH_WAITS = 500;
+const KEY_ENDS = 2_000; // the end of a key can get lost, for instance to another window
 const ONE_TRY = 10_000; // your server needs a second at most. Without an end, one lost request would hold up all batches after it
 const BETWEEN_MOVES = 1_000 / 60;
 const UNEVEN = 2; // frames come a little early or late. Without this every second one would be dropped
@@ -227,8 +228,8 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
   let down = false, keyIsUp: (() => void) | undefined;
   const listening = new AbortController(), options = { capture: true, passive: true, signal: listening.signal };
   const up = () => { down = false; keyIsUp?.(); };
-  addEventListener("keydown", (event) => { if (!event.repeat) up(); down = true; }, options);
-  addEventListener("keyup", up, options);
+  addEventListener("keydown", (event) => { if (event.isTrusted) { if (!event.repeat) up(); down = true; } }, options); // a script's key may never end
+  addEventListener("keyup", (event) => { if (event.isTrusted) up(); }, options);
   addEventListener("blur", (event) => { if (event.target === window) up(); }, options); // the end of this press never comes
 
   let value: string[] = []; // what is in the field now, each character with when it was typed
@@ -257,9 +258,9 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
       over = true;
       const inside = box.contains(document.activeElement);
       box.remove();
-      if (down) await new Promise<void>((done) => { keyIsUp = () => setTimeout(done); }); // after the page has seen the end of the key
+      if (down) await new Promise<void>((done) => { keyIsUp = () => setTimeout(done); setTimeout(done, KEY_ENDS); }); // after the page has seen the end of the key
       listening.abort();
-      if (inside && !focused()) before?.focus(); // not when they went on to something else meanwhile
+      if (inside && !down && !focused()) before?.focus(); // not when they went on to something else meanwhile, or the key would press it
       resolve(passed);
     };
     const check = async () => {
@@ -288,7 +289,7 @@ export function typeSentence(place: HTMLElement, sentence: string): Promise<bool
   });
 }
 
-const PRESSED = "button, a, summary, input:is([type=submit], [type=button], [type=reset], [type=image], [type=checkbox], [type=radio])"; // nobody types into these
+const PRESSED = "button, [role=button], a, summary, input:is([type=submit], [type=button], [type=reset], [type=image], [type=checkbox], [type=radio])"; // nobody types into these
 
 /** What has the keyboard, or nothing. For a component or a frame it is the whole component or frame. */
 const focused = (): HTMLElement | undefined =>
