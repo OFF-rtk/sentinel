@@ -10,10 +10,10 @@
 - [x] T004 The same rule for the strictness of the device
 
 ## Phase 2: Code
-- [ ] T005 The session counts all strikes it ever got: `engine/persistence/session_repository.py`, `engine/core/orchestrator.py`
-- [ ] T006 The note holds that count, and a repeat compares: `session_repository.py`, `engine/v1/desk.py`
-- [ ] T007 Each part of a device's strictness knows when it was made: `session_repository.py`
+- [x] T005 The session counts all strikes it ever got: `engine/persistence/session_repository.py`, `engine/core/orchestrator.py`
+- [x] T006 The note holds that count, and a repeat compares: `session_repository.py`, `engine/v1/desk.py`
+- [x] T007 Each part of a device's strictness knows when it was made: `session_repository.py`
 
 ## Phase 3: Checks
 - [ ] T008 The whole engine suite in one run, mypy, ruff, the attack files about lifts, proofs and blocks
-- [ ] T009 Docs and records
+- [x] T009 Docs and records
