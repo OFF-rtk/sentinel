@@ -8,9 +8,6 @@ that it refuses.
 import traceback
 
 import psycopg
-from redis.exceptions import ConnectionError, TimeoutError
-
-QUOTE_NOTHING = (psycopg.OperationalError, ConnectionError, TimeoutError)  # a part is away or too slow. They say which address, and why
 
 
 class OurOwn(Exception):
@@ -19,7 +16,9 @@ class OurOwn(Exception):
 
 def said(error: BaseException) -> str:
     """The kind of an error, and its text where that can't name anybody."""
-    text = str(error) if isinstance(error, (OurOwn, *QUOTE_NOTHING)) else None
+    from redis.exceptions import ConnectionError, TimeoutError  # here, because the auditor's tests read the record's form without Redis
+    quotes_nothing = (OurOwn, psycopg.OperationalError, ConnectionError, TimeoutError)  # or a part is away or slow: they say which address, and why
+    text = str(error) if isinstance(error, quotes_nothing) else None
     return f"{type(error).__name__}: {text}" if text else type(error).__name__
 
 

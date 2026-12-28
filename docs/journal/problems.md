@@ -19,6 +19,12 @@ Entry format:
 
 ## Open
 
+## P-133: A dashboard test depends on which test file runs first
+- **Status**: Open. Not caused by issue 55, and left as it is there.
+- **Found**: 2026-12-29, by the agent of issue 55: `the feed is the newest 25 records` in `auditor/dashboard/tests/feed.test.ts` failed in 2 of 5 runs of all tests, and never in 3 runs beside `records.test.ts` only.
+- **Cause**: it expects its own records to be the newest. All files share one database, `verdict.test.ts` and `apps.test.ts` add newer records, and vitest runs the files in an order that it changes from run to run.
+- **Possible**: empty the table first, as `records.test.ts` does.
+
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
 - **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
