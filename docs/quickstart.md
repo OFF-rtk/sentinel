@@ -31,7 +31,7 @@ Now three files.
 
 **`settings.json`**: which actions you ask about. This page only uses `withdraw`; `login` is there for later, and `change language` for step 7. For each action:
 - `strictness`: how soon Sentinel asks for a proof, `strict`, `normal` or `relaxed`;
-- `without_answer`: what *your* server does when Sentinel is away: `hold`, `ask_for_proof` or `go_on`;
+- `without_answer`: what *your* server does when Sentinel is away: `hold`, `ask_for_proof` or `go_on`. With `go_on` whoever can overload Sentinel gets through, so never where money moves;
 - `proofs`: which second proofs of yours count: `code`, `passkey`, `email`. [More about settings](api/settings.md)
 ```json
 {
@@ -64,16 +64,18 @@ createServer(async (req, res) => {
 
   if (req.method === "POST" && req.url === "/withdraw") {
     const form = await bodyOf(req);
+    const amount = typeof form?.amount === "string" ? Number(form.amount) : NaN; // whatever the page sends, only a number goes on
+    if (!(amount > 0)) return res.writeHead(400).end();
     const user = "u-1001"; // a real app takes it from its own login, never from the page
     const proof = form.code === "123456" ? "code" : undefined; // a real app checks its own one-time code here
 
     const answer = await sentinel.ask(req, res, {
-      action: "withdraw", user, role: "customer", details: { amount: form.amount }, proof,
+      action: "withdraw", user, role: "customer", details: { amount }, proof,
       testAnswer: sentinel.test ? form.wanted : undefined, // only a test key gives the answer you want
     });
 
     const says = {
-      go_on: `Done: ${form.amount} euros are on their way.`, // only here the money moves
+      go_on: `Done: ${amount} euros are on their way.`, // only here the money moves
       ask_for_proof: "Please type the code from your app, then withdraw again.",
       hold: "This isn't possible right now. Please try again later.",
       stop: "For your security we stopped this. Please contact support.", // a real app also ends the login
@@ -88,9 +90,11 @@ createServer(async (req, res) => {
 });
 
 async function bodyOf(req) {
-  let text = "";
-  for await (const part of req) text += part;
-  return JSON.parse(text);
+  try {
+    let text = "";
+    for await (const part of req) text += part;
+    return JSON.parse(text);
+  } catch { return null; } // not JSON, or they left: that must not end the server
 }
 ```
 
@@ -173,7 +177,7 @@ Say, "change payout account". In this order:
    const answer = await sentinel.ask(req, res, { action: "change payout account", user, role: "customer", details: { country: "DE" }, proof });
    ```
    - `role`: `customer`, `staff` or `admin`. Never call your staff a customer: ordinary actions of customers are not reviewed.
-   - `details`: what you want to find in Sentinel's record later. It doesn't change the answer. No names, emails or account numbers.
+   - `details`: what you want to find in Sentinel's record later. It doesn't change the answer. No names, emails or account numbers. Check what comes from the page first, as the example does with the amount.
    - `proof`: only when they passed your second proof just now.
 4. **The page**: `await sentinel.flush()` before it sends the action. One `start()` is enough for the whole page.
 5. **Restart your server**: it reads the settings when it starts.
@@ -204,6 +208,8 @@ Try it: in the folder `sdk` of this repo, with the real key of step 5, `npm run 
 - Take the user from your own login, and check your own one-time code. The example has both written into it.
 - Leave out `secureCookies: false`. Then the cookies need https.
 - Behind a proxy, say where the visitor's own address is: `address: (req) => req.headers["x-real-ip"]`. Only when your proxy sets that itself.
+- Mark fields for a PIN, a card or a code, and PIN pads: `data-sentinel-secret` on them or around them. Then not even the kind of a key, a click or a move leaves that area. A mark inside a closed component isn't seen: put it on the component.
+- Limit login tries yourself, for each address and each user, before you ask Sentinel. It takes only so many questions a second from an app, and then every login has to wait: in our try one stranger with 60 tries a second held up 15 of 20 honest logins. They worked again at most half a second after it stopped ([D-103](../.claude/decisions.md)).
 - Ask at the login too, and call `sentinel.loggedIn(req, res, user)` when it worked.
 
 All of this is in [the ready-made code](../sdk/README.md). Another language than JavaScript? [The contract](api/README.md) is all you need.

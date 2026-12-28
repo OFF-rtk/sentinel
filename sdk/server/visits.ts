@@ -9,6 +9,7 @@ export interface Visit {
   batch: number; // the last one Sentinel has
   open: boolean; // the next one was sent, and nobody knows whether it arrived
   blockedUntil: number; // 0: not blocked. Kept here too, so that an outage doesn't end a block
+  taken?: string[]; // the page's own numbers of the last batches that Sentinel took. A visit stored by an earlier version has none
 }
 export const newVisit = (): Visit => ({ session: null, user: null, loggedIn: false, batch: 0, open: false, blockedUntil: 0 });
 
@@ -19,6 +20,24 @@ export interface Store {
   delete(id: string): Promise<void>;
 }
 export const KEPT_FOR = 2 * 3600; // longer than a session without use (30 minutes) and a block (1 hour)
+
+/**
+ * The app's own storage, with an end to each call. One that hangs would else hold up its visit, and its share of what may be under way, until a restart.
+ * A `set` that was given up can still arrive later and bring back an older visit. Sentinel itself knows the block and the last batch.
+ */
+export class InTime implements Store {
+  constructor(private readonly store: Store, private readonly most = 2_000) {}
+
+  get(id: string): Promise<Visit | undefined> { return this.ends(async () => this.store.get(id)); }
+  set(id: string, visit: Visit, seconds: number): Promise<void> { return this.ends(async () => this.store.set(id, visit, seconds)); }
+  delete(id: string): Promise<void> { return this.ends(async () => this.store.delete(id)); }
+
+  private async ends<T>(call: () => Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(Object.assign(new Error(), { name: "your own storage was too slow" })), this.most); });
+    try { return await Promise.race([call(), late]); } finally { clearTimeout(timer); }
+  }
+}
 
 export class Memory implements Store {
   private readonly visits = new Map<string, { visit: Visit; ends: number }>(); // the one used last is last
@@ -57,7 +76,7 @@ export class Queue {
   }
 }
 
-export interface Browser { device: string; visit: string }
+export interface Browser { device: string; visit: string; isNew: boolean }
 const OURS = /^[\w-]{43}$/;
 const number = () => randomBytes(32).toString("base64url");
 
@@ -75,9 +94,9 @@ export class Cookies {
     if (earlier) return earlier;
     const sent = new Map((req.headers.cookie ?? "").split(";").map((c) => c.trim().split("=", 2) as [string, string]));
     const [device, visit] = ["device", "visit"].map((name) => sent.get(this.prefix + name) ?? "") as [string, string];
-    const now = { device: OURS.test(device) ? device : number(), visit };
+    const now = { device: OURS.test(device) ? device : number(), visit, isNew: false };
     // A visit without its device was taken from somewhere else, or its other cookie is gone: either way a new one
-    if (now.device !== device || !OURS.test(visit) || this.forgotten.has(req) || !(await exists(visit))) now.visit = number();
+    if (now.device !== device || !OURS.test(visit) || this.forgotten.has(req) || !(await exists(visit))) Object.assign(now, { visit: number(), isNew: true });
     const parallel = this.known.get(req); // another call of the same request was faster
     if (parallel) return parallel;
     this.known.set(req, now);

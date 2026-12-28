@@ -131,7 +131,7 @@ class FakeDatabase:
                   "seconds_left": math.ceil((b["ends_at"] - p["now"]).total_seconds())} for b in self._blocks
                  if (b["session_id"] == p["session_id"] or (p["device_id"] and (b["user_id"], b["device_id"]) == (p["user_id"], p["device_id"])))
                  and b["created_at"] > p["strict_since"]]
-        return sorted(found, key=lambda b: (b["stops"], b["seconds_left"]), reverse=True)[:1]
+        return [{**b, "lifted": {}} for b in sorted(found, key=lambda b: (b["stops"], b["seconds_left"]), reverse=True)[:1]]
 
     def _insert_blocked_try(self, p):
         block = self._blocks[p["block_id"] - 1]

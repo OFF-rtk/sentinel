@@ -53,6 +53,7 @@ tests/
 ├── test_version.py          # One version number, in the code and the docs
 ├── test_bad_input.py        # Bad requests are refused, typed text is stored nowhere (integration)
 ├── test_blocks.py           # A block stops one session and is saved with its record (integration)
+├── test_lifts.py            # A person lifts a block: the session goes on, everything else stays (integration)
 ├── test_proof.py            # A stranger does not become the owner; the owner gets in with one proof (integration)
 ├── test_part_down.py        # Redis or Postgres down, slow or full, and two requests at once (integration)
 ├── test_ordinary_use.py     # This engine still writes eval/auditor/engine-records.json and engine-blocks.json

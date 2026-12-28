@@ -7,10 +7,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { BROWSERS, open } from "./browsers.js";
 import { PAGE } from "./fields.js";
 
+/** The form of the quickstart: it stays on the page, waits for flush, and only then sends the action. */
+const FORM = `<!doctype html><title>Form</title><form><input id="text"><button>go</button></form><script type="module">
+  import { start } from "/sentinel/browser.js";
+  const sentinel = window.sentinel = start();
+  document.querySelector("form").addEventListener("submit", async (event) => { event.preventDefault(); await sentinel.flush(); await fetch("/action", { method: "POST" }); window.done = true; });
+  window.ready = true;
+</script>`;
 const TYPED = "Az5 ?q"; // letter letter digit space punctuation letter
 
 const site = {
-  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0,
+  batches: [] as any[], raw: [] as string[], headers: [] as any[], status: [] as number[], delay: 0, order: [] as string[], test: 0,
   server: null as unknown as Server, url: "",
 };
 
@@ -18,32 +25,47 @@ beforeAll(async () => {
   site.server = createServer(async (req, res) => {
     if (req.url === "/sentinel/browser.js") return void res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(new URL("../dist/browser/index.js", import.meta.url)));
     if (req.url === "/sentinel/behaviour") {
+      const { order } = site; // of the test that sent it: the answer may come when the next one runs
       let text = "";
       for await (const part of req) text += part;
       site.raw.push(text); site.headers.push(req.headers);
+      if (!req.headers.referer?.endsWith(`?${site.test}`)) { site.raw.pop(); site.headers.pop(); return void res.writeHead(204).end(); } // the last keys of an earlier test's page
       const status = site.status.shift() ?? 204;
       if (status === 204) site.batches.push(JSON.parse(text));
       if (site.delay) await new Promise((done) => setTimeout(done, site.delay));
+      order.push(...(status === 204 ? JSON.parse(text).keys.filter((k: any) => k.down).map(() => "key") : [String(status)]));
       return void res.writeHead(status).end();
     }
-    res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/fields" ? PAGE : "<!doctype html><title>Next</title>next");
+    if (req.url!.startsWith("/flushed")) { site.order.push(req.url!.split("=")[1]!); return void res.writeHead(204).end(); }
+    if (req.url!.startsWith("/hangs")) return; // the form's next page never comes
+    if (req.url!.startsWith("/nothing")) return void res.writeHead(204).end(); // the browser stays where it is
+    if (req.url === "/action") { site.order.push("action"); return void res.writeHead(204).end(); }
+    if (req.url!.startsWith("/form")) return void res.writeHead(200, { "content-type": "text/html" }).end(FORM);
+    res.writeHead(200, { "content-type": "text/html" }).end(req.url!.startsWith("/fields") ? PAGE : "<!doctype html><title>Next</title>next");
   });
   await new Promise<void>((done) => site.server.listen(0, "127.0.0.1", done));
   site.url = `http://127.0.0.1:${(site.server.address() as AddressInfo).port}`;
 });
 afterAll(() => { site.server.closeAllConnections(); site.server.close(); });
 
+/** For a page that may be leaving: the remote control then gives an error, or no answer at all. What the page did is checked at the server. */
+const soon = (step: Promise<unknown>) => Promise.race([step.catch(() => {}), new Promise((done) => setTimeout(done, 2000))]);
+
 describe.each(BROWSERS)("%s", (name) => {
   let browser: Browser, page: Page;
   beforeAll(async () => { browser = await open(name); });
   afterAll(async () => { await browser.close(); });
   beforeEach(async () => {
-    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0 });
+    Object.assign(site, { batches: [], raw: [], headers: [], status: [], delay: 0, order: [], test: site.test + 1 });
     page = await browser.newPage();
-    await page.goto(site.url + "/fields");
-    await page.waitForFunction("window.ready", { timeout: 3000 });
+    await visit("/fields");
   });
-  afterEach(async () => { await page.close(); });
+  afterEach(async () => { await soon(page.close()); });
+
+  async function visit(path: string): Promise<void> {
+    await page.goto(`${site.url}${path}?${site.test}`);
+    await page.waitForFunction("window.ready", { timeout: 3000 });
+  }
 
   const flush = () => page.evaluate("window.sentinel.flush()");
   const keys = () => site.batches.flatMap((b) => b.keys);
@@ -64,7 +86,7 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.keyboard.type(TYPED);
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Enter");
-    await flush().catch(() => {}); // Enter sends the form
+    await soon(flush()); // Enter sends the form
     await expect.poll(() => keys().filter((k) => k.down).length).toBeGreaterThanOrEqual(7);
     expect(new Set(kinds())).toEqual(new Set([undefined]));
     onlyTimesAndKinds();
@@ -109,7 +131,8 @@ describe.each(BROWSERS)("%s", (name) => {
     expect(site.raw.length).toBeGreaterThan(0);
     for (const text of site.raw) {
       const batch = JSON.parse(text);
-      expect(Object.keys(batch).sort()).toEqual(["keys", "pointer"]);
+      expect(Object.keys(batch).sort()).toEqual(["batch", "keys", "pointer"]);
+      expect(batch.batch).toMatch(/^[a-z0-9]{8,32}$/);
       for (const { press, down, up, kind, ...more } of batch.keys) {
         expect(more).toEqual({});
         expect(Number.isSafeInteger(press) && press > 0).toBe(true);
@@ -219,13 +242,135 @@ describe.each(BROWSERS)("%s", (name) => {
   it("the last keys arrive when the page is left by a link or a form", async () => {
     for (const leave of ["#far", "#send"]) {
       site.batches = [];
-      await page.goto(site.url + "/fields");
-      await page.waitForFunction("window.ready", { timeout: 3000 });
+      await visit("/fields");
       await focus("text");
       await page.keyboard.type("last");
       await Promise.all([page.waitForNavigation(), page.click(leave)]);
       await expect.poll(() => keys().filter((k) => k.kind === "letter" && k.down).length, { timeout: 5000 }).toBe(4);
     }
+  });
+
+  describe("a form that stays on the page", () => {
+    beforeEach(async () => {
+      await visit("/form");
+      await focus("text");
+    });
+    const send = async () => { await page.keyboard.press("Enter"); await page.waitForFunction("window.done", { timeout: 3000 }); };
+
+    it.each([0, 100, 100, 100])("the action comes after every key, and after the answer to them (%i ms)", async (delay) => {
+      site.delay = delay;
+      await page.keyboard.type("sixkey");
+      await send();
+      expect(site.order).toEqual([...Array(7).fill("key"), "action"]); // the answer brings a new visitor's cookies: before it, they would be two
+    });
+
+    it("keys that were not taken are sent again", async () => {
+      site.status = [503];
+      await page.keyboard.type("abc");
+      await send();
+      await expect.poll(() => keys().filter((k) => k.down).length, { timeout: 5000 }).toBe(4);
+      await flush();
+      expect(new Set(keys().filter((k) => k.down).map((k) => k.press)).size).toBe(4);
+      expect(site.raw[1]).toBe(site.raw[0]);
+    });
+
+    it("what was sent when the page was hidden: flush waits for it, and it is sent again when it was not taken", async () => {
+      const hide = () => page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      site.delay = 150;
+      await page.keyboard.type("ab");
+      await hide();
+      await flush();
+      expect(site.order).toEqual(["key", "key"]);
+      site.status = [503];
+      await page.keyboard.type("cd");
+      await hide();
+      await expect.poll(() => keys().filter((k) => k.down).length, { timeout: 8000 }).toBe(4);
+    });
+  });
+
+  it("a mark around an open component counts inside of it", async () => {
+    await page.evaluate(() => document.getElementById("wrapped")!.shadowRoot!.querySelector("input")!.focus());
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("a password in an open component that is shown before its first key", async () => {
+    await page.evaluate(() => {
+      const field = document.getElementById("open")!.shadowRoot!.querySelector<HTMLInputElement>("[type=password]")!;
+      field.type = "text";
+      field.focus();
+    });
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("a closed component inside of a text that can be edited", async () => {
+    await page.evaluate("window.focusInner()");
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+    await focus("around");
+    await page.keyboard.type("a1");
+    await flush();
+    expect(kinds().slice(2)).toEqual(["letter", "digit"]);
+  });
+
+  it("a field shown as dots is a secret, also after it is shown", async () => {
+    await focus("dots");
+    await page.keyboard.type("1");
+    await page.evaluate(() => { document.getElementById("dots")!.style.setProperty("-webkit-text-security", "none"); });
+    await page.keyboard.type("2");
+    await flush();
+    expect(kinds()).toEqual([undefined, undefined]);
+  });
+
+  it("where somebody clicks in a marked area stays in the page", async () => {
+    await page.click("#pad");
+    await page.click("#button");
+    await flush();
+    expect(site.batches.flatMap((b) => b.pointer).filter((p) => p.kind === "click")).toHaveLength(1);
+  });
+
+  it.each(["/hangs", "/nothing"])("flush ends while the page is leaving, also when it never gets away: %s", async (to) => {
+    await focus("text");
+    await page.keyboard.type("ab");
+    site.delay = 5000;
+    await page.evaluate((address) => {
+      const form = document.getElementById("form") as HTMLFormElement;
+      form.action = address;
+      form.addEventListener("submit", () => { const from = performance.now(); (window as any).sentinel.flush().then(() => fetch(`/flushed?ms=${Math.round(performance.now() - from)}`)); });
+    }, to);
+    await page.keyboard.press("Enter");
+    // The page tells the server, because the remote control may not answer for a page that is leaving
+    await expect.poll(() => Number(site.order.find((o) => /^\d+$/.test(o))), { timeout: 3000 }).toBeLessThan(1000);
+  });
+
+  it("a marked PIN pad: no point inside of it leaves the page, by mouse or by finger", async () => {
+    const pad = await page.evaluate(() => { const { left, right, top, bottom } = document.getElementById("pad")!.getBoundingClientRect(); return { left, right, top, bottom }; });
+    const [x, y] = [(pad.left + pad.right) / 2, (pad.top + pad.bottom) / 2];
+    await page.mouse.move(20, 200);
+    await page.mouse.move(x, y, { steps: 10 });
+    await page.mouse.click(x, y);
+    await page.touchscreen.tap(x, y);
+    await page.mouse.move(30, 210, { steps: 10 });
+    await flush();
+    const points = site.batches.flatMap((b) => b.pointer);
+    expect(points.length).toBeGreaterThan(0); // outside of it the mouse is seen. How often depends on how fast the browser draws
+    expect(points.filter((p) => p.x >= pad.left && p.x <= pad.right && p.y >= pad.top && p.y <= pad.bottom)).toEqual([]);
+  });
+
+  it("each batch has a number of its own, and the same one when it is sent again", async () => {
+    site.status = [503];
+    await focus("text");
+    for (const letter of ["a", "b"]) { await page.keyboard.type(letter); await flush(); await flush(); }
+    const numbers = site.raw.map((text) => JSON.parse(text).batch);
+    expect(numbers[1]).toBe(numbers[0]);
+    expect(new Set(numbers).size).toBe(numbers.length - 1);
   });
 
   it("started twice it collects once; stopped, it collects nothing", async () => {

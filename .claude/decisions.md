@@ -84,6 +84,7 @@ developer), **Open** (not decided).
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
 | D-107 to D-109 | The typed sentence: only for what the app marks and never the login, no proof of anything later, compared and forgotten | Proposed |
 
@@ -987,6 +988,43 @@ developer), **Open** (not decided).
   The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
 - *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
 
+## D-099 to D-101: A person judges a case and lifts a block, as built
+- **Proposed**: agent, 2026-12-28, issue 54. **Status**: Proposed. They carry out D-086, which is open: the developer hasn't seen it yet.
+- **D-099, the engine forgets, not the function that lifts.** The function only marks the block. The engine sees the mark at the session's next question, proof or batch and drops there, under the session's lock, what came before
+  ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
+  (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
+- **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
+  the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
+- **A proof from before a lift stays ended, also when its report is sent again** (three reviews found ways around it: P-112). **The rule: each login or proof report is noted in Redis when it comes, before anything can fail, with the time and the session's lift, until it is settled.** The notes last as long as
+  the session, because in a session that has ended nothing can count. What the same proof report does when it is sent again, after a block and a lift:
+
+  | How the first try ended | Known? | Sent again after the lift |
+  |---|---|---|
+  | 204, it counted | It is in Postgres | 204, nothing changes |
+  | 204, but the app never heard it | It is in Postgres | 204, nothing changes |
+  | 409 `blocked` | Noted | 204, kept in the record, doesn't count |
+  | 409 `report_used`, 403 `other_user` | Noted | Refused again |
+  | 429, the app's limit | Noted | 204, doesn't count |
+  | 503, Postgres away at any of its calls, or its answer lost | Noted | 204, doesn't count |
+  | 503, the session is busy | Noted | 204, doesn't count |
+  | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
+  | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
+  | 404, the session has ended | Not needed | 404 |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue) | **No** | **It counts as new** |
+  | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
+  | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
+  | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |
+
+  *What it costs honest users*: a new code whose first report after a lift fails before the engine saw the lift (Postgres away, a busy session, the limit) is taken for an old one, and they are asked for another. After more than 20 unsettled reports in one session a new code there no longer counts after a lift, until they log in again.
+  *What would close the last rows*: the app says when the user typed the code. That changes the contract and trusts the app's clock, so it isn't built; it would be the developer's choice.
+  *Rejected*: deleting the notes at a lift (a report that Postgres never got would look new); a note only after an error (each round found another exit without one); a note for 30 minutes or 24 hours (a block may come long after the first try, and be lifted a day later).
+- **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
+- **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
+  (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
+- **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
+- *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.
+
 ## D-102 to D-105: The ready-made code, as built
 - **Proposed**: agent, 2026-12-28, issue 56. **Status**: Proposed. They carry out D-080 (Accepted), D-088 and D-090.
 - **D-102, the visit stays on the app's server.** The browser gets two random numbers in cookies that scripts can't read: the device, and the visit. Behind the visit the server keeps Sentinel's session, its user, the number of the last batch and a block.
@@ -995,13 +1033,45 @@ developer), **Open** (not decided).
   before the login). *Cost*: an app with several processes has to give a common storage (`store`). *Limit*: somebody who throws the visit's cookie away gets a new session, also after a block, as with a new login: on a device where somebody was blocked it is asked for a proof for 24 hours.
   So the app has to end the login after a `stop`.
 - **D-103, four words instead of three answers and an error**: `go_on`, `ask_for_proof`, `hold`, `stop`. So an app can't forget the case "no answer": it gets one of the same words, from the action's own rule, within 0.9 seconds (0.5 for one request; chosen, not measured with real apps).
-  - *When Sentinel refuses a question* (4xx, or an answer that can't be read), the rule counts too, but `go_on` becomes `hold`: whoever can cause a refusal would otherwise get around the check. *Rejected*: holding a login too, because a revoked key would then lock everybody out.
-  - *The proof that the rule asks for is enough* while Sentinel is away, also when Sentinel answers but could not keep it. Else the user types codes for ever. `hold` stays a hold.
-  - *After a block* the code stays in that session and goes on asking, so it notices a lift. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
-- **D-104, what counts as a secret in the page.** The kind of a key is sent only from fields that can be seen to be ordinary ones. Passwords (also while the page shows them), one-time codes, cards, fields marked by the app, and everything inside a closed component send times only.
-  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: a list of fields to leave out, where one that nobody thought of leaks.
+  - *Why there is no answer decides* (corrected after the review of PR 63; the coordinator's default, for the developer to confirm). **Only what the visitor can't cause is an outage**, because only then may a rule say `go_on`:
+
+    | Cause | Such as | `go_on` becomes | `ask_for_proof` | The app's own proof |
+    |---|---|---|---|---|
+    | Outage | No connection, too slow, `not_kept`, `keys_away`, a proxy's 502 to 504 | `go_on` | stays | is enough |
+    | The app's side | `key_needed`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
+    | A visitor | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word. `too_many`. Or too many of their own requests before it, each answered quickly | `hold` | `hold` | isn't enough, for a login too |
+
+    So a revoked key locks nobody out, and nobody opens a door with a strange value. `hold` always stays a hold. *Rejected*: going by the name of the action; counting `internal` (500) as an outage, as it was built first: a request can cause it.
+    *Time* (corrected after the second review): a question that stood behind the visitor's own requests for over 0.4 seconds had no whole try left, so `go_on` becomes `hold`. **Is their proof enough?** Not when single requests were quick (half of them under 250 ms) and there were just many: else a stolen code and a full queue get around a block,
+    `go_on` 4 of 4 in the review. Asking again a moment later works. When single requests are slow, it is: a slow Sentinel locks nobody out.
+    On a quiet laptop a question or an ordinary batch takes about 20 ms, the largest batch 80 (`ee51248`, median of 12). **Under load that is no safe distance** (corrected after the third review, measured at `be90624`): with 20 to 44 questions of other visits at once the median was 181 to 415 ms, so one person can get to the slow side, where a proof is enough.
+    It didn't help a robot with a stolen code: `stop` or `hold` in 56 of 56 tries. Only when the load ran in the app's own process, so that the app was busy too, was it `go_on`, 3 of 8 in the two largest bursts. That belongs to what is left, below.
+    *One person's load*: the page's address lets only so much through at once: two of the largest batches for one address, three for the whole app (chosen; 14 ordinary ones). The rest gets 429 and comes again. Tried with the real engine:
+
+    | At the same moment | Before (`ee51248`) | With the limits |
+    |---|---|---|
+    | 30 of the largest batches, six other visits of one person | `go_on` 4 of 4 (the review) | a challenge 4 of 4, after 0.14 to 0.33 s |
+    | 10 to 30 of them, from 5 and 15 addresses | `go_on` 8 of 8 (with the limit per address alone) | a challenge 8 of 8, after 0.17 to 0.80 s |
+    | 20 to 80 login questions of one person | not measured | `hold` (`too_many`) or a challenge, 12 of 12 |
+    | 108 questions that use up the app's second, then a robot's mouse with a stolen code | `go_on` 5 of 6 (`39b9b58`) | `hold`, and 1.5 s later `stop`, 4 of 4 |
+
+    `too_many` was first counted as the app's side. Anybody can cause it, so it isn't. *Cost*: whoever uses up an app's questions or new sessions holds up everybody's logins, as long as they go on; the app has to limit login tries itself, or get a higher limit. Measured in the third review (`be90624`), one stranger from one address, honest logins with a right code that were held: at 10 tries a second 0 of 20, at 20 4, at 30 9, at 60 15 of 20. They worked again at most 0.5 seconds after it stopped.
+
+    *What is left, for the developer to know*: **whoever really slows down Sentinel itself, for example through another app or with a flood, or keeps the app's own server busy, causes an outage. Then a `go_on` opens, and a stolen code is enough at a login, because nobody sees the block.** A block that this visit knows of already stays a `stop`.
+    *Cost*: somebody who always keeps three large batches under way holds up everybody's behaviour. Then people are asked for a proof more often; nothing opens. **One person with two addresses is enough**, two /64 of IPv6 for example, which many homes have. Measured in the third review (`be90624`), 48 withdrawals of 24 users on known devices:
+    with one address none became a challenge, with two 24 of 48. *Not built*: letting large batches wait while others have small ones. It would make this harder, and nothing opens without it. When the app reaches this limit, its log says so.
+    *A storage of the app that hangs*: each call to `store` ends after 2 seconds (chosen). Before, 14 batches that hung kept their share until a restart, and everybody got 429. *Rejected*: only giving the share back after some time, because the visit itself would still hang. *Left*: a `set` that was given up can arrive later and bring back an older visit.
+    *The visitor's address*: when the app gives none, or not one address, that is its mistake. The connection's address counts, the log says so, and Sentinel still decides. *Rejected*: following the rule as if Sentinel were away; then a strange header would switch the check off.
+  - *When Sentinel answers but could not keep the proof*, it counts like an outage. Else the user types codes for ever.
+  - *After a block* the code stays in that session and goes on asking, so it notices a lift (tried with the real engine and `dashboard.lift_block()`: `sdk/tests/engine/engine.test.ts`, "after a person lifted the block"). A proof's report keeps its number when it is sent again and each new code gets a new one, which D-099 needs. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
+- **D-104, what counts as a secret in the page.** Times only, without the kind, are sent from: passwords (also when the page shows them later), fields shown as dots, fields whose `autocomplete` names a password, a one-time code or a card, areas that the app marks, and everything that we can't see into, such as closed components.
+  **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area no place of the mouse or a finger is sent either, of a click or a move: on a PIN pad it is the digit. A mark inside a closed component can't be seen, so it belongs on the component or around it.
+  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: guessing by names such as `cvv` or `otp`: it misses the next one, and other languages; sending no kind from any text field, because Sentinel then can't tell typing from deleting.
 - **D-105, how it is built and tested.** One folder, `sdk/`, built with TypeScript alone. The server also gives the page its script, so an app needs no bundler. Tests drive the installed Firefox and Chromium (`puppeteer-core`, which brings no browser), and the real engine in a stack of its own.
   A new check on GitHub, "SDK"; only the developer can make it required. *Rejected*: a made-up page (jsdom) alone: the leak of P-116 was in Firefox only.
+- **A batch that comes again because its answer got lost** counts once: the page gives each batch a random number, and the visit keeps the last 10 that Sentinel took. The number counts in its own visit only and goes no further.
+- **New visits through the page's address**: at most 20 in 10 seconds from one address, for IPv6 from one /64 (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
+  and somebody with many addresses still gets through. *Rejected*: no limit, where one computer could make every new visitor's question a `hold`.
 - *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).
 
 ## D-107 to D-109: A typed sentence instead of a code, as built

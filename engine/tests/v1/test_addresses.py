@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from main import state
-from tests.test_bad_input import LONE, LONG, NUL, changed, stored
+from tests.test_bad_input import BROKEN, LONE, LONG, NUL, changed, stored
 from tests.v1.helpers import ANNA, BOB, Shop, Visit, at, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -243,6 +243,16 @@ def test_a_wrong_value_is_refused_and_not_repeated(shop, database, caplog):
         assert all(re.fullmatch(r"[a-z_?]+(\.([a-z_?]+|\d+))*", place) for place in reply.json()["error"]["where"]), reply.text
     assert stored(database) == before
     assert SECRET not in caplog.text
+
+
+@pytest.mark.parametrize("path", ["/v1/sessions", "/v1/decisions", "/v1/outcomes"])
+@pytest.mark.parametrize("body", [b'{"details": ' + b"[" * 3000 + b"]" * 3000 + b"}", *BROKEN.values()], ids=["3,000 lists in each other", *BROKEN])
+def test_a_broken_body_is_the_senders_mistake_not_ours(shop, database, path, body):
+    """With 500 an app could take it for an outage, and somebody could cause that on purpose (review of PR 63)."""
+    before = stored(database)
+    reply = shop.post(path, content=body)
+    assert word(reply) in ((422, "unreadable"), (422, "bad_value")), reply.text
+    assert stored(database) == before
 
 
 def test_an_unknown_action_is_refused_and_not_repeated(shop, database):

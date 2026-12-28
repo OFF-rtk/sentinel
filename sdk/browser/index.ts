@@ -17,10 +17,12 @@ const ADDRESS = "/sentinel/behaviour";
 const SENTENCE_ADDRESS = "/sentinel/sentence";
 const EVERY = 1_000;
 const FLUSH_WAITS = 500;
+const ONE_TRY = 10_000; // your server needs a second at most. Without an end, one lost request would hold up all batches after it
 const BETWEEN_MOVES = 1_000 / 60;
 const UNEVEN = 2; // frames come a little early or late. Without this every second one would be dropped
 const MOST_KEYS = 500; // in one batch. Sentinel takes 1,000
 const MOST_POINTS = 1_000;
+const MOST_BATCHES = 5; // that were sent and not taken yet
 const KEPT_KEYS = 2_000; // while the server is away
 const KEPT_POINTS = 4_000;
 const KEEPALIVE_BYTES = 60_000; // what a browser still sends for a page that is gone
@@ -36,7 +38,7 @@ export function start(): Collector {
 
 function collect(): Collector {
   let keys: Press[] = [], points: Point[] = [];
-  let waiting: string | undefined; // the batch that is under way or has to be sent again, exactly as it was
+  const batches: { body: string; trip?: Promise<void> | undefined }[] = []; // under way, or to be sent again exactly as they were
   let sending: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let nextMove = -Infinity, failures = 0;
@@ -45,19 +47,31 @@ function collect(): Collector {
   const secrets = new WeakSet<EventTarget>(); // stays a secret when the page shows the password
   const off = new AbortController();
 
-  function noteSecrets(): void {
-    for (const field of document.querySelectorAll("input[type=password]")) secrets.add(field);
+  /** Password fields as they are now, also inside of open components: one that is shown later stays a secret. */
+  function noteSecrets(root: Document | ShadowRoot = document): void {
+    for (const element of root.querySelectorAll("*")) {
+      if (element instanceof HTMLInputElement && element.type === "password") secrets.add(element);
+      if (element.shadowRoot) noteSecrets(element.shadowRoot);
+    }
   }
 
-  /** The kind only where we can see that the field is an ordinary one. Everything else counts as a secret. */
+  /** The whole way up, out of open components too. */
+  const isMarked = (event: Event) => event.composedPath().some((node) => node instanceof Element && node.hasAttribute("data-sentinel-secret"));
+
+  /** No kind from what is marked, looks like a secret, or can't be seen into. A code or card field that looks like any other has to be marked. */
   function mayTellKind(event: Event): boolean {
     const field = event.composedPath()[0];
-    if (!(field instanceof HTMLElement) || field.closest("[data-sentinel-secret]")) return false;
+    if (!(field instanceof HTMLElement) || isMarked(event)) return false;
+    const dots = getComputedStyle(field).getPropertyValue("-webkit-text-security");
+    if (dots && dots !== "none") secrets.add(field);
+    if (secrets.has(field)) return false;
     if (field instanceof HTMLInputElement) {
       if (field.type === "password") secrets.add(field);
       return !secrets.has(field) && !/password|one-time-code|\bcc-/i.test(field.getAttribute("autocomplete") ?? ""); // .autocomplete is empty in Firefox for words it doesn't know
     }
-    return field instanceof HTMLTextAreaElement || field instanceof HTMLButtonElement || field instanceof HTMLAnchorElement || field.isContentEditable || field === document.body;
+    return field instanceof HTMLTextAreaElement || field instanceof HTMLButtonElement || field instanceof HTMLAnchorElement || field === document.body
+      // Only the editable element itself: something inside of it that gets keys of its own can be a closed component
+      || (field.isContentEditable && field.hasAttribute("contenteditable") && !field.localName.includes("-"));
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -88,6 +102,8 @@ function collect(): Collector {
   function onMouse(event: MouseEvent): void {
     if (!event.isTrusted) return;
     const at = time(event), click = event.type === "click";
+    if (click) noteSecrets(); // this one may show a password
+    if (isMarked(event)) return; // the place on a PIN pad is the digit. A move tells it as well as a click: each tap has one too
     if (click && event.detail === 0) return; // Enter or Space on a button is a click too, at no place
     if (!click) {
       if (at < nextMove - UNEVEN) return;
@@ -106,28 +122,38 @@ function collect(): Collector {
   function send(): Promise<void> {
     return (sending ??= sendOne().finally(() => {
       sending = undefined;
-      if (waiting || keys.length || points.length) plan();
+      if (batches.length || keys.length || points.length) plan();
     }));
   }
 
   async function sendOne(): Promise<void> {
-    waiting ??= take();
-    if (!waiting) return;
-    const status = await post(waiting);
-    // Refused for good: it would be refused again
-    if (status === 0 || status === 429 || status >= 500) failures++;
-    else { waiting = undefined; failures = 0; }
+    const batch = batches[0] ?? take();
+    if (batch) await deliver(batch);
   }
 
-  function take(): string | undefined {
-    if (!keys.length && !points.length) return undefined;
+  /** Sends it, or waits for it when it is under way. It stays in `batches` until it was taken. */
+  function deliver(batch: (typeof batches)[number]): Promise<void> {
+    return (batch.trip ??= post(batch.body).then((status) => {
+      batch.trip = undefined;
+      if (status === 0 || status === 429 || status >= 500) return void failures++;
+      failures = 0;
+      if (batches.includes(batch)) batches.splice(batches.indexOf(batch), 1); // taken, or refused for good: it would be refused again
+    }));
+  }
+
+  function take(): (typeof batches)[number] | undefined {
+    if ((!keys.length && !points.length) || batches.length >= MOST_BATCHES) return undefined;
     noteSecrets();
-    return JSON.stringify({ keys: keys.splice(0, MOST_KEYS), pointer: points.splice(0, MOST_POINTS) });
+    // A number for this batch: when only the answer gets lost, your server knows it when it comes again. It says nothing about anybody
+    const number = Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
+    const batch = { body: JSON.stringify({ batch: number, keys: keys.splice(0, MOST_KEYS), pointer: points.splice(0, MOST_POINTS) }) };
+    batches.push(batch);
+    return batch;
   }
 
   async function post(body: string): Promise<number> {
     try {
-      const reply = await fetch(ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE_BYTES, credentials: "same-origin" });
+      const reply = await fetch(ADDRESS, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE_BYTES, credentials: "same-origin", signal: AbortSignal.timeout(ONE_TRY) });
       return reply.status;
     } catch { return 0; }
   }
@@ -135,15 +161,17 @@ function collect(): Collector {
   async function flush(): Promise<void> {
     const all = async () => {
       await sending;
-      if (waiting || keys.length || points.length) await send();
+      for (const batch of [...batches]) await deliver(batch); // one after the other: the first answer brings a new visitor's cookies
+      // As many as there are now. Not "until nothing is left": while the mouse moves there is always something
+      for (let more = Math.ceil(Math.max(keys.length / MOST_KEYS, points.length / MOST_POINTS)); more > 0 && !batches.length; more--) await send();
     };
     await Promise.race([all(), new Promise<void>((done) => setTimeout(done, FLUSH_WAITS))]);
   }
 
-  /** The page may be gone in a moment, so this doesn't wait for the batch before it. */
+  /** The page may be gone in a moment, so this doesn't wait for the batch before it. When the page stays after all, it is sent until it is taken. */
   function leave(): void {
-    const body = take();
-    if (body) void post(body);
+    const batch = take();
+    if (batch) void deliver(batch).then(() => { if (batches.length) plan(); });
   }
 
   const options = { capture: true, passive: true, signal: off.signal };
@@ -152,9 +180,10 @@ function collect(): Collector {
   addEventListener("keyup", onKey, options);
   addEventListener("mousemove", onMouse, options);
   addEventListener("click", onMouse, options);
-  addEventListener("focusin", noteSecrets, options);
+  addEventListener("focusin", () => noteSecrets(), options);
   addEventListener("blur", (event) => { if (event.target === window) held.clear(); }, options); // the end of these presses never comes
-  addEventListener("submit", leave, options);
+  // After the page's own code: a form that it handles itself doesn't leave the page, and there flush() is what counts
+  addEventListener("submit", (event) => { if (!event.defaultPrevented) leave(); }, { passive: true, signal: off.signal });
   addEventListener("pagehide", leave, options);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leave(); }, options);
 
@@ -165,7 +194,7 @@ function collect(): Collector {
       clearTimeout(timer);
       keys = [];
       points = [];
-      waiting = undefined;
+      batches.length = 0;
       running = undefined;
     },
   };

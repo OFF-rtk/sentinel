@@ -13,7 +13,7 @@ it.each([["settings.json", "json"], ["server.mjs", "js"], ["page.html", "html"]]
 
 it("the words of its tables are the ones the example says", () => {
   const server = read("../example/server.mjs");
-  for (const [, says] of quickstart.matchAll(/^\| (?:allow|challenge|block) \| (.*) \|$/gm)) expect(server.replace("${form.amount}", "250")).toContain(says);
+  for (const [, says] of quickstart.matchAll(/^\| (?:allow|challenge|block) \| (.*) \|$/gm)) expect(server.replace("${amount}", "250")).toContain(says);
 });
 
 it("every call that the README names exists", () => {

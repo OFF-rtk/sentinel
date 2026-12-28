@@ -40,3 +40,5 @@
 - **Gaps it found, all closed since**: how to add an action of your own; which names, roles and details are allowed; what the settings mean in one line each; that the code does nothing with a test key; the code stayed in its field, so nobody
   saw that the browser is known; that the engine needs some seconds after its start; that step 5 needs a second terminal.
 - **The first person is the developer**, after the merge. That is the first real result.
+
+**Again on `f3b871c`**, after the review: a script took the files and commands out of the quickstart into an empty folder and went through steps 2 to 6 in Firefox. All answers were as written. The first two lines of step 1 were not run, and no person has followed it yet.

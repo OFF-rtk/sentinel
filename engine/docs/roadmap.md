@@ -6,7 +6,7 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 ## Completed ✅
 
 - [x] **Redis-backed Rate Limiting**: limits per session and second, counted in Redis.
-- [x] **Blocks**: a BLOCK stops one session for an hour, never the user (issue 22). The Auditor recommends, and no longer confirms, lengthens or lifts one (issue 24).
+- [x] **Blocks**: a BLOCK stops one session for an hour, never the user (issue 22). The Auditor recommends, and no longer confirms, lengthens or lifts one (issue 24). A person can lift one, with a reason (issue 54).
 - [x] **Proven devices**: a device is known only after the app's own second proof, and only proven sessions teach the models (issue 23).
 - [x] **Parts that fail**: Redis or Postgres being down, slow or full gives a CHALLENGE or 503, never an ALLOW (issue 25).
 - [x] **Many apps**: each app has its own keys, limits and data, checked twice (issue 44).
