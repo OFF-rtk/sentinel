@@ -48,7 +48,7 @@ Not in the plan that was approved. Found by the review of PR 36; the coordinator
 ### Part 5: added 2026-12-28, for the developer to confirm
 Not in the plan that was approved. M1's issues and M1b's were built side by side, and the coordinator made issue 45 of the gap between them.
 - The engine writes 23 different words as signs, and the auditor explained 14. Now it has one list of all of them, and a test reads the engine's code and compares.
-- A first login on a new device is cleared without a model once the same session has been proven with a code. Without a code it is reviewed after 10 minutes (D-074).
+- A first login on a new device is cleared without a model once the device was proven with a code and the session allowed. What is done after the login is reviewed. Without a code it is reviewed after 10 minutes (D-074).
 - The model is told why the engine blocked. The database gives the auditor the reason of the one block that belongs to the record (D-074, P-098).
 - The instructions to the model change, and fewer records reach it, so issue 3 has to measure after this one.
 - **For the developer**: whether other ordinary use should be cleared too, such as every later login on a touch screen (D-074).

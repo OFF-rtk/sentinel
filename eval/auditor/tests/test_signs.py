@@ -29,12 +29,20 @@ def called(node):
 
 
 class Words:
-    """Finds the text of every sign. A way of making one that it doesn't understand is an error, never a word less."""
+    """Finds the text of every sign. A use of the lists that it doesn't understand is an error, so an ordinary clean-up can't hide a word.
+
+    It reads names and doesn't follow values. What it does not notice: a list with another name in LISTS' place from the start, such as the
+    result of a function that the caller calls something else; and code that hides a name on purpose, such as setattr or exec.
+    """
 
     def __init__(self, files):
         self.trees = {name: ast.parse(text) for name, text in files.items()}
         self.found = set()
         for self.file, tree in self.trees.items():
+            self.parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+            for node in ast.walk(tree):
+                if not self.usual(node):
+                    self.unknown(node)
             functions = [node for node in ast.walk(tree) if isinstance(node, FUNCTIONS)]
             for function in functions:
                 self.found |= self.filled(function, LISTS)
@@ -45,6 +53,32 @@ class Words:
 
     def unknown(self, node):
         raise AssertionError(f"{self.file}:{node.lineno}: a sign is made in a way that this test doesn't understand: {ast.unparse(node)}")
+
+    def usual(self, node):
+        """Is this one of the ways in which the engine uses these lists today? True for all that isn't one of them."""
+        parent = self.parents.get(id(node))
+        if isinstance(node, ast.Constant) and node.value in LISTS:
+            match parent:
+                case ast.Subscript() | ast.Dict() | ast.Call(func=ast.Attribute(attr="get")) | ast.Call(func=ast.Name(id="hasattr")):
+                    return True
+            return False
+        if not isinstance(node, ast.expr) or called(node) not in LISTS:
+            return True
+        match parent:
+            case ast.Assign(targets=[target]):
+                return target is node or called(target) in LISTS
+            case ast.Attribute(attr="append" | "extend" | "insert" | "add"):
+                return isinstance(self.parents[id(parent)], ast.Call)
+            case ast.Call(func=ast.Attribute(value=target, attr="extend")):
+                return called(target) in LISTS
+            case ast.keyword(arg=name):
+                return name in LISTS
+            case ast.Tuple():  # score_one gives its list to the caller, who has to give it one of these names too
+                match self.parents[id(parent)]:
+                    case ast.Return() | ast.Assign(targets=[_], value=ast.Call(func=ast.Attribute(attr="score_one"))):
+                        return True
+                return False
+        return isinstance(parent, (ast.AnnAssign, ast.AugAssign, ast.Dict, ast.Compare, ast.BoolOp, ast.If, ast.For, ast.comprehension, ast.FormattedValue))
 
     def filled(self, function, names):
         """Everything that is put in a list of one of these names."""
@@ -202,6 +236,10 @@ def reasons(files):
     """Every word that the engine can save as the reason of a block. As above: what this doesn't understand is an error."""
     words, found = Words(files), set()
     for words.file, tree in words.trees.items():
+        alone = {id(node.targets[0]) for node in ast.walk(tree) if isinstance(node, ast.Assign) and len(node.targets) == 1}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Name, ast.Attribute)) and called(node) == "block_reason" and isinstance(node.ctx, ast.Store) and id(node) not in alone:
+                words.unknown(node)
         for function in (node for node in ast.walk(tree) if isinstance(node, FUNCTIONS)):
             for node in ast.walk(function):
                 match node:

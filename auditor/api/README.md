@@ -118,17 +118,22 @@ Most records are quiet, and asking a model about each would cost money and time.
 - **A review is still only a recommendation.** No fixed rule forbids a sanctioned country: a model reads the policy, and may get it wrong.
 
 ### A first login on a new device
-Every new device starts with a CHALLENGE, the sign `unknown_device` and a risk of 0.5. When the same session is allowed later, the user has typed a code, and
-the login ended well. Then no model is asked (issue 45, D-074). All of this has to be true:
+Every new device starts with a CHALLENGE, the sign `unknown_device` and a risk of 0.5. When the same session is allowed later, the device was proven with a code in
+between, and the login ended well. Then no model is asked for the login (issue 45, D-074). All of this has to be true:
 
-- The only signs are `unknown_device` and `mouse_teleportation`, which every tap on a phone gives. The engine counts both as answered by the code. The records of
-  that session after the code count too, when the engine allowed them with a risk under 0.5.
+- **The action is `Login`**, in any spelling such as `login` or `LOG_IN`. What is done after it is reviewed as on any other day, also in the same session: a program with a stolen code clicks like a phone, and it is
+  the withdrawal that matters. An app that calls its login something else gets each one reviewed. Neither the app nor the engine says which actions are sensitive, so every other name counts as one.
+- The only signs are `unknown_device` and `mouse_teleportation`, which every tap on a phone gives. The engine counts both as answered by the code. The login asked
+  again after the code counts too, when the engine allowed it with a risk under 0.5.
 - Role, country, action and age of the session are as in the table above. So what a policy may forbid is reviewed, however well it ended.
 - The engine blocked nothing in the session.
 
 **Without a code it is reviewed**: a stranger with the right password stops at exactly this place. The auditor looks at once, after 1 minute and after 10; then the record gets its
 review as any other. Until then its case has no result. The auditor can't read the engine's records. It may ask the database one question about a session, and gets yes or no
 (`db/migrations/0011_new_device_proven.sql`).
+
+**Whose code it was is not known**: the engine also allows the session when *another* session of the same user proved the same device in between. The case says so. To tell them apart the engine would have to
+write down which session was proven.
 
 **What ordinary use costs**, on 61 records that the real engine wrote (`eval/auditor/engine-records.json`; one person's recorded typing, made-up mouse and taps: examples, no rates).
 Counted by `tests/test_first_login.py` with fixed answers. Each review was one call:
@@ -137,15 +142,15 @@ Counted by `tests/test_first_login.py` with fixed answers. Each review was one c
 |---|---|---|---|
 | First login with a code, on a laptop (2 people) | 6 | 2 | 0 |
 | First login with a password manager | 3 | 1 | 0 |
-| First login on a touch screen | 3 | 3 | 0 |
+| First login on a touch screen | 3 | 3 | 1 |
 | Second visit, on a laptop or with a password manager | 4 | 0 | 0 |
 | Visits 3 to 20 | 36 | 7 | 7 |
 | Second visit on a touch screen | 3 | 3 | 3 |
 | A VPN that moves the user to another continent | 3 | 2 | 2 |
 | A device that is strict after somebody else's block | 3 | 1 | 1 |
-| **All** | **61** | **19** | **13** |
+| **All** | **61** | **19** | **14** |
 
-The other 13 are left as they are: the engine allowed the visits with a typing sign, and every later login on a touch screen still costs three calls. Whether to clear those is the developer's choice (D-074).
+The other 14 are left as they are: the withdrawal in a first visit on a phone is reviewed, the engine allowed the visits with a typing sign, and every later login on a touch screen still costs three calls. Whether to clear those is the developer's choice (D-074).
 
 ### The signs
 `agents/signs.py` explains every word that the engine can write in `anomaly_vectors`: 23 today, and `infra_mismatch`, which only versions before M1 wrote and the policies still name. The model
@@ -154,7 +159,7 @@ gets the whole list. `eval/auditor/tests/test_signs.py` reads the engine's code 
 - **What was missing** (`unknown_device`, `strict_device`, `unreadable_typing`, `no_input`) and **Sentinel's own faults** (`damaged_model`, `storage_unreachable`) are no signs of an attack. They
   don't count as signs in the rules for hard cases, and no policy is searched for them.
 - **Why the engine blocked** (`robot_mouse`, `strikes` or `forbidden_action`) is kept with the block, not in the record. The auditor asks the database for the reason of the block that
-  was saved with this record (`db/migrations/0012_block_reason.sql`), and the model gets it as `block_reason`. No such block, or a word that isn't in our list: "not known". The same test compares these words.
+  was saved with this record (`db/migrations/0012_block_reason.sql`), and the model gets it as `block_reason`. No such block, or a word that isn't in our list, such as the pair of signs that blocked before issue 42: "not known". The same test compares these words.
 
 ### What a model gets
 Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one

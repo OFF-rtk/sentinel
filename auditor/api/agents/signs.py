@@ -40,7 +40,7 @@ MEANING = {
 }
 
 BLOCK_REASONS = {
-    "robot_mouse": "the mouse moved as no hand does, such as in a perfectly straight line. That alone blocks. It says nothing about who steers it.",
+    "robot_mouse": "the mouse moved as no hand does, such as in a perfectly straight line. That alone blocks. A person can cause it too, such as with an exact diagonal.",
     "strikes": "too much went wrong in this session or on this device before: an earlier block, or many missing batches of events. The strange thing may not be in this record.",
     "forbidden_action": "a rule of the app forbids the action.",
 }

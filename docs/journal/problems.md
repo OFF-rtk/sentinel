@@ -345,7 +345,8 @@ Entry format:
   mean. The issue named four of them. The last two are older than M1. On 61 records that the engine wrote for ordinary use, 19 were reviewed, 6 of them for a first login that a code had settled.
 - **Cause**: M1's engine and M1b's auditor were built side by side, and nothing compared them. The words were a list in a prompt, written from memory.
 - **Fix**: agent, issue 45 (D-074): one list, a test that reads the engine's code, and a first login that was proven is cleared.
-- **How we know it's fixed**: the test fails for a word added, renamed or removed on one side. On the same 61 records 13 are reviewed, none of them of a first login.
+  The review of PR 49 found that this went too far: with a stolen code, five withdrawals of a program that only clicks were cleared too. Now only the login is, and the case no longer claims in which session the code was typed.
+- **How we know it's fixed**: the test fails for a word added, renamed or removed on one side. On the same 61 records 14 are reviewed, and none of them is the login on a new device.
 - **Lesson**: the issue asked for a rule about `unknown_device`. Real records showed that a phone also has clicks without movement, before and after the code. Look at real records before writing the rule.
 
 ## P-093: An attack test of the auditor didn't run on the joined code, and nothing said so

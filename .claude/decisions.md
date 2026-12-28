@@ -880,8 +880,10 @@ developer), **Open** (not decided).
 ## D-074: How the auditor knows the engine's words, and when a first login needs no model
 - **Proposed**: agent, 2026-12-28, issue 45, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
 - **One list in the auditor (`agents/signs.py`), and a test that reads the engine's code.** *Rejected*: a file that both import (they are two services with their own images and Python versions, and the engine
-  would get a new part only for this); a list written by hand in the test (it would be forgotten just as the prompt was). *Cost*: the test knows the ways in which the engine makes a sign, and stops at a new way.
-- **A first login on a new device is cleared once its session was allowed after it**, so after a code. *Rejected*: clearing every `unknown_device` at once: a stranger with a stolen password stops at exactly this
+  would get a new part only for this); a list written by hand in the test (it would be forgotten just as the prompt was). *Cost*: the test knows the ways in which the engine makes a sign, and stops at every
+  use of the lists that it doesn't know. *What it doesn't notice*: a function's result that the caller gives another name, and code that hides a name on purpose, such as `setattr`.
+- **A login on a new device is cleared once its session was allowed after it**, so after a code. The code may have come in another session of the same user on that device: the records don't show which, and the
+  case says so. *Rejected*: the app's `mfa_status` as the answer (our own guide's example never changes it); writing the proven session down (it changes the engine: possible later). *Rejected*: clearing every `unknown_device` at once: a stranger with a stolen password stops at exactly this
   place, and no analyst would see it. *Rejected*: a higher limit for the risk (it would clear other records too).
 - **It waits up to 10 minutes for the code**, and is looked at after 0, 1 and 10 minutes. Agent assumption: a code is typed within 10 minutes. *Rejected*: looking every few seconds (a flood of stolen passwords would
   keep the one worker busy with looking). *Cost*: a login without a code gets its review 10 minutes later.
@@ -892,9 +894,14 @@ developer), **Open** (not decided).
   this record, and no right to read blocks. Without such a block it says "not known"; the session's other blocks would be a guess. Only the engine's three words pass, compared by the same test. *Rejected*: the
   reason in the record: it changes the record's frozen format and the engine, and old records would still have none. *Cost*: one more question to the database per blocked record.
 - **What is missing is no sign** in the rules for hard cases, as in the engine (D-066). *Cost*: a block with one real sign on an unknown device now asks the larger model.
-- **For the developer: clear more of ordinary use?** On the engine's own 61 records 13 still reach a model.
+- **For the developer: what may a code clear?** The coordinator chose the first, the safer one, for the developer to confirm.
+  - *Only the login*: 14 of 61 reviewed. The withdrawal in a first visit on a phone costs a call. With a stolen code, a program that only clicks has its five withdrawals reviewed.
+  - *Everything ordinary in that session* (as first built): 13 of 61. The reviewer of PR 49 did exactly that attack, and all six records were cleared. That is the attack Sentinel is for.
+  - Neither the engine nor the app has a list of sensitive actions. So only the action `Login` is cleared, and every other name is reviewed, harmless ones too when they have a sign. *Rejected*: a new list in the
+    auditor; an action it forgets would be cleared. M2a's settings per app (D-085) could hold one.
+- **For the developer: clear more of ordinary use?** On the engine's own 61 records 14 still reach a model.
   - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.
-  - *Clear clicks without movement and typing signs when the engine allowed the action*: 9 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.
+  - *Clear clicks without movement and typing signs when the engine allowed the action*: 10 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.
   - The agent's advice: wait for issue 28 and M3, which show what these reviews find.
 
 ## D-080 to D-090: How M2a builds the platform

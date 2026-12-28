@@ -205,7 +205,7 @@ def test_what_a_policy_may_forbid_is_reviewed_even_when_it_ended_well(worker, pl
 
 
 def test_a_record_that_is_too_large_follows_the_same_rule(worker):
-    large = copy.deepcopy(ORDINARY)
+    large = copy.deepcopy(LOGIN)
     large["action_context"]["resource_target"] = "x" * 100_000
     first = asked_for_a_code(payload=large)
     lonely = asked_for_a_code(payload=large, session="ses_2")

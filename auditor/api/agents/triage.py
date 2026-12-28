@@ -8,7 +8,8 @@ HIGH_RISK = 0.7
 LOW_RISK = 0.5  # below it
 
 CLEARED = "A customer with a low risk, no signs, and nothing that a policy names."
-CLEARED_BY_CODE = "A customer's first login on a new device. They proved it with a code in the same session, and nothing else is wrong."
+CLEARED_BY_CODE = ("A customer's login on a new device, with no other sign. After it, the device was proven with a code, in this session or in another of the same user, "
+                   "and this session was allowed.")
 
 
 def letters(action: str) -> str:
@@ -40,14 +41,16 @@ def is_harmless(log_entry: dict) -> bool:
 
 
 def is_settled_by_code(log_entry: dict) -> bool:
-    """Nothing is left to review once the session has proven its new device with a code (D-074). Only for the signs of an ordinary first
+    """A login needs no review once its new device was proven with a code and its session allowed (D-074). Only for the signs of an ordinary first
     login: the new device itself, and clicks without movement, which every tap on a phone is. The engine counts both as answered by the code.
+    Never for what is done after the login: a program with a stolen code clicks like that too, and takes the money. Any name but "Login" is reviewed.
     Whether there was a code is not in the record: reviews.py asks the database."""
     known = facts(log_entry)
     risk, decision, signs = known.get("risk_score"), known.get("engine_decision"), known.get("anomaly_vectors")
     return (isinstance(risk, (int, float)) and (decision == "CHALLENGE" and 0 <= risk <= 1 or decision == "ALLOW" and 0 <= risk < LOW_RISK)
             and isinstance(signs, list) and signs != []
             and all(word_of(sign) in ("unknown_device", "mouse_teleportation_#") for sign in signs)
+            and letters(known.get("action_type", "")) == "login"
             and is_ordinary(known))
 
 

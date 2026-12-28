@@ -1,6 +1,7 @@
--- The auditor may ask one thing about the engine's records: did this session prove its new device? (issue 45, D-074)
--- A first login on a new device gets a CHALLENGE. When the same session is allowed later, the user has typed their code, and nobody needs to
--- look at it. The auditor still can't read the records themselves: the answer is only yes or no.
+-- The auditor may ask one thing about the engine's records: was the new device of this session proven? (issue 45, D-074)
+-- A first login on a new device gets a CHALLENGE. The engine allows the same session later only when the device was proven with a code in between:
+-- in this session, or in another one of the same user. Which one is not in the records. Then nobody needs to look at the login.
+-- The auditor still can't read the records themselves: the answer is only yes or no.
 
 -- Hash: a session's name in an old record can be longer than an ordinary index takes
 CREATE INDEX audit_logs_session ON engine.audit_logs USING hash ((payload #>> '{actor,session_id}'));
