@@ -21,8 +21,9 @@ CREATE TABLE dashboard.invitations (
 );
 
 -- The one place in the database that says who a login is and what they may see. No row: there is no such login, or it has ended
+-- ROWS 1: otherwise Postgres expects 1,000 and reads the whole table of records for a long waiting list
 CREATE FUNCTION dashboard.who_is(login text) RETURNS TABLE (email text, all_apps boolean, apps text[])
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+LANGUAGE sql STABLE ROWS 1 SECURITY DEFINER SET search_path = '' AS $$
     SELECT u.email, u.role = 'admin',
         ARRAY(SELECT a.app FROM dashboard.app_analysts a WHERE a.user_id = u.id AND u.role = 'analyst' ORDER BY a.app)
     FROM dashboard.sessions s JOIN dashboard.users u ON u.id = s.user_id
@@ -31,7 +32,7 @@ $$;
 
 -- The same for the login that this transaction was opened for
 CREATE FUNCTION dashboard.who_asks() RETURNS TABLE (email text, all_apps boolean, apps text[])
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+LANGUAGE sql STABLE ROWS 1 SECURITY DEFINER SET search_path = '' AS $$
     SELECT * FROM dashboard.who_is(current_setting('sentinel.login', true))
 $$;
 

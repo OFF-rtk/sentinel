@@ -51,6 +51,12 @@ async function readFrom(request: Request, who: typeof getPerson): Promise<Person
 
 export const readFromAdmin = (request: Request) => readFrom(request, getAdmin);
 
+/** The case that an address names. Postgres takes no text with a zero character, so such a case can't exist: "" isn't one either. */
+export async function caseIn(params: Promise<{ id: string }>) {
+  const { id } = await params;
+  return id.includes("\0") ? "" : id;
+}
+
 /** What a person does to a case. It needs a reason. */
 export async function readAction(request: Request): Promise<Person & { reason: string; body: Body } | Response> {
   const sent = await readFrom(request, getPerson);

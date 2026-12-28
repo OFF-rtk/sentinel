@@ -1,4 +1,5 @@
 import { asPerson, filterFor, getPerson, NO_STORE, ofTheirApps } from "@/lib/access";
+import { caseIn } from "@/lib/person";
 import { MAX_WHOLE, SUMMARY } from "@/lib/records";
 
 // The open page asks every 2 seconds, so a very large record is sent as its summary and its beginning
@@ -32,7 +33,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const person = await getPerson(request.headers);
   if (person instanceof Response) return person;
 
-  const { id } = await params;
+  const id = await caseIn(params);
   const found = await asPerson(person.token, async (db) => {
     const { rows: [log] } = await db.query(CASE_FILE, [id, filterFor(person)]);
     if (!log) return null;
