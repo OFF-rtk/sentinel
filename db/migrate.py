@@ -50,13 +50,30 @@ def migrate(address, passwords, seed=False, folder=HERE / "migrations", first_ke
         for service, password in passwords.items():
             conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(
                 sql.Identifier(f"sentinel_{service}"), sql.Literal(password)))
-        if first_key and not conn.execute("SELECT engine.use_key_from_settings(%s)", (first_key,)).fetchone()[0]:
-            print("Warning: the SENTINEL_APP_KEY in .env was revoked, so it doesn't work. For a new one, delete its line and run "
-                  "scripts/create-env.sh.", file=sys.stderr)
+        if first_key:
+            use_first_key(conn, first_key)
         if seed:
             with conn.transaction():
                 conn.execute((HERE / "seed.sql").read_text())
     return applied
+
+
+def use_first_key(conn, key_hash):
+    """The key in the settings becomes the first app's. The admin is told when that ends another key, or can't be done."""
+    [result] = conn.execute("SELECT engine.use_key_from_settings(%s)", (key_hash,)).fetchone()
+    if result == "replaced":
+        print("Warning: the SENTINEL_APP_KEY in .env is a new one. The one before stops working within 60 seconds: give the new one to the "
+              "first app's server.", file=sys.stderr)
+    elif result == "revoked":
+        print("Warning: the SENTINEL_APP_KEY in .env was revoked, so it doesn't work. Nothing was changed. For a new one, delete its line and "
+              "run scripts/create-env.sh.", file=sys.stderr)
+    elif result == "for tests":
+        print("Warning: the SENTINEL_APP_KEY in .env is a key for tests: it gets fixed answers. Nothing was changed. Put the first app's real key "
+              "there, or delete the line and run scripts/create-env.sh for a new one.", file=sys.stderr)
+    elif result == "of another app":
+        [app] = conn.execute("SELECT app FROM engine.app_keys WHERE key_hash = %s", (key_hash,)).fetchone()
+        print(f"Warning: the SENTINEL_APP_KEY in .env belongs to the app {app}, not to the first app. Nothing was changed. Whoever uses this key "
+              f"works as {app}. Put the first app's own key there, or delete the line and run scripts/create-env.sh for a new one.", file=sys.stderr)
 
 
 def key_from_settings():

@@ -63,7 +63,7 @@ def behaviour_sender(request: Request) -> Union[Desk, Trial]:
 Server = Annotated[Union[Desk, Trial], Depends(server)]
 Sender = Annotated[Union[Desk, Trial], Depends(behaviour_sender)]
 WORDS: Dict[int, str] = {
-    401: "key_needed", 403: "other_user, other_device", 404: "no_session", 409: "login_first, after_login, blocked, old_batch, question_used or report_used",
+    401: "key_needed", 403: "other_user, other_device", 404: "no_session", 408: "too_slow", 409: "login_first, after_login, blocked, old_batch, question_used or report_used",
     413: "too_large", 422: "bad_value, unreadable, unknown_action, proof_does_not_count or test_only", 429: "too_many or still_blocked",
     500: "internal", 503: "not_kept or keys_away",
 }

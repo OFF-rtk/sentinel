@@ -13,6 +13,7 @@ Every error has the same form. `word` never changes its meaning; `says` is one s
 | <a id="bad_value"></a>`bad_value` | 422 | A value is missing, unknown or not allowed. `where` names the fields of the contract; a field it doesn't have is shown as `?` | Correct the code |
 | <a id="unreadable"></a>`unreadable` | 422 | The body is not JSON | Correct the code |
 | <a id="too_large"></a>`too_large` | 413 | The body is over 1 MB | Send smaller batches |
+| <a id="too_slow"></a>`too_slow` | 408 | The body took longer than 10 seconds to arrive. The connection is closed | Again, over a new connection |
 | <a id="unknown_action"></a>`unknown_action` | 422 | The action isn't in the app's settings | Correct the name, or [load the settings](settings.md) |
 | <a id="proof_does_not_count"></a>`proof_does_not_count` | 422 | No action of the app takes this proof | Use another proof, or change the settings |
 | <a id="test_only"></a>`test_only` | 422 | `test_answer` was sent with a real key | Take it out |

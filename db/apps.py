@@ -80,7 +80,7 @@ def show(conn, args):
     last = None
     for app, behaviour, questions, sessions, number, from_settings, test, set_last, made, revoked in conn.execute(LIST):
         if app != last:
-            print(f"{app}: at most {behaviour} batches of behaviour, {questions} questions and {sessions} new sessions a second, "
+            print(f"{app}: at most {behaviour} batches of behaviour, {questions} questions and {sessions} new sessions (and as many proofs) a second, "
                   + (f"settings {set_last}" if set_last else "no settings yet"))
             last = app
         if number is None:

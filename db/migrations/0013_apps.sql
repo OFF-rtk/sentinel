@@ -48,14 +48,20 @@ LANGUAGE sql SET search_path = '' AS $$
     SELECT EXISTS (SELECT FROM done)
 $$;
 
--- The key in .env belongs to the first app. Another one there takes the place of the one before, as in M1. One that was revoked stays revoked.
--- Says whether the key works.
-CREATE FUNCTION engine.use_key_from_settings(new_hash bytea) RETURNS boolean
+-- The key in .env belongs to the first app. Another one there takes the place of the one before, as in M1.
+-- One that was revoked, or that belongs to another app, changes nothing: else the first app would be left without a key.
+-- Says what the admin has to hear: 'revoked', 'of another app', 'replaced', or 'fine'.
+CREATE FUNCTION engine.use_key_from_settings(new_hash bytea) RETURNS text
 LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    known engine.app_keys;
 BEGIN
-    UPDATE engine.app_keys SET revoked_at = now() WHERE from_settings AND revoked_at IS NULL AND key_hash <> new_hash;
+    SELECT * INTO known FROM engine.app_keys WHERE key_hash = new_hash;
+    IF known.app <> 'first' THEN RETURN 'of another app'; END IF;
+    IF known.revoked_at IS NOT NULL THEN RETURN 'revoked'; END IF;
     INSERT INTO engine.app_keys (app, key_hash, from_settings) VALUES ('first', new_hash, true) ON CONFLICT (key_hash) DO NOTHING;
-    RETURN EXISTS (SELECT FROM engine.app_keys WHERE key_hash = new_hash AND revoked_at IS NULL);
+    UPDATE engine.app_keys SET revoked_at = now() WHERE from_settings AND revoked_at IS NULL AND key_hash <> new_hash;
+    RETURN CASE WHEN FOUND THEN 'replaced' ELSE 'fine' END;
 END
 $$;
 

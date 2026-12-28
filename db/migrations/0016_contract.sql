@@ -9,6 +9,22 @@ LANGUAGE sql SET search_path = '' AS $$
     INSERT INTO engine.app_keys (app, key_hash, test) VALUES (for_app, new_hash, true) RETURNING id
 $$;
 
+-- As in 0013, and a test key changes nothing either: with one in .env, every real login of the first app would get a fixed answer
+CREATE OR REPLACE FUNCTION engine.use_key_from_settings(new_hash bytea) RETURNS text
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    known engine.app_keys;
+BEGIN
+    SELECT * INTO known FROM engine.app_keys WHERE key_hash = new_hash;
+    IF known.app <> 'first' THEN RETURN 'of another app'; END IF;
+    IF known.revoked_at IS NOT NULL THEN RETURN 'revoked'; END IF;
+    IF known.test THEN RETURN 'for tests'; END IF;
+    INSERT INTO engine.app_keys (app, key_hash, from_settings) VALUES ('first', new_hash, true) ON CONFLICT (key_hash) DO NOTHING;
+    UPDATE engine.app_keys SET revoked_at = now() WHERE from_settings AND revoked_at IS NULL AND key_hash <> new_hash;
+    RETURN CASE WHEN FOUND THEN 'replaced' ELSE 'fine' END;
+END
+$$;
+
 -- What is wrong with an app's settings, or NULL. The rules are those of docs/api/settings.md, and they are only here.
 CREATE FUNCTION engine.settings_problem(given jsonb) RETURNS text
 LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$

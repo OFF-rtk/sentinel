@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -266,6 +267,25 @@ def test_too_many(shop, owner):
         replies = [one() for _ in range(4)]  # 4 in at most 2 seconds, one a second allowed
         refused = [r for r in replies if r.status_code == 429]
         assert refused and all(word(r) == (429, "too_many") and r.headers["retry-after"] == "1" for r in refused)
+
+
+def test_an_app_has_a_limit_for_proofs(shop, owner):
+    """The same one as at the older address: each writes to Postgres."""
+    from tests.v1.helpers import read_keys_again
+    visit = Visit(shop, ANNA)
+    owner.execute("SELECT engine.set_limits(%s, 100000, 100000, 1)", (shop.name,))
+    read_keys_again()
+    assert word([visit.report("proof_passed", proof="code") for _ in range(4)][-1]) == (429, "too_many")
+    assert visit.report("login_failed").status_code == 204
+
+
+def test_a_body_that_comes_too_slowly(shop, monkeypatch):
+    import main
+    from tests.test_apps import SlowBody
+    monkeypatch.setattr(main, "BODY_SECONDS", 0.3)
+    for key in (shop.key, shop.test_key):
+        slow = SlowBody(SimpleNamespace(key=key, http=shop.http), b"{", path="/v1/decisions")
+        assert slow.status == 408 and json.loads(slow.answer[1]["body"])["error"]["word"] == "too_slow"
 
 
 def test_when_a_part_is_away_there_is_an_error_or_a_challenge(shop, monkeypatch):

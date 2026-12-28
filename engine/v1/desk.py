@@ -64,17 +64,26 @@ class Desk(Checks):
 
     def behave(self, session_id: str, batch: Batch) -> None:
         repo = main.state.repo
-        app_may_send = repo.app_may_send_behaviour()
+        if not repo.app_may_send_behaviour():
+            session = repo.get_started_session(session_id, before_login=True)  # Redis only: without a session, check_owner also asks Postgres
+            if session and session.user_id == batch.user:
+                self._refuse_batch(session_id, batch)
+            raise Refusal("too_many")
         self._check_sender(session_id, batch)
-        if not (app_may_send and repo.check_stream_rate_limit(session_id, batch.user)):
-            for kind in ("keyboard", "mouse"):
-                repo.remember_refused_batch(session_id, kind, batch.number)
+        if not repo.check_stream_rate_limit(session_id, batch.user):
+            self._refuse_batch(session_id, batch)
             raise Refusal("too_many")
         with repo.locked(session_id):
             self._check_sender(session_id, batch)  # a login may have come in between
             main.state.orchestrator.process_behaviour(
                 session_id, batch.user, batch.number, fingerprint(batch), key_events(batch.keys),
                 [MouseEvent(x=p.x, y=p.y, event_type=MouseEventType(p.kind.value.upper()), timestamp=p.at) for p in batch.pointer])
+
+    @staticmethod
+    def _refuse_batch(session_id: str, batch: Batch) -> None:
+        """It came, so its number isn't missing later."""
+        for kind in ("keyboard", "mouse"):
+            main.state.repo.remember_refused_batch(session_id, kind, batch.number)
 
     @staticmethod
     def _check_sender(session_id: str, batch: Batch) -> None:
@@ -122,9 +131,9 @@ class Desk(Checks):
 
     def report(self, outcome: Outcome) -> None:
         self.outcome(outcome)
-        if not main.state.repo.app_may_report():
-            raise Refusal("too_many")
         kind = outcome.outcome
+        if not main.state.repo.app_may_report() or kind == OutcomeKind.proof_passed and not main.state.repo.app_may_prove():
+            raise Refusal("too_many")
         if outcome.session is None or kind in (OutcomeKind.fraud_confirmed, OutcomeKind.went_on_without_answer):
             if not self._came_before(outcome):
                 self._keep(outcome)

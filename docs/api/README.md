@@ -153,5 +153,5 @@ A test key gives the answer you ask for, so that you can build all three screens
 | A batch | 1,000 keys, 5,000 pointer events, 1 MB |
 | A session | 20 batches and 10 questions a second. It ends 30 minutes after its last use |
 | A user | 60 batches and 30 questions a second, 20 sessions |
-| An app | 300 batches, 50 questions, 50 reports and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
+| An app | 300 batches, 50 questions, 50 reports (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
 | Texts | 256 characters, `browser` 2,048, `question` and `report` 100. No control characters |

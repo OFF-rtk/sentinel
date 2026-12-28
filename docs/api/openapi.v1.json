@@ -65,6 +65,16 @@
               }
             }
           },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
           "409": {
             "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
             "content": {
@@ -185,6 +195,16 @@
           },
           "404": {
             "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
             "content": {
               "application/json": {
                 "schema": {
@@ -315,6 +335,16 @@
               }
             }
           },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
           "409": {
             "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
             "content": {
@@ -422,6 +452,16 @@
           },
           "404": {
             "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
             "content": {
               "application/json": {
                 "schema": {

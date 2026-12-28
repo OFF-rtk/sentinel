@@ -958,8 +958,10 @@ developer), **Open** (not decided).
 - **No link from the data to `engine.apps`**: each new record would lock the app's one row for a moment. An unknown app can't write anyway, because the app comes from a key that exists.
 - **All active keys are held in memory as hashes**, read again after 30 seconds and trusted for 60 (D-081). *Rejected*: one question to Postgres per request; Redis, which would then hold who may ask.
   One class decides this, so a longer time during an outage is a change in one place.
-- **`SENTINEL_APP_KEY` goes to the migration step, no longer to the engine**, and becomes a key of the app `first`. Another one in `.env` takes its place, as before. A revoked one stays revoked.
-- **At most 30 requests of one app at once**, of the engine's 40 threads. Chosen, not measured, like the limits per second (300, 50, 20). *Known limit*: two apps that both hang can still fill it.
+- **`SENTINEL_APP_KEY` goes to the migration step, no longer to the engine**, and becomes a key of the app `first`. Another one in `.env` takes its place, as before, with a warning. One that was revoked
+  or belongs to another app changes nothing (P-104). *Rejected*: refusing to start, which would stop every app because of one line.
+- **At most 30 requests of one app at once**, of the engine's 40 threads. A request takes its place only when its body is there, which may take 10 seconds (P-103). Chosen, not measured, like the limits per second
+  (300, 50, 20; proofs as many as new sessions, so there is no fourth setting). *Known limit*: two apps that both hang can still fill it.
 - **Running sessions end once** at the update, because their names in Redis have no app. *Rejected*: renaming them during the update, for sessions of 30 minutes.
 - **No test keys yet**: a column for them now would let an engine that doesn't know them treat one as real. Issue 3 of M2a adds both together.
 - *Changes if* the developer decides otherwise on D-081 (one class and two tests), D-083 (the two rules for auditor and dashboard), D-085 (`db/apps.py`; the functions stay) or D-086 (one column and one condition).

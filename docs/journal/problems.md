@@ -328,6 +328,21 @@ Entry format:
 
 ## Fixed
 
+## P-104: A key in `.env` could stop the first app without a word
+- **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`).
+- **Found**: 2026-12-28, by the review of PR 51, from reading; confirmed with a test.
+- **What we saw**: with the key of another app in `.env`, the start revoked the first app's key and said nothing. The same with a key that was revoked before: the working one stopped too.
+- **Cause**: the database function first revoked every other key, and only then looked whether the new one could take their place.
+- **Fix**: it looks first. A key that can't be the first app's changes nothing, and there is a warning, also when a new key replaces the old one.
+- **Lesson**: check that the new one works before the old one goes, also when it is only one line of settings.
+
+## P-103: Thirty requests that never ended stopped a whole app
+- **Status**: Fixed in issue 44, before the merge (verified by `test_bodies_that_never_end_do_not_stop_their_own_app` in `engine/tests/test_apps.py` and, over real connections, by `attacks/security/test_two_apps.py`).
+- **Found**: 2026-12-28, by the review of PR 51, with 30 connections that never finished their body. The app's next login got no answer in 15 seconds; other apps were fine.
+- **Cause**: a request took one of its app's 30 places when its key was checked, and only then waited for its body. Nothing ended that wait.
+- **Fix**: the place is taken when the whole body is there, because only then is a thread used. A body has 10 seconds, then the answer is 408 and the connection is closed.
+- **Lesson**: a limit that protects others can be filled on purpose. Take a scarce place as late as possible, and never while waiting for the other side.
+
 ## P-102: A proof in one app could have cleared the login of another app's user
 - **Status**: Fixed in issue 44, before the two changes ever ran together (verified by `test_a_proof_in_another_app_does_not_clear_a_login` in `auditor/api/tests/test_apps.py`).
 - **Found**: 2026-12-28, by the agent of issue 44, reading issue 45's database function while merging its branch.

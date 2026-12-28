@@ -72,6 +72,9 @@ Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.
 | 600 new sessions of one app at once | 40 started in 1.0 second (20 per second of the clock). The other app's slowest batch: 0.04 seconds |
 | Go on with a revoked key | Refused after 31 seconds; the app's other key goes on |
 | Look for a readable key in the table of keys and in all logs | None |
+| 40 requests whose body never ends, more than the app's 30 places (found by the review, P-103) | Before the fix the same app's login got no answer in 15 seconds. On `10dcca8`: 0.01 seconds, and the 40 are closed with a 408 after 10 seconds |
+
+The last row and a second run of the others are in `test_two_apps_after_review.txt` (Python's warnings about open sockets are left out). The rest of the study was not run again after the review.
 
 **What this doesn't show**: somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
 

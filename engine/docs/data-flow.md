@@ -9,7 +9,7 @@ The app's backend starts a session with `POST /sessions`. Data then enters via `
 *   **Who asks**: without the key of an app a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
     belongs to another user a 403.
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
-    characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
+    characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, one that takes over 10 seconds gets 408, and nothing is stored.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
     A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far, and costs half a strike. Batches refused for the rate limit
     are not part of a gap.

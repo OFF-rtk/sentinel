@@ -525,6 +525,10 @@ class SessionRepository:
         """As many as questions, counted apart."""
         return self._count("APP_REPORT_RATE") <= current_app().questions_per_second
     
+    def app_may_prove(self) -> bool:
+        """As many proofs as new sessions: a login has at most one of each."""
+        return self._count("APP_PROOF_RATE") <= current_app().sessions_per_second
+    
     def _count(self, kind: str, *of: str) -> int:
         """How many times this was counted in this second."""
         key = name_of(kind, *of, str(int(time.time())))
