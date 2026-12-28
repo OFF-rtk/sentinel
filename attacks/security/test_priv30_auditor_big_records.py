@@ -1,6 +1,7 @@
 """PRIV-30, the auditor's side: 10 records of 6 MB in its queue, with fixed answers. Empties the TEST stack's review queue."""
 import unittest
 from common import *
+from common import _has_apps
 from test_priv29_31_32_a2_auditor import attack, review_queue
 
 MB = 1024 * 1024
@@ -16,8 +17,8 @@ class BigRecords(unittest.TestCase):
             self.assertEqual(evaluate(start_session(big), big).status_code, 200, "setup")
             time.sleep(1)
             sql(f"""WITH real AS (DELETE FROM engine.audit_logs WHERE payload->'actor'->>'user_id'='{big}' RETURNING payload)
-                INSERT INTO engine.audit_logs (event_id, payload)
-                SELECT id, jsonb_set(payload, '{{sentinel_analysis,risk_score}}', '0.6') || jsonb_build_object('event_id', id, 'note', repeat('x', {6 * MB}))
+                INSERT INTO engine.audit_logs ({'app, ' if _has_apps() else ''}event_id, payload)
+                SELECT {"'first', " if _has_apps() else ''}id, jsonb_set(payload, '{{sentinel_analysis,risk_score}}', '0.6') || jsonb_build_object('event_id', id, 'note', repeat('x', {6 * MB}))
                 FROM real, (SELECT 'sectest_' || gen_random_uuid() AS id FROM generate_series(1, 10)) AS ids""")
             sql(f"DELETE FROM auditor.review_queue WHERE payload->'actor'->>'user_id'='{big}' AND payload->>'note' IS NULL")
             self.assertEqual(attack(normal), "BLOCK", "setup")
