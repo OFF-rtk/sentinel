@@ -19,6 +19,12 @@ Entry format:
 
 ## Open
 
+## P-127: The dashboard loads a picture from somebody else's website
+- **Status**: Open. Not part of issue 58; the redesign (D-054) replaces these pages.
+- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
+- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
+- **Possible**: leave the grain out, or keep a file of our own in `public/`. The new screens for apps don't use it.
+
 ## P-107: Logins with invented names can fill the auditor's queue
 - **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
 - **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
@@ -340,6 +346,23 @@ Entry format:
   after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
 - **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
 - **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+
+## P-128: Another page could use the admin's own clicks to change an app
+- **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
+- **Found**: 2026-12-28, by the reviewer of PR 69.
+- **What we saw**: a page on another port of this computer showed the dashboard in an invisible frame over a button of its own. Two clicks of a logged-in admin revoked a key, and the notes named the admin.
+- **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
+- **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
+- **Found by the second review, in the fix itself**: after "too large" the rest of the body stayed unread on an open connection, and the browser's next request on it could wait for ever. That answer now closes the connection.
+- **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
+
+## P-126: Of two people who change an app's settings, the second undid the first without a word
+- **Status**: Fixed for the screens in issue 58, before the merge (verified by "whoever started from older settings doesn't undo what somebody else saved" in `auditor/dashboard/tests/admin.test.ts`). The command still doesn't check it.
+- **Found**: 2026-12-28, by the agent of issue 58, in the trace.
+- **Cause**: settings are saved whole, and `engine.add_settings()` gives the next number to whoever comes. With one admin and one file that did no harm. With a screen, two people can have the same settings open.
+- **Fix**: the page sends the number it started from. When there is a newer one, nothing is saved, and the page says why and keeps what was written.
+- **Lesson**: what is safe for a command that one person runs is not yet safe for a page that stays open.
 
 ## P-112: A proof that a lift had ended came back when its report was sent again
 - **Status**: Fixed in issue 54, before any merge (verified by `test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended` in `engine/tests/test_lifts.py` and `test_a_proof_sent_again_is_as_old_as_at_its_first_try` in `engine/tests/v1/test_full_allow.py`; 8 cases failed first).

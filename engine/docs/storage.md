@@ -69,7 +69,7 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer); `outcomes` (add; read only whether a report came before); `apps`, `app_keys` and `app_settings` (read only) | |
 | `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: was this session's new device proven, and the session allowed? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
-| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications`; `verdicts` and `looks` (add only); `lifts` (read only: `dashboard.lift_block()` adds to it) | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews`; `engine.blocks` without its user, device and last answer |
+| `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications`; `verdicts` and `looks` (add only); `lifts` (read only: `dashboard.lift_block()` adds to it); `app_changes` (nothing: only functions read it, only triggers write it) | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews`; `engine.blocks` without its user, device and last answer |
 
 ### Two apps in one database
 Every table of `engine` and `auditor` has the column `app`, except `auditor.documents`, which holds Sentinel's own policies. Two checks keep apps apart, so one
@@ -95,7 +95,7 @@ laptop the median question took 10.5 and 11.0 ms instead of 9.7 (two measurement
 `engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions and as many proofs unless changed). `engine.app_keys` has
 only the SHA-256 of each key, and when it was made and revoked. A key is 32 random bytes, so its hash can't be guessed back.
 
-Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits`, `use_key_from_settings`, `add_test_key` and `add_settings`. No service may call them. `use_key_from_settings` runs at
+Only database functions change these tables: `add_app`, `add_key`, `revoke_key`, `set_limits`, `use_key_from_settings`, `add_test_key` and `add_settings`. No service may call them itself. `use_key_from_settings` runs at
 each start: a new key in `.env` replaces the one before, and one that was revoked, belongs to another app or is for tests changes nothing. Each time there is a warning (`docker compose logs migrate`). The admin's command
 [`db/apps.py`](../../db/apps.py) does, as the owner of the database (D-085):
 
@@ -108,6 +108,12 @@ docker compose run --rm migrate python /db/apps.py limits shop --questions 100
 docker compose run --rm migrate python /db/apps.py key shop --test                         # a key for tests: fixed answers, nothing is kept
 docker compose run --rm -T migrate python /db/apps.py settings shop < settings.json        # what each action needs
 ```
+
+The admin can do the same [on a screen](../../auditor/dashboard/README.md#3-apps-issue-58), except for the key in `.env`. The dashboard may call one function per change in the schema `dashboard` (`0019_admin_screens.sql`). Each finds the admin's open login itself, with
+`dashboard.admin_of()`, and then calls the function above. The engine and the auditor may call none of them, so the engine still can't make its own keys.
+
+**Who changed what**: triggers write every new app, key, revoked key, changed limit and new settings to `dashboard.app_changes`, with the admin's email and the time. A change by the command or by `migrate` has no name, because nobody logs in for it. The notes begin with `0019`; when older keys were made and
+revoked is in `app_keys`. Nothing deletes them.
 
 **Settings** ([what they mean](../../docs/api/settings.md)) get a new number each time, and every version stays, because records name the one they were made with. The rules for them are in one
 database function, `engine.settings_problem`. The engine reads them together with the keys, so they count within 60 seconds.

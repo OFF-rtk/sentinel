@@ -44,7 +44,7 @@ That key belongs to the first app. Each further app gets its own key, limits and
 docker compose run --rm migrate python /db/apps.py add shop
 ```
 
-The key is shown once. [All commands](engine/docs/storage.md#apps-keys-and-limits).
+The key is shown once. The dashboard can do the same under **APPS**. [All commands](engine/docs/storage.md#apps-keys-and-limits).
 
 `docker compose down` stops everything and keeps the data;
 `docker compose down --volumes` also deletes the data. More: [the engine](engine/README.md),

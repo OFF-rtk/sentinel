@@ -184,7 +184,7 @@ The contract for connecting apps is new in M2a and versioned (Q1, D-031). The v2
 | Lengthen ban | Auditor to engine | Case, new end, reason. The engine refuses an earlier end | An analyst's name |
 | Lift ban | Dashboard to engine | Ban, reason, and the analyst's own signed login, which the engine checks. *Built in issue 54 as a function in the database that looks up the open login; whether it stays so is D-086, open* | - |
 | Verdict | Dashboard to auditor | Case, verdict, the analyst's signed login. *Built in issue 54: the dashboard writes it to its own table (D-086, open)* | - |
-| Manage apps, keys, settings | Dashboard to engine | The change and the admin's signed login | A key in readable form, after the first time it is shown |
+| Manage apps, keys, settings | Dashboard to engine | The change and the admin's signed login. *Built in issue 58 as functions in the database that look up the open login, for the screens and the command; whether it stays so is D-085, open* | A key in readable form, after the first time it is shown |
 
 **Two doors.** The engine answers apps and browsers on one port. Everything that changes bans, apps, keys or settings
 uses a second port that is closed to the internet. Requests are limited per session and per app. Browsers are accepted only from web addresses the app listed.

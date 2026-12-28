@@ -15,6 +15,7 @@ docker compose run --rm migrate python /db/apps.py add shop                     
 docker compose run --rm migrate python /db/apps.py key shop --test                   # a key to try things out
 docker compose run --rm -T migrate python /db/apps.py settings shop < settings.json  # which actions you ask about
 ```
+Or in the dashboard, under **APPS**.
 - **The address** is `http://127.0.0.1:8100` on that server itself, and nowhere else: Sentinel opens no port to the network. For an app on another computer the admin has to put a connection with TLS
   in front of it, because the key travels in every request.
 - **The key** belongs in your server's secrets, never in the page or the code. A new one works within a second or two, a revoked one stops within 60 seconds.
