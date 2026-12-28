@@ -43,3 +43,12 @@ test("no script runs only because it stands in the page, and a visitor can't cho
   expect(answer.headers.get("x-middleware-request-content-security-policy")).not.toContain("chosen");
   expect({ ...rule, "script-src": [] }).toEqual({ ...parts((await config.headers!())[0].headers[0].value), "script-src": [] }); // one rule, not two that drift apart
 });
+
+test("how to connect is open to everybody, with a number, and nothing beside it is", async () => {
+  for (const path of ["/connect", "/connect/contract", "/connect/errors"]) {
+    const answer = await ask(path);
+    expect(answer.status).toBe(200);
+    expect(numbers(ruleOf(answer))).toHaveLength(1);
+  }
+  for (const path of ["/connected", "/Connect", "/apps/connect"]) expect((await ask(path)).headers.get("location")).toBe(`${SITE}/login`);
+});

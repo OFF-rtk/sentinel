@@ -49,6 +49,12 @@ def test_only_the_step_that_builds_the_database_gets_the_app_key(stack):
     assert "SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?" in text
 
 
+def test_only_the_dashboard_is_told_where_the_engine_is(stack):
+    """For the console that tries a test key (issue 60). It gets no app key."""
+    assert stack["services"]["dashboard"]["environment"]["SENTINEL_ENGINE_URL"] == "http://engine:8000"
+    assert "SENTINEL_ENGINE_URL" not in stack["services"]["auditor"]["environment"]
+
+
 def test_ports_are_open_on_this_computer_only(stack):
     ports = [p for s in stack["services"].values() for p in s.get("ports", [])]
     assert ports

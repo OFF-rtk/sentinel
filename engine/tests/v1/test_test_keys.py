@@ -93,6 +93,19 @@ def test_a_real_key_can_not_ask_for_an_answer(shop):
     assert word(visit.ask(test_answer="allow")) == (422, "test_only")
 
 
+def test_a_real_key_that_asks_for_an_answer_leaves_nothing(shop, database):
+    """The dashboard's console relies on it: it sends only questions with a test_answer, so even a real key could do nothing there (D-141)."""
+    visit = Visit(shop, ANNA)
+    time.sleep(1.05 - time.time() % 1)  # the counters of the visit are those of the second before
+    state.repo.client.delete(*state.repo.client.keys("*_RATE:*"))
+    before = everything(database)
+    for decision in ("allow", "challenge", "block"):
+        assert word(visit.ask(test_answer=decision)) == (422, "test_only")
+    for wrong in ("", "yes", 1, [], {}):
+        assert word(visit.ask(test_answer=wrong)) == (422, "bad_value")
+    assert everything(database) == before
+
+
 def test_values_are_checked_as_with_a_real_key(trial):
     assert word(trial("/v1/decisions", question(action="withdrawl"))) == (422, "unknown_action")
     assert word(trial("/v1/decisions", question(role="boss"))) == (422, "bad_value")

@@ -8,6 +8,7 @@ import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
 import { chromium, firefox, type Browser, type BrowserContext, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { startEngine, TEST_KEY } from "../engine";
 import { addPayload, addReview, analyst, assign, login, owner } from "../helpers";
 
 const DASHBOARD = path.resolve(import.meta.dirname, "../..");
@@ -22,6 +23,12 @@ const SECRET = "browserabcdefghijklmnopqrstuvwxyz0123456789";
 const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | "none"; shows: string }[] = [
   { file: "/login", address: "/login", as: "nobody", shows: "INITIATE VERIFICATION" },
   { file: "/invitation", address: `/invitation#${SECRET}`, as: "nobody", shows: "This link doesn't work" },
+  { file: "/connect", address: "/connect", as: "nobody", shows: "Try it here" },
+  { file: "/connect", address: "/connect", as: "admin", shows: "Try it here" },
+  { file: "/connect/[doc]", address: "/connect/contract", as: "nobody", shows: "Five addresses" },
+  { file: "/connect/[doc]", address: "/connect/errors", as: "nobody", shows: "unknown_action" },
+  { file: "/connect/[doc]", address: "/connect/settings", as: "nobody", shows: "How strict" },
+  { file: "/connect/[doc]", address: "/connect/nothing", as: "nobody", shows: "could not be found" },
   { file: "/", address: "/", as: "admin", shows: "maker_of_evt_browser" },
   { file: "/", address: "/", as: "none", shows: "No app is assigned to you" },
   { file: "/investigate/[id]", address: "/investigate/evt_browser", as: "sara", shows: "a made-up step" },
@@ -32,7 +39,7 @@ const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | 
   { file: "(no such page)", address: "/no/such/page", as: "admin", shows: "could not be found" },
 ];
 
-let server: ChildProcess, site = "";
+let server: ChildProcess, site = "", engine: Awaited<ReturnType<typeof startEngine>>;
 const passwords: Record<string, string> = {};
 
 const freePort = () => new Promise<number>((done) => {
@@ -62,16 +69,18 @@ beforeAll(async () => {
   await addReview("evt_browser", "WAITS_FOR_PERSON", null, "BLOCK", "browser-shop");
   await owner.query("INSERT INTO auditor.agent_traces (app, event_id, agent_role, status, output) VALUES ('browser-shop', 'evt_browser', 'JUDGE', 'COMPLETED', $1)", [{ msg: "a made-up step" }]);
 
+  engine = await startEngine();
   const port = await freePort();
   site = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["server.js"], {
     cwd: BUILD, stdio: "ignore",
-    env: { ...process.env, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port), BETTER_AUTH_URL: site },
+    env: { ...process.env, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port), BETTER_AUTH_URL: site, SENTINEL_ENGINE_URL: engine.url },
   });
   await vi.waitFor(async () => expect((await fetch(`${site}/login`)).status).toBe(200), { timeout: 30_000, interval: 200 });
 });
 afterAll(async () => {
   server?.kill();
+  await engine?.stop();
   await owner.end();
 });
 
@@ -142,6 +151,60 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     expect(elsewhere()).toEqual([]);
     expect(problems).toEqual([]);
     await context.close();
+  });
+
+  test("the console gives all three answers by keyboard alone, and keeps the key nowhere", async () => {
+    const context = await browser.newContext();
+    const { page, asked, problems, elsewhere } = await open(context);
+    await page.goto(`${site}/connect#console`);
+    const key = page.getByLabel("Test key", { exact: true });
+    await key.focus();
+    await page.keyboard.type(TEST_KEY);
+    for (const answer of ["allow", "challenge", "block"]) {
+      const at = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+      await key.focus();
+      for (let i = 0; i < 10 && (await at()).toLowerCase() !== answer; i++) await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      for (let i = 0; i < 10 && await at() !== "SEND"; i++) await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.getByText(`"decision": "${answer}"`).waitFor();
+    }
+    // Wherever a browser could keep it
+    const kept = () => page.evaluate(() => [location.href, document.documentElement.outerHTML, JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify(history.state), document.cookie].join());
+    expect(await kept()).not.toContain(TEST_KEY);
+    expect(asked.join()).not.toContain(TEST_KEY);
+    expect(JSON.stringify(await context.storageState())).not.toContain(TEST_KEY);
+    await page.reload();
+    await key.waitFor();
+    expect(await key.inputValue()).toBe("");
+    await key.fill(TEST_KEY);
+    await page.goto(`${site}/login`);
+    await page.goBack();
+    await key.waitFor();
+    expect(await key.inputValue()).toBe("");
+    expect(problems).toEqual([]);
+    expect(elsewhere()).toEqual([]);
+    await context.close();
+  });
+
+  test("before its scripts run, or without them, the console puts no key into the address", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${site}/connect`);
+    await page.getByLabel("Test key", { exact: true }).fill(TEST_KEY);
+    await page.getByLabel("Test key", { exact: true }).press("Enter");
+    await page.waitForTimeout(500);
+    expect(page.url()).not.toContain("sentinel_");
+    await context.close();
+  });
+
+  test.each(["/connect", "/connect/contract", "/connect/errors", "/connect/settings"])("%s fits a narrow screen", async (address) => {
+    const page = await people.nobody.newPage();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(site + address);
+    await page.locator("h1").waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.close();
   });
 
   test("the browser refuses what the rule doesn't allow", async () => {
