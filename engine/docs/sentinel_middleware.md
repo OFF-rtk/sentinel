@@ -393,7 +393,7 @@ Content-Type: application/json
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `service` | string | ✅ | Service name (e.g., "banking") |
-| `action_type` | string | ✅ | Action type (e.g., "transfer") |
+| `action_type` | string | ✅ | Action type (e.g., "transfer"). Your server sets it, never the page. Call the login, and nothing else, `Login`: [why](threat-model.md#9-a-false-name-for-an-action) |
 | `resource_target` | string | ✅ | Target resource. Some pairs of role and resource give a BLOCK: [the context rule](decision-engine.md#gating-rules) |
 | `transaction_details` | object | ❌ | Optional transaction metadata |
 

@@ -53,6 +53,8 @@ record's anomaly vectors:
 | `damaged_model` | The user's stored model is damaged, and the app hasn't reported a proof since |
 | `storage_unreachable` | Something the decision rests on couldn't be read or saved ([what then](architecture.md#when-redis-or-postgres-is-away)) |
 
+The auditor explains every word of the anomaly vectors to its model. **A new word needs a line in `auditor/api/agents/signs.py`**; a test compares both.
+
 Mouse events without typing on a known device are fine: a password manager looks like that. They earn no trust and teach nothing.
 
 ### Strange typing
