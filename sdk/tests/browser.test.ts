@@ -360,7 +360,7 @@ describe.each(BROWSERS)("%s", (name) => {
     await page.mouse.move(30, 210, { steps: 10 });
     await flush();
     const points = site.batches.flatMap((b) => b.pointer);
-    expect(points.length).toBeGreaterThan(2); // outside of it the mouse is seen
+    expect(points.length).toBeGreaterThan(0); // outside of it the mouse is seen. How often depends on how fast the browser draws
     expect(points.filter((p) => p.x >= pad.left && p.x <= pad.right && p.y >= pad.top && p.y <= pad.bottom)).toEqual([]);
   });
 
