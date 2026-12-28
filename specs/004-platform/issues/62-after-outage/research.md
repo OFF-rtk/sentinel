@@ -17,7 +17,7 @@
 - When the try works, the pause ends (`engine/persistence/pause.py:31-32`). Nobody who was refused meanwhile hears of it.
 - The database has one pause for all its callers (`engine/persistence/database.py:53`)
 - When the copy of the keys is 30 to 60 seconds old, a request starts a new read beside itself and goes on (`engine/persistence/app_keys.py:64-65`). So this request makes two calls to Postgres at the same moment.
-- A question reads the block first (`engine/main.py:605`). Refused there, it ends in a 503 (`engine/main.py:528-530`); a proof does the same (`engine/main.py:352-354`)
+- A question reads the block first (`engine/main.py:606`). Refused there, it ends in a 503 (`engine/main.py:528-530`); a proof does the same (`engine/main.py:352-354`)
 
 **Shown on a copy** of `39917b9`, with a line in the log for each call of the pause. Postgres was frozen, asked once, and back for 1.5 seconds; then one question of a running session:
 
@@ -26,8 +26,8 @@
 | 12 s old | `find_blocks`, the question itself | ALLOW | 16 ms |
 | 34 s old | `_rows`, the reading of the keys, at 41.825 | refused at 41.827: 503. The next one, 0.13 s later: ALLOW | 9 ms, at 41.834 |
 
-- The failure of `attacks/security/test_part_down.py` is the same: `_rows` took the try at 43.644, `prove_session` was refused at 43.651, and the test's setup said "No proof (HTTP 503)".
-- **The keys are only one case.** With a young copy of the keys, and users who ask at the same moment after an outage:
+- The failure of the attack file (`attacks/security/test_part_down.py:37`, a proof in its setup) is the same: `_rows` took the try at 43.644, `prove_session` was refused at 43.651, and the test's setup said "No proof (HTTP 503)".
+- **The keys are only one case**, because everybody shares one pause (`engine/persistence/database.py:53`). With a young copy of the keys, and users who ask at the same moment after an outage:
 
 | Users at once | Postgres was | Refused with 503 |
 |---|---|---|
