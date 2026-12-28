@@ -89,6 +89,7 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 | `outcome` | When |
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
+| `NOT_REVIEWED` | Nobody looked at it: [too many of one user waited](#too-many-records-of-one-user), or the auditor was away for a day and the engine had allowed it without any sign. Never the same as cleared |
 | `WAITS_FOR_PERSON` | An answer that was cut off; two answers in a row that aren't in the agreed form; 3 failed tries; no Groq key; or a record that is too large (over 64,000 characters) or has the wrong form |
 | `CLEARED` | A quiet record of a customer in an ordinary situation, or their first login on a new device after they proved it, see below. No AI was asked |
 
@@ -137,7 +138,18 @@ review as any other. Until then its case has no result. The auditor can't read t
 
 **A login with a name that the app doesn't know** (`"user": null` at `/v1`) comes under one fixed name, `sentinel:no-account`. Nobody can type a code for it, so it is reviewed at once, and all of an app's together get the
 5 reviews per minute of one user. Anybody can cause such logins: 3,000 of them, one minute at an app's limit, delayed the case behind them by 0.9 seconds (172 before this rule; fixed answers instead of a model).
-Those over the limit wait in the queue, and nothing takes them out (P-107).
+Those over the limit wait in the queue, until there are [too many](#too-many-records-of-one-user).
+
+### Too many records of one user
+5 reviews a minute, and anybody can cause more. The engine's hourly job gives the waiting records an end (`engine.end_waiting()` in `db/migrations/0020_data_has_an_end.sql`):
+
+- **Of one user of an app at most 300 wait**, an hour of reviews. Those with the highest risk stay, among equal ones the oldest. Blocks are counted apart, so a flood of challenges takes no block along.
+- **The rest becomes one case for a person**, with the number of records: "2,700 records of this user came faster than they could be reviewed ... none was cleared". Each of the others says `NOT_REVIEWED` and names that case. More of the same in the
+  next hour adds to it, unless a person has judged it.
+- **After 24 hours** without a review a record goes to a person by itself. Only what the engine allowed without any sign becomes `NOT_REVIEWED`: every ordinary request waits here too.
+
+**What a real attack hidden in such a flood looks like to the analyst**: with a higher risk than the flood it is among the 300 and gets its review. With the same risk it can be one of the rest: a record marked "NOT REVIEWED", with the engine's own answer, kept for its 90
+days. The analyst sees one case that says how many there were and that an attack can hide among them. The dashboard has no list of those records yet; they carry the case's number in their reason. The engine's answer was a challenge or a block either way, so nothing was let in by the flood.
 
 **Whose code it was is not known**: the engine also allows the session when *another* session of the same user proved the same device in between. The case says so, and names every sign the record had. To tell them apart the engine would have to
 write down which session was proven.

@@ -8,8 +8,9 @@
 -- asked for one proof, and learning starts again
 ALTER TABLE engine.user_behavior_models ADD COLUMN signature text;
 
--- To find the records of a user. Hash: a name in an old record can be longer than an ordinary index takes
-CREATE INDEX audit_logs_user ON engine.audit_logs USING hash ((payload #>> '{actor,user_id}'));
+-- To find the records of a user, and the newest one without reading the others. md5, because a name in an old record can be longer than an index takes;
+-- so whoever changes a record also compares the name itself
+CREATE INDEX audit_logs_user ON engine.audit_logs (app, md5(payload #>> '{actor,user_id}'), created_at);
 CREATE INDEX outcomes_user ON engine.outcomes USING hash (user_id);
 CREATE INDEX outcomes_age ON engine.outcomes (created_at);
 CREATE INDEX agent_traces_age ON auditor.agent_traces (created_at);
@@ -68,6 +69,7 @@ DECLARE
     more boolean;
     under_review boolean;
     blocked text[];
+    cleaned text[];
 BEGIN
     DELETE FROM engine.user_context WHERE app = d.app AND user_id = d.user_id AND created_at < until;
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
@@ -77,7 +79,7 @@ BEGIN
     -- Tries during a block are recorded with the name until the block ends, also long after the deletion
     blocked := ARRAY(SELECT session_id FROM engine.blocks WHERE app = d.app AND user_id = d.user_id AND created_at < until);
     UPDATE engine.audit_logs SET payload = engine.without_person(payload, d.new_name) WHERE event_id IN (
-        SELECT event_id FROM engine.audit_logs WHERE app = d.app AND payload #>> '{actor,user_id}' = d.user_id
+        SELECT event_id FROM engine.audit_logs WHERE md5(payload #>> '{actor,user_id}') = md5(d.user_id) AND payload #>> '{actor,user_id}' = d.user_id AND app = d.app
             AND (created_at < until OR payload #>> '{actor,session_id}' = ANY (blocked)) LIMIT most);
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
     more := n = most;
@@ -96,20 +98,21 @@ BEGIN
     under_review := EXISTS (SELECT FROM auditor.review_queue WHERE app = d.app AND user_id = d.user_id AND created_at < until);
 
     -- Who decided what stays, their texts go
-    UPDATE auditor.reviews r SET user_id = d.new_name, reason = gone FROM engine.audit_logs l
-    WHERE l.app = d.app AND l.payload #>> '{actor,user_id}' = d.new_name AND r.app = l.app AND r.event_id = l.event_id AND r.user_id <> d.new_name;
+    cleaned := ARRAY(SELECT event_id FROM engine.audit_logs
+        WHERE md5(payload #>> '{actor,user_id}') = md5(d.new_name) AND payload #>> '{actor,user_id}' = d.new_name AND app = d.app);
+    UPDATE auditor.reviews r SET user_id = d.new_name, reason = gone
+    WHERE r.app = d.app AND r.event_id = ANY (cleaned) AND r.user_id <> d.new_name;
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
     UPDATE auditor.agent_traces t SET output = jsonb_strip_nulls(jsonb_build_object('removed', true, 'msg', gone,
         'risk', CASE WHEN t.output ->> 'risk' IN ('HIGH', 'LOW') THEN t.output -> 'risk' END,
         'verdict', CASE WHEN t.output ->> 'verdict' IN ('ALLOW', 'CHALLENGE', 'BLOCK') THEN t.output -> 'verdict' END))
-    FROM engine.audit_logs l
-    WHERE l.app = d.app AND l.payload #>> '{actor,user_id}' = d.new_name AND t.app = l.app AND t.event_id = l.event_id AND NOT t.output ? 'removed';
+    WHERE t.app = d.app AND t.event_id = ANY (cleaned) AND NOT t.output ? 'removed';
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
-    UPDATE dashboard.verdicts v SET reason = gone FROM engine.audit_logs l
-    WHERE l.app = d.app AND l.payload #>> '{actor,user_id}' = d.new_name AND v.app = l.app AND v.event_id = l.event_id AND v.reason <> gone;
+    UPDATE dashboard.verdicts v SET reason = gone
+    WHERE v.app = d.app AND v.event_id = ANY (cleaned) AND v.reason <> gone;
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
-    UPDATE dashboard.lifts f SET reason = gone FROM engine.audit_logs l
-    WHERE l.app = d.app AND l.payload #>> '{actor,user_id}' = d.new_name AND f.app = l.app AND f.event_id = l.event_id AND f.reason <> gone;
+    UPDATE dashboard.lifts f SET reason = gone
+    WHERE f.app = d.app AND f.event_id = ANY (cleaned) AND f.reason <> gone;
     GET DIAGNOSTICS n = ROW_COUNT; done := done + n;
 
     -- A block needs the name to stop its session. A minute after its end no try is on its way any more, and those that came are cleaned above
@@ -139,7 +142,7 @@ CREATE INDEX reviews_flood ON auditor.reviews (app, user_id, created_at) WHERE s
 ALTER TABLE auditor.review_queue ADD COLUMN risk numeric NOT NULL GENERATED ALWAYS AS (
     CASE jsonb_typeof(payload #> '{sentinel_analysis,risk_score}')
         WHEN 'number' THEN greatest(0, least(1, (payload #> '{sentinel_analysis,risk_score}')::numeric)) ELSE 1 END) STORED;
-CREATE INDEX review_queue_user ON auditor.review_queue (app, user_id, (priority = 1), risk, id DESC);
+CREATE INDEX review_queue_user ON auditor.review_queue (app, user_id, priority, risk, id DESC); -- counting needs only the index, not the records
 
 -- One round. Of one user of an app at most 300 records wait, an hour of the auditor's work at 5 a minute, and blocks are counted apart. Those with
 -- the highest risk stay. The others become one case for a person, a new one each hour, or when the last one was judged.
@@ -232,7 +235,9 @@ BEGIN
     FOR t IN SELECT * FROM (VALUES ('engine.user_context', ', known_devices = ''{}'', last_ip = NULL, last_geo_data = ''{}'''), ('engine.user_behavior_models', ''))
             AS of (name, cleared) LOOP
         EXECUTE format('WITH old AS (
-                SELECT p.ctid AS at, (SELECT max(l.created_at) FROM engine.audit_logs l WHERE l.payload #>> ''{actor,user_id}'' = p.user_id AND l.app = p.app) AS seen
+                SELECT p.ctid AS at, (SELECT l.created_at FROM engine.audit_logs l
+                    WHERE l.app = p.app AND md5(l.payload #>> ''{actor,user_id}'') = md5(p.user_id)
+                    ORDER BY l.created_at DESC LIMIT 1) AS seen
                 FROM %1$s p WHERE p.updated_at < $1 LIMIT $2 FOR UPDATE SKIP LOCKED
             ), stays AS (UPDATE %1$s p SET updated_at = old.seen %2$s FROM old WHERE p.ctid = old.at AND old.seen >= $1
             ), goes AS (DELETE FROM %1$s p USING old WHERE p.ctid = old.at AND (old.seen >= $1) IS NOT TRUE

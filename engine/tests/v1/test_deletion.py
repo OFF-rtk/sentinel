@@ -4,6 +4,7 @@ without the person; a block stays until it ends. Everything goes through the rea
 """
 
 import hashlib
+import ipaddress
 import os
 import re
 import secrets
@@ -82,7 +83,7 @@ class Person:
     def __init__(self, shop, owner, name=None, blocked=True):
         tag = secrets.token_hex(4)
         self.shop, self.owner, self.name, self.device = shop, owner, name or f"u-{tag}", f"laptop-{tag}"
-        self.iban, self.address = f"iban-{tag}", "203.0.113." + str(secrets.randbelow(250) + 1)
+        self.iban, self.address = f"iban-{tag}", str(ipaddress.ip_address(f"2001:db8::{tag[:4]}:{tag[4:]}"))
         shop.known(self.name, self.device)
         self.visit = Visit(shop, self.name, self.device).like_a_person()
         client = {"device": self.device, "address": self.address, "browser": f"{BROWSER} {tag}"}

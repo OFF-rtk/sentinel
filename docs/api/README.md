@@ -21,13 +21,14 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 - **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
   Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps.
 
-## Four addresses
+## Five addresses
 | | When | Answer |
 |---|---|---|
 | `POST /v1/sessions` | Somebody opens your page, or has logged in | 201 with the session |
 | `POST /v1/sessions/{session}/behaviour` | About once a second while they type or move the mouse | 204 |
 | `POST /v1/decisions` | Before an action happens | 200 with the decision |
 | `POST /v1/outcomes` | You know more: the login worked, the code was right, it was fraud | 204 |
+| `DELETE /v1/users/{user}` | You delete a user, or they ask you to | 204 |
 
 Every request carries your key, `Authorization: Bearer <key>`, and JSON. A field that isn't in this contract is refused.
 
@@ -152,6 +153,23 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 - **`proof_passed` means your own second proof**, never the password: whoever stole it would be the owner to Sentinel. **Report it at once or not at all.** The 5 minutes start when Sentinel first hears of
   it. When the user is gone by then, don't send it later; they type a new code next time.
 - For now, what is "kept" changes no decision. M3 uses it to measure how good the decisions are.
+
+## Deleting a user
+```
+DELETE /v1/users/u-1001
+```
+Your own name for the user, written for an address: `a/b` is `a%2Fb`. No body. 204, also for somebody Sentinel never saw. After an error or no answer send it again, until the 204.
+
+| | |
+|---|---|
+| Gone with the 204 | What was learned about their typing, their devices, their sessions |
+| Soon after | Their name in every record, and with it address, place, device, browser, `details`, your own numbers of reports, and every text of a review |
+| Stays, up to 90 days | The records themselves under a random name: which action, when, what Sentinel answered and why. So nobody can wipe the trace of a theft by deleting the account |
+| A block | Runs to its end, at most an hour. Then it loses the name too |
+
+- **They are logged in right now?** Their session has ended for Sentinel: the next request gets `no_session`. Log them out too.
+- **Delete them on your side first.** Whoever still sends requests for them makes them known again. What arrives in the first minute after the deletion is removed as well; so the same name can be used again after a minute.
+- Your own copies, such as the `reference` beside an order, are yours to delete.
 
 ## Try it with a test key
 A test key gives the answer you ask for, so that you can build all three screens. It works on `/v1` only, keeps nothing, and never touches real data.

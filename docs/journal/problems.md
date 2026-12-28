@@ -19,16 +19,6 @@ Entry format:
 
 ## Open
 
-## P-107: Logins with invented names can fill the auditor's queue
-- **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
-- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
-- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
-  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
-- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
-- **Still open**: 5 of up to 3,000 a minute are reviewed; the rest stay in the queue for good. Blocks and other users aren't delayed by them, but the table grows. The same holds for real names, 5 a minute for each: there the first look (57 ms) comes back too.
-- **Possible**: one review for many such records, or an end for records that waited too long. Needs an issue. The app's own limit on logins helps most (M2b).
-- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
-
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
 - **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
@@ -328,6 +318,39 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-130: The engine's log named users and sessions
+- **Status**: Fixed in issue 55 (verified by `test_the_log_of_a_real_engine_names_nobody` in `engine/tests/v1/test_deletion.py`, which reads everything a real process writes).
+- **Found**: 2026-12-29, by the agent of issue 55, reading for what a deletion has to cover.
+- **What we saw**: the model store wrote the user's name with each save. An error of Postgres was logged with its text, which quotes the values of a refused row. And uvicorn logs the path of each request: with the new address that is the deleted user's name.
+- **Fix**: no line names a user or session. Of an error the log has its kind, and its text only where it can't quote anything (`engine/persistence/errors.py`). The access log shows the address as the code writes it, `/v1/users/{user:path}`.
+- **Lesson**: other people's code logs too. Only the output of the real process shows what is in the log.
+
+## P-131: The first hourly job would have failed with many users
+- **Status**: Fixed in issue 55, before it was merged (measured, see `engine/docs/storage.md`).
+- **Found**: 2026-12-29, by the agent of issue 55, measuring with 100,000 records.
+- **What we saw**: a run with nothing to do took 0.24 seconds with 3,000 old profiles. A profile's date changes only with a proof or with learning, so every regular user looked old, and the job searched their records again each hour. It grows with the number of users, and a
+  statement ends after 2 seconds: then the job would have failed every time.
+- **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round.
+- **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
+
+## P-132: An end for waiting records would have buried the analysts
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).
+- **Found**: 2026-12-29, by the agent of issue 55, in its own first version.
+- **What we saw**: "after 24 hours a record goes to a person" sounds safe. But every request waits in that queue, also the ordinary ones that the auditor clears without the AI. After a day without the auditor each of them would have become a case.
+- **Fix**: what the engine allowed without any sign becomes `NOT_REVIEWED` instead.
+- **Lesson**: "give it to a person" is only safe as long as the person can still find the one that matters.
+
+## P-107: Logins with invented names can fill the auditor's queue
+- **Status**: Fixed in issues 52 and 55 (verified by `auditor/api/tests/test_too_many.py`).
+- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
+- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
+  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
+- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
+- **What was left after issue 52**: 5 of up to 3,000 a minute are reviewed, and the rest stayed in the queue for good.
+- **Fixed in issue 55** (D-122): of one user at most 300 wait, those with the highest risk. The rest becomes one case for a person that says how many there were; none is cleared. After 24 hours a record ends too. With 3,000 records in the test: 300 wait, 1 case, 2,699 `NOT_REVIEWED`.
+- **What stays**: an attack with the same risk as the flood can be among those that nobody reviewed. The app's own limit on logins helps most (M2b).
+- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
 
 ## P-123: After an outage, one request came back and refused the others
 - **Status**: Fixed in issue 62 (verified by `test_the_reading_of_the_keys_does_not_cost_a_question_its_answer` and `test_everybody_who_asks_at_once_after_an_outage_is_answered` in `engine/tests/test_part_down.py`, which failed first, and by 10 of 10 runs of `attacks/security/test_part_down.py`).
@@ -1119,9 +1142,9 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
 | ML-1 | High | Lost updates in session state | P-082 | Fixed in issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | Fixed in issue 23 |
-| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
+| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Fixed: printing in issue 20, loading in issue 55 (once per question) |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | Fixed in issue 25 |
-| ML-7 | Medium | `pickle.loads` on database content | - | M2a |
+| ML-7 | Medium | `pickle.loads` on database content | - | Fixed in issue 55: only with the engine's signature |
 | ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |
 | ML-9 | Low | Rate limit and ban check let requests through on Redis errors | P-081 | Fixed in issue 25 |
 | ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |

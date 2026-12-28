@@ -101,7 +101,7 @@ flowchart LR
 | | |
 |---|---|
 | **Tech** | XYFlow (React Flow), one fixed column per agent |
-| **Function** | The steps of a review, in the order they were made. A line above it says what the review ended in: a recommendation, or "Waits for a person" with the reason. |
+| **Function** | The steps of a review, in the order they were made. A line above it says what the review ended in: a recommendation, "Waits for a person" with the reason, or that nobody reviewed it. |
 | **UX** | **RUN SIMULATION** plays the steps again, one every 0.6 seconds. It only replays what is stored; no review runs. |
 
 **What a person can do there** (issue 54), in the strip above the graph:
