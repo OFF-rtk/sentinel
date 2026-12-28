@@ -86,6 +86,7 @@ developer), **Open** (not decided).
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
+| D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 
 ---
 
@@ -1035,3 +1036,16 @@ developer), **Open** (not decided).
 - **Settings are saved only on top of those they were made from.** *Why*: they are saved whole, so the second of two people would undo what the first one saved. The command doesn't check this: it loads a file that somebody keeps.
 - **D-117, triggers write down who changed what**, not the functions of the screens, so a change by the command stands there too, without a name. *Rejected*: only the screens' own changes, because then the last note could say 50 while the limit is 70; asking for a reason (the issue asks for who and when).
 - *Changes if* the developer decides otherwise on D-085: `lib/apps.ts` asks the engine's closed port instead, and the seven functions move behind it. The pages stay.
+
+## D-124 to D-127: Each app's own analysts, as built
+- **Proposed**: agent, 2026-12-29, issue 59. **Status**: Proposed. That analysts are built in M2a is the developer's word (D-083, 2026-12-28). They carry out D-037 (Accepted) and D-082.
+- **D-124, the dashboard names the visitor's open login, and Postgres looks up whose it is.** Each transaction sets `sentinel.login` to the login's token; the row rules on the seven tables with cases, blocks, looks, verdicts and lifts ask `dashboard.who_asks()`. So a forgotten filter shows nothing of another app, and a forgotten
+  login shows nothing at all. *Why the token*: a mistake in our code can send a wrong name or a wrong app, but not a token that it never got. *Rejected*: setting the app or the email, as the engine does with its app (one wrong variable would be enough); a database login per analyst (passwords and connections for each);
+  a database function for every query (the feed's SQL would move into migrations). *Cost*: three more round trips for a request, begin, name and commit, and one lookup. *Known limit*, as in D-086: whoever has the dashboard's database login can still write a login for an admin.
+- **One more index on the records**, app and time. Without it the feed of a quiet app reads the records of all others. Measured on 200,000 made-up records, 20 of them of that app: 4 ms instead of 123. *Cost*: each decision writes one more index entry (not measured).
+- **D-125, an invitation is a link that the admin passes on.** It is shown once, works once and for 3 days, and the person chooses the password. The database keeps its hash; the secret stands after the "#", which browsers don't send, so no server log has it. It never replaces a password. *Rejected*: an email (no mail service, D-018);
+  a password chosen or seen by the admin (two people would know it, and "who did it" would mean less). *Known limit*: whoever gets the link before the person does can use it. The person then finds that it doesn't work, and the admin removes the account.
+- **D-126, only the admin's database functions change people**, and the dashboard's database login lost its right to add people or change a role. Two roles are left, `admin` and `analyst`; `viewer`, who saw nothing, is an analyst without an app. Apps are given and taken one at a time. *Why*: a page that has been open for long can't give
+  back what somebody else took away. The screen neither makes nor removes admins. *Rejected*: saving the whole list of apps; removing admins there (the last one could lock everybody out).
+- **D-127, no answer holds a number that counts all apps, and a case of another app looks like none.** Rows are numbered across all apps, so these numbers are no longer sent. *Rejected*: a 403 for another app's case, because it says that the case exists.
+- *Changes if* the developer decides otherwise on D-086: the engine would check the login instead of `dashboard.lift_block()`. The row rules stay.

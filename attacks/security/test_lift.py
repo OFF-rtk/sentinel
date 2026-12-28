@@ -69,8 +69,11 @@ class Lift(unittest.TestCase):
 
     def test_the_known_limit_whoever_has_the_dashboards_database_login_makes_an_admin(self):
         """Not closed: D-086 says so. This shows that the limit is real."""
-        made = as_service("sentinel_dashboard", f"""WITH p AS (INSERT INTO dashboard.users (email, role) VALUES ('{new_id("made")}@example.com', 'admin') RETURNING id)
-            INSERT INTO dashboard.sessions (user_id, token, expires_at) SELECT id, '{self.event}', now() + interval '1 hour' FROM p RETURNING 'made'""")
+        # Since issue 59 it can't add a person or change a role any more, but it still writes the logins, so it can open one for an admin who exists
+        person = as_service("sentinel_dashboard", f"INSERT INTO dashboard.users (email, role) VALUES ('{new_id('made')}@example.com', 'admin')")
+        self.assertIn("permission denied", person)
+        made = as_service("sentinel_dashboard", f"""INSERT INTO dashboard.sessions (user_id, token, expires_at)
+            SELECT id, '{self.event}', now() + interval '1 hour' FROM dashboard.users WHERE role = 'admin' LIMIT 1 RETURNING 'made'""")
         got = as_service("sentinel_dashboard", f"SELECT dashboard.lift_block('{self.event}', '{self.event}', 'x')")
         show("an admin made with the dashboard's database login, then the lift", [made, got])
         self.assertEqual(got, "lifted")

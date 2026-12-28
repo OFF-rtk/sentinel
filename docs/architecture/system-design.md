@@ -211,7 +211,7 @@ server SDK for their language, they use the documented web requests.
 | Postgres `engine` | Apps, keys (only a hash), settings, profiles, models, bans, audit records | Engine. Dashboard reads audit records | 90 days for records and unused profiles |
 | Postgres `engine`, behaviour (M4) | Timing features per session, to find copies of earlier sessions and build profiles. No characters | Engine only | 30 days |
 | Postgres `auditor` | Cases, verdicts, review steps, policies | Auditor. Dashboard reads | 90 days |
-| Postgres `dashboard` | Analysts, their apps, what they looked at | Dashboard | While they have access |
+| Postgres `dashboard` | Analysts, their apps, open invitations (only a hash), what they looked at | Dashboard. It can't add a person or give an app itself: functions do, for an admin who is logged in | While they have access; what they did stays with its record |
 | Postgres mailbox (M2a) | Cases waiting for review | Engine adds, auditor takes | Until reviewed |
 | A separate database per app | The payouts app's users, entries, payout methods | That app only | The app's choice |
 | Files outside git | Consented recordings | The developer's laptop, encrypted (assumption). One encrypted copy elsewhere may exist | Until the project ends, or withdrawal |
@@ -236,7 +236,7 @@ lose about the last second.
 | App → engine | App key, kept on the server | Reaches that app's data only |
 | Service → service | Its own credential, on a network closed to the outside | Reaches only what section 4 lists |
 | Auditor → AI provider | Provider key | Gets a structured summary: no address, name, email or free text. Its answer is text to show, not an instruction |
-| Analyst → dashboard | Login (D-019), role, assigned apps (Q7) | Every look and verdict is recorded |
+| Analyst → dashboard | Login (D-019), role, assigned apps (Q7). *Built in issue 59: Postgres looks the login up for every query and shows only the apps of that person (D-124)* | Every look, verdict and lift is recorded |
 | Agents and checks on GitHub | No key of any hosted service | Made-up data and bot recordings only |
 
 **Who may change a ban**

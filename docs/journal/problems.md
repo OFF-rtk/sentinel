@@ -347,6 +347,32 @@ Entry format:
 - **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
 - **Lesson**: a plan on top of unfinished work is traced again when that work is done.
 
+## P-137: A second invitation in the same tab saved the password for the first person
+- **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 71, in Firefox and Chromium.
+- **What happened**: with the link of person A open, the reviewer pasted the link of person B into the same tab. The address was B's, the page stayed A's, and the password was saved for A.
+- **Cause**: the secret stands after the `#`, so that no server sees it (D-125). A browser doesn't load a page again when only that part changes, and ours read it once.
+- **Fix**: the page listens for the change and starts a new form for each link.
+- **Lesson**: what an address holds after the `#` can change while the page stays. A page that reads it once is right only for the first link.
+
+## P-136: What was taken away stayed on an open page
+- **Status**: Fixed (verified by `auditor/dashboard/tests/people-page.test.tsx`)
+- **Found**: 2026-12-29, by the agent of issue 59, while tracing how the pages ask for data.
+- **What we saw**: a page asks its server every 2 seconds. When the answer was "not allowed" (403) it did nothing, and a case that was once shown stayed on the screen also after "there is no such case" (404).
+- **Cause**: until now only an admin got in, so nobody could lose one part of what they see. Only a login that ended was thought of.
+- **Fix**: agent, issue 59. Both answers empty the page, and a 403 makes the server decide again whether the page is shown at all.
+- **How we know it's fixed**: three tests that open a page, take it away and look again. They failed before.
+- **Lesson**: an open page is a copy of what somebody was allowed to see. Taking away has to reach it too.
+
+## P-135: The numbers of the rows told how many records all apps have
+- **Status**: Fixed (verified by `auditor/dashboard/tests/analysts.test.ts`). It harmed nobody: only an admin could see it, who sees all apps anyway.
+- **Found**: 2026-12-29, by the agent of issue 59, while looking for every number that a page gets.
+- **What we saw**: the feed and each case sent the number of the record's row, and each step of a review its own. Postgres counts these through all apps. An analyst of one app who compares two of their cases would learn how many records all other apps had in between.
+- **Cause**: the page used the number as a name for the row. The app filter of issue 44 was about rows, not about what a row says.
+- **Fix**: agent, issue 59. The record is known by its event ID, and steps are numbered within their case.
+- **How we know it's fixed**: a test saves the same case twice, with other apps' records in between, and compares every answer. It failed before.
+- **Lesson**: a number that counts is data. The question for each field is not only "whose row is it" but "what was counted for it".
+
 ## P-128: Another page could use the admin's own clicks to change an app
 - **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
 - **Found**: 2026-12-28, by the reviewer of PR 69.

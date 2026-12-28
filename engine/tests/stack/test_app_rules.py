@@ -189,10 +189,23 @@ SEEN = {"auditor": ["auditor.review_queue", "auditor.reviews", "auditor.agent_tr
         "dashboard": ["engine.audit_logs", "auditor.reviews", "auditor.agent_traces"]}
 
 
+def open_login(owner, role, *apps):
+    """The token of somebody who is logged in to the dashboard. An analyst gets the apps."""
+    token = secrets.token_hex(16)
+    [person] = owner.execute("INSERT INTO dashboard.users (email, role) VALUES (%s, %s) RETURNING id", (f"{token}@example.com", role)).fetchone()
+    owner.execute("INSERT INTO dashboard.sessions (user_id, token, expires_at) VALUES (%s, %s, now() + interval '1 hour')", (person, token))
+    for app in apps:
+        owner.execute("INSERT INTO engine.apps (app) VALUES (%s) ON CONFLICT DO NOTHING", (app,))
+        owner.execute("INSERT INTO dashboard.app_analysts (user_id, app) VALUES (%s, %s)", (person, app))
+    return token
+
+
 @pytest.mark.parametrize("service", SEEN)
-def test_the_auditor_and_the_dashboard_see_all_apps(database, two, service):
-    """One auditor reviews for all, and there is one admin (D-083). Nothing else is open to them."""
+def test_the_auditor_and_the_dashboard_see_all_apps(database, owner, two, service):
+    """One auditor reviews for all. The dashboard sees all only while it asks for an admin who is logged in (D-037, issue 59). Nothing else is open to them."""
     with psycopg.connect(database[service], autocommit=True) as conn:
+        if service == "dashboard":
+            conn.execute("SELECT set_config('sentinel.login', %s, false)", (open_login(owner, "admin"),))
         for table in SEEN[service]:
             assert conn.execute(f"SELECT count(DISTINCT app) FROM {table} WHERE app = ANY(%s)", (two,)).fetchone() == (2,), table
         for table in ("engine.apps", "engine.app_keys", "engine.user_context", "engine.user_behavior_models", *HIDDEN):
@@ -200,9 +213,23 @@ def test_the_auditor_and_the_dashboard_see_all_apps(database, two, service):
                 conn.execute(f"SELECT * FROM {table}")
 
 
-def test_the_dashboard_sees_a_block_but_not_whose_it_is_and_changes_none(database, two):
-    """The person and the device are in the record. Only the function lifts a block, and only for an admin who is logged in (D-086)."""
+def test_the_dashboard_sees_the_apps_of_the_analyst_it_asks_for(database, owner, two):
+    """Without a login, with a made-up one, and with one that has ended it sees nothing: a forgotten filter or a forgotten login shows no row (issue 59, D-082)."""
+    mine, _ = two
+    ended, analyst = open_login(owner, "admin"), open_login(owner, "analyst", mine)
+    owner.execute("UPDATE dashboard.sessions SET expires_at = now() - interval '1 second' WHERE token = %s", (ended,))
     with psycopg.connect(database["dashboard"], autocommit=True) as conn:
+        for login, seen in ((None, []), ("made up", []), (ended, []), (analyst, [(mine,)])):
+            if login:
+                conn.execute("SELECT set_config('sentinel.login', %s, false)", (login,))
+            for table in (*SEEN["dashboard"], "engine.blocks"):
+                assert conn.execute(f"SELECT DISTINCT app FROM {table}").fetchall() == seen, (table, login)
+
+
+def test_the_dashboard_sees_a_block_but_not_whose_it_is_and_changes_none(database, owner, two):
+    """The person and the device are in the record. Only the function lifts a block, and only for somebody who is logged in (D-086)."""
+    with psycopg.connect(database["dashboard"], autocommit=True) as conn:
+        conn.execute("SELECT set_config('sentinel.login', %s, false)", (open_login(owner, "admin"),))
         seen = "SELECT count(DISTINCT app) FROM engine.blocks WHERE app = ANY(%s) AND lifted_at IS NULL AND reason = 'strikes'"
         assert conn.execute(seen, (two,)).fetchone() == (2,)
         for wrong in ("SELECT user_id FROM engine.blocks", "SELECT device_id FROM engine.blocks", "UPDATE engine.blocks SET lifted_at = now()",
@@ -251,7 +278,10 @@ def test_the_queue_gets_the_app_from_the_record(owner, two):
 # --- The admin's screens (issue 58) ----------------------------------------------------------
 
 SCREENS = ["list_apps('x')", "show_app('x', 'first')", "add_app('x', 'shop', sha256('x'))", "add_key('x', 'first', sha256('x'), false)", "revoke_key('x', 'first', 1)",
-           "set_limits('x', 'first', 1, 1, 1)", "save_settings('x', 'first', '{}', NULL)"]
+           "set_limits('x', 'first', 1, 1, 1)", "save_settings('x', 'first', '{}', NULL)",
+           # People and invitations, and who somebody is (issue 59)
+           "list_people('x')", "invite('x', 'x', '{}', sha256('x'))", "new_link('x', gen_random_uuid(), sha256('x'))", "assign_app('x', gen_random_uuid(), 'first', true)",
+           "remove_person('x', gen_random_uuid())", "open_invitation(sha256('x'))", "accept_invitation(sha256('x'), 'x')", "who_is('x')", "who_asks()"]
 
 
 @pytest.mark.parametrize("service", ["engine", "auditor"])

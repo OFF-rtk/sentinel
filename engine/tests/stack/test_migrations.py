@@ -23,7 +23,7 @@ ALLOWED = {
         "auditor.reviews": "SELECT INSERT",
     },
     "dashboard": {
-        "dashboard.users": "SELECT INSERT UPDATE DELETE",
+        "dashboard.users": "SELECT",  # only the admin's functions add, change or remove a person (issue 59)
         "dashboard.sessions": "SELECT INSERT UPDATE DELETE",
         "dashboard.accounts": "SELECT INSERT UPDATE DELETE",
         "dashboard.verifications": "SELECT INSERT UPDATE DELETE",

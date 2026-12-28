@@ -46,10 +46,8 @@ export function Done({ text }: { text: string }) {
     return <p role="status" ref={place} tabIndex={-1} className="font-bold text-green-400 outline-none empty:hidden">{text}</p>;
 }
 
-export type FreshKey = { app: string; number: unknown; key: string };
-
-/** The only time a key is shown. It is nowhere but in the page's memory, and not even there once the page is left. */
-export function NewKey({ fresh, onGone }: { fresh: FreshKey; onGone: () => void }) {
+/** Something that is shown only now, such as a key. It is nowhere but in the page's memory, and not even there once the page is left. */
+export function ShownOnce({ label, value, onGone, children }: { label: string; value: string; onGone: () => void; children: React.ReactNode }) {
     const place = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState("");
 
@@ -63,17 +61,17 @@ export function NewKey({ fresh, onGone }: { fresh: FreshKey; onGone: () => void 
 
     async function copy() {
         try {
-            await navigator.clipboard.writeText(fresh.key);
+            await navigator.clipboard.writeText(value);
             setCopied("Copied.");
         } catch {
-            setCopied("The browser didn't allow that. Select the key and copy it yourself.");
+            setCopied("The browser didn't allow that. Select it and copy it yourself.");
         }
     }
 
     return (
-        <div ref={place} tabIndex={-1} role="group" aria-label={`The new key of ${fresh.app}`} className="p-3 rounded border border-green-600 bg-green-950/40 space-y-2 outline-none">
-            <p><strong className="text-white">Key {String(fresh.number)} of {fresh.app}. It is shown only now.</strong> Put it in the settings of the app&apos;s backend, never in a page or an app on a phone.</p>
-            <code className="block p-2 bg-black rounded text-green-300 break-all select-all">{fresh.key}</code>
+        <div ref={place} tabIndex={-1} role="group" aria-label={label} className="p-3 rounded border border-green-600 bg-green-950/40 space-y-2 outline-none">
+            <p>{children}</p>
+            <code className="block p-2 bg-black rounded text-green-300 break-all select-all">{value}</code>
             <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={copy} className={GREEN}>COPY</button>
                 <button type="button" onClick={onGone} className={GREY}>I HAVE SAVED IT</button>
@@ -82,3 +80,11 @@ export function NewKey({ fresh, onGone }: { fresh: FreshKey; onGone: () => void 
         </div>
     );
 }
+
+export type FreshKey = { app: string; number: unknown; key: string };
+
+export const NewKey = ({ fresh, onGone }: { fresh: FreshKey; onGone: () => void }) => (
+    <ShownOnce label={`The new key of ${fresh.app}`} value={fresh.key} onGone={onGone}>
+        <strong className="text-white">Key {String(fresh.number)} of {fresh.app}. It is shown only now.</strong> Put it in the settings of the app&apos;s backend, never in a page or an app on a phone.
+    </ShownOnce>
+);

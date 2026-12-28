@@ -91,6 +91,11 @@ describe("the pages", () => {
     expect((await open("/login")).headers.get("location")).toBeNull();
   });
 
+  test("only the invitation opens without a login, and nothing whose address looks like it (issue 59)", async () => {
+    expect((await open("/invitation")).headers.get("location")).toBeNull();
+    for (const url of ["/invitations", "/invitation/x", "/people"]) expect((await open(url)).headers.get("location")).toBe(`${SITE}/login`);
+  });
+
   test("open for an analyst, who doesn't need the login page", async () => {
     const cookie = await login(EMAIL, password);
     expect((await open("/", cookie)).headers.get("location")).toBeNull();

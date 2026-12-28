@@ -13,7 +13,7 @@ export default function AppsPage() {
     const [name, setName] = useState("");
     const [fresh, setFresh] = useState<FreshKey | null>(null);
     const [done, setDone] = useState("");
-    const askNow = usePolling<{ apps: AppInList[] }>("/api/apps", ({ apps }) => setApps(apps));
+    const askNow = usePolling<{ apps: AppInList[] }>("/api/apps", ({ apps }) => setApps(apps), () => setApps(null));
     const { send, sending, error } = useSend(askNow);
 
     async function add() {

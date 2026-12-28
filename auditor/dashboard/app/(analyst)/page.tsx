@@ -4,7 +4,8 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, Users } from "lucide-react";
+import { useIsAdmin } from "@/components/auth/Admin";
 import { authClient } from "@/lib/authClient";
 import { usePolling } from "@/lib/usePolling";
 import type { LogEntry } from "@/lib/records";
@@ -19,10 +20,11 @@ const HoloGlobe = dynamic(() => import("@/components/dashboard/HoloGlobe"), {
 
 /** Two lists that look the same on the page. The globe starts over with every new list. */
 const same = (a: LogEntry[], b: LogEntry[]) =>
-  a.length === b.length && a[0]?.total === b[0]?.total && a.every((log, i) => log.id === b[i].id && log.review?.outcome === b[i].review?.outcome);
+  a.length === b.length && a[0]?.total === b[0]?.total && a.every((log, i) => log.event_id === b[i].event_id && log.review?.outcome === b[i].review?.outcome);
 
 export default function Home() {
   const router = useRouter();
+  const isAdmin = useIsAdmin();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [waiting, setWaiting] = useState(false); // only the cases that wait for a person
 
@@ -35,7 +37,7 @@ export default function Home() {
   // Without a new record the list stays the same object, so the globe doesn't start over
   usePolling<LogEntry[]>(waiting ? "/api/logs?waiting=1" : "/api/logs", (newest) => {
     setLogs((shown) => same(shown, newest) ? shown : newest);
-  });
+  }, () => setLogs([]));
 
   const activeThreats = logs.filter(l => number(l.payload.sentinel_analysis?.risk_score) > 0.5).length;
 
@@ -56,10 +58,12 @@ export default function Home() {
             <span className="text-zinc-500">ACTIVE THREATS:</span>
             <span className="text-red-500 font-bold">{activeThreats}</span>
           </div>
-          <Link href="/apps" className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-zinc-700 hover:border-green-500/50 hover:bg-green-500/10 text-zinc-400 hover:text-green-400 transition-all">
-            <KeyRound className="w-3.5 h-3.5" aria-hidden />
-            APPS
-          </Link>
+          {isAdmin && ([["/apps", "APPS", KeyRound], ["/people", "PEOPLE", Users]] as const).map(([href, name, Icon]) => (
+            <Link key={href} href={href} className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-zinc-700 hover:border-green-500/50 hover:bg-green-500/10 text-zinc-400 hover:text-green-400 transition-all">
+              <Icon className="w-3.5 h-3.5" aria-hidden />
+              {name}
+            </Link>
+          ))}
           <button
             onClick={handleSignOut}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-zinc-700 hover:border-red-500/50 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 transition-all cursor-pointer"

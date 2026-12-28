@@ -16,6 +16,8 @@ function inWords({ what, details }: Change) {
         case "key_added": return `made key ${text(details.key)}${details.test ? ", for tests" : ""}`;
         case "key_revoked": return `revoked key ${text(details.key)}`;
         case "settings": return `saved settings number ${text(details.number)}`;
+        case "analyst_added": return `let ${text(details.person)} see its cases`;
+        case "analyst_removed": return `took its cases away from ${text(details.person)}`;
         case "limits": return `changed limits: ${Object.entries(details).map(([name, change]) => `${name} ${Array.isArray(change) ? change.join(" → ") : text(change)}`).join(", ")}`;
         default: return `${what} ${text(details)}`;
     }
@@ -27,7 +29,7 @@ export default function AppPage({ params }: { params: Promise<{ app: string }> }
     const [details, setDetails] = useState<AppDetails | null>(null);
     const [missing, setMissing] = useState(false);
     const url = `/api/apps/${encodeURIComponent(app)}`;
-    const askNow = usePolling<AppDetails>(url, setDetails, () => setMissing(true));
+    const askNow = usePolling<AppDetails>(url, setDetails, () => { setDetails(null); setMissing(true); });
 
     return (
         <Page title={`APP: ${app}`} back="/apps" backTo="All apps">
