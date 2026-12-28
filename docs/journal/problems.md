@@ -348,6 +348,14 @@ Entry format:
   so there it would only have drawn itself every 2 seconds for nothing.
 - **Fix**: an answer that says the same as the last one changes nothing.
 
+## P-109: A report could be confirmed without its effect
+- **Status**: Fixed in issue 52, before the merge (verified by `test_a_report_whose_saving_got_no_answer_works_when_sent_again` in `engine/tests/v1/test_full_allow.py`, which failed first).
+- **Found**: 2026-12-28, by the second review of PR 53.
+- **What we saw**: Postgres kept a report, but its answer got lost on the way. The engine put the session back and told the app to try again, as it should. The same report then got a 204, because it was there already, and the login or the proof was
+  still missing in the session. Sending it again never helped.
+- **Fix**: a note in Redis says that this report was taken back. Sent again, it brings its change, once.
+- **Lesson**: "no answer" from a database is not "it didn't happen". A test that only refuses to save can't show that; one has to save and then lose the answer.
+
 ## P-108: A small action could clean the evidence for a big one
 - **Status**: Fixed in issue 52, before the merge (verified by `engine/tests/v1/test_full_allow.py`).
 - **Found**: 2026-12-28, by the reviewer of PR 53, reading the code; the agent of issue 52 then found five more of the same kind.
@@ -355,6 +363,8 @@ Entry format:
   the cursor, moved the last place, ended the mode with lower limits, raised trust and taught the typing models. After that "withdraw" had less against it than before. An allow of the relaxed level did a part of the same. And the auditor took the
   small allow as proof for a login that never got one.
 - **Also found by the reviewer**: a login didn't notice a strict device; silence after a login was not noticed; a proof counted although its report could not be saved.
+- **Found in the second review** (`f0978d9`): one sign was still lost. Typing that could not be read, from before the login, was dropped when an email code gave the session its user. The test compared only sessions that start with a user; now it also
+  compares those that don't.
 - **Cause**: M1 had one kind of proof and one limit, so "allowed" meant "allowed for everything". The contract changed that, and only the obvious places were changed with it.
 - **Fix**: one function says whether an allow would have been one for every action. Everything that grows or forgets asks it.
 - **Lesson**: when a word gets a second meaning, look at every place that uses it. And test the rule (never milder), not only the cases we thought of.

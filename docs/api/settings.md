@@ -43,6 +43,7 @@ last 5 minutes, or the risk is under 0.40, the strictest limit. A test asks for 
 |---|---|---|---|
 | The device is known | No | No | Yes |
 | Typing that looked strange | Stays | Stays | Dropped, with what was typed before |
+| Typing that could not be read | Stays, also when it came before the login | Stays | Dropped |
 | A jump of the cursor | Stays | Stays | Forgotten |
 | The last place, for `fast_travel` | Stays the old one | Stays the old one | The new one, with the next allow |
 | Strikes, and a device where somebody was blocked | Stay | Stay | Answered for this session |

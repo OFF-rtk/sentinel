@@ -214,6 +214,23 @@ def test_behaviour_from_before_a_proof_still_counts_for_the_login(shop):
     assert visit.answer("login")["missing"] == []
 
 
+@pytest.mark.parametrize("ends", ["readable typing", "a full proof"])
+def test_an_email_code_before_the_login_does_not_make_typing_readable(shop, ends):
+    visit = Visit(shop)
+    only_downs(shop, visit)
+    assert visit.answer("login")["missing"] == ["unreadable_typing"]
+    visit.prove(proof="email")
+    answer = visit.answer("login")
+    assert (answer["decision"], answer["missing"]) == ("challenge", ["unreadable_typing"])
+    if ends == "a full proof":
+        assert visit.prove(proof="code").answer("login")["missing"] == []
+        return
+    visit.log_in()
+    assert visit.answer("withdraw")["missing"] == ["unreadable_typing", "no_behaviour"]
+    visit.like_a_person(seed=2)
+    assert visit.answer("withdraw")["missing"] == []
+
+
 # --- A report is kept whole or not at all ---
 
 @pytest.mark.parametrize("outcome, more", [("proof_passed", {"proof": "code"}), ("proof_passed", {"proof": "email"}), ("login_worked", {})],
@@ -239,6 +256,34 @@ def test_a_report_that_can_not_be_saved_changes_nothing(shop, monkeypatch, outco
     assert state.repo.client.smembers(f"{shop.name}:USER_SESSIONS:{ANNA}") - {visit.id} == sessions
     assert visit.shop.post("/v1/outcomes", body).status_code == 204
     assert visit.state()["user_id"] == ANNA and len(shop.rows("outcomes")) == 1
+
+
+@pytest.mark.parametrize("times_lost", [1, 2])
+@pytest.mark.parametrize("outcome, more", [("proof_passed", {"proof": "code"}), ("proof_passed", {"proof": "email"}), ("login_worked", {})],
+                         ids=["code", "email", "login"])
+def test_a_report_whose_saving_got_no_answer_works_when_sent_again(shop, monkeypatch, outcome, more, times_lost):
+    """Postgres kept it, but the engine never heard so and put the session back."""
+    visit = Visit(shop, device="new phone").like_a_person()
+    execute = Database.execute
+
+    def lost(self, sql, params):
+        rows = execute(self, sql, params)
+        if "engine.outcomes" in sql and "INSERT" in sql:
+            raise psycopg.OperationalError("the connection was lost")
+        return rows
+    body = {"report": "r-1", "outcome": outcome, "session": visit.id, "user": ANNA, **more}
+    with monkeypatch.context() as broken:
+        broken.setattr(Database, "execute", lost)
+        for _ in range(times_lost):
+            assert shop.post("/v1/outcomes", body).status_code == 503
+    assert len(shop.rows("outcomes")) == 1 and visit.state()["user_id"] is None
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    after = visit.state()
+    assert after["user_id"] == ANNA and after["logged_in"] == (outcome == "login_worked") and list(after["proofs"]) == list(more.values())
+    at(60, monkeypatch)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    assert visit.state()["proofs"] == after["proofs"]  # once more is not a newer proof
+    assert len(shop.rows("outcomes")) == 1
 
 
 # --- The rule itself: a small action before it never makes "withdraw" milder ---
@@ -292,6 +337,13 @@ def batches_missing(shop, visit):
     visit.like_a_person().send(number=4)
 
 
+def only_downs(shop, visit):
+    """Keys that go down and never up: there was typing, and none of it can be measured."""
+    keys = [{"press": n, "kind": "letter", "down": 100.0 * n} for n in range(1, 61)]
+    assert visit.send(keys).status_code == 204
+    visit.press = 61
+
+
 def silent(shop, visit):
     pass
 
@@ -302,7 +354,7 @@ def on_a_new_device(shop, visit):
 
 
 EVIDENCE = [nothing_special, typed_strangely, jumped, clicked_without_moving, far_away, strict_device, was_challenged, trusted_for_a_while,
-            many_strikes, batches_missing, silent, on_a_new_device]
+            many_strikes, batches_missing, only_downs, silent, on_a_new_device]
 
 
 def twin(shop, user, evidence):
@@ -328,6 +380,22 @@ def test_a_small_action_never_makes_a_big_one_milder(shop, map_of_places, eviden
         assert_not_milder(told, after.answer(name, user=after.user, **from_place(NEW_YORK)), direct.answer(name, user=direct.user, **from_place(NEW_YORK)))
     next_ones = [Visit(shop, visit.user).like_a_person(seed=4).answer("withdraw", user=visit.user, **from_place(NEW_YORK)) for visit in (after, direct)]
     assert_not_milder(set(), *next_ones)
+
+
+@pytest.mark.parametrize("evidence", [jumped, clicked_without_moving, batches_missing, only_downs, silent, on_a_new_device])
+def test_a_weak_proof_before_the_login_makes_nothing_milder(shop, map_of_places, evidence):
+    """The same with sessions that start without a user: the proof gives them one. The evidence is what can be there before that."""
+    def visitor(user):
+        shop.known(user)
+        visit = Visit(shop)
+        evidence(shop, visit)
+        return visit
+    direct, after = visitor("u-direct"), visitor("u-after")
+    after.prove(user="u-after", proof="email")
+    for name in ("login", "withdraw"):
+        if name == "withdraw":
+            direct.log_in("u-direct"), after.log_in("u-after")
+        assert_not_milder(set(), *(visit.answer(name, user=user, **from_place(NEW_YORK)) for visit, user in ((after, "u-after"), (direct, "u-direct"))))
 
 
 def assert_not_milder(told, after, direct):

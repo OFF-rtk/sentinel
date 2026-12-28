@@ -395,18 +395,36 @@ class SessionRepository:
         An open session belongs to this user from now on; one that is theirs already only notes the login. Call it with the lock.
         Returns a function that takes it back. When it stays, call end_unused().
         
-        What was typed before is dropped, so it is never learned: nobody can say whose it was.
+        What was typed before is dropped, so it is never learned: nobody can say whose it was. Only that it could not be read stays,
+        until typing comes that can, or a full proof: a proof that isn't full must not take it away.
         """
         session = self.get_open_session(session_id, before_login=True)
         session.silent_since_login = session.silent_since_login or logged_in and not session.logged_in
         if not session.open:
             session.logged_in = session.logged_in or logged_in
             return self.save(session_id, session)
-        session.input_before_login = session.input_before_lift or bool(self.get_keyboard_state(session_id).processor.get("keystroke_count"))
+        typed = self.get_keyboard_state(session_id).processor
+        session.input_before_login = session.input_before_lift or bool(typed.get("keystroke_count"))
         session.input_before_lift = False
+        left = (self.SESSION_TTL, json.dumps(KeyboardState(processor={"unreadable": True}).to_dict())) if typed.get("unreadable") else None
         session.open, session.user_id, session.logged_in = False, user_id, logged_in
         self._take_strictness(session)
-        return self.save(session_id, session, also={self._keyboard_key(session_id): None})
+        return self.save(session_id, session, also={self._keyboard_key(session_id): left})
+    
+    # A report that may be kept in Postgres although its change was taken back here. Sent again, it has to bring the change
+    
+    def note_taken_back(self, session_id: str, report: str) -> None:
+        """Never raises: the reason for taking it back is what the app has to hear."""
+        try:
+            self.client.setex(name_of("TAKEN_BACK", session_id, report), self.SESSION_TTL, "1")
+        except RedisError as e:
+            logger.error(f"A report was taken back without a note: {e}")
+    
+    def was_taken_back(self, session_id: str, report: str) -> bool:
+        return bool(self.client.exists(name_of("TAKEN_BACK", session_id, report)))
+    
+    def forget_taken_back(self, session_id: str, report: str) -> None:
+        self.client.delete(name_of("TAKEN_BACK", session_id, report))
     
     def end_unused(self, session_id: str, user_id: str) -> None:
         """This session is one of the user's now, so another one may be too many."""

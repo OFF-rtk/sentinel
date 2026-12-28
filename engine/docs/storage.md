@@ -29,6 +29,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof: for each earlier session with strikes apart, at most 20, so that a lift ends only the part of its own |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s; from `/v1` 5 min | The answer given, why, and a hash of the question it belongs to |
+| `TAKEN_BACK:{session_id}:{report}` | Engine | 30 min | A report from `/v1/outcomes` whose change was taken back because Postgres gave no answer. Sent again, it still brings its change |
 | `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |

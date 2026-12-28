@@ -18,7 +18,7 @@ docker compose run --rm -T migrate python /db/apps.py settings shop < settings.j
 - **The address** is `http://127.0.0.1:8100` on that server itself, and nowhere else: Sentinel opens no port to the network. For an app on another computer the admin has to put a connection with TLS
   in front of it, because the key travels in every request.
 - **The key** belongs in your server's secrets, never in the page or the code. A new one works within a second or two, a revoked one stops within 60 seconds.
-- **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11 ms; when a part of
+- **How long to wait for an answer**: we suggest 5 seconds, then it counts as no answer. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
   Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps.
 
 ## Four addresses
@@ -104,6 +104,7 @@ Asked again, it says allow. (Without asking again, the login stays an open case 
 - **`reference`** names Sentinel's record of this answer. Keep it with your order.
 - **`user`: `null`** is for a login with a name that you don't know. It is judged like a new device, and the name itself is not sent. So your answer needs as long as for a real account.
 - **`last_batch`** is the number of the last behaviour you passed on. When Sentinel has less than that, or something in between never came, `missing` has `behaviour_incomplete`.
+  **It is told once**: after an `allow` that counts for every action, the next answer doesn't have it any more. An app that holds a payout because of it has to remember it for the session.
 - **After the login, go on sending behaviour.** What came before it counts for the login only: when nothing came since, `missing` has `no_behaviour` and the answer is a challenge, unless a proof of the last login covers it.
 - **`role`**: `customer`, `staff` or `admin`. Ordinary actions of a `customer` are not looked at by a person or the AI when nothing was noticed. So never call your staff a customer.
 - **`client`** is who sends this request now. When the device isn't the one of the session, there is no answer: somebody took the session along.

@@ -22,6 +22,7 @@ from tests.test_blocks import App, blocks, known, line, records
 from tests.test_part_down import HOW, PARTS, both, failing, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
 from tests.test_proof import learned, prove
 from tests.v1.helpers import ANNA, BOB, Visit, pointer_of
+from tests.v1.test_full_allow import only_downs
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -411,3 +412,18 @@ def test_a_robot_right_after_the_lift_is_blocked_again_at_v1(shop, lift):
     assert visit.decision() == "block"
     lift(shop.rows("blocks", "event_id")[0][0])
     assert visit.like_a_robot().decision() == "block"
+
+
+@pytest.mark.parametrize("has_a_user", [False, True])
+def test_typing_that_could_not_be_read_is_forgotten_too(shop, lift, has_a_user):
+    """An email code gives the session its user and drops the typing, but leaves the sign. A lift takes the sign as well."""
+    shop.known(ANNA)
+    visit = Visit(shop)
+    only_downs(shop, visit)
+    if has_a_user:
+        visit.prove(proof="email")
+    assert visit.answer("login")["missing"] == ["unreadable_typing"]
+    assert visit.like_a_robot().decision("login") == "block"
+    lift(shop.rows("blocks", "event_id")[0][0])
+    answer = visit.answer("login")
+    assert (answer["decision"], answer["missing"]) == ("allow", [])

@@ -259,6 +259,8 @@ class AppKeyCheck:
             refusal = refuse(scope, "key_needed", status.HTTP_401_UNAUTHORIZED, "A valid app key is needed", {"WWW-Authenticate": "Bearer"})
             return await refusal(scope, receive, send)
         scope["sentinel.app"] = caller  # for v1/routes.py
+        if v1.is_v1(scope["path"]) and scope["path"].endswith("/"):  # else the library redirects, behind a proxy to http://, and the key goes along
+            return await refuse(scope, "no_such_address", status.HTTP_404_NOT_FOUND, "Not Found")(scope, receive, send)
         if caller.test:  # no app is served, so nothing of a test can be read from the storage or written to it (v1/trial.py)
             if not v1.is_v1(scope["path"]):
                 refusal = JSONResponse({"detail": "This is a test key. It works on /v1 only"}, status.HTTP_403_FORBIDDEN)
