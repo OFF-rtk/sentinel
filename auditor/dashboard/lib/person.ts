@@ -6,17 +6,24 @@ const ourPages = () => [process.env.BETTER_AUTH_URL, ...(process.env.BETTER_AUTH
   .map((address) => address?.trim()).filter((address) => address && URL.canParse(address)).map((address) => new URL(address!).origin);
 
 /**
- * What an admin sent from one of our pages, with a reason, or the answer to send instead. A browser sends the login's cookie also for a
+ * What an admin sent from one of our pages, or the answer to send instead. A browser sends the login's cookie also for a
  * page on another port of this computer, so where the request comes from is checked too.
  */
-export async function readAction(request: Request): Promise<{ email: string; token: string; reason: string; body: Record<string, unknown> } | Response> {
+export async function readFromAdmin(request: Request): Promise<{ email: string; token: string; body: Record<string, unknown> } | Response> {
   if (!ourPages().includes(request.headers.get("origin") ?? "")) return refuse("other_page", 403);
   const admin = await getAdmin(request.headers);
   if (admin instanceof Response) return admin;
   const body = await request.json().catch(() => null);
-  const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+  return { ...admin, body: body !== null && typeof body === "object" ? body : {} };
+}
+
+/** The same, for what needs a reason. */
+export async function readAction(request: Request): Promise<{ email: string; token: string; reason: string; body: Record<string, unknown> } | Response> {
+  const sent = await readFromAdmin(request);
+  if (sent instanceof Response) return sent;
+  const reason = typeof sent.body.reason === "string" ? sent.body.reason.trim() : "";
   if (!reason || reason.length > 500 || reason.includes("\0")) return refuse("no_reason", 422);
-  return { ...admin, reason, body };
+  return { ...sent, reason };
 }
 
 export const refuse = (error: string, status: number) => Response.json({ error }, { status, headers: NO_STORE });

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { KeyRound, LogOut } from "lucide-react";
 import { authClient } from "@/lib/authClient";
 import { usePolling } from "@/lib/usePolling";
 import type { LogEntry } from "@/lib/records";
@@ -55,6 +56,10 @@ export default function Home() {
             <span className="text-zinc-500">ACTIVE THREATS:</span>
             <span className="text-red-500 font-bold">{activeThreats}</span>
           </div>
+          <Link href="/apps" className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-zinc-700 hover:border-green-500/50 hover:bg-green-500/10 text-zinc-400 hover:text-green-400 transition-all">
+            <KeyRound className="w-3.5 h-3.5" aria-hidden />
+            APPS
+          </Link>
           <button
             onClick={handleSignOut}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-zinc-700 hover:border-red-500/50 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 transition-all cursor-pointer"
