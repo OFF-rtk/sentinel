@@ -17,6 +17,14 @@ export function setPassword(email: string) {
   return output.trim().split(/\s/).at(-1)!;
 }
 
+/** Gives an analyst apps, as the admin does. */
+export const assign = (email: string, ...apps: string[]) => owner.query(
+  "INSERT INTO dashboard.app_analysts (user_id, app) SELECT id, unnest($2::text[]) FROM dashboard.users WHERE email = $1", [email, apps]);
+
+/** The token of somebody's newest login, as the server finds it behind the cookie. */
+export const tokenOf = async (email: string): Promise<string> => (await owner.query(
+  "SELECT token FROM dashboard.sessions s JOIN dashboard.users u ON u.id = user_id WHERE email = $1 ORDER BY s.created_at DESC LIMIT 1", [email])).rows[0].token;
+
 /** Logs in and returns the cookie a browser would send. */
 export async function login(email: string, password: string) {
   const { auth } = await import("@/lib/auth");
