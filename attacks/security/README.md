@@ -155,3 +155,4 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Changed with issue 45**: PRIV-29 has a new test, what 6 blocked sessions of the same user do to the review of the next one. It takes about a minute.
 - **Changed with issue 44**: every name in Redis starts with the app, so `kept()` and `of_device()` in `common.py` find the right one in old and new versions. `start_session()` tries again after a 429, because an app
   may start 20 sessions a second. New: `test_two_apps.py`.
+- **Changed with issue 62**: `test_others_go_on_while_20_questions_wait` and its twin with one question wait a second before the outage, so that the sessions they start don't meet the limit of 20 in one second.

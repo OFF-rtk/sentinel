@@ -1,0 +1,35 @@
+Issue 62: what happens in the moment Postgres is back. One laptop, one copy, 2026-12-28.
+"Before": engine/persistence/pause.py of 39917b9. "After": that of e9b94dc. The rest of the engine is the same.
+
+1. test_part_down.py, the whole file, 10 times on a copy built from e9b94dc:
+   run 1: Ran 8 tests in 66.440s OK
+   run 2: Ran 8 tests in 68.888s OK
+   run 3: Ran 8 tests in 65.435s OK
+   run 4: Ran 8 tests in 64.492s OK
+   run 5: Ran 8 tests in 64.502s OK
+   run 6: Ran 8 tests in 64.126s OK
+   run 7: Ran 8 tests in 63.812s OK
+   run 8: Ran 8 tests in 63.444s OK
+   run 9: Ran 8 tests in 64.136s OK
+   run 10: Ran 8 tests in 63.609s OK
+   Before: 6 of 6 failed on 64f79ba (after-issue-54/part_down_compared.txt); in this issue one whole run on 39917b9 passed. It depends on how old the copy of the app keys is.
+
+2. Who takes the one try, on 39917b9 with a log line for each call of the pause. Postgres frozen, asked once, back for 1.5 seconds, then one question:
+   copy of the keys 12 s old:  the question took the try itself: ALLOW
+   copy of the keys 34 s old:  41.825 the reading of the keys takes the try; 41.827 the question is refused, 503; 41.834 the try worked
+   After, 34 s old:            ALLOW, 0.04 s
+
+3. Users who ask at the same moment, 1.5 seconds after Postgres is back (one round each):
+                       before               after
+   5, was frozen       1 ALLOW, 4 x 503     5 ALLOW, slowest 0.05 s
+   5, was stopped      1 ALLOW, 4 x 503     5 ALLOW, slowest 0.07 s
+   10, was frozen      5 ALLOW, 5 x 503     10 ALLOW, slowest 0.13 s
+   10, was stopped     1 ALLOW, 9 x 503     10 ALLOW, slowest 0.14 s
+
+4. 5 users who ask four times a second all the time. Seconds from the first answer of Postgres until each has a normal answer:
+   stopped 10 times, for 2.6 to 5.3 s:   before median 1.08, slowest 2.01;   after median 0.85, slowest 1.76
+   frozen 4 times, for 3.2 s:            before median 0.19, slowest 0.45;   after median 0.23, slowest 0.26
+   The spread comes from the moment of the last failed try, and is not a gain of this change. The gain is in 2 and 3.
+   A first run with 4 stops of exactly 3.2 s showed 0.44 before and 1.68 after (medians). With ten different lengths that was gone.
+
+5. test_others_go_on_while_20_questions_wait, started 0.03 s before a new second: 429 before its correction, OK after. The engine had no part in it.

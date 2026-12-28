@@ -329,6 +329,23 @@ Entry format:
 
 ## Fixed
 
+## P-123: After an outage, one request came back and refused the others
+- **Status**: Fixed in issue 62 (verified by `test_the_reading_of_the_keys_does_not_cost_a_question_its_answer` and `test_everybody_who_asks_at_once_after_an_outage_is_answered` in `engine/tests/test_part_down.py`, which failed first, and by 10 of 10 runs of `attacks/security/test_part_down.py`).
+- **Found**: 2026-12-28, by the review of PR 53 and the attack study of issue 54: a 503 about 1.5 seconds after Postgres was back.
+- **What we saw**: the attack file failed in most runs, always in the setup of the test after an outage. It never let anybody in.
+- **Cause**: after a failure one request tries Postgres and all others are refused until it is done. That try works within about 10 milliseconds, but whoever came in between already had a 503. A log line for each try showed who took it: the reading of the app keys, which starts beside a
+  question once their copy is 30 seconds old. The question came 2 milliseconds after it.
+- **The guess was right, and too small**: with a young copy of the keys, 10 users who asked at the same moment after an outage got one answer and nine 503s.
+- **Fix**: whoever comes during the one try waits for its result, at most in its first 0.25 seconds (D-112).
+- **Lesson**: when the suspect is confirmed, look for others who can do the same. A fix for the keys alone would have made the test pass and left the fault.
+
+## P-124: A test of an outage met the limit for new sessions
+- **Status**: Fixed in issue 62 (verified by starting it 0.03 seconds before a new second: a 429 before, passes after).
+- **Found**: 2026-12-28, by the attack study of issue 54, once: `test_others_go_on_while_20_questions_wait` got a 429.
+- **Cause**: it starts 21 sessions, then 20 more. An app may start 20 in one second, counted by the clock. When the first group ran over the change of a second, its rest and the 20 fell into the same one.
+- **Fix**: the test waits a second between the two groups. The limit is right and stays.
+- **Lesson**: a test that fails now and then can depend on where in a second it starts. Choose that moment, and it fails every time.
+
 ## P-092: The draft plan of M2a would have lifted blocks that come back at once
 - **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
 - **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.

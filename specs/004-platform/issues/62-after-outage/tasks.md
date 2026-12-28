@@ -9,8 +9,8 @@
 - [x] T003 `test_others_go_on_while_20_questions_wait` doesn't meet the limit of 20 sessions a second, in `attacks/security/test_part_down.py`
 
 ## Phase 2: Code
-- [ ] T004 Who comes during the one try waits a moment for its result, in `engine/persistence/pause.py`
+- [x] T004 Who comes during the one try waits a moment for its result, in `engine/persistence/pause.py`
 
 ## Phase 3: Checks
-- [ ] T005 How long until the first answer after an outage, measured; the attack file 10 times; every suite
-- [ ] T006 Docs and records
+- [x] T005 How long until the first answer after an outage, measured; the attack file 10 times; every suite
+- [x] T006 Docs and records
