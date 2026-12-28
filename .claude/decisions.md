@@ -84,6 +84,7 @@ developer), **Open** (not decided).
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 
 ---
 
@@ -981,3 +982,15 @@ developer), **Open** (not decided).
 - **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
   The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
 - *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
+
+## D-099 to D-101: A person judges a case and lifts a block, as built
+- **Proposed**: agent, 2026-12-28, issue 54. **Status**: Proposed. They carry out D-086, which is open: the developer hasn't seen it yet.
+- **D-099, the engine forgets, not the function that lifts.** The function only marks the block. The engine sees the mark at the session's next question, proof or batch and drops there, under the session's lock, what came before
+  ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
+  (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
+- **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
+- **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
+  (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
+- **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
+- *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.

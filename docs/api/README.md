@@ -77,7 +77,7 @@ When your user is logged in already, add `"user"`: the session is theirs from th
 |---|---|
 | `allow` | Go on |
 | `challenge` | Don't do it yet. Ask for one of `proofs`, report `proof_passed`, ask again with a new `question` |
-| `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on |
+| `block` | Don't do it. The session is blocked until `counts_until`; a proof doesn't change that. Other sessions of the user go on. A person can lift a block earlier, so a later question may get another answer |
 | **An error, or no answer in time** | **Never an allow.** Follow the action's own rule, [`without_answer`](settings.md) |
 
 - **An answer is for one action with its details, once.** Do the action in the same step in which you mark the answer as used, and only before `counts_until`: 5 minutes for `allow` and

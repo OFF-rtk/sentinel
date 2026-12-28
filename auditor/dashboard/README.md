@@ -104,6 +104,12 @@ flowchart LR
 | **Function** | The steps of a review, in the order they were made. A line above it says what the review ended in: a recommendation, or "Waits for a person" with the reason. |
 | **UX** | **RUN SIMULATION** plays the steps again, one every 0.6 seconds. It only replays what is stored; no review runs. |
 
+**What a person can do there** (issue 54), in the strip above the graph:
+- **Lift this block**, with a reason: the session goes on at its next question ([what the engine forgets](../../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). Possible for 24 hours, because that long the block makes the device strict. The record of
+  a try during a block links to the case where the block began.
+- **Judge the case**, allow or block, with a reason. It stands beside the AI's recommendation and changes nothing else. The first verdict stays; whoever comes second is told so. A judged case no longer waits for a person.
+- **See who looked**: every case that is opened notes the person and the time, once per half hour while the page stays open. If that can't be noted, the case isn't shown.
+
 ### 3. Log Feed
 
 | | |
@@ -130,9 +136,11 @@ flowchart LR
 The admin sees the cases of all apps (D-083); the feed and each case name the app, because the same user name in two apps is two people.
 
 - The browser never talks to the database. It asks the dashboard's server, which reads with its own login
-  (`sentinel_dashboard`: audit records and traces are read-only).
+  (`sentinel_dashboard`: audit records, traces and blocks are read-only).
+- `POST /api/logs/<event id>/verdict` and `/lift` take only JSON that an admin sent from the dashboard's own address (`BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_ORIGINS`). `liftBlock()` in `lib/person.ts` is the one place that lifts: it calls a function in
+  Postgres that checks the login again (D-086).
 - `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that
-  wait for a person, the engine's blocks first and then the newest, with the total. `GET /api/logs/<event id>`: one record, the steps of its review and its result. A record over 100,000 characters
+  wait for a person, the engine's blocks first and then the newest, with the total. `GET /api/logs/<event id>`: one record, the steps of its review, its result, and what people did. A record over 100,000 characters
   is sent as its summary and its first 20,000 characters.
 - **Any value can be shown**: one that isn't a text appears as JSON. If a page still fails, an error page takes its place.
 - **Risk**: from 0 to 1. Above 0.5 a record is marked in red.
@@ -160,6 +168,7 @@ dashboard/
 │   ├── auth.ts               # Login settings
 │   ├── access.ts             # Who is logged in, and may they see data?
 │   ├── browser.ts            # The mark and the login limit of a known browser
+│   ├── person.ts             # What a person sends: verdict and lift
 │   ├── records.ts            # What a record looks like, and the SQL of its summary
 │   ├── text.ts               # Any value as a text that can be shown
 │   ├── database.ts           # Postgres (server only)

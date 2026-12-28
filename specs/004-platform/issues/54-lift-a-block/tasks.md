@@ -10,9 +10,9 @@
 - [x] T004 [US5] The page, in `auditor/dashboard/tests/person.test.tsx`
 
 ## Phase 2: Code
-- [ ] T005 `db/migrations/0017_lifts.sql`: the tables, the function, the rights
-- [ ] T006 The engine forgets what led to a lifted block: `engine/persistence/`, `engine/core/orchestrator.py`, `engine/main.py`
-- [ ] T007 The dashboard: routes, then the page: `auditor/dashboard/`
+- [x] T005 `db/migrations/0017_lifts.sql`: the tables, the function, the rights
+- [x] T006 The engine forgets what led to a lifted block: `engine/persistence/`, `engine/core/orchestrator.py`, `engine/main.py`
+- [x] T007 The dashboard: routes, then the page: `auditor/dashboard/`
 
 ## Phase 3: Checks
 - [ ] T008 Every suite on an own stack; Firefox and Chromium without a window
