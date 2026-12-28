@@ -16,6 +16,7 @@ import psycopg
 
 from .apps import Action, App, Settings
 from .database import Database
+from .errors import said
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +83,7 @@ class AppKeys:
                 try:
                     await self._read()
                 except psycopg.Error as e:
-                    logger.warning(f"The app keys could not be read again, the copy counts for {self.TRUSTED - self._age():.0f} more seconds: {e}")
+                    logger.warning(f"The app keys could not be read again, the copy counts for {self.TRUSTED - self._age():.0f} more seconds: {said(e)}")
 
     def _rows(self) -> List[Dict[str, Any]]:
         if self._db is None:

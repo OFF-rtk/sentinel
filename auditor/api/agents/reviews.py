@@ -22,7 +22,7 @@ CLAIM = f"""
         SELECT id FROM auditor.review_queue
         WHERE not_before <= now() AND (app, user_id, priority = 1) NOT IN (  -- priority 1: the engine blocked
             SELECT app, user_id, engine_decision IS NOT DISTINCT FROM 'BLOCK' FROM auditor.reviews
-            WHERE created_at > now() - interval '60 seconds' AND outcome <> 'CLEARED'
+            WHERE created_at > now() - interval '60 seconds' AND outcome NOT IN ('CLEARED', 'NOT_REVIEWED')
             GROUP BY 1, 2, 3 HAVING count(*) >= {MAX_PER_USER})
         ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING id

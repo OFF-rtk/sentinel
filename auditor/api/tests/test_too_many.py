@@ -110,6 +110,19 @@ def test_after_24_hours_a_record_goes_to_a_person():
     assert "24 hours" in query("SELECT reason FROM auditor.reviews LIMIT 1")[0][0]
 
 
+def test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case():
+    """Every request waits in the queue. Those that the engine allowed without any sign would bury the others."""
+    query("""INSERT INTO engine.audit_logs (app, event_id, payload)
+             SELECT 'first', 'evt_' || i, jsonb_build_object('actor', jsonb_build_object('user_id', 'u' || i), 'sentinel_analysis',
+                 jsonb_build_object('decision', d, 'risk_score', 0.1, 'anomaly_vectors', signs::jsonb))
+             FROM (VALUES (1, 'ALLOW', '[]'), (2, 'ALLOW', '["mouse_jump"]'), (3, 'ALLOW', NULL), (4, 'CHALLENGE', '[]'), (5, 'BLOCK', '[]')) AS of (i, d, signs)""")
+    query("UPDATE auditor.review_queue SET created_at = now() - interval '25 hours'")
+    job()
+    assert query("SELECT event_id FROM auditor.reviews WHERE outcome = 'WAITS_FOR_PERSON' ORDER BY 1") == [("evt_2",), ("evt_3",), ("evt_4",), ("evt_5",)]
+    assert query("SELECT event_id, outcome FROM auditor.reviews WHERE outcome <> 'WAITS_FOR_PERSON'") == [("evt_1", "NOT_REVIEWED")]
+    assert query("SELECT count(*) FROM auditor.review_queue") == [(0,)]
+
+
 def test_a_record_under_review_is_left_alone():
     flood(301)
     with psycopg.connect(ADDRESS["auditor"]) as auditor:

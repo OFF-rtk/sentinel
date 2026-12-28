@@ -19,7 +19,7 @@ export type LogPayload = {
 
 /** What the auditor's review ended in (db/migrations/0007_reviews.sql). It changes nobody's access. */
 export type Review = {
-  outcome: "CLEARED" | "RECOMMENDED" | "WAITS_FOR_PERSON";
+  outcome: "CLEARED" | "RECOMMENDED" | "WAITS_FOR_PERSON" | "NOT_REVIEWED";
   recommendation: "ALLOW" | "BLOCK" | null;
   reason: string;
 };

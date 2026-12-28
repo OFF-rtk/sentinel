@@ -22,12 +22,14 @@ MAX_KNOWN_DEVICES = 20  # the newest ones; an older one needs a new proof
 
 SELECT_DEVICES = "SELECT proven_devices FROM engine.user_context WHERE app = %(app)s AND user_id = %(user_id)s"
 
+# The three columns are from before 0009. Nobody reads them, and an old address must not stay as long as its user comes (D-036)
 SAVE_DEVICE = """
     INSERT INTO engine.user_context AS saved (app, user_id, proven_devices)
     SELECT %(app)s, %(user_id)s, ARRAY[%(device_id)s::text] WHERE %(device_id)s::text IS NOT NULL
     ON CONFLICT (app, user_id) DO UPDATE SET
         proven_devices = (array_remove(saved.proven_devices, %(device_id)s::text) || %(device_id)s::text)
             [greatest(1, cardinality(array_remove(saved.proven_devices, %(device_id)s::text)) + 2 - %(most)s):],
+        known_devices = '{}', last_ip = NULL, last_geo_data = '{}',
         updated_at = now()
 """
 

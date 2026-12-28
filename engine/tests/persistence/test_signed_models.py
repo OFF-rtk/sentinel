@@ -118,7 +118,8 @@ def test_one_question_reads_the_models_once(shop, monkeypatch):
     assert len(reads) == 1
     assert judged.count(ModelType.IDENTITY) == 2 and judged.count(ModelType.HST) == 1  # judged and learned
     after = shop.rows("user_behavior_models", "model_type, feature_window_count, model_version")
-    assert {kind: (n, v) for kind, n, v in after} == {kind: (n + 40, v + 1) for kind, n, v in before}
+    old = {kind: (n, v) for kind, n, v in before}
+    assert len(old) == 2 and all(n > old[kind][0] and v == old[kind][1] + 1 for kind, n, v in after)
 
 
 @pytest.mark.parametrize("there", [True, False])

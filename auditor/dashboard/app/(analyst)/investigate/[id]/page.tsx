@@ -45,7 +45,8 @@ function ReviewResult({ review, judged }: { review: Review; judged: boolean }) {
                 {waits ? "Waits for a person."
                     : review.outcome === "RECOMMENDED" ? `The AI recommends ${review.recommendation}. This changed nothing.`
                         : review.outcome === "CLEARED" ? "No review by the AI was needed."
-                            : "The AI had no recommendation."}
+                            : review.outcome === "NOT_REVIEWED" ? "Nobody reviewed this record, and it was not cleared."
+                                : "The AI had no recommendation."}
             </strong>{" "}
             {text(review.reason)}
             {/* What a model gets: auditor/api/agents/record.py */}

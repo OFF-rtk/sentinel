@@ -23,7 +23,7 @@ from conftest import with_database
 from main import app, state
 from persistence import audit_logger, model_store, repository
 from persistence.database import Database
-from persistence.model_store import ModelType
+from persistence.model_store import Models, ModelType
 from persistence.session_repository import SessionRepository
 from tests.test_app_keys import KEY, batch, start
 from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
@@ -593,7 +593,7 @@ def test_two_sessions_teach_at_once_and_nothing_is_lost(client, monkeypatch):
     known(user)
     sessions = [App(client, user).like_a_person(seed) for seed in (1, 2)]
     before = learned(user)
-    begun = slow(monkeypatch, state.orchestrator.model_store, "load_model", 0.1)
+    begun = slow(monkeypatch, Models(state.orchestrator.model_store, user), "count", 0.1)  # after the read, before the save
     replies = both(*(session.ask for session in sessions), begun)
     assert [r.json()["decision"] for r in replies] == ["ALLOW", "ALLOW"]
     assert learned(user) == (before[0] + 40, before[1] + 40)  # 20 windows each

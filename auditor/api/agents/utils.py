@@ -40,4 +40,4 @@ def log_trace(app: str, event_id: str, role: str, status: str, output: dict):
         execute(ADD_TRACE, {"app": app, "event_id": event_id, "role": role, "status": status, "output": Jsonb(output)})
         print(f" TRACE SENT: [{role}] {status}")
     except Exception as e:
-        print(f" Failed to log trace: {e}")
+        print(f" Failed to log trace: {type(e).__name__}")

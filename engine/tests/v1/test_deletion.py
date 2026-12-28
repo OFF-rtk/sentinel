@@ -50,10 +50,11 @@ def work(owner):
 
 
 def later(owner, shop, minutes=2):
-    """Time passes for this app's deletions and blocks."""
-    owner.execute("UPDATE engine.deletions SET deleted_at = deleted_at - %s * interval '1 minute' WHERE app = %s", (minutes, shop.name))
-    owner.execute("UPDATE engine.blocks SET created_at = created_at - %s * interval '1 minute', ends_at = ends_at - %s * interval '1 minute' WHERE app = %s",
-                  (minutes, minutes, shop.name))
+    """Time passes for this app's deletions and blocks, and not for its other rows: call work() first for what belongs to the deletion."""
+    with owner.transaction():  # at once, because the job may be running
+        owner.execute("UPDATE engine.deletions SET deleted_at = deleted_at - %s * interval '1 minute' WHERE app = %s", (minutes, shop.name))
+        owner.execute("UPDATE engine.blocks SET created_at = created_at - %s * interval '1 minute', ends_at = ends_at - %s * interval '1 minute' WHERE app = %s",
+                      (minutes, minutes, shop.name))
 
 
 def in_postgres(owner, *words):
@@ -206,7 +207,7 @@ def test_no_name_in_redis_keeps_a_deleted_user(shop, kind):
                 state.repo._count(kind, user)
         else:
             client.set(name_of(kind, *{"session": [f"v1:{session}:7"] if kind == "EVAL_DEDUP" else [session, "keyboard"], "hashed user": [hashed, "0" * 64],
-                                       "app": ["1"]}[about.of]), "x", ex=1000)
+                                       "app": ["1"]}[about.of]), "x", ex=about.seconds)
     assert delete(shop, user).status_code == 204
     left = {k: client.ttl(k) for k in client.scan_iter(f"{shop.name}:*") if any(w in k for w in (user, session, hashed))}
     assert all(0 <= seconds <= about.seconds <= 10 for seconds in left.values()), left
@@ -248,6 +249,7 @@ def test_a_question_on_its_way_brings_nothing_back(shop, owner, monkeypatch):
     person.visit.answer(user=person.name)
     monkeypatch.undo()
     assert "engine.user_behavior_models" in in_postgres(owner, person.name)  # this is why the job looks again
+    work(owner)
     later(owner, shop)
     work(owner)
     assert in_postgres(owner, *person.words) == set()
@@ -259,7 +261,6 @@ def test_a_review_on_its_way_brings_nothing_back(shop, owner, database, person):
         event, = auditor.execute("SELECT event_id FROM auditor.review_queue WHERE app = %s AND event_id <> %s ORDER BY id LIMIT 1 FOR UPDATE",
                                  (shop.name, person.event)).fetchone()
         delete(shop, person.name)
-        later(owner, shop, 62)
         work(owner)
         assert "auditor.review_queue" in in_postgres(owner, person.name)
         second.execute("INSERT INTO auditor.reviews (app, event_id, user_id, outcome, reason) VALUES (%s, %s, %s, 'WAITS_FOR_PERSON', %s)",
@@ -267,6 +268,8 @@ def test_a_review_on_its_way_brings_nothing_back(shop, owner, database, person):
         second.execute("INSERT INTO auditor.agent_traces (app, event_id, agent_role, status, output) VALUES (%s, %s, 'JUDGE', 'COMPLETED', "
                        "jsonb_build_object('reason', %s::text))", (shop.name, event, person.name))
         auditor.execute("DELETE FROM auditor.review_queue WHERE event_id = %s", (event,))
+    work(owner)
+    later(owner, shop, 62)
     work(owner)
     assert in_postgres(owner, *person.words) == set()
     assert owner.execute("SELECT outcome FROM auditor.reviews WHERE event_id = %s", (event,)).fetchone() == ("WAITS_FOR_PERSON",)
@@ -367,7 +370,7 @@ def test_the_log_of_a_real_engine_names_nobody(shop, owner):
         shop.http = inside
         engine.terminate()
         log = engine.communicate(timeout=20)[0]
-    assert "/v1/decisions" in log and "damaged" in log and '"DELETE /v1/users/' in log
+    assert "/v1/decisions" in log and "DamagedModel" in log and '"DELETE /v1/users/' in log
     assert not [line for line in log.splitlines() if any(w in line for w in person.words)]
     assert person.visit.id not in log
 
@@ -377,18 +380,20 @@ def test_an_error_of_postgres_is_logged_without_its_values(shop, monkeypatch, ca
         raise psycopg.errors.CheckViolation("new row violates a check\nDETAIL:  Failing row contains (shop, u-secret).")
     monkeypatch.setattr(type(state.reports.db), "execute", refuse)
     visit = Visit(shop, "u-secret")
-    assert word(visit.report("fraud_confirmed", "u-secret")) == (503, "not_kept")
+    assert word(visit.report("login_failed", "u-secret")) == (503, "not_kept")
     assert word(visit.ask(user="u-secret")) == (503, "not_kept")
     assert "CheckViolation" in caplog.text and "u-secret" not in caplog.text
 
 
 def test_a_mistake_in_sentinel_is_logged_without_what_was_sent(shop, monkeypatch, caplog):
+    name = "u-" + "secret"  # the log shows the line of code that failed, and that line is here
+
     def fail(*_, **__):
-        raise ValueError("u-secret can't be read")
+        raise ValueError(f"{name} can't be read")
     monkeypatch.setattr(state.orchestrator, "evaluate", fail)
-    assert word(Visit(shop, "u-secret").ask(user="u-secret")) == (500, "internal")
+    assert word(Visit(shop, name).ask(user=name)) == (500, "internal")
     assert "ValueError" in caplog.text and "test_deletion.py" in caplog.text  # and where it was
-    assert "u-secret" not in caplog.text
+    assert name not in caplog.text
 
 
 def test_settings_with_other_actions_change_nothing(shop, owner):
