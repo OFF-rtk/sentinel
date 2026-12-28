@@ -138,6 +138,19 @@ def test_a_flood_behind_many_others_is_found():
     assert query("SELECT count(*) FROM auditor.review_queue") == [(600,)]
 
 
+def test_one_round_stays_small_when_many_users_have_many_late_records():
+    """A statement of the engine is stopped after 2 seconds, and then nothing of it counts."""
+    for i in range(5):
+        flood(300, user=f"many{i}")
+    a_day_later()
+    query("SELECT engine.remove_old_data('waiting', 20, 1)")
+    assert 1500 - 40 <= waiting() < 1500
+    job(20)
+    assert waiting() == 0
+    for i in range(5):
+        assert [n for n, _ in case(f"many{i}")] == [300]
+
+
 def test_other_users_and_apps_are_not_touched():
     flood(1000)
     flood(300, user="maker")
