@@ -151,7 +151,7 @@ describe("time that went by behind the visitor's own batches is no outage", () =
   });
   it("quick answers, but too many before it: hold, also with a proof. A moment later it works", async () => {
     const question = { action: "login", user: "u-1", proof: "code" }; // a stolen code must not get around a block by being slow
-    expect(await behind(5, 130, question)).toBe("hold");
+    expect(await behind(5, 195, question)).toBe("hold");
     sentinel.replies.behaviour = taken;
     expect((await visitor.ask(question)).do).toBe("go_on");
   });

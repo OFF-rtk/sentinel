@@ -9,6 +9,7 @@ export interface Visit {
   batch: number; // the last one Sentinel has
   open: boolean; // the next one was sent, and nobody knows whether it arrived
   blockedUntil: number; // 0: not blocked. Kept here too, so that an outage doesn't end a block
+  taken?: string[]; // the page's own numbers of the last batches that Sentinel took. A visit stored by an earlier version has none
 }
 export const newVisit = (): Visit => ({ session: null, user: null, loggedIn: false, batch: 0, open: false, blockedUntil: 0 });
 

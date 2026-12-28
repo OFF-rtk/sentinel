@@ -347,6 +347,7 @@ Entry format:
 - **Found beside it**, the same day: on GitHub a test of a leaving page timed out once after 30 s, in Firefox, on the branch of issue 57. `flush()` itself always ended within its half second, also in a page that is leaving (tested in both browsers). But a request that never got an answer
   held up every batch after it, until the browser gave up. It ends after 10 seconds now and is sent again (`sdk/tests/limits.test.ts`, failed first). *The time-out itself, likely but not proven*: a browser's remote control may give no answer for a leaving page. We saw that in Chromium; Firefox didn't hang in 197 tries.
   The tests now wait 2 seconds at most for such a page and look at what reached the server.
+- **And in the second review**: a batch whose answer got lost came again and counted twice, so honest typing could look like `unusual_mouse`. It has a number of its own now (`sdk/tests/visit.test.ts`, failed first). On a marked PIN pad only the click stayed in the page; the move before it told the digit (`sdk/tests/browser.test.ts`, failed first).
 
 ## P-118: A visitor could turn Sentinel's refusal into a yes
 - **Status**: Fixed in issue 56, before the merge (verified by `sdk/tests/rules.test.ts`, by `sdk/tests/engine/engine.test.ts` with the real engine, and by `test_a_broken_body_is_the_senders_mistake_not_ours`; they failed first, except those with the real engine, which came after the fix).
@@ -354,6 +355,7 @@ Entry format:
 - **What we saw**: lists nested 3,000 deep in a value from the page gave error 500, and 10,000 deep the question could not even be written. Both counted as "Sentinel is away", so the rule `go_on` counted. The same with a question that waited behind the visitor's own big batches.
 - **Cause**: (1) everything that wasn't a 4xx counted as an outage; (2) the engine answered 500 at `/v1` for a body it can't read, because the library raises another class of error than the one we caught. The old addresses answered 422 already.
 - **Fix**: only what a visitor can't cause is an outage (D-103). The engine answers 422 `unreadable`. The page's address takes no larger batches than the page sends.
+- **The second review found two more ways**, also fixed: load by the same person's other visits (30 large batches: `go_on` 4 of 4), and a real, stolen code while the own queue was full. The limits and what is left: D-103.
 - **Lesson**: "when in doubt it is an outage" is an open door as soon as an outage opens doors. Ask of each error who can cause it.
 
 ## P-117: The page code would have dropped every second mouse move

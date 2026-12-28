@@ -999,19 +999,31 @@ developer), **Open** (not decided).
     | Cause | Such as | `go_on` becomes | `ask_for_proof` | The app's own proof |
     |---|---|---|---|---|
     | Outage | No connection, too slow, `not_kept`, `keys_away`, a proxy's 502 to 504 | `go_on` | stays | is enough |
-    | The app's side, or time lost behind the visitor's own requests | `key_needed`, `too_many`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
-    | Something in this request | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word | `hold` | `hold` | isn't enough, for a login too |
+    | The app's side | `key_needed`, `too_many`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
+    | This visitor | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word. Or too many of their own requests before it, each answered quickly | `hold` | `hold` | isn't enough, for a login too |
 
     So a revoked key locks nobody out, and nobody opens a door with a strange value. `hold` always stays a hold. *Rejected*: going by the name of the action; counting `internal` (500) as an outage, as it was built first: a request can cause it.
-    *Time*: when a question stood behind the visitor's own batches or questions for over 0.4 seconds, it had no whole try left, so it isn't an outage. A passed proof is enough there, because a slow Sentinel looks the same and would otherwise lock out who types fast.
-    *Limit*: load on Sentinel by many visits at once can't be told from an outage. `docs/api/settings.md` says so where `go_on` is chosen.
+    *Time* (corrected after the second review): a question that stood behind the visitor's own requests for over 0.4 seconds had no whole try left, so `go_on` becomes `hold`. **Is their proof enough?** Not when single requests were quick (half of them under 250 ms) and there were just many: else a stolen code and a full queue get around a block,
+    `go_on` 4 of 4 in the review. Asking again a moment later works. When single requests are slow, it is: a slow Sentinel locks nobody out. The two are far apart: on the laptop a question or an ordinary batch takes about 20 ms, the largest batch 80 (`ee51248`, median of 12).
+    *One person's load*: the page's address lets only so much through at once: two of the largest batches for one address, three for the whole app (chosen; 14 ordinary ones). The rest gets 429 and comes again. Tried with the real engine:
+
+    | At the same moment | Before (`ee51248`) | With the limits |
+    |---|---|---|
+    | 30 of the largest batches, six other visits of one person | `go_on` 4 of 4 (the review) | a challenge 4 of 4, after 0.14 to 0.33 s |
+    | 10 to 30 of them, from 5 and 15 addresses | `go_on` 8 of 8 (with the limit per address alone) | a challenge 8 of 8, after 0.17 to 0.80 s |
+    | 20 to 80 login questions of one person | not measured | `hold` (`too_many`) or a challenge, 12 of 12 |
+
+    *What is left, for the developer to know*: **whoever really slows down Sentinel itself, for example through another app or with a flood, causes an outage. Then a `go_on` opens, and a stolen code is enough at a login, because nobody sees the block.** A block that this visit knows of already stays a `stop`.
+    *Cost*: somebody who always keeps three large batches under way holds up everybody's behaviour. Then people are asked for a proof more often; nothing opens.
+    *The visitor's address*: when the app gives none, or not one address, that is its mistake. The connection's address counts, the log says so, and Sentinel still decides. *Rejected*: following the rule as if Sentinel were away; then a strange header would switch the check off.
   - *When Sentinel answers but could not keep the proof*, it counts like an outage. Else the user types codes for ever.
   - *After a block* the code stays in that session and goes on asking, so it notices a lift. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
 - **D-104, what counts as a secret in the page.** Times only, without the kind, are sent from: passwords (also when the page shows them later), fields shown as dots, fields whose `autocomplete` names a password, a one-time code or a card, areas that the app marks, and everything that we can't see into, such as closed components.
-  **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area the place of a click isn't sent either: on a PIN pad it is the digit.
+  **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area no place of the mouse or a finger is sent either, of a click or a move: on a PIN pad it is the digit. A mark inside a closed component can't be seen, so it belongs on the component or around it.
   Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: guessing by names such as `cvv` or `otp`: it misses the next one, and other languages; sending no kind from any text field, because Sentinel then can't tell typing from deleting.
 - **D-105, how it is built and tested.** One folder, `sdk/`, built with TypeScript alone. The server also gives the page its script, so an app needs no bundler. Tests drive the installed Firefox and Chromium (`puppeteer-core`, which brings no browser), and the real engine in a stack of its own.
   A new check on GitHub, "SDK"; only the developer can make it required. *Rejected*: a made-up page (jsdom) alone: the leak of P-116 was in Firefox only.
-- **New visits through the page's address**: at most 20 in 10 seconds from one address (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
+- **A batch that comes again because its answer got lost** counts once: the page gives each batch a random number, and the visit keeps the last 10 that Sentinel took. The number counts in its own visit only and goes no further.
+- **New visits through the page's address**: at most 20 in 10 seconds from one address, for IPv6 from one /64 (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
   and somebody with many addresses still gets through. *Rejected*: no limit, where one computer could make every new visitor's question a `hold`.
 - *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).

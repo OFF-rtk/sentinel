@@ -101,7 +101,8 @@ function collect(): Collector {
     if (!event.isTrusted) return;
     const at = time(event), click = event.type === "click";
     if (click) noteSecrets(); // this one may show a password
-    if (click && (event.detail === 0 || isMarked(event))) return; // Enter or Space on a button is a click too, at no place. And the place on a PIN pad tells the digit
+    if (isMarked(event)) return; // the place on a PIN pad is the digit. A move tells it as well as a click: each tap has one too
+    if (click && event.detail === 0) return; // Enter or Space on a button is a click too, at no place
     if (!click) {
       if (at < nextMove - UNEVEN) return;
       nextMove = (nextMove < at - BETWEEN_MOVES ? at : nextMove) + BETWEEN_MOVES;
@@ -141,7 +142,9 @@ function collect(): Collector {
   function take(): (typeof batches)[number] | undefined {
     if ((!keys.length && !points.length) || batches.length >= MOST_BATCHES) return undefined;
     noteSecrets();
-    const batch = { body: JSON.stringify({ keys: keys.splice(0, MOST_KEYS), pointer: points.splice(0, MOST_POINTS) }) };
+    // A number for this batch: when only the answer gets lost, your server knows it when it comes again. It says nothing about anybody
+    const number = Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 12).padEnd(10, "0")).join("");
+    const batch = { body: JSON.stringify({ batch: number, keys: keys.splice(0, MOST_KEYS), pointer: points.splice(0, MOST_POINTS) }) };
     batches.push(batch);
     return batch;
   }

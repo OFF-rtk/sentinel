@@ -138,13 +138,73 @@ describe("a visitor can't cause a go_on (the rule of this action, when Sentinel 
     expect(answer).toMatchObject({ do: "hold", record: { decision: null } });
   });
 
+  const big = (n: number) => ({ keys: Array.from({ length: 500 }, (_, i) => ({ press: 1_000 * n + i, kind: "letter", down: now() + i * 20, up: now() + i * 20 + 15 })),
+    pointer: Array.from({ length: 1_000 }, (_, i) => ({ kind: "move", x: i % 700, y: (i * 7) % 500, at: now() + i * 17 })) });
+
+  it("with 30 of the biggest batches in six other visits", async () => {
+    const seen: string[] = [];
+    for (let round = 0; round < 4; round++) {
+      const others = Array.from({ length: 6 }, () => new Visitor(shop)), quiet = new Visitor(shop);
+      for (const visit of [...others, quiet]) await visit.behave(batch());
+      const sent = others.flatMap((visit) => [1, 2, 3, 4, 5].map((n) => visit.behave(big(n))));
+      await new Promise((done) => setTimeout(done, 60));
+      const from = performance.now(), answer = await asks(quiet);
+      seen.push(`${answer.do} ${answer.record.decision} after ${Math.round(performance.now() - from)} ms`);
+      await Promise.all(sent);
+      await new Promise((done) => setTimeout(done, 3_000)); // the limit of new visits
+    }
+    console.log(`six other visits: ${seen.join("; ")}`);
+    expect(seen.filter((s) => !s.startsWith("ask_for_proof challenge"))).toEqual([]);
+  }, 60_000);
+
+  it("with the biggest batches from 5 and from 15 addresses", async () => {
+    const other = await new Shop(engineUrl(), { key: keys.key, address: (req: any) => req.headers["x-from"] ?? "10.9.9.9" }).start();
+    const seen: string[] = [], calm: string[] = [];
+    const once = async (list: string[]) => { const from = performance.now(), answer = await asks(new Visitor(other)); list.push(`${answer.do} ${answer.record.decision} after ${Math.round(performance.now() - from)} ms`); };
+    for (const homes of [5, 15]) {
+      const visits: [Visitor, string][] = [];
+      for (let i = 0; i < 2 * homes; i++) {
+        visits.push([new Visitor(other), `10.${homes}.${i >> 1}.1`]);
+        await visits[i]![0].behave(batch(), { "x-from": visits[i]![1] });
+      }
+      for (let round = 0; round < 4; round++) {
+        await new Promise((done) => setTimeout(done, 300));
+        await once(calm);
+        const sent = visits.map(([visit, from]) => visit.behave(big(round + 1), { "x-from": from }));
+        await new Promise((done) => setTimeout(done, 60));
+        await once(seen);
+        await Promise.all(sent);
+      }
+    }
+    await other.stop();
+    console.log(`5 and 15 addresses: ${seen.join("; ")} | without them: ${calm.join("; ")}`);
+    expect(seen.filter((s) => s.startsWith("go_on null"))).toEqual([]);
+  }, 60_000);
+
+  it("with a real code and a full queue, after a robot's mouse", async () => {
+    const seen: string[] = [];
+    for (let round = 0; round < 3; round++) {
+      const visitor = new Visitor(shop), user = `u-stolen-${round}`, from = now();
+      const lines = [from - 10_000, from - 5_000].flatMap((at) => [...Array.from({ length: 60 }, (_, i) => ({ kind: "move", x: 100 + i * 10, y: 100 + i * 10, at: at + i * 10 })),
+        { kind: "click", x: 690, y: 690, at: at + 1000 }]);
+      expect((await visitor.behave({ keys: [], pointer: lines })).status).toBe(204);
+      const login = { action: "login", user, proof: "code" };
+      const crowd = [...[1, 2].map((n) => visitor.behave(big(n))), ...Array.from({ length: 40 }, () => visitor.ask({ action: "login", user }))];
+      await new Promise((done) => setTimeout(done, 60));
+      const answer = await visitor.ask(login);
+      seen.push(`${answer.do} ${answer.record.problem ?? answer.record.reasons}`);
+      await Promise.all(crowd);
+      expect((await visitor.ask(login)).do).toBe("stop"); // and a moment later the block
+    }
+    console.log(`stolen code: ${seen.join("; ")}`);
+    expect(seen.filter((s) => s.startsWith("go_on"))).toEqual([]);
+  }, 60_000);
+
   it("with the biggest batches that the route takes, in three visits at once", async () => {
     const seen: string[] = [];
     for (let round = 0; round < 3; round++) {
       const visits = Array.from({ length: 3 }, () => new Visitor(shop));
       for (const visit of visits) await visit.behave(batch());
-      const big = (n: number) => ({ keys: Array.from({ length: 500 }, (_, i) => ({ press: 1_000 * n + i, kind: "letter", down: now() + i * 20, up: now() + i * 20 + 15 })),
-        pointer: Array.from({ length: 1_000 }, (_, i) => ({ kind: "move", x: i % 700, y: (i * 7) % 500, at: now() + i * 17 })) });
       const sent = visits.flatMap((visit) => [1, 2, 3, 4, 5].map((n) => visit.behave(big(n))));
       await new Promise((done) => setTimeout(done, 60));
       const from = performance.now(), answer = await asks(visits[0]!);
@@ -154,6 +214,19 @@ describe("a visitor can't cause a go_on (the rule of this action, when Sentinel 
     console.log(seen.join("; "));
     expect(seen.filter((s) => s.startsWith("go_on null"))).toEqual([]); // null: no answer of Sentinel's
   }, 30_000);
+});
+
+it("a batch that comes again because its answer got lost counts once", async () => {
+  const kept = new Map<string, any>();
+  const other = await new Shop(engineUrl(), { key: keys.key, store: { get: async (id: string) => kept.get(id), set: async (id: string, visit: object) => void kept.set(id, structuredClone(visit)), delete: async (id: string) => void kept.delete(id) } }).start();
+  const visitor = new Visitor(other);
+  await visitor.behave(batch());
+  const again = { ...batch(100), batch: "abcdefgh12" };
+  for (let i = 0; i < 3; i++) expect((await visitor.behave(again)).status).toBe(204);
+  const answer = await visitor.ask({ action: "login", user: "u-again" });
+  expect(answer.record.missing).toEqual([]);
+  expect([...kept.values()].map((visit) => visit.batch)).toEqual([2]); // the engine took two, not four
+  await other.stop();
 });
 
 describe("with the engine stopped", () => {

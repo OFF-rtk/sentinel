@@ -290,15 +290,27 @@ describe("the route that passes behaviour on", () => {
 
   it("one address has only so much under way at once, in all its visits together", async () => {
     let now = 0, most = 0;
-    sentinel.replies.behaviour = (res) => { most = Math.max(most, ++now); setTimeout(() => { now--; res.writeHead(204).end(); }, 100); };
+    sentinel.replies.behaviour = (res) => { most = Math.max(most, ++now); setTimeout(() => { now--; res.writeHead(204).end(); }, 400); };
     const visitors = Array.from({ length: 6 }, () => new Visitor(shop));
     for (const one of visitors) await one.behave();
     most = 0;
     const largest = { keys: Array(500).fill(BATCH.keys[0]), pointer: Array(1000).fill(BATCH.pointer[0]) };
     const status = (await Promise.all(visitors.flatMap((one) => [1, 2, 3, 4, 5].map(() => one.behave(largest))))).map((r) => r.status);
-    expect(most).toBe(2);
-    expect([status.filter((s) => s === 204).length, status.filter((s) => s === 429).length]).toEqual([2, 28]);
+    expect(most).toBeLessThanOrEqual(2); // 1 when both are of the same visit
+    expect(status.filter((s) => s === 204).length).toBeLessThanOrEqual(4); // a place can get free while the last ones arrive
+    expect(status.filter((s) => s === 429).length).toBeGreaterThanOrEqual(26);
     expect((await visitors[0]!.behave(largest)).status).toBe(204); // it is free again
+  });
+
+  it("and the whole app has a limit too, so that many addresses don't slow down every question", async () => {
+    const other = await new Shop(sentinel.url, { address: (req: any) => req.headers["x-from"] }).start();
+    let now = 0, most = 0;
+    sentinel.replies.behaviour = (res) => { most = Math.max(most, ++now); setTimeout(() => { now--; res.writeHead(204).end(); }, 400); };
+    const largest = { keys: Array(500).fill(BATCH.keys[0]), pointer: Array(1000).fill(BATCH.pointer[0]) };
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => new Visitor(other).behave(largest, { "x-from": `10.0.0.${i}` })));
+    expect(most).toBe(3);
+    expect(all.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(6);
+    await other.stop();
   });
 
   describe("a batch that comes again because its answer got lost", () => {

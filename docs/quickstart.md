@@ -195,7 +195,7 @@ Say, "change payout account". In this order:
 - Take the user from your own login, and check your own one-time code. The example has both written into it.
 - Leave out `secureCookies: false`. Then the cookies need https.
 - Behind a proxy, say where the visitor's own address is: `address: (req) => req.headers["x-real-ip"]`. Only when your proxy sets that itself.
-- Mark fields for a PIN, a card or a code, and PIN pads: `data-sentinel-secret` on them or around them. Then not even the kind of a key or the place of a click leaves the page.
+- Mark fields for a PIN, a card or a code, and PIN pads: `data-sentinel-secret` on them or around them. Then not even the kind of a key, a click or a move leaves that area. A mark inside a closed component isn't seen: put it on the component.
 - Ask at the login too, and call `sentinel.loggedIn(req, res, user)` when it worked.
 
 All of this is in [the ready-made code](../sdk/README.md). Another language than JavaScript? [The contract](api/README.md) is all you need.

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import { type Action, type Decision, type Proof, type Role, type Said, type Settings, checkSettings, isAnswer } from "./contract.js";
 import { Line, ONE_TRY, type Result } from "./line.js";
 import { Reports } from "./reports.js";
@@ -62,15 +63,20 @@ const MOST_WAITING = 5; // batches of one visit
 const MOST_KEYS = 500; // in one batch: what browser/index.ts sends at most
 const MOST_POINTS = 1_000;
 const MOST_BYTES = 200_000;
+const UNDER_WAY = 3_600; // of one address at once: two of the largest batches, or nine ordinary ones. More of them slow down everybody's questions
+const ALL_UNDER_WAY = 5_400; // of the whole app: three of the largest, or 14 ordinary ones
+const COST = 300; // of a batch, beside one for each key and point
 const NEW_VISITS = 20; // of one address in NEW_VISITS_IN, through the route. Everybody can call it, and an app has only so many new sessions a second
 const NEW_VISITS_IN = 10_000;
 const BLOCK_LASTS = 3_600_000;
 const WRONG_SESSION = ["no_session", "login_first", "after_login"]; // a new one helps
 const BLOCKED = ["blocked", "still_blocked"];
+const PAGES_NUMBER = /^[a-z0-9]{8,32}$/;
+const KEPT_NUMBERS = 10;
 
 /**
  * Why there is no answer. Only what the visitor can't cause is an outage, because a rule may say "go_on" then (D-103):
- * "content": something in this request. "refused": the app's side, or time lost behind the visitor's own requests.
+ * "content": something in this request, or too many requests of this visitor before it. "refused": the app's side, or both at once: many before it, and each one slow.
  */
 type Cause = "outage" | "refused" | "content";
 type Outcome = { said: Said } | { word: string; cause: Cause; blocked?: boolean; where?: string | undefined };
@@ -90,6 +96,8 @@ export class Sentinel {
   private script: Buffer | undefined;
   private readonly newVisits = new Map<string, number>();
   private newVisitsUntil = 0;
+  private readonly underWay = new Map<string, number>();
+  private allUnderWay = 0;
 
   constructor(options: Options) {
     if (!options.key) throw new Error("Sentinel: the app's key is missing");
@@ -125,9 +133,10 @@ export class Sentinel {
       });
     };
     const outcome = await inTime(work(), until);
-    // It stood behind the visitor's own requests until there was no time for one whole try: they can do that on purpose
+    // It stood behind the visitor's own requests until there was no time for one whole try. They can do that on purpose, to get around a block with a
+    // stolen code. When each request is slow it isn't their doing: then their proof is still enough
     if ("word" in outcome && outcome.cause === "outage" && Math.min(began, performance.now()) - queued > WHOLE - ONE_TRY) {
-      Object.assign(outcome, { cause: "refused", word: `${outcome.word}, behind the visitor's own requests` });
+      Object.assign(outcome, { cause: this.line.isSlow(queued) ? "refused" : "content", word: `${outcome.word}, behind the visitor's own requests` });
     }
     if ("said" in outcome) {
       const { decision, reasons, missing, proofs, reference } = outcome.said;
@@ -214,27 +223,43 @@ export class Sentinel {
     if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return 415;
     const body = await bodyOf(req);
     if (body === "too large") return 413;
-    const batch = body as { keys?: unknown; pointer?: unknown } | null;
-    const { keys, pointer } = batch ?? {};
+    const { batch, keys, pointer } = (body ?? {}) as { batch?: unknown; keys?: unknown; pointer?: unknown };
     if (!Array.isArray(keys) || !Array.isArray(pointer) || keys.length > MOST_KEYS || pointer.length > MOST_POINTS) return 400;
     const browser = await this.browser(req, res);
-    if (browser.isNew && !this.mayStart(req)) return 429; // the page sends it again
-    if (this.queue.length(browser.visit) >= MOST_WAITING) return 429;
+    const home = homeOf(this.addressOf(req)), before = this.underWay.get(home) ?? 0, cost = COST + keys.length + pointer.length;
+    if (before + cost > UNDER_WAY || this.allUnderWay + cost > ALL_UNDER_WAY || this.queue.length(browser.visit) >= MOST_WAITING || (browser.isNew && !this.mayStart(home))) return 429; // the page sends it again
+    this.underWay.set(home, before + cost);
+    this.allUnderWay += cost;
+    const number = typeof batch === "string" && PAGES_NUMBER.test(batch) ? batch : undefined; // from the page: it counts in this visit only, and goes nowhere
     return this.queue.run(browser.visit, async () => {
       const visit = await this.load(browser);
+      if (number && visit.taken?.includes(number)) return 204; // only our answer got lost
       const status = await this.passOn(browser, visit, { keys, pointer });
+      if (number && status === 204) visit.taken = [...(visit.taken ?? []), number].slice(-KEPT_NUMBERS);
       await this.save(browser, visit);
       return status;
+    }).finally(() => {
+      const left = this.underWay.get(home)! - cost;
+      this.allUnderWay -= cost;
+      if (left > 0) this.underWay.set(home, left); else this.underWay.delete(home);
     });
   }
 
-  private mayStart(req: IncomingMessage): boolean {
+  /** The visitor's address. When the app gives none, or not one address, that is its mistake and no visitor's: the connection's counts. */
+  private addressOf(req: IncomingMessage): string {
+    const [given, own] = [this.address(req), req.socket?.remoteAddress].map((a) => String(a ?? "").replace(/%.*$/, "")); // fe80::1%eth0: with the network card
+    if (isIP(given!)) return given!;
+    this.problem("your option `address` gave no single address, so the one of the connection counts");
+    return own!;
+  }
+
+  private mayStart(home: string): boolean {
     if (performance.now() > this.newVisitsUntil) {
       this.newVisits.clear();
       this.newVisitsUntil = performance.now() + NEW_VISITS_IN;
     }
-    const address = this.address(req) ?? "", count = this.newVisits.get(address) ?? 0;
-    if (count < NEW_VISITS) this.newVisits.set(address, count + 1);
+    const count = this.newVisits.get(home) ?? 0;
+    if (count < NEW_VISITS) this.newVisits.set(home, count + 1);
     else this.problem("many new visits from one address. Is your app behind a proxy? Then give the option `address`");
     return count < NEW_VISITS;
   }
@@ -294,7 +319,7 @@ export class Sentinel {
       }
       const result = await this.twice("decisions", {
         session: visit.session, question: number, action, user, role: question.role, details: question.details ?? {},
-        client: { device: browser.device, address: this.address(req) ?? "", browser: (req.headers["user-agent"] ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").slice(0, 2048) },
+        client: { device: browser.device, address: this.addressOf(req), browser: (req.headers["user-agent"] ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").slice(0, 2048) },
         ...(visit.batch || visit.open ? { last_batch: visit.batch + (visit.open ? 1 : 0) } : {}),
         ...(question.testAnswer ? { test_answer: question.testAnswer } : {}),
       }, until);
@@ -374,6 +399,13 @@ export class Sentinel {
 }
 
 const isBlocked = (visit: Visit | undefined): boolean => (visit?.blockedUntil ?? 0) > Date.now();
+/** Who shares this address: a home has a whole /64 of IPv6. The first four groups of it, written in one way. */
+function homeOf(address: string): string {
+  if (isIP(address) !== 6 || /^::ffff:/i.test(address)) return address;
+  const [left = "", right] = new URL(`http://[${address}]`).hostname.slice(1, -1).split("::");
+  const [first, last] = [left, right ?? ""].map((part) => part.split(":").filter(Boolean)) as [string[], string[]];
+  return [...first, ...Array(8 - first.length - last.length).fill("0"), ...last].slice(0, 4).join(":");
+}
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : "unknown");
 
 /** The result, or after `until` that there is none. What still runs then sends nothing any more, because it has no time left. */
