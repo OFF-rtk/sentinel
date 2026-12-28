@@ -88,7 +88,7 @@ mistake is not enough to mix them up (D-082):
 forgotten filter, not against a taken-over engine.
 
 **What it costs**: 9 round trips to Postgres for a question instead of 6: each of its 3 statements now has a begin and a commit, and the begin replaces the test of the connection. On our
-laptop the median question took 14.1 and 15.3 ms instead of 13.5 and 13.9 (two measurements of 640 questions per version, `a6c5e25` against `bea88d2`, other programs running: `engine/tests/replay/question_cost.py`). With a Postgres further away, count 3 more trips.
+laptop the median question took 10.5 and 11.0 ms instead of 9.7 (two measurements of 640 questions per version, `f508bc4` against `bea88d2`: `engine/tests/replay/question_cost.py`). With a Postgres further away, count 3 more trips.
 
 ### Apps, keys and limits
 `engine.apps` has one row per app: its name and how much it may send in a second (300 batches of behaviour, 50 questions, 20 new sessions unless changed). `engine.app_keys` has

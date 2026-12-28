@@ -22,8 +22,8 @@
 
 ## Phase 3: Checks
 - [x] T014 What the second check costs per question, before and after, by `engine/tests/replay/question_cost.py`
-- [ ] T015 The study's helpers know the new names; a test with two apps, in `attacks/security/`; the whole study
-- [ ] T016 Docs and records; the whole engine suite in one run; auditor, dashboard and method tests
+- [x] T015 The study's helpers know the new names; a test with two apps, in `attacks/security/`; the whole study
+- [x] T016 Docs and records; the whole engine suite in one run; auditor, dashboard and method tests
 
 ## Coverage
 | Acceptance criterion | Test | Code |
