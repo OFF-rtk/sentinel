@@ -331,7 +331,7 @@ Entry format:
 - **Found**: 2026-12-29, by the agent of issue 55, measuring with 100,000 records.
 - **What we saw**: a run with nothing to do took 0.24 seconds with 3,000 old profiles. A profile's date changes only with a proof or with learning, so every regular user looked old, and the job searched their records again each hour. It grows with the number of users, and a
   statement ends after 2 seconds: then the job would have failed every time.
-- **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round.
+- **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round. An index by user and time finds it without reading the user's other records: with 1,050 records for each of 50 users the longest round went from 2.4 to 0.4 seconds.
 - **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
 
 ## P-132: An end for waiting records would have buried the analysts

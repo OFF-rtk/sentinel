@@ -173,8 +173,8 @@ Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), 
 
 **Not covered**: backups, and the space in Postgres' files until it is used again. There are no backups yet.
 
-Measured on our laptop (`8fd537e` and the same code; one run, `engine.remove_old_data(500)` on a database of its own): with 100,000 records and 25,000 old profiles the longest round took 0.7 seconds, 1.5 while other tests ran beside it. A statement may take 2.
-Deleting a user with 10,300 records took 42 rounds, 3.7 seconds in all; 20,000 records over 90 days old 15.5 seconds.
+Measured on our laptop, with other work beside it (`72a4f39`, one run of `tests/replay/old_data_cost.py`): with 100,000 records and 25,000 old profiles the longest round took 1.0 seconds, the first one; of all others in that run 0.3. A statement may take 2, and a round that takes
+longer is tried again an hour later. Deleting a user with 5,300 records took 22 rounds, 2.4 seconds in all; 6,000 records older than 90 days 2.2 seconds.
 
 ### When models are read and written
 - **Read**: on every keyboard batch, and once for a question, from judging to learning. They are not cached in Redis or in memory.
