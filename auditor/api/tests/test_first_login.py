@@ -14,6 +14,8 @@ from test_quiet_records import ACTION, AGE, COUNTRY, ORDINARY, ROLE
 
 RECORDS = json.loads((Path(__file__).resolve().parents[3] / "eval" / "auditor" / "engine-records.json").read_text())
 TAPS = "mouse_teleportation_1.00"
+LOGIN = {**ORDINARY, "action_context": {**ORDINARY["action_context"], "action_type": "Login"}}
+WITHDRAWAL = ORDINARY
 MINUTE = 60
 
 
@@ -48,11 +50,11 @@ def write(payload, session="ses_1", user="priya", **seen):
     return event
 
 
-def asked_for_a_code(signs=("unknown_device",), risk=0.5, payload=ORDINARY, **more):
+def asked_for_a_code(signs=("unknown_device",), risk=0.5, payload=LOGIN, **more):
     return write(payload, decision="CHALLENGE", risk_score=risk, anomaly_vectors=list(signs), **more)
 
 
-def allowed(signs=(), payload=ORDINARY, **more):
+def allowed(signs=(), payload=LOGIN, **more):
     return write(payload, decision="ALLOW", risk_score=0.0, anomaly_vectors=list(signs), **more)
 
 
@@ -90,11 +92,41 @@ def test_a_case_says_why_it_was_cleared(worker):
     worker()
     [(reason,)] = query("SELECT reason FROM auditor.reviews WHERE event_id = %s", (first,))
     assert "code" in reason
+    assert "or in another" in reason, "the proof may come from another session of the same user (test_proof.py in the engine)"
     steps = query("SELECT agent_role, status, output->>'reason' FROM auditor.agent_traces WHERE event_id = %s ORDER BY id", (first,))
     assert steps[-1] == ("TRIAGE", "COMPLETED", reason)
 
 
-# --- It didn't
+@pytest.mark.parametrize("name", ["Login", "login", "LOG IN", "log_in"])
+def test_the_name_of_the_login_may_be_written_in_any_way(worker, name):
+    payload = {**LOGIN, "action_context": {**LOGIN["action_context"], "action_type": name}}
+    first = asked_for_a_code(payload=payload)
+    allowed(payload=payload)
+    assert worker() == [] and outcome(first) == "CLEARED"
+
+
+# --- Only the login is cleared, never what is done after it
+
+def test_a_program_with_a_stolen_code_is_reviewed_when_it_takes_money(worker):
+    """The review of PR 49: a program that only clicks, with a code that somebody gave away. The engine allows it five withdrawals."""
+    login, proven = asked_for_a_code(["unknown_device", TAPS], 1.0), allowed([TAPS])
+    taken = [allowed([TAPS], payload=WITHDRAWAL) for _ in range(5)]
+    worker()
+    assert (outcome(login), outcome(proven)) == ("CLEARED", "CLEARED")
+    assert [outcome(event) for event in taken] == ["RECOMMENDED"] * 5
+
+
+@pytest.mark.parametrize("action", ["Withdrawal", "Payout Method Change", "Login Email Change", "sign_in", "anything new"])
+def test_any_action_but_the_login_is_reviewed_at_once(worker, action):
+    """The app names its actions as it likes, and nobody has a list of the sensitive ones. So a name that isn't the login is reviewed."""
+    payload = {**LOGIN, "action_context": {**LOGIN["action_context"], "action_type": action}}
+    first = asked_for_a_code(payload=payload)
+    allowed(payload=payload)
+    worker()
+    assert outcome(first) == "RECOMMENDED"
+
+
+# --- It didn't end well
 
 def test_a_login_without_a_code_is_reviewed_after_ten_minutes(worker):
     first = asked_for_a_code()
@@ -207,5 +239,5 @@ def test_the_model_calls_on_the_engines_own_records_are_counted(worker):
         print(f"  {use}: {sum(r['use'] == use for _, r in events)} records, {before[use]} before, {now[use]} now")
     assert {outcome(event) for event, _ in events} == {"CLEARED", "RECOMMENDED"}
     assert len(asked) == now.total()
-    assert not [use for use in now if "first login" in use]
-    assert (before.total(), now.total()) == (19, 13)
+    assert {r["step"] for event, r in events if outcome(event) == "RECOMMENDED" and "first login" in r["use"]} == {"Withdrawal after the code"}  # taps
+    assert (before.total(), now.total()) == (19, 14)

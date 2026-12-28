@@ -153,6 +153,25 @@ def test_a_sign_made_in_another_way_is_an_error():
         Words(files)
 
 
+@pytest.mark.parametrize("line, changed", [
+    ("anomaly_vectors = []", "anomaly_vectors = []; out = anomaly_vectors; out.append('brand_new')"),
+    ("anomaly_vectors = []", "anomaly_vectors = []; self._add(anomaly_vectors, 'brand_new')"),
+    ("anomaly_vectors = []", "anomaly_vectors = []; nav_metrics.setdefault('anomaly_vectors', []).append('brand_new')"),
+    ("anomaly_vectors = []", "anomaly_vectors = []; anomaly_vectors[0:] = ['brand_new']"),
+    ("anomaly_vectors = []", "anomaly_vectors, other = ['brand_new'], 1"),
+    ("anomaly_vectors = []", "other = anomaly_vectors = ['brand_new']"),
+    ('block_reason = "strikes"', 'block_reason, other = "brand_new", 1'),
+])
+def test_another_use_of_the_lists_is_an_error(line, changed):
+    """The ways that the review of PR 49 found: a word got in and nothing noticed."""
+    files = engine_files()
+    assert files["core/orchestrator.py"].count(line) == 1
+    files["core/orchestrator.py"] = files["core/orchestrator.py"].replace(line, changed)
+    with pytest.raises(AssertionError, match="doesn't understand"):
+        Words(files)
+        reasons(files)
+
+
 def example(word):
     return word.replace("#", "0.87")
 
