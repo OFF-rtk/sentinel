@@ -12,7 +12,7 @@ from agents.judge import prepare
 from agents.model import NoLanguageModel
 from agents.policies import store_policies
 from agents.reviews import (
-    CLAIM, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, WAIT_FOR_CODE, as_text, new_device_proven, save_result
+    CLAIM, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, REMOVE, WAIT_FOR_CODE, as_text, block_reason, new_device_proven, save_result
 )
 from agents.triage import CLEARED, CLEARED_BY_CODE, asks_for_code, is_harmless, is_settled_by_code
 from agents.utils import log_trace
@@ -110,7 +110,7 @@ def review(record: DictRow) -> bool:
     elif not isinstance(record["payload"], dict):
         save_result(record, WAITS, "The record doesn't have the form of an audit record")
     else:
-        process_audit_log({**record["payload"], "event_id": record["event_id"]})
+        process_audit_log({**record["payload"], "event_id": record["event_id"], "block_reason": block_reason(record)})
     return True
 
 

@@ -53,7 +53,7 @@ tests/
 ├── test_blocks.py           # A block stops one session and is saved with its record (integration)
 ├── test_proof.py            # A stranger does not become the owner; the owner gets in with one proof (integration)
 ├── test_part_down.py        # Redis or Postgres down, slow or full, and two requests at once (integration)
-├── test_ordinary_use.py     # This engine still writes the records in eval/auditor/engine-records.json
+├── test_ordinary_use.py     # This engine still writes eval/auditor/engine-records.json and engine-blocks.json
 ├── test_learning.py         # The typing model keeps learning, in batches of any size (integration)
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)

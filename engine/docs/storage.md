@@ -59,7 +59,7 @@ The tables are built by the files in [`db/migrations/`](../../db/migrations), on
 | Schema | Login | Tables | May also read |
 |---|---|---|---|
 | `engine` | `sentinel_engine` | `user_context`, `user_behavior_models`, `audit_logs` (add only), `blocks` (add, and note the last answer) | |
-| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: did this session prove its new device? Yes or no |
+| `auditor` | `sentinel_auditor` | `agent_traces`, `documents`, `review_queue` (filled by a trigger on `engine.audit_logs`), `reviews` (add only) | Nothing. It may ask `auditor.new_device_proven`: did this session prove its new device? Yes or no. And `auditor.block_reason`: the reason of the block that was saved with one record |
 | `dashboard` | `sentinel_dashboard` | `users`, `sessions`, `accounts`, `verifications` | `engine.audit_logs`, `auditor.agent_traces`, `auditor.reviews` |
 
 What the auditor and the dashboard do with theirs: [the auditor](../../auditor/api/README.md),

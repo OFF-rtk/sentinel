@@ -854,6 +854,9 @@ developer), **Open** (not decided).
 - **Only two signs count as answered**: the new device and clicks without movement. A tap on a phone is always one, so without it no first login on a phone would be cleared.
   *Rejected*: all that the engine counts as answered (a strict device, no input, unreadable typing). Those are rarer, and a program looks like that.
 - **The database answers yes or no** (`auditor.new_device_proven`). *Rejected*: letting the auditor read the engine's records; a new field in the record (its format is frozen).
+- **The reason of a block comes from the database** (`auditor.block_reason`, migration 0012; P-098). *The coordinator's choice, for the developer to confirm.* The auditor gets the reason of the one block that was saved with
+  this record, and no right to read blocks. Without such a block it says "not known"; the session's other blocks would be a guess. Only the engine's five words pass, compared by the same test. *Rejected*: the
+  reason in the record: it changes the record's frozen format and the engine, and old records would still have none. *Cost*: one more question to the database per blocked record.
 - **What is missing is no sign** in the rules for hard cases, as in the engine (D-066). *Cost*: a block with one real sign on an unknown device now asks the larger model.
 - **For the developer: clear more of ordinary use?** On the engine's own 61 records 13 still reach a model.
   - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.

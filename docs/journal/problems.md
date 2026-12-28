@@ -19,15 +19,6 @@ Entry format:
 
 ## Open
 
-## P-098: The auditor isn't told why the engine blocked
-- **Status**: Open, for the developer: the record's format is frozen, and the auditor may not read `engine.blocks`.
-- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. The agent of issue 43 saw it in the output of PRIV-9's attack test.
-  Shown by `test_the_record_of_a_block_says_why` in `engine/tests/test_blocks.py`, which is expected to fail until this is fixed. The auditor loses no sign: `eval/auditor/tests/test_signs.py`, on 61 real records.
-- **What we saw**: a block for a robot's mouse line, or for strikes, saves its reason in `engine.blocks` only (`engine/core/orchestrator.py:487-503`). Its record can have no sign at all, so the review
-  sees a BLOCK with a risk of 1 and nothing that explains it. Such a case goes to the larger model.
-- **Fix**: none yet. Possible: the database tells the auditor the reason of a block, as it now does for a proven device.
-- **Lesson**: a decision and its reason belong in the same record.
-
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
 - **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
@@ -326,6 +317,16 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-098: The auditor wasn't told why the engine blocked
+- **Status**: Fixed (verified by `auditor/api/tests/test_block_reason.py`, `eval/auditor/tests/test_signs.py` and `test_the_auditor_can_ask_why_this_record_blocked` in `engine/tests/test_blocks.py`).
+  What a real model makes of the reason is not tested: no key.
+- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. The agent of issue 43 saw it in the output of PRIV-9's attack test.
+- **What we saw**: a block for a robot's mouse line, or for strikes, saves its reason in `engine.blocks` only. Its record can hold `unknown_device` and a risk of 1, so the review saw a BLOCK and nothing that explained it.
+  Two blocks of one session with different reasons had exactly the same signs.
+- **Cause**: issue 22 put the reason with the block, on the engine's chain. The auditor was built on the other one and may not read the blocks.
+- **Fix**: agent, issue 45 (D-074): the database tells the auditor the reason of the block that was saved with this record, and the model gets it in our own words, or "not known".
+- **Lesson**: comparing two lists of words shows what is unknown, not what never arrives. That needs a record of the real engine, followed to the model's input.
 
 ## P-096: The auditor didn't know 9 of the engine's 23 words, and every first login cost a model call
 - **Status**: Fixed (verified by `eval/auditor/tests/test_signs.py` and `auditor/api/tests/test_first_login.py`, `6afcf92`). What a real model makes of the explanations is not tested: no key.

@@ -2,7 +2,7 @@ import re
 
 from .policies import LONG_SESSION, NAMED_ACTIONS, SANCTIONED
 from .record import LEFT_OUT, facts
-from .signs import FAULTS, MISSING, OF_POLICIES, word_of
+from .signs import FAULTS, MISSING, OF_BEHAVIOUR, OF_POLICIES, word_of
 
 HIGH_RISK = 0.7
 LOW_RISK = 0.5  # below it
@@ -82,6 +82,8 @@ def search_terms(known: dict) -> list[str]:
                 terms.append(f"risk_score exceeds {HIGH_RISK} and anomaly_vectors contains {sign}")
         elif sign != LEFT_OUT and word_of(sign) not in MISSING | FAULTS:  # no policy is about those
             terms.append("behavioral anomalies")
+    if OF_BEHAVIOUR.intersection(known.get("block_reason", [])):
+        terms.append("behavioral anomalies")
     return list(dict.fromkeys(terms))
 
 

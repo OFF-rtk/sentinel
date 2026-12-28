@@ -6,6 +6,7 @@ A result is a recommendation or a note that a person must look. Nothing here can
 from psycopg.rows import DictRow
 
 from .database import execute
+from .record import NOT_KNOWN
 
 MAX_TRIES = 3
 MAX_PER_USER = 5  # reviews by the AI per user in 60 seconds, counted apart for blocks and for the rest; what is over it waits
@@ -49,6 +50,7 @@ WAIT_FOR_CODE = """
     UPDATE auditor.review_queue SET tries = tries - 1, not_before = created_at + %(look)s * interval '1 second' WHERE id = %(id)s
 """
 NEW_DEVICE_PROVEN = "SELECT auditor.new_device_proven(%(event_id)s) AS proven"
+BLOCK_REASON = "SELECT auditor.block_reason(%(event_id)s) AS reason"
 REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
 
 # The first result of a record stays
@@ -62,6 +64,13 @@ ADD_RESULT = """
 def new_device_proven(event_id: str) -> bool:
     """Did the session of this record prove its new device with a code? db/migrations/0011_new_device_proven.sql"""
     return bool(execute(NEW_DEVICE_PROVEN, {"event_id": event_id})[0]["proven"])
+
+
+def block_reason(record: DictRow) -> str | None:
+    """Why the engine blocked in this record. None: it didn't block. db/migrations/0012_block_reason.sql"""
+    if record["engine_decision"] != "BLOCK":
+        return None
+    return execute(BLOCK_REASON, {"event_id": record["event_id"]})[0]["reason"] or NOT_KNOWN
 
 
 def as_text(value: object, most: int = 1000) -> str:

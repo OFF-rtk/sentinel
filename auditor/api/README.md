@@ -93,7 +93,7 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 | `CLEARED` | A quiet record of a customer in an ordinary situation, or their first login on a new device after they proved it, see below. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a block**: the engine keeps its blocks in `engine.blocks`, which the auditor's login can't read or
-change. A block ends by itself after an hour.
+change. It may ask for the reason of one block, see below. A block ends by itself after an hour.
 
 ### What is cleared without a review
 Most records are quiet, and asking a model about each would cost money and time. So a record is cleared when **all** of this is true (`is_harmless` in
@@ -153,14 +153,15 @@ gets the whole list. `eval/auditor/tests/test_signs.py` reads the engine's code 
 
 - **What was missing** (`unknown_device`, `strict_device`, `unreadable_typing`, `no_input`) and **Sentinel's own faults** (`damaged_model`, `storage_unreachable`) are no signs of an attack. They
   don't count as signs in the rules for hard cases, and no policy is searched for them.
-- **A block for a robot's mouse line, or for strikes, has no word**: the engine keeps that reason with the block, where the auditor can't read it (P-098).
+- **Why the engine blocked** (`robot_mouse`, `clicks_without_movement`, `mouse_jump`, `strikes`, `forbidden_action`) is kept with the block, not in the record. The auditor asks the database for the reason of the block that
+  was saved with this record (`db/migrations/0012_block_reason.sql`), and the model gets it as `block_reason`. No such block, or a word that isn't in our list: "not known". The same test compares these words.
 
 ### What a model gets
 Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one
 block with the facts of the record, between `<record>` and `</record>`:
 
 - **In it**: weekday and time, role, age of the session, second proof, country, the names of service and action, listed details such as amount,
-  currency and the number of earlier payments, and the engine's decision, risk and signs. The browser is told in our own words: a common browser, an
+  currency and the number of earlier payments, the engine's decision, risk and signs, and the reason of a block. The browser is told in our own words: a common browser, an
   automated program, or not known.
 - **Not in it**: the network address, city, user ID, session and device numbers, the target of the action, and every free text, such as a note, a recipient
   or a reason. A detail that isn't in the list in `record.py` is left out, whatever it is called. **An app that sends other details needs them added there.**

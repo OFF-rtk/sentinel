@@ -9,7 +9,10 @@ import re
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from .signs import BLOCK_REASONS
+
 LEFT_OUT = "(left out: not in the expected form)"
+NOT_KNOWN = "not known"
 MAX_SIGNS = 20
 
 
@@ -38,6 +41,12 @@ def signs(value: object) -> object:
     return [sign(one) for one in value[:MAX_SIGNS]] if isinstance(value, list) else LEFT_OUT
 
 
+def reasons(value: object) -> object:
+    """Why the engine blocked: only our own words. One unknown word, and nothing of it is passed on."""
+    words = value.split(", ") if isinstance(value, str) else []
+    return words if words and all(word in BLOCK_REASONS for word in words) else NOT_KNOWN
+
+
 def moment(value: object) -> object:
     """Weekday and time: what a rule about nights and weekends needs."""
     try:
@@ -53,7 +62,7 @@ def browser(value: object) -> str:
             return "an automated program"
         if re.match(r"Mozilla/5\.0 \([^()]{1,200}\) .{0,200}\b(Firefox|Chrome|Safari)/\d", value):
             return "a common browser"
-    return "not known"
+    return NOT_KNOWN
 
 
 # The details an app may send with an action. Free texts, such as a note or a recipient, are not here on purpose
@@ -89,6 +98,7 @@ FIELDS: list[tuple[str, str, Callable[[object], object]]] = [
     ("engine_decision", "sentinel_analysis.decision", decision),
     ("risk_score", "sentinel_analysis.risk_score", number),
     ("anomaly_vectors", "sentinel_analysis.anomaly_vectors", signs),
+    ("block_reason", "block_reason", reasons),  # not in the engine's record: main.py asks the database and adds it
 ]
 
 

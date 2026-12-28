@@ -1,4 +1,4 @@
-"""Every word that the engine writes in anomaly_vectors, and what it means. # stands for a number.
+"""Every word that the engine writes in anomaly_vectors or as the reason of a block, and what it means. # stands for a number.
 
 The engine and the auditor are apart, so the list is kept here by hand. eval/auditor/tests/test_signs.py reads the engine's code and fails when
 a word is on one side only.
@@ -39,6 +39,15 @@ MEANING = {
     "storage_unreachable": "Sentinel's storage was away, so it could judge nothing. It says nothing about the user.",
 }
 
+BLOCK_REASONS = {
+    "robot_mouse": "the mouse moved as no hand does, such as in a perfectly straight line. That alone blocks. Pushing the cursor along the edge of the screen can look the same.",
+    "clicks_without_movement": "clicks without a mouse movement before them. They block only together with mouse_jump.",
+    "mouse_jump": "the cursor jumped. It blocks only together with clicks_without_movement.",
+    "strikes": "too much went wrong in this session or on this device before: an earlier block, or many missing batches of events. The strange thing may not be in this record.",
+    "forbidden_action": "a rule of the app forbids the action.",
+}
+OF_BEHAVIOUR = {"robot_mouse", "clicks_without_movement", "mouse_jump"}
+
 NO_LONGER_WRITTEN = ("infra_mismatch",)  # versions before M1 wrote it, and the policies still name it
 
 OF_POLICIES = ("impossible_travel", "infra_mismatch", "policy_violation")
@@ -52,6 +61,6 @@ def word_of(sign: str) -> str:
     return re.sub(r"\d+(\.\d+)?", "#", sign)
 
 
-def explained() -> str:
+def explained(words: dict[str, str] = MEANING) -> str:
     """The list as the model gets it."""
-    return "\n".join(f"  - {word.replace('#', 'X', 1).replace('#', 'Y')}: {meaning}" for word, meaning in MEANING.items())
+    return "\n".join(f"  - {word.replace('#', 'X', 1).replace('#', 'Y')}: {meaning}" for word, meaning in words.items())

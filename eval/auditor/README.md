@@ -55,6 +55,8 @@ cost and time per review, answers that were cut off, agreement by kind of case, 
 - **The words of the engine** are compared with the auditor's list in `tests/test_signs.py`. It reads the engine's code, and stops at a sign that is made in a way it doesn't understand.
 - **`engine-records.json`** holds 61 records that the real engine wrote for ordinary use, made by `engine/tests/replay/ordinary_use.py`. They have no labels and are no cases:
   the auditor's own tests count on them how many reviews need a model ([numbers](../../auditor/api/README.md#a-first-login-on-a-new-device)).
+- **`engine-blocks.json`** holds 3 blocked records of one robot's session from the same script, with the reasons the engine kept in `engine.blocks`: `robot_mouse`, none, `strikes`. The cases themselves
+  have no reason yet, so the model gets none for them (P-097).
 - **Cost** is tokens times the prices in `prices.json`, which says where they come from.
 - **Time** is the whole review, without the wait when Groq says that we ask too fast.
 
