@@ -40,15 +40,6 @@ Entry format:
 - **What follows**: a measurement on them says how a review judges older records. New cases should be made from records of the engine as it is.
 - **Lesson**: cases that copy a format by hand need a check against what the real program writes.
 
-## P-092: The draft plan of M2a would have lifted blocks that come back at once
-- **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
-- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
-- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
-  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
-- **Cause**: the plan was written before the code it builds on, from M1's plan.
-- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
-- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
-
 ## P-091: Other honest lines still count as a robot's
 - **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
@@ -337,6 +328,25 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-092: The draft plan of M2a would have lifted blocks that come back at once
+- **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
+- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
+  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
+- **Cause**: the plan was written before the code it builds on, from M1's plan.
+- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
+- **Found while building it** (issue 54): how long a device is strict was one time in Redis for all its sessions, so a lift could not take back its own part; a new session on the device was still asked for a code. And `/v1` keeps an answer for 5 minutes, so the same question heard BLOCK
+  after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
+- **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
+- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+
+## P-111: The case page asked again and again without a pause, in its tests
+- **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
+- **Found**: 2026-12-28, by the agent of issue 54, when the page's old tests stopped answering after its own change.
+- **Cause**: the page now stored a new object with every answer, so every answer drew it again. The tests' stand-in for the router is a new one at each drawing, which makes the page ask at once instead of after 2 seconds. In the real app the router stays the same,
+  so there it would only have drawn itself every 2 seconds for nothing.
+- **Fix**: an answer that says the same as the last one changes nothing.
 
 ## P-108: A small action could clean the evidence for a big one
 - **Status**: Fixed in issue 52, before the merge (verified by `engine/tests/v1/test_full_allow.py`).

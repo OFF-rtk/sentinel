@@ -120,7 +120,9 @@ def test_on_an_unknown_device_a_lift_is_no_proof(client, owner, lift, cause):
     session, event, _ = blocked(client, owner, cause)
     assert prove(session).status_code == 409
     assert lift(event) == "lifted"
-    assert ask_anew(session)["anomaly_vectors"] == ["unknown_device"]
+    assert ask_anew(session)["decision"] == "CHALLENGE"
+    signs = "SELECT payload #> '{sentinel_analysis,anomaly_vectors}' FROM engine.audit_logs WHERE payload #>> '{actor,user_id}' = %s ORDER BY id DESC LIMIT 1"
+    assert owner.execute(signs, (session.user,)).fetchone() == (["unknown_device"],)
     assert prove(session).status_code == 204
     assert ask_anew(session)["decision"] == "ALLOW"
 
