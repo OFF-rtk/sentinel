@@ -140,7 +140,7 @@ class Desk(Checks):
             return
         with main.state.repo.locked(outcome.session):
             session = main.check_owner(outcome.session, outcome.user, before_login=True)
-            if self._came_before(outcome):
+            if self._came_before(outcome) and not main.state.repo.was_taken_back(outcome.session, outcome.report):
                 return
             if kind not in (OutcomeKind.login_worked, OutcomeKind.proof_passed):
                 self._keep(outcome)
@@ -153,11 +153,13 @@ class Desk(Checks):
         """
         A login or a proof changes the session, and is kept as a report. Both or neither: after a 503 the app sends it again. Call it with the lock.
 
-        First Redis, which can be taken back, then all of Postgres in one statement. When its answer gets lost on the way, the report may be
-        kept without the change. Then the next question asks for a proof again, never the other way round.
+        First Redis, which can be taken back, then all of Postgres in one statement. When its answer gets lost on the way, Postgres may have kept
+        the report, and the device of a full proof, while the session is put back. So a note says that the same report, sent again, still has to
+        bring its change. Only when Redis goes away in that moment too, after the session was put back, is there no note: then a new report helps.
         """
         repo, take_back = main.state.repo, []
         try:
+            repo.forget_taken_back(session_id, outcome.report)  # before the change, so that it never comes twice
             take_back.append(repo.give_to(session_id, user_id, logged_in=outcome.outcome == OutcomeKind.login_worked))
             if outcome.outcome == OutcomeKind.login_worked:
                 self._keep(outcome)
@@ -176,6 +178,7 @@ class Desk(Checks):
         except Exception:
             for undo in reversed(take_back):
                 undo()
+            repo.note_taken_back(session_id, outcome.report)
             raise
         repo.end_unused(session_id, user_id)
 
