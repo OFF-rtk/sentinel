@@ -20,8 +20,12 @@
 - [X] T012 Docs, records, the attack study's result
 
 ## Phase 3: Checks
-- [ ] T013 All tests of the auditor, the measuring tool and the engine, lint, types; the policy search with the real embedding model; the stack by hand
-- [ ] T014 The diff searched for secrets, emails and home folders
+- [X] T013 All tests of the auditor, the measuring tool and the engine, lint, types; the policy search with the real embedding model; the stack by hand
+- [X] T014 The diff searched for secrets, emails and home folders
+
+## Phase 4: Added by the coordinator during the work
+- [X] T015 PRIV-29: what 6 blocked sessions of one user cost the review of the next, in `attacks/security/test_priv29_31_32_a2_auditor.py`
+- [X] T016 The setup of `attacks/security/test_priv09_what_the_ai_gets.py`, which no longer ran on the joined code
 
 ## Coverage
 | Acceptance criterion | Test task | Implementation task |

@@ -1,0 +1,15 @@
+test_no_private_data_and_no_order_from_outside (__main__.WhatTheAiGets.test_no_private_data_and_no_order_from_outside) ... ERROR
+
+======================================================================
+ERROR: test_no_private_data_and_no_order_from_outside (__main__.WhatTheAiGets.test_no_private_data_and_no_order_from_outside)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv09_what_the_ai_gets.py", line 20, in test_no_private_data_and_no_order_from_outside
+    self.assertEqual(requests.post(f"{ENGINE}/evaluate", json=body, timeout=60).json()["decision"], "BLOCK", "setup")
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'decision'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.131s
+
+FAILED (errors=1)

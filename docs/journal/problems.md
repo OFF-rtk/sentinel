@@ -326,6 +326,14 @@ Entry format:
 
 ## Fixed
 
+## P-099: The attack test of PRIV-9 didn't get past its setup
+- **Status**: Fixed (verified by its run on `096870d`, `attacks/security/results/after-issue-45/`).
+- **Found**: 2026-12-28, by the agent of issue 45, running the attacks on the auditor on the joined code. It ended in an error, not in a wrong pass.
+- **What we saw**: it asked the engine without the app key, in a session nobody started, with clicks that no longer block, and with line breaks that the engine refuses.
+- **Cause**: issue 27 added it on the auditor's chain, while issues 20 to 22 changed the engine on theirs. Nobody had run it on both together.
+- **Fix**: agent, issue 45: the setup only. What it checks is unchanged.
+- **Lesson**: two chains that meet need all tests of both, once.
+
 ## P-096: The auditor didn't know 9 of the engine's 23 words, and every first login cost a model call
 - **Status**: Fixed (verified by `eval/auditor/tests/test_signs.py` and `auditor/api/tests/test_first_login.py`, `6afcf92`). What a real model makes of the explanations is not tested: no key.
 - **Found**: 2026-12-28, by the coordinator, when both chains came together; the agent of issue 45 counted the words.
