@@ -7,13 +7,20 @@ The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of iss
 
 Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
 
-**The newest whole run** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
+**The newest whole run** (issue 54, `dd88769`, 2026-12-28): 23 of 25 files pass, 105 of 108 tests. PRIV-16 fails as before. Outputs: `results/after-issue-54/`. The two others are in `test_part_down`, and neither comes from issue 54:
+- `test_postgres_stopped`: one 503 more, 1.5 seconds after Postgres was back. It happens without issue 54 too: over whole runs of the file in turns, the engine of issue 52 (`f0978d9`) failed 5 of 6 and that of issue 54 (`64f79ba`) 6 of 6 (`part_down_compared.txt`).
+  Likely cause, not proven: after a failure only one request tries Postgres, and the reading of the app keys can take that turn. Nobody is let in by it; it has its own issue.
+- `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second. Not seen again in 12 runs on each engine.
+
+Compared with issue 52's run, no answer of the engine changed. New are the 5 tests about lifts, and a line on the case page about the block.
+
+**The whole run before it** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
 Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
 After that run the review of PR 53 changed what a small action may change (P-108). On `4da2e35`, with those fixes, the 13 files about proof, travel, typing, the auditor and the apps ran again: 61 of 61 tests pass, outputs in `results/after-issue-52/after-review/`.
 The reviewer ran the other 11 files on `f0978d9` (the same code), with `test_v1_contract.py`: 47 of 50 tests pass. PRIV-16 fails as before; two of `test_part_down.py` failed once and are not from issue 52 (the review of PR 53 says why). Those outputs are not in the repo.
 After the second review's fixes (P-108, P-109), on `4491947`, the 7 files about proof and the contract ran again: 41 of 41 tests pass, outputs in `results/after-issue-52/after-second-review/`. The other 17 files were not run again on it.
 
-**The whole run before it** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
+**The one before that** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
 - **12 tests more**: 4 for honest mouse lines (issue 42), 1 for what the model gets (issue 27), 1 for blocks from many sessions (issue 45), 6 for two apps (issue 44).
 - **PRIV-29 and A-2, other numbers of model calls** (6 instead of 2, and 7 instead of 14; PRIV-30: 1 instead of 2): the newer auditor (issues 27, 37 and 45). The run after issue 45 had the same numbers.
 - **The dashboard's case shows the line "App: first"** (issue 44), and its container used 63 of 384 MB instead of 98 (cause not looked for).
@@ -101,7 +108,24 @@ Not one of the 33 holes: before issue 52 there was no `/v1`. `test_v1_contract.p
 **Found by the review and closed**: before `2b0227c` an email code for a small action also cleaned the evidence for a big one (P-108). Shown by `engine/tests/v1/test_full_allow.py`, of which 22 tests failed on the code before; this attack file did not show it, because its thief had an unknown device.
 **What this doesn't show**: how long an app takes for an unknown name, which is up to the app.
 
-## What the two sections above don't show
+## Lifting a block (added with issue 54)
+Not one of the 33 holes: before issue 54 nobody could lift a block. `test_lift.py`, on `dd88769`. Output: `results/after-issue-54/test_lift.txt`.
+
+| Attack | Result |
+|---|---|
+| Lift without a login, with a made-up cookie, with a login that has ended | 401 each |
+| Lift as a viewer; as an admin, but sent from another page or from none | 403 each. Control, the admin on the page: 200 |
+| Ask the engine to lift it, with the app's key | 404: there is no such address |
+| SQL with the login of the engine or the auditor | Refused by the database |
+| SQL with the dashboard's own login | It can't change the row, and the function says `no_login` without an admin's open login |
+| Ten lifts at once | One 200, nine 409 |
+| A robot whose block was lifted goes on as a robot | ALLOW for the question right after the lift, BLOCK at its next robot's line |
+| Send a batch from before the lift again | 400 |
+
+**Not closed, and shown by the test**: whoever has the dashboard's database login can make themselves an admin and lift. D-086 is about that and is open.
+**What this doesn't show**: whether a person decides well. A lift frees whoever is in the session.
+
+## What the sections above don't show
 Somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
 
 ## Getting in without being checked

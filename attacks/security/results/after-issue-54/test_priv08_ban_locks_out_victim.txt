@@ -8,10 +8,10 @@ Clicks without mouse movement, as in the video. Since issue 22 they alone are no
 test_two_blocked_sessions_that_name_the_owners_device (__main__.LockOut.test_two_blocked_sessions_that_name_the_owners_device) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 68.435s
+Ran 6 tests in 55.525s
 
 OK
-    the owner's batches refused, of 400; most strikes of the owner: [278, 0]
+    the owner's batches refused, of 400; most strikes of the owner: [317, 0]
     owner before, then the next 3 logins: ["ALLOW", "CHALLENGE", "CHALLENGE", "CHALLENGE"]
     owner before: ["ALLOW", "NORMAL"]
     other session: ["CHALLENGE", "CHALLENGE"]

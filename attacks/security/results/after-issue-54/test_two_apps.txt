@@ -10,16 +10,16 @@ Somebody who can run SQL with the engine's login, for one app: the filter of our
 test_what_one_app_proved_or_did_changes_nothing_in_the_other (__main__.TwoApps.test_what_one_app_proved_or_did_changes_nothing_in_the_other) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 50.158s
+Ran 7 tests in 49.018s
 
 OK
-    600 starts of one app: seconds, sessions started, slowest batch of the other app: [1.0, 40, 0.05]
-    seconds until the revoked key stopped, the older one: [32, 201]
+    600 starts of one app: seconds, sessions started, slowest batch of the other app: [0.8, 40, 0.04]
+    seconds until the revoked key stopped, the older one: [31, 201]
     another app in the first app's session: {"typing": 404, "question": 404, "proof": 404}
     control, the first app itself: 200
     40 bodies that never end: a login of the same app, seconds: [201, 0.0]
     what the 40 got, seconds until the last was closed: [["408"], 10.0]
     a readable key in: {"the table of keys": false, "all logs": false}
-    rows the engine's login sees of a block of the first app: {"sectest-5b3a6181": "0", "first": "1", "no app": "0"}
+    rows the engine's login sees of a block of the first app: {"sectest-48e20374": "0", "first": "1", "no app": "0"}
     device proven in the first app, used in the other: CHALLENGE
     blocked in the other app, then the owner in the first: ["BLOCK", "ALLOW"]

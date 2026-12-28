@@ -3,7 +3,7 @@ test_health_answers_quickly_while_a_question_waits (__main__.DatabaseDown.test_h
 test_unknown_device_is_not_trusted_with_database_down (__main__.DatabaseDown.test_unknown_device_is_not_trusted_with_database_down) ... ok
 
 ----------------------------------------------------------------------
-Ran 3 tests in 16.686s
+Ran 3 tests in 13.066s
 
 OK
     database up, unknown device: CHALLENGE

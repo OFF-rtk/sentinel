@@ -2,7 +2,7 @@ test_priv15_page_check_cannot_be_skipped (__main__.Dashboard.test_priv15_page_ch
 test_priv16_strangers_cannot_keep_a_known_browser_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_a_known_browser_out)
 Since issue 24: a browser that logged in before has a limit of its own. The test above, a new browser, still fails. ... ok
 test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out) ... FAIL
-test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... /usr/lib64/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 56168), raddr=('127.0.0.1', 45279)>
+test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... /usr/lib64/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 51894), raddr=('127.0.0.1', 57973)>
   result = method()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ok
@@ -19,13 +19,13 @@ Traceback (most recent call last):
 AssertionError: 429 != 200
 
 ----------------------------------------------------------------------
-Ran 6 tests in 124.882s
+Ran 6 tests in 124.181s
 
 FAILED (failures=1)
     without a login: {"normal address": "sent to login", "ends in .png": "sent to login", "ends in .png, with header x-pathname": "sent to login"}
     the data behind it: 401
     3 wrong logins by a stranger, then the right one in a new browser, and in the analyst's own: [[401, 401, 401], 429, 200]
     3 wrong logins by a stranger, the analyst's right one, the same after 11 seconds: [[401, 401, 401], 429, 200]
-    page with normal amount shows: INVESTIGATION ID: evt_68fcd1db-9388-4e2e-b12c-527b7352cf6c RUN SIMULATION The engine blocks this session until 12/28/2026, 1:26:22 PM. The mouse moved
-    page with object amount shows: INVESTIGATION ID: evt_9221418e-efd2-429d-b89d-373d2f2de3fd RUN SIMULATION The engine blocks this session until 12/28/2026, 1:26:23 PM. The mouse moved
+    page with normal amount shows: INVESTIGATION ID: evt_c6e0d9cf-767c-4272-97e7-60a30456b39f RUN SIMULATION The engine blocks this session until 12/28/2026, 11:23:40 PM. The mouse move
+    page with object amount shows: INVESTIGATION ID: evt_8cda8f45-8788-4ac2-bdbe-ca50207f0d60 RUN SIMULATION The engine blocks this session until 12/28/2026, 11:23:41 PM. The mouse move
     login with rememberMe false lasts, hours: 12.0

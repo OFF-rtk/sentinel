@@ -15,6 +15,6 @@
 - [x] T007 The dashboard: routes, then the page: `auditor/dashboard/`
 
 ## Phase 3: Checks
-- [ ] T008 Every suite on an own stack; Firefox and Chromium without a window
-- [ ] T009 Attack test in `attacks/security/`, its result in `RESULT.md`
-- [ ] T010 Docs and records
+- [x] T008 Every suite on an own stack; Firefox and Chromium without a window
+- [x] T009 Attack test in `attacks/security/`, its result in `RESULT.md`
+- [x] T010 Docs and records

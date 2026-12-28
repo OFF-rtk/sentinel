@@ -7,7 +7,7 @@ test_the_services_own_database_logins_can_not_lift (__main__.Lift.test_the_servi
 Somebody who can run SQL as a service: our routes are not there. ... ok
 
 ----------------------------------------------------------------------
-Ran 5 tests in 5.988s
+Ran 5 tests in 7.838s
 
 OK
     the session after the lift, then after a new robot's line: ["ALLOW", "BLOCK"]
