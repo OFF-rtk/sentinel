@@ -8,7 +8,7 @@
 
 - [x] T001 Merge `57-typed-sentence` (PR 65), `62-after-outage` (PR 66), `47-after-videos` (PR 50)
 - [x] T002 Each line of text or code that a branch added or removed is still added or removed; compared by a script, the only differences are the ones listed below
-- [x] T003 Each decision and problem number once: `engine/tests/stack/test_records.py`
+- [x] T003 Each decision and problem number once: `engine/tests/stack/test_numbers.py`
 - [x] T004 The screens show and keep the setting `sentence`: `auditor/dashboard/tests/admin.test.ts`. They needed no change (D-116)
 - [x] T005 All migrations in order on an empty database (every suite) and on one from `main` with data: `engine/tests/test_update.py`
 - [ ] T006 All suites, each once in one run
