@@ -135,7 +135,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
+- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
   Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
@@ -353,6 +353,8 @@ Entry format:
   `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
 - **The second fix was not enough either** (found by the second review of PR 64): the note lasted 30 minutes and a block can be lifted for 24 hours; and a 429, which a stranger can cause with many wrong logins, left none. Now every report is noted when it comes and not when it fails, for as long as the session
   lasts. `test_a_proof_stays_ended_wherever_its_first_report_failed` lets every call to Redis and Postgres fail in turn, in three ways.
+- **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
+  (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
 - **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
 
 ## P-113: What a robot did after a late lift was forgotten once

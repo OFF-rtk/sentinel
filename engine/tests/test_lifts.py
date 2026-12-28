@@ -697,3 +697,36 @@ def test_a_session_blocked_before_the_update_knows_it(shop, lift):
         state.repo.client.set(f"{shop.name}:SESSION:{visit.id}", json.dumps(old), keepttl=True)
     blocked_and_lifted(shop, visit, lift, before_the_update)
     assert visit.like_a_robot().decision() == "block"
+
+
+@pytest.mark.parametrize("outcome", [{"outcome": "login_worked"}, {"outcome": "proof_passed", "proof": "code"}], ids=["login", "proof"])
+def test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change(shop, monkeypatch, outcome):
+    """Postgres has the first copy, but the engine never hears so. The second one comes in that moment and waits for the lock."""
+    visit = Visit(shop, device="new phone").like_a_person()
+    body = {"report": "r-1", "session": visit.id, "user": ANNA, **outcome}
+    execute, note = Database.execute, state.repo.note_first_try
+    crossing, second_noted, second = threading.Event(), threading.Event(), []
+
+    def note_and_tell(*args):
+        noted = note(*args)
+        if crossing.is_set():
+            second_noted.set()
+        return noted
+
+    def lost_once(self, sql, params):
+        rows = execute(self, sql, params)
+        if "engine.outcomes" in sql and "INSERT" in sql and not crossing.is_set():
+            crossing.set()
+            second.append(pool.submit(shop.post, "/v1/outcomes", body))
+            assert second_noted.wait(0.8)
+            raise psycopg.OperationalError("the connection was lost")
+        return rows
+    with ThreadPoolExecutor(1) as pool, monkeypatch.context() as broken:
+        broken.setattr(Database, "execute", lost_once)
+        broken.setattr(state.repo, "note_first_try", note_and_tell)
+        assert shop.post("/v1/outcomes", body).status_code == 503
+        assert second[0].result(5).status_code == 204
+    after = visit.state()
+    assert after["user_id"] == ANNA and after["logged_in"] == (outcome["outcome"] == "login_worked")
+    assert list(after["proofs"]) == (["code"] if "proof" in outcome else [])
+    assert len(shop.rows("outcomes")) == 1 and not visit.notes()

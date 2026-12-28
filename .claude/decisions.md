@@ -1008,7 +1008,7 @@ developer), **Open** (not decided).
   | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
   | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
   | 404, the session has ended | Not needed | 404 |
-  | **503, Redis away or full before the note** | **No** | **It counts as new** |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue) | **No** | **It counts as new** |
   | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
   | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
   | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |

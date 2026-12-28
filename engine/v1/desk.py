@@ -150,7 +150,10 @@ class Desk(Checks):
                 if not came_before:
                     self._keep(outcome)
                 return
-            if not came_before or first and first["taken_back"]:
+            # Read again: another copy of this report may just have been taken back, or settled, while this one waited for the lock
+            taken_back = repo.taken_back(outcome.session, outcome.report)
+            first = taken_back or first
+            if not came_before or taken_back:
                 assert outcome.user is not None  # the form asks for it
                 main.refuse_if_blocked(outcome.session, outcome.user, session)
                 latest = repo.get_session(outcome.session)  # read again: a lift may have changed it just now
