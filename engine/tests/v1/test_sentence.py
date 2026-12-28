@@ -7,22 +7,31 @@ big action gets milder (P-108). What was typed is compared and forgotten.
 
 import json
 import logging
+import os
+import time
 import uuid
 
 import psycopg
 import pytest
+import redis
 
 from conftest import REPO
 from core.sentences import COUNTS_FOR, FASTEST, SENTENCES, TRIES
 from main import state
 from tests.test_bad_input import stored as everything_stored
 from tests.v1.helpers import ANNA, BOB, SETTINGS, Shop, Visit, action, at, word
-from tests.v1.test_full_allow import EVIDENCE, NEW_YORK, assert_not_milder, from_place, map_of_places, on_a_new_device, silent, stored, strange_typing, strict_device, twin  # noqa: F401 (a fixture)
+from tests.v1.test_full_allow import EVIDENCE, LONDON, NEW_YORK, assert_not_milder, from_place, map_of_places, on_a_new_device, silent, stored, strange_typing, strict_device, twin  # noqa: F401 (a fixture)
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
 HARMLESS = {**action("relaxed", "go_on", ("code", "email", "passkey")), "sentence": True}
 WITH_IT = {"actions": {**SETTINGS["actions"], "language": HARMLESS, "theme": HARMLESS}}
+
+
+@pytest.fixture(autouse=True)
+def empty_redis(local_stack):
+    """One test reads all of Redis, so nothing of an earlier test may expire in between."""
+    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
 
 
 @pytest.fixture
@@ -291,6 +300,22 @@ def test_after_a_sentence_a_withdrawal_still_needs_a_code(shop):
     assert (answer["decision"], answer["reasons"], answer["proofs"]) == ("challenge", ["unknown_device"], ["code", "passkey"])
 
 
+@pytest.mark.parametrize("name", [
+    "Refund", "refund order", "send funds", "Send-Funds", "cash out", "CashOut", "cash_out", "add beneficiary", "Add-Beneficiary", "change card", "wallet address",
+    "sign in", "Sign-In", "sign_on", "log on", "two factor", "turn off 2FA", "recovery phone", "close account", "delete account", "change I B A N", "e_mail", "pass word",
+    "with-draw", "new api key", "buy credit", "reset PIN code", "change phone number", "crypto out", "change address", "add authenticator", "gift voucher",
+])
+def test_the_settings_know_such_names_in_every_spelling(shop, name):
+    with pytest.raises(psycopg.Error, match="sentence"):
+        shop.use({"actions": {name: HARMLESS}})
+
+
+@pytest.mark.parametrize("name", ["change language", "theme", "discard draft", "design interface", "assign inbox", "profile picture", "time zone", "sort order", "mute notifications",
+                                  "newsletter", "shopping list", "display name", "opinion", "spin the wheel"])
+def test_the_settings_take_harmless_names(shop, name):
+    assert shop.use({"actions": {name: HARMLESS}})
+
+
 @pytest.mark.parametrize("name, change", [
     ("login", {}), ("withdraw", {}), ("change payout account", {}), ("change e-mail", {}), ("transfer", {}), ("change password", {}),
     ("language", {"strictness": "strict"}), ("language", {"without_answer": "hold"}), ("language", {"without_answer": "ask_for_proof"}), ("language", {"sentence": "yes"}),
@@ -379,6 +404,51 @@ def test_a_sentence_never_makes_a_big_action_milder(shop, map_of_places, evidenc
         assert_not_milder(told, after.answer(name, user=after.user, **from_place(NEW_YORK)), direct.answer(name, user=direct.user, **from_place(NEW_YORK)))
     next_ones = [Visit(shop, v.user).like_a_person(seed=4).answer("withdraw", user=v.user, **from_place(NEW_YORK)) for v in (after, direct)]
     assert_not_milder(set(), *next_ones)
+
+
+def windows(shop, user):
+    return sorted(shop.owner.execute("SELECT model_type, feature_window_count FROM engine.user_behavior_models WHERE app = %s AND user_id = %s", (shop.name, user)).fetchall())
+
+
+def with_a_code(shop, user, evidence, sentence):
+    """The same evidence and the same code. With a sentence or without must make no difference."""
+    visit = twin(shop, user, evidence)
+    answer = visit.answer("language", user=user, **from_place(NEW_YORK))
+    if sentence and answer["sentence"]:
+        shown_long_ago(visit)
+        passes(visit, answer["sentence"], user)
+    visit.prove(user=user, proof="code")
+    decision = visit.decision("language", user=user, **from_place(NEW_YORK))
+    now, session = time.time() * 1000.0, visit.state()
+    pause = session.pop("learning_suspended_until") > now, session.pop("last_clean_activity_ts") is None
+    changes_with_time = {"started_ts", "last_risk", "last_eval_ts", "last_eval_id", "last_activity_ts", "last_verified_ts", "last_strike_decay_ts", "proven_at", "proofs", "challenge_entered_ts",
+                         "user_id", "last_batch", "strict_by", "strict_until", "trust_score", "strikes"}
+    return decision, pause, windows(shop, user), {k: v for k, v in session.items() if k not in changes_with_time}
+
+
+@pytest.mark.parametrize("evidence", EVIDENCE)
+def test_a_code_does_the_same_with_and_without_a_sentence(shop, map_of_places, evidence):  # noqa: F811
+    assert with_a_code(shop, "u-both", evidence, True) == with_a_code(shop, "u-code", evidence, False)
+
+
+@pytest.mark.parametrize("sentence", [False, True], ids=["code only", "sentence and code"])
+def test_a_sentence_does_not_end_a_pause_in_learning(shop, map_of_places, monkeypatch, sentence):  # noqa: F811
+    """After impossible travel nothing is learned for 30 seconds, also when a code answers (review of PR 65)."""
+    shop.known(ANNA)
+    home = Visit(shop, ANNA).like_a_person()
+    assert home.decision("withdraw", **from_place(LONDON)) == "allow"
+    before = windows(shop, ANNA)
+    away = Visit(shop, ANNA).like_a_person(seed=2)
+    answer = away.answer("language", **from_place(NEW_YORK))
+    assert (answer["decision"], answer["reasons"]) == ("challenge", ["fast_travel"])
+    if sentence:
+        shown_long_ago(away)
+        passes(away, answer["sentence"])
+    at(40, monkeypatch)
+    assert away.prove(proof="code").decision("language", **from_place(NEW_YORK)) == "allow"
+    assert away.state()["learning_suspended_until"] > time.time() * 1000.0 + 20_000
+    assert away.like_a_person(seed=3).decision("withdraw", **from_place(NEW_YORK)) == "allow"
+    assert before and windows(shop, ANNA) == before
 
 
 def test_the_record_says_what_answered(shop, database):

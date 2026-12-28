@@ -88,6 +88,7 @@ it.each(BROWSERS)("the example with a sentence in %s: typed it is enough, pasted
     await page.waitForFunction("document.querySelector('#sentence [role=status]').textContent.includes('not the whole sentence')", { timeout: 5000 });
     await page.click("#sentence button:last-of-type");
     await page.waitForSelector("#code:not([hidden])");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("code"); // whoever can't type the sentence goes on with the keyboard
     await page.type("[name=code]", "123456");
     expect(await change()).toBe("go_on");
     const broken = await fetch(`${app.url}/language`, { method: "POST", body: "no JSON" });

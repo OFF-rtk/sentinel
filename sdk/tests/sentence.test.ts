@@ -279,16 +279,73 @@ describe.each(BROWSERS)("the box in %s", (name) => {
     expect(sentinel.to("behaviour").flatMap((b) => b.keys).filter((k: any) => k.down)).toHaveLength(2);
   });
 
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement).outerHTML.slice(0, 30));
+
+  it.each(["wrong", "no answer"])("the keyboard stays in the box after Done: %s", async (what) => {
+    sentinel.replies.sentence = what === "wrong" ? json(200, { passed: false, tries_left: 4 }) : refuse(503, "not_kept");
+    await page.type(field, "a sm");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await says(what === "wrong" ? "not the whole sentence" : "again");
+    expect(await focused()).toContain("<input type=\"text\"");
+    await page.keyboard.type("all");
+    expect(await page.$eval(field, (e) => (e as HTMLInputElement).value)).toBe("a small");
+  });
+
+  it("when the box goes, the keyboard is where it was before", async () => {
+    for (const way of ["can't", "passed"]) {
+      await page.evaluate((s) => { document.querySelector<HTMLElement>("#other")!.focus(); (window as any).show(s); }, SENTENCE);
+      if (way === "passed") await page.type(field, SENTENCE);
+      await page.click(way === "passed" ? "#place button" : "#place button:last-of-type");
+      expect(await result()).toBe(way === "passed");
+      expect(await focused()).toContain('id="other"');
+    }
+  });
+
+  it("a key that goes down outside and up in the box is one whole press, and holding Enter sends nothing", async () => {
+    await page.evaluate((s) => {
+      document.querySelector("#place")!.replaceChildren();
+      const other = document.querySelector<HTMLElement>("#other")!;
+      other.focus();
+      other.addEventListener("keydown", () => setTimeout(() => (window as any).show(s), 20), { once: true });
+    }, SENTENCE);
+    await page.keyboard.down("Enter");
+    await page.waitForSelector(field);
+    await page.keyboard.down("Enter"); // the keyboard repeats it
+    await page.keyboard.up("Enter");
+    await page.type(field, "ab");
+    await page.evaluate("window.sentinel.flush()");
+    const keys = sentinel.to("behaviour").flatMap((b) => b.keys);
+    const press = Object.assign({}, ...keys);
+    expect(new Set(keys.map((k: any) => k.press)).size).toBe(1);
+    expect(press.up).toBeGreaterThan(press.down);
+    expect(sent()).toEqual([]);
+  });
+
+  it("a key whose end went to another window isn't ended by the same key in the box", async () => {
+    await page.evaluate(() => { const frame = document.createElement("iframe"); frame.srcdoc = "<input>"; document.body.append(frame); return new Promise((done) => { frame.onload = done; }); });
+    await page.focus("#other");
+    await page.keyboard.down("a");
+    await page.evaluate(() => { const frame = document.querySelector("iframe")!; frame.focus(); frame.contentDocument!.querySelector("input")!.focus(); });
+    await page.keyboard.up("a");
+    await page.type(field, "a");
+    await page.evaluate("window.sentinel.flush()");
+    const keys = sentinel.to("behaviour").flatMap((b) => b.keys);
+    expect(keys.filter((k: any) => k.down)).toHaveLength(1);
+    expect(keys.filter((k: any) => k.up)).toEqual([]);
+  });
+
   it("has a name for each part, for people who don't see it", async () => {
     const box = await page.$eval("#place", (e) => ({
       label: (e.querySelector("input") as HTMLInputElement).labels![0]!.textContent, buttons: [...e.querySelectorAll("button")].map((b) => [b.type, b.textContent]),
       fill: ["autocomplete", "autocapitalize", "autocorrect", "spellcheck"].map((a) => e.querySelector("input")!.getAttribute(a)),
-      focused: document.activeElement === e.querySelector("input"),
+      focused: document.activeElement === e.querySelector("input"), language: e.querySelector("input")!.closest("[lang]")?.getAttribute("lang"),
     }));
     expect(box.label).toContain(SENTENCE);
     expect(box.buttons.map(([type]) => type)).toEqual(["button", "button"]);
     expect(box.buttons.every(([, label]) => label)).toBe(true);
     expect(box.fill).toEqual(["off", "none", "off", "false"]);
     expect(box.focused).toBe(true);
+    expect(box.language).toBe("en");
   });
 });
