@@ -194,6 +194,11 @@ def test_a_sign_made_in_another_way_is_an_error():
     ("anomaly_vectors = []", "anomaly_vectors = []; anomaly_vectors[0:] = ['brand_new']"),
     ("anomaly_vectors = []", "anomaly_vectors, other = ['brand_new'], 1"),
     ("anomaly_vectors = []", "other = anomaly_vectors = ['brand_new']"),
+    ("missing = []", "missing = []; out = missing; out.append('brand_new')"),
+    ("missing = []", "missing = []; self._add(missing, 'brand_new')"),
+    ("missing = []", "missing = []; missing[0:] = ['brand_new']"),
+    ("missing = []", "missing, other = ['brand_new'], 1"),
+    ("missing = []", "other = missing = ['brand_new']"),
     ('block_reason = "strikes"', 'block_reason, other = "brand_new", 1'),
 ])
 def test_another_use_of_the_lists_is_an_error(line, changed):
