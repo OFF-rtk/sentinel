@@ -1,7 +1,7 @@
 // Each app's own analysts (issue 59: system spec FR-019, D-037, D-082): they see, judge and lift only the cases of their apps.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { addRecord, addReview, analyst, assign, login, owner, request, tokenOf } from "./helpers";
 import { GET as getLogs } from "@/app/api/logs/route";
 import { GET as getCase } from "@/app/api/logs/[id]/route";
@@ -14,12 +14,12 @@ const ADMIN = "admin.all@example.com", SARA = "sara.shop@example.com", BOTH = "b
 let admin = "", sara = "", both = "", none = "";
 
 const feed = (cookie: string, query = "") => getLogs(request(`/api/logs${query}`, cookie));
-const open = (id: string, cookie: string) => getCase(request(`/api/logs/${id}`, cookie), { params: Promise.resolve({ id }) });
+const open = (id: string, cookie: string, param = id) => getCase(request(`/api/logs/${id}`, cookie), { params: Promise.resolve({ id: param }) });
 type Route = typeof postLift;
-const send = (route: Route, id: string, body: object, cookie: string) =>
-  route(request(`/api/logs/${id}/x`, cookie, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
-const lift = (id: string, cookie: string) => send(postLift, id, { reason: "x" }, cookie);
-const judge = (id: string, cookie: string) => send(postVerdict, id, { verdict: "ALLOW", reason: "x" }, cookie);
+const send = (route: Route, id: string, body: object, cookie: string, param = id) =>
+  route(request(`/api/logs/${id}/x`, cookie, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id: param }) });
+const lift = (id: string, cookie: string, param = id) => send(postLift, id, { reason: "x" }, cookie, param);
+const judge = (id: string, cookie: string, param = id) => send(postVerdict, id, { verdict: "ALLOW", reason: "x" }, cookie, param);
 const events = async (answer: Response) => (await answer.json()).map((l: { event_id: string }) => l.event_id);
 const liftedAt = async (id: string) => (await owner.query("SELECT lifted_at FROM engine.blocks WHERE event_id = $1", [id])).rows[0].lifted_at;
 
@@ -178,6 +178,44 @@ describe("with our own filter switched off, Postgres checks it a second time", (
     expect([await ask("evt_bank"), await ask("evt_never"), await ask("evt_shop")]).toEqual(["no_block", "no_block", "lifted"]);
     expect(await liftedAt("evt_bank")).toBeNull();
   });
+});
+
+describe("with the rules of Postgres switched off, our own filter still holds", () => {
+  const RULES = "SELECT schemaname || '.' || tablename AS table, policyname AS name, qual, with_check FROM pg_policies WHERE 'sentinel_dashboard' = ANY(roles)";
+  type Rule = { table: string; name: string; qual: string | null; with_check: string | null };
+  let rules: Rule[] = [];
+  const write = async ({ table, name, qual, with_check }: Rule) => owner.query(
+    `ALTER POLICY ${name} ON ${table} ${qual === null ? "" : `USING (${qual})`} ${with_check === null ? "" : `WITH CHECK (${with_check})`}`);
+
+  beforeEach(async () => {
+    rules = (await owner.query(RULES)).rows;
+    for (const rule of rules) await write({ ...rule, qual: rule.qual && "true", with_check: rule.with_check && "true" });
+  });
+  afterEach(async () => { for (const rule of rules) await write(rule); });
+
+  test("the rules are really off", async () => {
+    expect(rules).toHaveLength(9); // seven for reading, two for writing
+    expect((await pool.query("SELECT FROM engine.audit_logs")).rowCount).toBe(2);
+  });
+
+  test("the feed, the waiting list and its total", async () => {
+    expect(await events(await feed(sara))).toEqual(["evt_shop"]);
+    const waiting = await (await feed(sara, "?waiting=1")).json();
+    expect(waiting.map((l: { event_id: string; total: number }) => [l.event_id, l.total])).toEqual([["evt_shop", 1]]);
+  });
+
+  test("one case, a verdict and a lift", async () => {
+    for (const ask of [open, judge, lift]) expect((await ask("evt_bank", sara)).status).toBe(404);
+    await judge("evt_bank", admin);
+    expect((await judge("evt_bank", sara)).status).toBe(404); // not "somebody judged it before you"
+    expect((await owner.query("SELECT analyst FROM dashboard.verdicts")).rows).toEqual([{ analyst: ADMIN }]);
+    expect(await liftedAt("evt_bank")).toBeNull();
+    expect((await open("evt_shop", sara)).status).toBe(200); // the control
+  });
+});
+
+test("an address that can't be stored is no case", async () => {
+  for (const id of ["\0", "evt_shop\0"]) for (const ask of [open, judge, lift]) expect((await ask(encodeURIComponent(id), sara, id)).status).toBe(404);
 });
 
 test("no data route asks the database without saying for whom", () => {

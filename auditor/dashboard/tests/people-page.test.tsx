@@ -106,6 +106,33 @@ test("the invitation says for whom it is, takes a password twice, and leads to t
   expect(router.replace).toHaveBeenCalledWith("/login");
 });
 
+// A browser doesn't load the page again when only the part after the "#" changes (review of PR 71)
+test("another link in the same tab starts over: for whom it is, and nothing typed stays", async () => {
+  const people: Record<string, string> = { first: "first@example.com", second: "second@example.com" };
+  const change = async (hash: string) => { await act(async () => { window.location.hash = hash; window.dispatchEvent(new HashChangeEvent("hashchange")); }); await wait(); };
+  let asked = "";
+  reply = () => {
+    asked = (sent.at(-1)![1] as { token: string }).token;
+    return people[asked] ? Response.json({ result: "open", email: people[asked], apps: ["shop"] }) : Response.json({ error: "no_invitation" }, { status: 404 });
+  };
+  window.location.hash = "#used";
+  await show(<InvitationPage />);
+  expect(text()).toMatch(/doesn't work/);
+  await change("#first");
+  expect(text()).toContain("first@example.com");
+  expect(text()).not.toMatch(/doesn't work/);
+  await write(/^Password/, "the password of the first");
+  await write(/again/, "the password of the first");
+  await change("#second");
+  expect(text()).toContain("second@example.com");
+  expect(text()).not.toContain("first@example.com");
+  expect([labelled(/^Password/).value, labelled(/again/).value]).toEqual(["", ""]);
+  await write(/^Password/, "a password of the second");
+  await write(/again/, "a password of the second");
+  await click(button(/SAVE/));
+  expect(sent.at(-1)).toEqual(["/api/invitation", { token: "second", password: "a password of the second" }]);
+});
+
 test("an invitation that is over says so", async () => {
   window.location.hash = "#old";
   reply = () => Response.json({ error: "no_invitation" }, { status: 404 });
