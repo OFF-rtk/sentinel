@@ -236,7 +236,7 @@ lose about the last second.
 | App → engine | App key, kept on the server | Reaches that app's data only |
 | Service → service | Its own credential, on a network closed to the outside | Reaches only what section 4 lists |
 | Auditor → AI provider | Provider key | Gets a structured summary: no address, name, email or free text. Its answer is text to show, not an instruction |
-| Analyst → dashboard | Login (D-019), role, assigned apps (Q7). *Built in issue 59: Postgres looks the login up for every query and shows only the apps of that person (D-124)* | Every look, verdict and lift is recorded |
+| Analyst → dashboard | Login (D-019), role, assigned apps (Q7). *Built in issue 59: Postgres looks the login up for every query and shows only the apps of that person (D-124). Issue 67: the browser loads the dashboard's own files only, and runs only its scripts (D-129)* | Every look, verdict and lift is recorded |
 | Agents and checks on GitHub | No key of any hosted service | Made-up data and bot recordings only |
 
 **Who may change a ban**

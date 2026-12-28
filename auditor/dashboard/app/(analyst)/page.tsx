@@ -89,7 +89,7 @@ export default function Home() {
             </OnlyIfItWorks>
           </div>
 
-          <div className="absolute inset-0 z-10 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10"></div>
+          <div className="absolute inset-0 z-10 pointer-events-none bg-[url('/noise.svg')] opacity-10"></div>
         </div>
       </div>
     </main>

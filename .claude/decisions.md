@@ -87,6 +87,7 @@ developer), **Open** (not decided).
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 | D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
+| D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
 
 ---
 
@@ -1049,3 +1050,13 @@ developer), **Open** (not decided).
   back what somebody else took away. The screen neither makes nor removes admins. *Rejected*: saving the whole list of apps; removing admins there (the last one could lock everybody out).
 - **D-127, no answer holds a number that counts all apps, and a case of another app looks like none.** Rows are numbered across all apps, so these numbers are no longer sent. *Rejected*: a 403 for another app's case, because it says that the case exists.
 - *Changes if* the developer decides otherwise on D-086: the engine would check the login instead of `dashboard.lift_block()`. The row rules stay.
+
+## D-129 to D-131: The dashboard loads only its own files
+- **Proposed**: agent, 2026-12-29, issue 67. **Status**: Proposed.
+- **D-129, one rule for every path, and a number per page for scripts.** `next.config.ts` sends the rule (`lib/rule.ts`) for every path, and there no script inside a page runs. For pages `proxy.ts` puts the same rule with a new number in its place, and Next.js writes the number on its own scripts. So text that somebody gets into a page can't
+  run as a script. *Rejected*: `'unsafe-inline'` for scripts (any script that gets into a page would run); a fixed list of hashes (the scripts hold the page's data, so they differ from page to page); `'strict-dynamic'` (it isn't needed, and would let our scripts load others from anywhere).
+  *Cost*: no page can be made while building any more. That changes `/login` and `/invitation`, all others were made per visit already. Measured on the laptop, 3 rounds of 200 requests one after another, `0c48760` against this change, the middle request: `/login` 6 to 7 ms before, 14 to 15 after; `/invitation` 5 before, 13 to 16 after. A page
+  grows by about 100 bytes. Both pages are open to strangers, so each of their requests costs the server a little more than before.
+- **D-130, styles inside a page stay allowed.** The globe, the graph and the animations write styles while they run, and take no number. A style can't run code, and with this rule it can't load anything from elsewhere either. *Rejected*: leaving those libraries out now, because the redesign (D-054) decides about them.
+- **D-131, a test with real browsers on every pull request**, with Playwright, a new development dependency that isn't in the image. *Why*: only a browser shows what a library asks for, and whether the rule breaks a page. *Rejected*: searching the code for addresses (it doesn't see libraries); only trying it by hand (issues 60 and 61 add pages next).
+  *Cost*: the check "Dashboard" also downloads two browsers and builds the dashboard.

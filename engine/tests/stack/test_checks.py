@@ -90,7 +90,7 @@ def test_all_of_the_auditor_is_checked(jobs):
 def test_all_of_the_dashboard_is_checked(jobs):
     run = commands(jobs["Dashboard"])
     assert "docker compose up --wait postgres" in run
-    for command in ("eslint --max-warnings 0", "tsc --noEmit", "vitest run --silent"):  # silent: these logs are public
+    for command in ("eslint --max-warnings 0", "tsc --noEmit", "vitest run --silent", "next build", "vitest run --mode browser --silent"):  # silent: these logs are public
         assert re.search(rf"^npx {command}$", run, re.M), command
 
 

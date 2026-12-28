@@ -167,7 +167,7 @@ The feed and each case name the app, because the same user name in two apps is t
   Postgres that checks the login again (D-086).
 - `/api/apps...` (list and add; one app; its keys, limits and settings) goes through `lib/apps.ts`, the one place that reads or changes apps. It calls functions in Postgres that check the admin's login again; the dashboard's database login can't read or change those tables
   itself. Changes are taken only from the dashboard's own address, like a verdict.
-- **No other page can show the dashboard in a frame** (`next.config.ts`, for every path): in an invisible one, the clicks of a logged-in admin could change an app (P-128).
+- **No other page can show the dashboard in a frame** (`lib/rule.ts`, for every path): in an invisible one, the clicks of a logged-in admin could change an app (P-128).
 - `/api/people...` works in the same way, through the same function.
 - **Who somebody is** is said in one place, `dashboard.who_is()` in the database. `getPerson()` and `getAdmin()` ask it for the routes; the row rules and every function in the database ask it again themselves.
 - `GET /api/logs`: summaries of the newest 25 records, each text cut to 200 characters; with `?waiting=1`, 25 of those that
@@ -175,6 +175,30 @@ The feed and each case name the app, because the same user name in two apps is t
   is sent as its summary and its first 20,000 characters.
 - **Any value can be shown**: one that isn't a text appears as JSON. If a page still fails, an error page takes its place.
 - **Risk**: from 0 to 1. Above 0.5 a record is marked in red.
+
+### Only our own files
+No page asks another website for anything, and the browser would refuse it (issue 67). One rule says so, `contentRule()` in [`lib/rule.ts`](lib/rule.ts), sent as the header `Content-Security-Policy`:
+
+| What | Allowed |
+|---|---|
+| Scripts | Our own files, and scripts inside the page that carry the number of this one page. A new number for every page, made in `proxy.ts`; Next.js puts it on its own scripts |
+| Styles | Our own files, and styles inside the page: the globe, the graph and the animations write some. A style can't run anything |
+| Pictures, fonts, data, frames | Our own address only |
+
+- `next.config.ts` sends the rule for every path, without a number. For pages `proxy.ts` sends it with one, in its place. So a path that `proxy.ts` doesn't see is stricter, never looser.
+- **What the number costs**: every page is made for its visit, `/login` and `/invitation` too, which used to be made while building. On the laptop, half of 200 requests for `/login` were answered within 15 ms instead of 7 (D-129).
+- The fonts come from Google while the dashboard is built, and are our own files from then on.
+- With `next dev`, scripts may also build code from texts (`unsafe-eval`), which Next.js needs to show errors.
+
+**A new page keeps to the rule like this:**
+1. **Files**: pictures, icons, fonts and videos go into `public/` or are imported, never named with another address. A font comes through `next/font`.
+2. **Scripts**: write components as usual. No `<script>` in the page, no `onclick="..."` as text, no script of another website: the browser runs none of them.
+3. **Data**: the browser asks only `/api/...` of the dashboard. When a page needs the engine or another service, such as a console that tries out the API, a route of ours asks it. Don't add an address to the rule for it.
+4. **Without a login**: a page that everybody may see, like `/invitation`, is named in `proxy.ts` and ends there with `show(request)`, not with `NextResponse.next()`, or its scripts get no number.
+5. **Never "static"**: `app/layout.tsx` makes every page for its visit. A page that sets `dynamic = "force-static"` stays without a number, and nothing on it works.
+6. **Test**: add a line to `PAGES` in [`tests/browser/pages.browser.ts`](tests/browser/pages.browser.ts): the address, who opens it, and a text that is there when it works. A page without a line fails the test.
+
+Links to other websites are fine: the rule is about what a page loads, not where a person goes.
 
 ### Replay System
 - **The graph**: the record first, then each step linked to the one before it.
@@ -205,6 +229,7 @@ dashboard/
 │   ├── auth.ts               # Login settings
 │   ├── access.ts             # Who is logged in, what may they see, and the one way to the cases
 │   ├── browser.ts            # The mark and the login limit of a known browser
+│   ├── rule.ts               # What a browser may load for a page: our own files
 │   ├── person.ts             # What a person sends: verdict and lift. Which pages may send at all
 │   ├── apps.ts               # The one place that reads and changes apps and people (server only)
 │   ├── people.ts             # Invitations: makes the link, and takes its password
@@ -215,8 +240,8 @@ dashboard/
 │   ├── authClient.ts         # Login calls from the browser
 │   └── usePolling.ts         # Asks for new data every 2 seconds
 ├── scripts/set-password.mjs  # Makes a new password for an analyst
-├── tests/                    # Login and data routes, on the local stack
-├── proxy.ts                  # Sends visitors without a session to the login page
+├── tests/                    # Login and data routes, on the local stack. browser/: the built pages in Firefox and Chromium
+├── proxy.ts                  # Sends visitors without a session to the login page, and gives each page its number
 └── Dockerfile
 ```
 
@@ -244,7 +269,13 @@ npx eslint --max-warnings 0
 npx tsc --noEmit   # the type check
 ```
 
-Every pull request runs all three ([the checks](../../engine/docs/testing.md#required-checks)).
+**The built pages in Firefox and Chromium** (about a minute): opens every page, lists what it asks for, logs in, and watches the feed. It builds the dashboard first, and Playwright's own browsers are needed once:
+```bash
+npx playwright install chromium firefox
+npx pnpm@10.34.10 run test:browser
+```
+
+Every pull request runs all of this ([the checks](../../engine/docs/testing.md#required-checks)).
 
 ## Settings
 

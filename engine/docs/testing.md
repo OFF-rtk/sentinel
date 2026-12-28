@@ -203,7 +203,7 @@ assert result1.risk == result2.risk
 | Lint | `uvx ruff@0.17.8 check` on all Python except `legacy/` (rules: `ruff.toml`) | it finds an unused or undefined name, a bare `except` or a similar mistake |
 | Types | `mypy` on the engine (rules: `engine/mypy.ini`), not on the tests | types don't fit, or an exception to the rules is no longer needed |
 | Auditor | `mypy` (rules: `auditor/api/mypy.ini`), not on the tests, all tests of `auditor/api`, on Postgres and Redis from `compose.yaml`, and the tests of `eval/auditor`, which run `v2.1` and today's review on fixed answers | types don't fit, or a test fails |
-| Dashboard | ESLint, the TypeScript check and all tests of `auditor/dashboard`, on Postgres from `compose.yaml` | any of the three finds something, a warning of ESLint included |
+| Dashboard | ESLint, the TypeScript check and all tests of `auditor/dashboard`, on Postgres from `compose.yaml`; then the built dashboard in Firefox and Chromium | any of them finds something, a warning of ESLint included; a page asks another website for something, or doesn't work |
 
 - **Names**: checks are required on `main` by name, so a renamed check blocks every PR. `tests/stack/test_checks.py`
   guards the names, and that no check can be skipped.
