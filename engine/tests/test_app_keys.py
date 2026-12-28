@@ -175,6 +175,40 @@ def test_another_key_in_the_settings_takes_the_place_of_the_one_before(database)
             assert keys_of(owner) == before
 
 
+def test_the_key_in_the_settings_is_never_changed_silently(database):
+    """The admin hears it when the first app's key stops, and a key that can't be the first app's stops nothing."""
+    keys = {name: secrets.token_hex(24) for name in ("old", "new", "of another app", "revoked")}
+    digest = {name: hashlib.sha256(key.encode()).digest() for name, key in keys.items()}
+
+    def start_with(name):
+        done = subprocess.run([sys.executable, REPO / "db" / "migrate.py"], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "ADMIN_DATABASE_URL": database["owner"], "SENTINEL_APP_KEY": keys[name]})
+        assert done.returncode == 0 and not any(key in done.stdout + done.stderr for key in keys.values())
+        return done.stderr
+
+    with psycopg.connect(database["owner"], autocommit=True) as owner:
+        before = keys_of(owner)
+        works = lambda name: owner.execute("SELECT revoked_at IS NULL FROM engine.app_keys WHERE key_hash = %s", (digest[name],)).fetchone() == (True,)
+        try:
+            owner.execute("SELECT engine.add_app('settings-test')")
+            owner.execute("SELECT engine.add_key('settings-test', %s)", (digest["of another app"],))
+            owner.execute("SELECT engine.revoke_key(engine.add_key('first', %s))", (digest["revoked"],))
+            start_with("old")
+            assert start_with("old") == ""  # nothing new, nothing to say
+            said = start_with("of another app")
+            assert "Warning" in said and "settings-test" in said
+            assert works("old") and works("of another app")
+            assert "revoked" in start_with("revoked")
+            assert works("old") and not works("revoked")
+            assert "Warning" in start_with("new")  # it takes the place of the one before
+            assert works("new") and not works("old")
+        finally:
+            owner.execute("DELETE FROM engine.app_keys WHERE key_hash = ANY(%s)", (list(digest.values()),))
+            owner.execute("DELETE FROM engine.apps WHERE app = 'settings-test'")
+            owner.execute("UPDATE engine.app_keys SET revoked_at = NULL WHERE key_hash = %s", (hashlib.sha256(APP_KEY.encode()).digest(),))
+            assert keys_of(owner) == before
+
+
 def test_a_browser_gets_no_permission_to_call(client):
     page = {"Origin": "https://shop.example"}
     asked = client.options("/evaluate", headers={**page, "Access-Control-Request-Method": "POST"})

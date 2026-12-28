@@ -4,6 +4,7 @@ Every app has its own keys, limits and data (issue 44: FR-001 to FR-004, SC-001,
 Two made-up apps, with users of the same name. Everything goes through the real API, Redis and Postgres.
 """
 
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -15,6 +16,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+import main
 from main import app, state
 from persistence import app_keys, apps
 from tests.test_app_keys import KEY, batch, requests_of
@@ -397,6 +399,96 @@ def test_an_app_whose_requests_all_wait_does_not_stop_the_other(two):
         assert took < 0.6, took
         state.repo.client.delete(f"{shop.name}:LOCK:{busy.id}")
         assert all(w.result(20).status_code == 200 for w in waiting)
+
+
+class SlowBody:
+    """A request with the app's key whose body arrives in these parts, a moment apart, and then never ends."""
+
+    def __init__(self, caller, *parts, apart=0.0):
+        self.parts, self.apart, self.answer, self.read = list(parts), apart, [], 0
+        path = "/stream/mouse"
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": path, "raw_path": path.encode(),
+                 "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 2),
+                 "headers": [(b"authorization", f"Bearer {caller.key}".encode()), (b"content-type", b"application/json")]}
+        self.done = caller.http.portal.start_task_soon(app, scope, self.receive, self.send)
+
+    async def receive(self):
+        if not self.parts:
+            await asyncio.Event().wait()
+        await asyncio.sleep(self.apart)
+        self.read += len(self.parts[0])
+        return {"type": "http.request", "body": self.parts.pop(0), "more_body": True}
+
+    async def send(self, message):
+        self.answer.append(message)
+
+    @property
+    def status(self):
+        self.done.result(10)
+        return self.answer[0]["status"]
+
+
+def test_bodies_that_never_end_do_not_stop_their_own_app(two):
+    """A body that is still on its way uses no thread, so it must not take one of the app's places."""
+    shop, _ = two
+    session = proven(shop)
+    slow = [SlowBody(shop, b'{"session_id"') for _ in range(main.AT_ONCE + 10)]
+    time.sleep(0.2)
+    with ThreadPoolExecutor(1) as one:
+        try:
+            assert one.submit(session.ask).result(5).status_code == 200
+            assert not any(s.done.done() for s in slow), "nobody waited, so this shows nothing"
+        finally:  # first these, or the question would wait for them for ever
+            for s in slow:
+                s.done.cancel()
+
+
+@pytest.mark.parametrize("parts, apart", [([b"{"], 0.0), ([b" "] * 1000, 0.05)], ids=["silent", "a byte now and then"])
+def test_a_body_has_only_so_much_time(two, monkeypatch, parts, apart):
+    monkeypatch.setattr(main, "BODY_SECONDS", 0.5, raising=False)
+    begun = time.monotonic()
+    slow = SlowBody(two[0], *parts, apart=apart)
+    try:
+        assert slow.status == 408
+        assert time.monotonic() - begun < 2
+        assert (b"connection", b"close") in slow.answer[0]["headers"]  # what still comes is not the next request
+    finally:
+        slow.done.cancel()
+
+
+def test_the_size_counts_while_the_body_is_read(two, monkeypatch):
+    """A body without an end: too large is said after 16 MB, or when its time is over, and never more than 1 MB is kept."""
+    part = b" " * 512 * 1024
+    endless = SlowBody(two[0], *[part] * 100)
+    assert (endless.status, endless.read) == (413, 16 * 1024 * 1024 + len(part))
+    monkeypatch.setattr(main, "BODY_SECONDS", 0.5, raising=False)
+    slow = SlowBody(two[0], *[part] * 3)
+    try:
+        assert slow.status == 413
+    finally:
+        slow.done.cancel()
+
+
+def test_an_app_can_send_only_so_many_proofs(two, owner, one_second):
+    """As many as it may start sessions: a login has one of each."""
+    shop, bank = two
+    sessions = {caller: [App(caller, new_id("user")) for _ in range(8)] for caller in two}
+    limit(owner, shop, sessions=5)
+    prove_all = lambda caller: [prove(s).status_code for s in sessions[caller]]
+    assert prove_all(shop) == [204] * 5 + [429] * 3
+    assert prove_all(bank) == [204] * 8
+
+
+def test_over_its_limit_an_app_does_not_reach_postgres(two, owner, one_second, monkeypatch):
+    """Not with a batch or a proof for a session that never was either: a refusal must cost as little as possible."""
+    shop, _ = two
+    limit(owner, shop, behaviour=1, questions=1, sessions=1)
+    unknown = {path: body for path, body in requests_of("no_such_session", ANNA).items() if path != "/sessions"}
+    assert {shop.post(path, json=body).status_code for path, body in unknown.items()} <= {404, 429}  # the first of each kind still counts
+    asked = []
+    monkeypatch.setattr(state.audit_logger, "find_block", lambda *a: asked.append(a))
+    assert {path: shop.post(path, json=body).status_code for path, body in unknown.items()} == dict.fromkeys(unknown, 429)
+    assert asked == []
 
 
 # --- A block that is marked as lifted ------------------------------------------------------------
