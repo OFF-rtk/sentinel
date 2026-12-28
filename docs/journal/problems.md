@@ -338,6 +338,17 @@ Entry format:
 
 ## Fixed
 
+## P-108: A small action could clean the evidence for a big one
+- **Status**: Fixed in issue 52, before the merge (verified by `engine/tests/v1/test_full_allow.py`).
+- **Found**: 2026-12-28, by the reviewer of PR 53, reading the code; the agent of issue 52 then found five more of the same kind.
+- **What we saw**: a thief with the password and the mailbox. The email code opens only "change language", as planned, and the device stays unknown. But on a device that is already known, the code or its allow also removed strange typing and a jump of
+  the cursor, moved the last place, ended the mode with lower limits, raised trust and taught the typing models. After that "withdraw" had less against it than before. An allow of the relaxed level did a part of the same. And the auditor took the
+  small allow as proof for a login that never got one.
+- **Also found by the reviewer**: a login didn't notice a strict device; silence after a login was not noticed; a proof counted although its report could not be saved.
+- **Cause**: M1 had one kind of proof and one limit, so "allowed" meant "allowed for everything". The contract changed that, and only the obvious places were changed with it.
+- **Fix**: one function says whether an allow would have been one for every action. Everything that grows or forgets asks it.
+- **Lesson**: when a word gets a second meaning, look at every place that uses it. And test the rule (never milder), not only the cases we thought of.
+
 ## P-106: A test key in `.env` would have replaced the first app's real key
 - **Status**: Fixed in issue 52, before it could happen (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed first).
 - **Found**: 2026-12-28, by the agent of issue 52, while merging the fix of P-104 with the new test keys. Neither branch had the problem alone.

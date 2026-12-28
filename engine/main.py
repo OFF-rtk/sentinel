@@ -356,15 +356,14 @@ def refuse_if_blocked(session_id: str, user_id: str, session: SessionState) -> N
         raise ALREADY_BLOCKED
 
 
-def prove(session_id: str, user_id: str, device_id: Optional[str], kind: Optional[str] = None, full: bool = True) -> None:
-    """What a second proof changes. Call it with the lock. One that isn't full, because not every action takes it, only answers for those that do."""
+def prove(session_id: str, user_id: str, device_id: Optional[str]) -> None:
+    """What a second proof changes. Call it with the lock. /v1 does the same together with the app's report (v1/desk.py)."""
     # In this order: what was typed before is gone before the device is known, so it is never learned as the owner's
     state.repo.drop_typing(session_id)
-    if full:
-        if device_id:
-            state.orchestrator.context_processor.repo.save_known_device(user_id, device_id)
-        state.orchestrator.model_store.replace_damaged(user_id)
-    if not state.repo.prove_session(session_id, kind, full):
+    if device_id:
+        state.orchestrator.context_processor.repo.save_known_device(user_id, device_id)
+    state.orchestrator.model_store.replace_damaged(user_id)
+    if not state.repo.prove_session(session_id):
         raise SESSION_ENDED
 
 

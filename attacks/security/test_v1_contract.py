@@ -91,6 +91,19 @@ class Contract(unittest.TestCase):
         self.assertEqual(list(got.values()), [204, "allow", "challenge", "challenge"])
         self.assertEqual(known_devices(user), [])
 
+    def test_an_email_code_cleans_nothing_on_the_owners_device(self):
+        """The thief has a copy of the owner's device number, and the mailbox. Their cursor jumps. Is that forgotten after a small action?"""
+        user = new_id("owner")
+        Visit(self.key, user, device="laptop").report("proof_passed", user, proof="code")
+        jump = [{"x": 100 + 9 * i, "y": 300 + i % 3, "event_type": "MOVE", "timestamp": 1000.0 + 17 * i} for i in range(12)]
+        jump += [{"x": 1900 - 3 * i, "y": 900 + i % 2, "event_type": "MOVE", "timestamp": 1192.0 + 18 * i} for i in range(5)]
+        got = {"control, the owner": Visit(self.key, user, device="laptop").person().ask("withdraw", user)}
+        v = Visit(self.key, user, device="laptop").person(2).send([], jump + [jump[-1] | {"event_type": "CLICK", "timestamp": 1400.0}])
+        got |= {"withdraw": v.ask("withdraw", user), "email": v.report("proof_passed", user, proof="email"), "language": v.ask("change language", user),
+                "withdraw after it": v.ask("withdraw", user)}
+        show("a jump, then an email code", got)
+        self.assertEqual(list(got.values()), ["allow", "challenge", 204, "allow", "challenge"])
+
     def test_a_blocked_robot_tries_other_names(self):
         first, second = new_id("u"), new_id("u")
         v = Visit(self.key).send([], robot_line())

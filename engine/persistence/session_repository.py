@@ -82,7 +82,8 @@ class SessionState:
     # Behaviour that came through /v1
     last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
     missed_batches: int = 0  # Since the last question
-    input_before_login: bool = False  # Dropped at the login, but not missing
+    input_before_login: bool = False  # It is dropped when the session gets its user, but not missing when the login is asked
+    silent_since_login: bool = False  # Nothing came since the login. What came before says nothing about this user
     typing_model_version: Optional[int] = None  # Of the user's model that the last typing was compared with
     
     keyboard_window_count: int = 0
@@ -342,7 +343,7 @@ class SessionRepository:
         """
         now = time.time() * 1000.0
         session = SessionState(user_id=user_id, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now,
-                               strict_until=self._strict_until(user_id, device_id))
+                               strict_until=self.strict_until(user_id, device_id))
         list_key = self._list_key(user_id)
         with self.client.pipeline() as pipe:
             pipe.sadd(list_key, session_id)
@@ -372,22 +373,25 @@ class SessionRepository:
         self._save_session(session_id, SessionState(
             open=True, logged_in=False, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now))
     
-    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> None:
+    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> Callable[[], None]:
         """
         An open session belongs to this user from now on; one that is theirs already only notes the login. Call it with the lock.
+        Returns a function that takes it back. When it stays, call end_unused().
         
         What was typed before is dropped, so it is never learned: nobody can say whose it was.
         """
         session = self.get_open_session(session_id, before_login=True)
+        session.silent_since_login = session.silent_since_login or logged_in and not session.logged_in
         if not session.open:
-            if logged_in and not session.logged_in:
-                session.logged_in = True
-                self.save(session_id, session)
-            return
+            session.logged_in = session.logged_in or logged_in
+            return self.save(session_id, session)
         session.input_before_login = bool(self.get_keyboard_state(session_id).processor.get("keystroke_count"))
         session.open, session.user_id, session.logged_in = False, user_id, logged_in
-        session.strict_until = self._strict_until(user_id, session.device_id)
-        self.save(session_id, session, also={self._keyboard_key(session_id): None})
+        session.strict_until = self.strict_until(user_id, session.device_id)
+        return self.save(session_id, session, also={self._keyboard_key(session_id): None})
+    
+    def end_unused(self, session_id: str, user_id: str) -> None:
+        """This session is one of the user's now, so another one may be too many."""
         list_key = self._list_key(user_id)
         self._end_unused(list_key, sorted(self.client.smembers(list_key) - {session_id}))  # type: ignore[operator]
     
@@ -401,7 +405,7 @@ class SessionRepository:
         return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
                 self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
     
-    def _strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
+    def strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
         """Until when a new session on this device is asked for more proof, or 0."""
         until = self.client.get(self._strict_key(user_id, device_id)) if user_id and device_id else None
         return float(until) if until else 0.0  # type: ignore[arg-type]
@@ -431,31 +435,29 @@ class SessionRepository:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
-    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> bool:
+    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True) -> Optional[Callable[[], None]]:
         """
-        The user of this session passed a second proof. False: the session has ended.
+        The user of this session passed a second proof. Returns a function that takes it back, or None: the session has ended.
         
-        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
+        What was typed before is dropped. The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
         full, because not every action of the app takes it: it only answers for those that do (/v1).
         """
         session = self.get_session(session_id)
         if session is None:
-            return False
+            return None
         now = time.time() * 1000.0
         if kind:
             session.proofs[kind] = now
         if not full:
-            self.save(session_id, session)
-            return True
+            return self.save(session_id, session)
         session.proven_at = now
         session.mode, session.strikes, session.strict_until, session.consecutive_allows = "NORMAL", 0.0, 0.0, 0
         mouse = self.get_mouse_state(session_id)
         jumped = mouse.only_jumped
         if jumped:
             mouse.forget_jump()  # a jump that a proof answered must not ask for the next code too
-        self.save(session_id, session, mouse=mouse if jumped else None,
-                  also={self._strict_key(session.user_id or "", session.device_id or ""): None})
-        return True
+        return self.save(session_id, session, mouse=mouse if jumped else None,
+                         also={self._strict_key(session.user_id or "", session.device_id or ""): None, self._keyboard_key(session_id): None})
     
     def get_started_session(self, session_id: str, before_login: bool = False) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. One without a user only counts with before_login."""

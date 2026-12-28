@@ -213,6 +213,7 @@ class SentinelOrchestrator:
                 f"last accepted was {session.last_keyboard_batch_id}"
             )
         
+        session.silent_since_login = session.silent_since_login and not events
         gap = self._skipped(session_id, "keyboard", batch_id, session.last_keyboard_batch_id)
         if gap > 10:
             logger.warning(
@@ -314,6 +315,7 @@ class SentinelOrchestrator:
                 f"last accepted was {session.last_mouse_batch_id}"
             )
         
+        session.silent_since_login = session.silent_since_login and not events
         gap = self._skipped(session_id, "mouse", batch_id, session.last_mouse_batch_id)
         if gap > 10:
             logger.warning(
@@ -437,7 +439,11 @@ class SentinelOrchestrator:
         rules = payload.rules
         proven_at = session.proven_at if rules.proofs is None else max((session.proofs.get(kind, 0.0) for kind in rules.proofs), default=0.0)
         fresh_proof = proven_at > 0 and time.time() * 1000.0 - proven_at <= PROOF_ANSWERS_FOR * 1000.0
-        strict = (strict or time.time() * 1000.0 < session.strict_until) and not proven_at
+        weak_proof = proven_at > 0 and not session.proven_at  # not every action takes it, so it leaves no trace for the others
+        strict_until = session.strict_until
+        if session.open:  # it has no user yet, so nobody could look this up when it started
+            strict_until = self.repo.strict_until(payload.request_context.user_id, session.device_id)
+        strict = (strict or time.time() * 1000.0 < strict_until) and not proven_at
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -509,7 +515,8 @@ class SentinelOrchestrator:
         nav_metrics["anomaly_vectors"] = nav_analysis.anomaly_vectors
         logger.info(f"[EVAL DEBUG] Navigator: risk={navigator_risk:.4f}, decision={nav_analysis.decision}")
         
-        self._update_learning_suspension(session, navigator_risk)
+        if not weak_proof:
+            self._update_learning_suspension(session, navigator_risk)
         self._apply_strike_decay(session)
         
         # ===== Typing =====
@@ -580,7 +587,7 @@ class SentinelOrchestrator:
             missing.append("unknown_device")
         if not proven_at and keyboard_state.processor.get("unreadable"):
             missing.append("unreadable_typing")
-        if not proven_at and not session.input_before_login and self._nothing_came(keyboard_state, mouse_state):
+        if not proven_at and self._nothing_came(session, keyboard_state, mouse_state, rules.login):
             missing.append("no_input")
         too_risky = final_risk >= thresholds["allow"]
         clean = not missing and not too_risky
@@ -590,6 +597,9 @@ class SentinelOrchestrator:
         if strict:
             clean = False
             missing.append("strict_device")
+        # Would every action have been allowed? Only then may the answer change what counts for the others
+        full_proof = fresh_proof and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
+        full = rules.every_action(final_risk, full_proof, weak_proof)
         nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
@@ -605,7 +615,6 @@ class SentinelOrchestrator:
         last_batch = max(session.last_keyboard_batch_id, session.last_mouse_batch_id)
         if session.missed_batches or last_batch < (rules.last_batch or 0):
             causes.append("behaviour_incomplete")
-            session.missed_batches = 0
         
         logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, missing={missing}, fresh_proof={fresh_proof}")
         
@@ -614,6 +623,7 @@ class SentinelOrchestrator:
             keyboard_state, mouse_state, typing_strange,
             clean=clean,
             fresh_proof=fresh_proof,
+            full=full,
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
             only_strict=only_strict,
@@ -626,8 +636,16 @@ class SentinelOrchestrator:
     # -------------------------------------------------------------------------
     
     @staticmethod
-    def _nothing_came(keyboard_state: KeyboardState, mouse_state: MouseState) -> bool:
-        """Not one key or mouse event of this session: there is no page, or its script is blocked."""
+    def _nothing_came(session: SessionState, keyboard_state: KeyboardState, mouse_state: MouseState, login: bool) -> bool:
+        """
+        Not one key or mouse event of this session: there is no page, or its script is blocked.
+        
+        What came before a login counts for the login only, also when a proof has dropped the typing since. It says nothing about this user (/v1).
+        """
+        if login and session.input_before_login:
+            return False
+        if not login and session.silent_since_login:
+            return True
         return not (keyboard_state.processor.get("keystroke_count") or mouse_state.pending_events or
                     mouse_state.completed_strokes or mouse_state.total_clicks)
     
@@ -822,6 +840,7 @@ class SentinelOrchestrator:
         typing_strange: bool,
         clean: bool = False,
         fresh_proof: bool = False,
+        full: bool = True,
         block_reason: Optional[str] = None,
         only_strict: bool = False,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
@@ -836,25 +855,28 @@ class SentinelOrchestrator:
            Only a BLOCK goes on, because the block itself is in Postgres.
         2. The record in Postgres, with the block. If that fails there is no answer (503), and step 1 is taken back.
         3. What may fail without making the answer wrong: keeping it for the same question, and learning.
+        
+        full: every action of the app would have been allowed. After another ALLOW nothing grows and nothing is forgotten: no place, trust,
+        mode, learning, jump or missing batch. Whatever is added here has to ask it too (docs/api/settings.md, tests/v1/test_full_allow.py).
         """
         now = time.time() * 1000.0
         user_id = payload.request_context.user_id
         
-        # Update strikes
+        # Update strikes and mode: ALLOWs in a row end the mode CHALLENGE, in which the limits are lower
         own_decision = SentinelDecision.ALLOW if only_strict else decision
-        self._update_strikes(session, own_decision)
-        
-        # Update mode
-        self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
+        if full or own_decision != SentinelDecision.ALLOW:
+            self._update_strikes(session, own_decision)
+            self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
         
         # Update trust (stabilizer formula)
-        self._update_trust(session, risk, typing_strange, judged=clean and bool(keyboard_state.completed_windows))
+        self._update_trust(session, risk, typing_strange, judged=full and clean and bool(keyboard_state.completed_windows))
         
         to_learn: List[Dict[str, Any]] = []
         last_place = None
-        if decision == SentinelDecision.ALLOW and not session.open:  # before a login nobody knows whose typing and place this is
-            known_device = nav_metrics is not None and nav_metrics["known_device"]
-            if clean and (known_device or session.proven_at):  # not after a proof that only some actions take
+        if decision == SentinelDecision.ALLOW and full:
+            session.missed_batches = 0
+        if decision == SentinelDecision.ALLOW and full and not session.open:  # before a login nobody knows whose typing and place this is
+            if clean:
                 to_learn = self._take_what_to_learn(user_id, session, keyboard_state)
             # Where the user is now, to notice impossible travel next time (FR-022)
             coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
@@ -914,7 +936,7 @@ class SentinelOrchestrator:
             block_reason=block_reason
         )
         response._inside = Inside(causes=causes or [], answered_at=now / 1000.0, typing_model_version=session.typing_model_version)
-        jump_answered = fresh_proof and decision != SentinelDecision.BLOCK and mouse_state.only_jumped
+        jump_answered = fresh_proof and full and decision != SentinelDecision.BLOCK and mouse_state.only_jumped
         if jump_answered:
             mouse_state.forget_jump()  # a jump that a proof answered must not ask for the next code too
         take_back = None

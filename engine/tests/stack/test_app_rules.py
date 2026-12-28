@@ -85,6 +85,8 @@ WRITES = {
     "record": (audit_logger.INSERT_LOG, {"payload": {}, **USED}),
     "record and block": (audit_logger.INSERT_LOG_AND_BLOCK, {"payload": {}, **USED, "reason": "strikes", "now": NOW, "ends_at": NOW + timedelta(hours=1)}),
     "try during a block": (audit_logger.INSERT_BLOCKED_TRY, {"payload": {}, **USED, "now": NOW, "answered_before": NOW}),
+    "proof": (audit_logger.INSERT_PROOF, {"report": "3", "fingerprint": "00", "outcome": "proof_passed", "device_id": "tablet", "damaged": ["hst"], **dict.fromkeys(
+        ("user", "session", "reference", "action", "proof", "did"))}),
     "report": (audit_logger.INSERT_REPORT, {"report": "2", "fingerprint": "00", "outcome": "login_failed", **dict.fromkeys(
         ("user", "session", "reference", "action", "proof", "did"))}),
 }

@@ -20,7 +20,7 @@ import threading
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Optional
+from typing import Any, Callable, List, Optional
 
 import psycopg
 
@@ -168,12 +168,19 @@ class ModelStore:
     
     def replace_damaged(self, user_id: str) -> None:
         """After a proof: delete the user's models that are damaged, so that learning starts again. Raises psycopg.Error."""
+        for model_type in self.damaged(user_id):
+            self.db.execute(DELETE_MODEL, {"user_id": user_id, "model_type": model_type})  # type: ignore[union-attr]
+    
+    def damaged(self, user_id: str) -> List[str]:
+        """The types of the user's models that are damaged and that a proof replaces. Raises psycopg.Error."""
+        found = []
         for model_type in ModelType:
             try:
                 self.load_model(user_id, model_type)
             except DamagedModel as e:
                 logger.error(f"{e}. The user passed a proof, so it is deleted and learning starts again")
-                self.db.execute(DELETE_MODEL, {"user_id": user_id, "model_type": model_type.value})  # type: ignore[union-attr]
+                found.append(model_type.value)
+        return found
     
     def save_model(
         self,

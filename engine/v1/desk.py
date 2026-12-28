@@ -8,7 +8,7 @@ import hashlib
 import json
 import time
 from datetime import datetime, timezone
-from typing import List, Union
+from typing import List, Optional, Union
 
 from pydantic import BaseModel
 
@@ -142,14 +142,42 @@ class Desk(Checks):
             session = main.check_owner(outcome.session, outcome.user, before_login=True)
             if self._came_before(outcome):
                 return
-            if kind in (OutcomeKind.login_worked, OutcomeKind.proof_passed):
-                assert outcome.user is not None  # the form asks for it
-                main.refuse_if_blocked(outcome.session, outcome.user, session)
-                main.state.repo.give_to(outcome.session, outcome.user, logged_in=kind == OutcomeKind.login_worked)
-            if kind == OutcomeKind.proof_passed:
-                assert outcome.user is not None and outcome.proof is not None and self.app.settings
-                main.prove(outcome.session, outcome.user, session.device_id, outcome.proof.value, full=outcome.proof in self.app.settings.full_proofs)
-            self._keep(outcome)  # last: when something before it failed, the app sends it again
+            if kind not in (OutcomeKind.login_worked, OutcomeKind.proof_passed):
+                self._keep(outcome)
+                return
+            assert outcome.user is not None  # the form asks for it
+            main.refuse_if_blocked(outcome.session, outcome.user, session)
+            self._change_and_keep(outcome, outcome.session, outcome.user, session.device_id)
+
+    def _change_and_keep(self, outcome: Outcome, session_id: str, user_id: str, device_id: Optional[str]) -> None:
+        """
+        A login or a proof changes the session, and is kept as a report. Both or neither: after a 503 the app sends it again. Call it with the lock.
+
+        First Redis, which can be taken back, then all of Postgres in one statement. When its answer gets lost on the way, the report may be
+        kept without the change. Then the next question asks for a proof again, never the other way round.
+        """
+        repo, take_back = main.state.repo, []
+        try:
+            take_back.append(repo.give_to(session_id, user_id, logged_in=outcome.outcome == OutcomeKind.login_worked))
+            if outcome.outcome == OutcomeKind.login_worked:
+                self._keep(outcome)
+            else:
+                assert outcome.proof is not None and self.app.settings
+                full = outcome.proof in self.app.settings.full_proofs
+                damaged = main.state.orchestrator.model_store.damaged(user_id) if full else []
+                proven = repo.prove_session(session_id, outcome.proof.value, full)
+                if proven is None:
+                    raise main.SESSION_ENDED
+                take_back.append(proven)
+                if full:
+                    main.state.audit_logger.save_proof(fingerprint(outcome), outcome.model_dump(mode="json"), device_id, damaged)
+                else:
+                    self._keep(outcome)
+        except Exception:
+            for undo in reversed(take_back):
+                undo()
+            raise
+        repo.end_unused(session_id, user_id)
 
     @staticmethod
     def _came_before(outcome: Outcome) -> bool:
