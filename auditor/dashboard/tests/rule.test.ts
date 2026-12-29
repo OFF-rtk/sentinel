@@ -65,3 +65,11 @@ test("the start page of somebody who is logged in stays, and the landing page op
   const cookie = await login("rule@example.com", await analyst("rule@example.com", "admin"));
   for (const path of ["/", "/welcome"]) expect((await ask(path, { cookie })).headers.get("location"), path).toBeNull();
 });
+
+test("the fonts' licence is open to everybody, as the fonts are, and only that one path (issue 61)", async () => {
+  const answer = await ask("/font-licences.txt");
+  expect([answer.status, answer.headers.get("location")]).toEqual([200, null]);
+  for (const path of ["/Font-licences.txt", "/font-licences.txt/x", "/font-licences.txt.bak", "/x/font-licences.txt", "/font-licences", "/licences.txt", "/font-licences.txt/../apps", "/apps", "/people", "/"]) {
+    expect((await ask(path)).headers.get("location"), path).toBe(`${SITE}/login`);
+  }
+});

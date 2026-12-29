@@ -332,6 +332,14 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await context.close();
   });
 
+  test("somebody without a login can read the fonts' licence", async () => {
+    const page = await people.nobody.newPage();
+    const answer = await page.goto(`${site}/font-licences.txt`);
+    expect([answer!.status(), new URL(page.url()).pathname]).toEqual([200, "/font-licences.txt"]);
+    expect(await answer!.text()).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    await page.close();
+  });
+
   test("the browser refuses what the rule doesn't allow", async () => {
     const { page, problems } = await open(people.nobody);
     await page.goto(`${site}/login`);

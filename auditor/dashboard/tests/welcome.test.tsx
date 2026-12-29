@@ -132,6 +132,8 @@ test("it names everything that Sentinel looks at, and says that the visitor's ad
   for (const [reason, sentence] of Object.entries(said)) expect(words(), reason).toMatch(sentence);
   expect(words()).toMatch(/sends the visitor.s network address/);
   expect(words()).toMatch(/What somebody types is never sent/);
+  // engine/assets/README.md: without the file every place is "unknown"
+  expect(words()).toMatch(/Only with the free location file, which a new Sentinel doesn.t have yet/);
 });
 
 test("the title is in the main part, where the first link leads", () => {
