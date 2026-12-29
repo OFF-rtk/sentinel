@@ -8,7 +8,7 @@ import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
 import { chromium, firefox, type Browser, type BrowserContext, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { startEngine, TEST_KEY } from "../engine";
+import { REAL_KEY, startEngine, TEST_KEY } from "../engine";
 import { addPayload, addReview, analyst, assign, login, owner } from "../helpers";
 
 const DASHBOARD = path.resolve(import.meta.dirname, "../..");
@@ -187,6 +187,23 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     expect(problems).toEqual([]);
     expect(elsewhere()).toEqual([]);
     await context.close();
+  });
+
+  test("the console takes everything that is no test key out of its field, and sends none of it", async () => {
+    const { page, asked, problems } = await open(people.nobody);
+    await page.goto(`${site}/connect#console`);
+    const key = page.getByLabel("Test key", { exact: true }), before = engine.got.length;
+    for (const typed of ["a1".repeat(24), `Bearer ${TEST_KEY}`, REAL_KEY]) {
+      await key.fill(typed);
+      await key.press("Enter");
+      await expect.poll(() => key.inputValue()).toBe("");
+      await page.getByRole("alert").filter({ hasText: "sentinel_test_" }).waitFor();
+      expect(await page.content()).not.toContain(typed);
+    }
+    expect(asked.filter((url) => url.includes("/api/console"))).toEqual([]);
+    expect(engine.got).toHaveLength(before);
+    expect(problems).toEqual([]);
+    await page.close();
   });
 
   test("before its scripts run, or without them, the console puts no key into the address", async () => {

@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FIELD, GREEN, GREY, LINK, Problem, Section } from "@/components/dashboard/apps/parts";
 import { asText, fromText } from "@/lib/settings";
-import { looksLikeRealKey, looksLikeTestKey } from "@/lib/testKey";
+import { looksLikeTestKey } from "@/lib/testKey";
 import Example from "./Example";
 
 const ANSWERS = ["allow", "challenge", "block"];
 
-const NO_TEST_KEY = "This is no test key, so no question was asked. A test key starts with sentinel_test_ and has 43 more characters. Step 1 above makes one.";
-const REAL_KEY = "This is a real key. It wasn't sent, and is taken out of the field. Use a test key here: it starts with sentinel_test_. A real key belongs on your app's server only.";
+const LOOKS = "A test key starts with sentinel_test_ and has 43 more characters, with nothing before or after it. Step 1 above makes one.";
+const NO_TEST_KEY = `This is no test key. It wasn't sent, and is taken out of the field. ${LOOKS} A real key belongs on your app's server only.`;
 const NO_TEST_ANSWER = "The question needs a \"test_answer\": \"allow\", \"challenge\" or \"block\". The console sends none without it, because only a test key may ask for its answer.";
 /** What our own server says no to, before or after the engine is asked. */
 const ERRORS: Record<string, string> = {
-    no_test_key: NO_TEST_KEY,
+    no_test_key: `Sentinel doesn't take this for a test key, so it is taken out of the field. ${LOOKS} A real key belongs on your app's server only.`,
     no_test_answer: NO_TEST_ANSWER,
     too_many_tries: "Too many questions. Wait 10 seconds, then send it again. Until a key has worked once, everybody shares 10 tries.",
     engine_away: "Sentinel gave no answer. Is it running? At the top of its repo: docker compose up --wait",
@@ -59,11 +59,10 @@ export default function Console({ example, meanings, help }: { example: Record<s
     async function send() {
         const given = key.current!.value.trim();
         setResult(null);
-        if (looksLikeRealKey(given)) {
-            key.current!.value = "";
-            return setProblem(REAL_KEY);
+        if (!looksLikeTestKey(given)) {
+            key.current!.value = ""; // whatever it is, it may be a real key: they don't all look alike
+            return setProblem(given ? NO_TEST_KEY : `Paste a test key first. ${LOOKS}`);
         }
-        if (!looksLikeTestKey(given)) return setProblem(NO_TEST_KEY);
         if (!isQuestion(question)) return setProblem("The question isn't JSON yet. Look for a missing quote or comma, or load an example.");
         if (typeof question.test_answer !== "string") return setProblem(NO_TEST_ANSWER);
         setSending(true);
@@ -72,7 +71,10 @@ export default function Console({ example, meanings, help }: { example: Record<s
             const reply = await fetch("/api/console", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: given, question }) });
             const said = await reply.json();
             if (reply.ok) setResult({ to: text, ...said });
-            else setProblem(ERRORS[said.error] ?? "That didn't work. Send it again.");
+            else {
+                if (said.error === "no_test_key" && key.current) key.current.value = "";
+                setProblem(ERRORS[said.error] ?? "That didn't work. Send it again.");
+            }
         } catch {
             setProblem("The dashboard's server didn't answer. Send it again.");
         } finally {
