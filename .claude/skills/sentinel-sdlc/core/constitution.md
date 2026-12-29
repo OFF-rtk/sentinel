@@ -102,7 +102,7 @@ Source: `sdlc.md` (Sessions), D-020, D-023.
 ### X. On GitHub, as the bot, and reversible
 Source: `CLAUDE.md` hard rules, `sdlc.md` (Tooling), D-010, D-023.
 
-- State lives on GitHub: the board, issues and PRs. Every GitHub write is made as **OFF-rtk-bot**, with no exceptions.
+- State lives on GitHub: the board, issues and PRs. Every GitHub write is made as **sentinel-agents-rtk[bot]**, with no exceptions.
 - Agents push feature branches and open PRs. They never merge, approve, push to `main`, force-push, rewrite pushed
   history, or change settings, visibility, protection, secrets or collaborators.
 - One issue, one branch, one PR, in its own worktree. Commits keep the attribution lines the environment provides.

@@ -69,7 +69,7 @@ the report.
 
    Take Todo issues in the plan's order. If two would change the same files, start only the first. To QA:
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr edit <PR> --repo OFF-rtk/sentinel --add-reviewer OFF-rtk
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr edit <PR> --repo OFF-rtk/sentinel --add-reviewer OFF-rtk
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "QA"
    ```
 5. **End** with the one thing the developer should do first.

@@ -19,6 +19,15 @@ Entry format:
 
 ## Open
 
+## P-168: GitHub hid the bot's account, and every issue and PR with it
+- **Status**: Open. The developer has asked GitHub to restore it.
+- **Found**: 2026-12-29, by the agent of issue 78: PR 82 gave 404 for everybody but the bot.
+- **What we saw**: the profile, 56 issues and 41 PRs of OFF-rtk-bot are hidden. Branches, commits and `main` are not touched. No notice and no email.
+- **Cause**: not known. Likely GitHub's filter against spam: the account was 8 days old, wrote many issues, PRs and long comments in three days, and 15 issues within
+  a few minutes right before.
+- **Fix**: agents write as a GitHub App and less often (D-160). All texts were saved on the laptop the same hour, compared with the numbers 1 to 97: none is missing.
+- **Lesson**: whoever wrote an issue decides whether it can be seen. Texts that matter also belong in the repo.
+
 ## P-162: The check "Dashboard" ran out of time while it downloaded
 - **Status**: Open. It passed on the commit before in 3:50, and the tests themselves were not the cause.
 - **Found**: 2026-12-29, by the agent of issue 61, on `7b8763d` (PR 81).

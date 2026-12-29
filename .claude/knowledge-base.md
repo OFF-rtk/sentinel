@@ -58,4 +58,4 @@ milestone brings what). They describe the goal; the engine and auditor docs desc
 
 ## Accounts and git
 - GitHub: OFF-rtk (personal). Never a work account.
-- Agents write to GitHub as OFF-rtk-bot (D-010), as in OpsAgent.
+- Agents write to GitHub as the GitHub App sentinel-agents-rtk (D-160).

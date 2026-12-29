@@ -15,7 +15,7 @@ developer), **Open** (not decided).
 | D-007 | Spec-driven, GitHub-driven SDLC adapted from OpsAgent | Accepted |
 | D-008 | Evolve the existing code, measured; rework the cores behind frozen contracts, no blank-page rewrite | Accepted |
 | D-009 | Move into one new monorepo, keeping each repo's git history | Accepted |
-| D-010 | Agents write to GitHub as OFF-rtk-bot, as in OpsAgent | Accepted |
+| D-010 | Agents write to GitHub as OFF-rtk-bot, as in OpsAgent | Replaced by D-160 |
 | D-011 | Measure first: the evaluation harness comes before any change to detection | Superseded by D-024 |
 | D-012 | Production grade: Sentinel must do what it claims, and the host app must be secure around it | Accepted |
 | D-013 | The 2026-12-16 audit's findings are the remaster's bug list | Accepted |
@@ -101,6 +101,7 @@ developer), **Open** (not decided).
 | D-150 to D-152 | The landing page: at `/welcome` beside the analysts' start page, its numbers from one table in the attack study, and a new look that the redesign can follow | Proposed |
 | D-155 | Blocked sessions without a user end first when an app's part of the memory is full | Proposed |
 | D-156 | Every hole that stays open has an issue and a target date | Accepted; the dates are the coordinator's |
+| D-160 | Agents write to GitHub as a GitHub App, not as a second account | Accepted |
 
 ---
 
@@ -1262,3 +1263,14 @@ developer), **Open** (not decided).
 - **What it means**: what someone could fix is #83 to #97, listed with the days in the [threat model](../engine/docs/threat-model.md#what-stays-with-a-date). What no code of ours can remove, or what was chosen, is marked there as *a limit* and has no issue.
 - *Why*: "still open" without a day says nothing about whether anybody will do it.
 - *Rejected*: one date for all (what strangers can do matters before Sentinel is public, and what changes detection needs M3's numbers first, D-024); an issue for a limit (nobody could ever close it).
+
+## D-160: Agents write as a GitHub App
+- **Proposed**: coordinator, 2026-12-29. **Decided**: developer, 2026-12-29 ("let's setup the github app"). **Status**: Accepted. Replaces D-010.
+- **Why**: GitHub hid the account OFF-rtk-bot, with every issue and PR it had written (P-168).
+- **Decision**: agents write as the App `sentinel-agents-rtk`. It belongs to OFF-rtk and reaches only this repo: contents, issues, pull requests and
+  workflows (write), checks and actions (read). The developer still approves and merges as OFF-rtk. What agents may never do doesn't change.
+- **Rejected**: a new second account (it can be hidden the same way, and would look like a way around the first decision); the developer's own account (nobody
+  could approve their own PRs, and a restriction would hit the main account).
+- **The price**: the App can't see the project board, so cards aren't moved until OFF-rtk-bot is back, and it can't be assigned an issue (label `in-progress`).
+  Its key is a file on the laptop: whoever has it can write to this repo until the developer deletes the key.
+- **Numbers**: only the final PR of M2a and the 15 open holes are posted again. The docs keep the old numbers until GitHub has decided.

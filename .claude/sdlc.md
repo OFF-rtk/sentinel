@@ -121,10 +121,18 @@ The skills say how; this file says what, and wins when they differ. Tests: `test
 - **When it applies**: a session loads the plugin when it starts, from the folder it starts in. So a change works after
   the merge, a pull, and a **new** session opened in this repo's main folder or one of its worktrees. A session opened in
   a parent folder has neither the skills nor the guard, and nothing warns about it. An ordinary terminal is never affected.
-- **Identity**: agents write as OFF-rtk-bot (D-010). `GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...`; commits with
-  `git -c user.name=... -c user.email=...`, never `git config`; pushes to `git@github-offrtk-bot:OFF-rtk/sentinel.git`.
+- **Identity**: agents write as sentinel-agents-rtk[bot] (the GitHub App, D-160). `GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh ...`; commits with
+  `git -c user.name=... -c user.email=...`, never `git config`; pushes to `https://x-access-token@github.com/OFF-rtk/sentinel.git`.
+
+- **The App's files** are only on the developer's laptop, in `~/.config/sentinel-agent/`: its key, `token.sh` (a token for an hour) and
+  `credential.sh` (for git). `.git/config` names the last one for `https://x-access-token@github.com`, after an empty entry, so that git can't
+  fall back to the developer's login. Never print, copy or commit them.
+- **Few writes** (P-168): one comment instead of three, no more than about 5 new issues or PRs an hour, and long reviews as a file with a short comment.
 
 ### The board
+**For now nobody moves cards** (D-160): an App can't see a project of a personal account, and OFF-rtk-bot is hidden. Skip every card move, and use the labels
+`in-progress` and `needs-input`.
+
 A GitHub Project of OFF-rtk, every issue on it. Its number is `board_number` in
 `.claude/skills/sentinel-sdlc/config.json` (2, "Sentinel"). `board.py check` tells whether the board is set up right.
 

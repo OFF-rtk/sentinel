@@ -10,9 +10,9 @@ How it decides:
   2. `Folder` follows `cd` and `git -C`, so work in another project is left alone. A folder the guard cannot tell
      counts as Sentinel.
   3. `check_git`, `check_gh` and `check_web` look at each git, gh or curl command.
-  4. For gh, only known reads pass freely. Anything else counts as a write and must be made as OFF-rtk-bot.
+  4. For gh, only known reads pass freely. Anything else counts as a write and must be made as the GitHub App sentinel-agents-rtk.
   5. When the part that matters is hidden in a variable or a file, the command is blocked, not guessed.
-  6. A command that uses the bot's login passes only if gh really has that login (`bot_signed_in`).
+  6. A command that uses the bot's login passes only if the App really gives a token (`bot_signed_in`).
 
 It reads command text and catches mistakes. The protection of `main` on GitHub is the real barrier.
 Adapted from the developer's opsagent-sdlc plugin, without its PowerShell half.
@@ -22,11 +22,12 @@ import os
 import re
 import sys
 
-BOT = "OFF-rtk-bot"
-BOT_EMAIL = "371787375+OFF-rtk-bot@users.noreply.github.com"
+BOT = "sentinel-agents-rtk[bot]"
+BOT_EMAIL = "375011951+sentinel-agents-rtk[bot]@users.noreply.github.com"
+TOKEN = "~/.config/sentinel-agent/token.sh"  # prints a token of the GitHub App; made by the developer, not in the repo (D-160)
 LIVE = "\0"  # stands for a `$variable` or `$(command)` the shell fills in later, so the guard cannot know its text
 
-PUSH = "git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<issue>-<slug>"
+PUSH = "git push https://x-access-token@github.com/OFF-rtk/sentinel.git HEAD:refs/heads/<issue>-<slug>"
 
 RULES = {
     "merge": ("Agents never merge (CLAUDE.md, hard rules).",
@@ -42,23 +43,23 @@ RULES = {
     "history": ("Pushed history is never rewritten (CLAUDE.md, hard rules). Pushes go to the bot's address, so git "
                 "keeps no local record of which commits are already on GitHub: the guard treats all of them as pushed.",
                 "Make a new commit, undo with `git revert`, or bring in changes with `git merge`."),
-    "git-identity": ("Agents commit as OFF-rtk-bot and leave the saved git identity unchanged (sdlc.md, Tooling). It is "
+    "git-identity": ("Agents commit as the GitHub App sentinel-agents-rtk and leave the saved git identity unchanged (sdlc.md, Tooling). It is "
                      "the developer's, and worktrees share it.",
                      f"Give the identity with the command: git -c user.name=\"{BOT}\" -c user.email=\"{BOT_EMAIL}\" "
                      "commit ...  The same goes for merge, revert, cherry-pick, am and tag -a."),
     "accounts": ("Agents never change who is signed in to gh, or show a token (CLAUDE.md, hard rules). It affects every "
                  "session and the developer's own terminal.",
                  "Stop and give the developer the command to run. To act as the bot, use "
-                 f"GH_TOKEN=$(gh auth token --user {BOT}) gh ..."),
-    "signed-out": ("Every GitHub write is made as OFF-rtk-bot (D-010). Without a login for the bot, gh ignores the empty "
+                 f"GH_TOKEN=$({TOKEN}) gh ..."),
+    "signed-out": ("Every GitHub write is made as the GitHub App sentinel-agents-rtk (D-160). Without a token of the App, gh ignores the empty "
                    "token and acts as the developer.",
-                   "Stop and ask the developer to sign the bot in with `gh auth login`, then make OFF-rtk the active "
-                   "account again with `gh auth switch --user OFF-rtk`."),
+                   f"Stop and tell the developer that {TOKEN} gives no token: no internet, or the App's key or installation "
+                   "is gone."),
     "settings": ("Agents never change repository settings, visibility, protection, secrets or collaborators, and "
                  "never create repositories (CLAUDE.md, hard rules).",
                  "Give the developer the exact command or the settings page, and why it is needed."),
-    "identity": ("Every GitHub write is made as OFF-rtk-bot, with no exceptions (D-010).",
-                 f"GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh ...  Push: {PUSH}"),
+    "identity": ("Every GitHub write is made as the GitHub App sentinel-agents-rtk, with no exceptions (D-160).",
+                 f"GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh ...  Push: {PUSH}"),
     "unreadable": ("The guard must be able to read what a GitHub command does (constitution, Article X).",
                    "Write the subcommand, address, branch or query out in the command itself, not in a variable, "
                    "a function's \"$@\" or a file."),
@@ -304,8 +305,8 @@ def after_cd(command, folder):
 
 # --- 3. Finding git, gh and curl, and who gh runs as -------------------------------------------------------------------
 
-BOT_LOGIN = re.compile(rf"gh auth token (--user|-u)[ =]{BOT}", re.I)
-BOT_TOKEN = re.compile(rf"[\"$(\s]*{BOT_LOGIN.pattern}( 2>/dev/null)?[\s)\"]*", re.I)
+BOT_LOGIN = re.compile(re.escape(TOKEN))
+BOT_TOKEN = re.compile(rf"\"?\$\(\s*{BOT_LOGIN.pattern}( 2>/dev/null)?\s*\)\"?")
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!", "time", "command", "exec", "builtin", "nohup"}
 LAUNCHERS = {"env", "xargs", "timeout", "nice", "ionice", "setsid", "stdbuf", "find", "parallel", "sudo", "systemd-run"}
 SHELLS = {"bash", "sh", "zsh", "dash", "eval"}
@@ -532,7 +533,7 @@ def check_push(args):
     targets = [re.sub(r"^(refs/)?heads/", "", r.rpartition(":")[2]) for r in refs]
     if has(options, "--all") or has(options, "--branches") or any(t == "main" or "*" in t for t in targets):
         return Block("main", "git push to main")
-    if not re.match(r"(ssh://)?git@github-offrtk-bot[:/]", remote, re.I):
+    if not re.fullmatch(r"https://x-access-token@github\.com/OFF-rtk/sentinel(\.git)?/?", remote, re.I):
         return Block("identity", "git push that does not go through the bot's address")
     if any(LIVE in t for t in targets):
         return Block("unreadable", "git push with its branch in a variable")
@@ -579,8 +580,8 @@ def check_gh(args, bot):
 
 
 def check_auth(sub, args, options):
-    if sub == "token" and not BOT_LOGIN.search("gh " + " ".join(args)):
-        return Block("identity", "gh auth token for an account that is not the bot")
+    if sub == "token":
+        return Block("identity", "gh auth token, which shows a person's login")
     if sub in ("login", "logout", "refresh", "switch", "setup-git") or (
             sub == "status" and has(options, "--show-token", "t", "h")):
         return Block("accounts", f"gh auth {sub}")
@@ -696,11 +697,10 @@ def check_web(name, args):
 
 
 def bot_signed_in():
-    """Whether gh has a login for the bot. This reads the saved login; it does not call GitHub."""
+    """Whether the App gives a token. It is kept for 50 minutes; only then does this call GitHub."""
     import subprocess  # only needed here, and it slows the start of every other check
-    env = {k: v for k, v in os.environ.items() if k.upper() not in ("GH_TOKEN", "GITHUB_TOKEN")}
     try:
-        done = subprocess.run(["gh", "auth", "token", "--user", BOT], capture_output=True, text=True, timeout=10, env=env)
+        done = subprocess.run([os.path.expanduser(TOKEN)], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0 and bool(done.stdout.strip())
@@ -712,7 +712,7 @@ def main():
         command = call["tool_input"].get("command") or ""
         block = check(command, call.get("cwd"))
         if not block and BOT_LOGIN.search(command) and not bot_signed_in():
-            block = Block("signed-out", "a command as OFF-rtk-bot, which is not signed in to gh")
+            block = Block("signed-out", "a command as the App, which gives no token")
     except Exception as error:  # guard.sh only sends commands a rule may cover, so do not wave it through
         block = (f"Blocked by the sentinel-sdlc guard: it could not read this command ({type(error).__name__}).\n"
                  "Instead: write the command more simply. If that does not help, tell the developer.")

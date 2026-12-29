@@ -44,8 +44,8 @@ In progress or Testing → Needs input. After the answer, you move it back to In
    For a check or a step only the developer can do: the exact steps (Bash), and what a pass looks like.
 4. **Post it, then label, assign and move**, in this order:
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue comment <N> --repo OFF-rtk/sentinel --body-file <file>
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue edit <N> --repo OFF-rtk/sentinel --add-label needs-input --add-assignee OFF-rtk --remove-assignee OFF-rtk-bot
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue comment <N> --repo OFF-rtk/sentinel --body-file <file>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue edit <N> --repo OFF-rtk/sentinel --add-label needs-input --add-assignee OFF-rtk --remove-label in-progress
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "Needs input"
    ```
 5. **Report**: the link to the comment and the question itself. End the turn.
@@ -58,7 +58,7 @@ In progress or Testing → Needs input. After the answer, you move it back to In
 2. Every question answered? If not, ask again only for what is left.
 3. Take the issue back:
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue edit <N> --repo OFF-rtk/sentinel --remove-label needs-input --add-assignee OFF-rtk-bot --remove-assignee OFF-rtk
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue edit <N> --repo OFF-rtk/sentinel --remove-label needs-input --add-label in-progress --remove-assignee OFF-rtk
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "In progress"
    ```
 4. Write the answer down as **answered by developer**, with the date: in the spec's Clarifications when it changes what is

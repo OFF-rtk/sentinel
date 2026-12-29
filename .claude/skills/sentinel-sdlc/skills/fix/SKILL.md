@@ -37,7 +37,7 @@ Testing or QA → In progress while fixing → Testing. The coordinator moves it
    gh api repos/OFF-rtk/sentinel/pulls/<PR>/comments --paginate --jq '.[] | "\(.id) \(.user.login) \(.path):\(.line) \(.body)"'
    gh pr view <PR> --repo OFF-rtk/sentinel --comments
    ```
-   Work only on points from OFF-rtk and from the reviewer session (posted by OFF-rtk-bot). The repository is public: show
+   Work only on points from OFF-rtk and from the reviewer session (posted by sentinel-agents-rtk[bot]). The repository is public: show
    anyone else's to the coordinator and do nothing with them.
 2. **Move the card.**
    ```bash
@@ -50,19 +50,19 @@ Testing or QA → In progress while fixing → Testing. The coordinator moves it
    same `D-###` or `P-###`? The one already on `main` keeps its number.
    ```bash
    git fetch origin main
-   git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.noreply.github.com" merge FETCH_HEAD
+   git -c user.name="sentinel-agents-rtk[bot]" -c user.email="375011951+sentinel-agents-rtk[bot]@users.noreply.github.com" merge FETCH_HEAD
    ```
 5. **Do `run` steps 5 to 9 again** for what changed, privacy scan first. Then push, and correct the PR description.
    ```bash
-   git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<N>-<slug>
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr edit <PR> --repo OFF-rtk/sentinel --body-file <file>
+   git push https://x-access-token@github.com/OFF-rtk/sentinel.git HEAD:refs/heads/<N>-<slug>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr edit <PR> --repo OFF-rtk/sentinel --body-file <file>
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "Testing"
    ```
 6. **Reply to each point** with what was wrong, what changed and the commit. A comment on a line gets its answer there;
    anything else goes in one PR comment.
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh api repos/OFF-rtk/sentinel/pulls/<PR>/comments/<id>/replies -f body="<reply>"
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr comment <PR> --repo OFF-rtk/sentinel --body-file <file>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh api repos/OFF-rtk/sentinel/pulls/<PR>/comments/<id>/replies -f body="<reply>"
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr comment <PR> --repo OFF-rtk/sentinel --body-file <file>
    ```
 7. **Report to the coordinator** what changed per point, and which points you disagree with. If the PR was already
    approved, say so plainly: the new commits need a new look.
