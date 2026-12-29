@@ -41,6 +41,9 @@ class Trial(Checks):
         if outcome.session is not None:
             self._mine(outcome.session)
 
+    def forget(self, user: str) -> None:
+        """There is nobody to forget."""
+
     @staticmethod
     def _mine(session: str) -> None:
         if not session.startswith(SESSION):

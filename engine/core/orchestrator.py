@@ -40,7 +40,8 @@ from persistence.session_repository import (
     MouseState,
     is_strict,
 )
-from persistence.model_store import DamagedModel, ModelStore, ModelType
+from persistence.errors import said
+from persistence.model_store import DamagedModel, Models, ModelStore, ModelType
 
 if TYPE_CHECKING:  # audit_logger imports core.version, and with it this file
     from persistence.audit_logger import AuditLogger
@@ -197,7 +198,8 @@ class SentinelOrchestrator:
         go on right after the lift without being noticed.
         """
         session = self.repo.get_open_session(session_id, before_login)
-        if session.last_decision != SentinelDecision.BLOCK.value or not self.records:
+        blocked = session.was_blocked or session.last_decision == SentinelDecision.BLOCK.value  # the second: from before `was_blocked`
+        if not blocked or not self.records:
             return session
         _, lifted = self.records.find_blocks(session_id, session.user_id or "", None, any_user=session.open)
         if session_id in lifted and self.repo.start_over(session_id, lifted[session_id]):
@@ -439,9 +441,10 @@ class SentinelOrchestrator:
         if kept and kept.inside.lift >= lifted.get(payload.session_id, 0):  # an answer from before a lift is judged anew
             return kept
         
+        models = self.model_store.models_of(payload.request_context.user_id)  # read once, when the first of them is needed (FR-015)
         session = self.repo.get_session(payload.session_id)
         if session is None:
-            logger.warning(f"[EVAL DEBUG] Session {payload.session_id} NOT FOUND in Redis. Returning CHALLENGE 0.5 early.")
+            logger.warning("[EVAL DEBUG] Session NOT FOUND in Redis. Returning CHALLENGE 0.5 early.")
             response = EvaluateResponse(
                 decision=SentinelDecision.CHALLENGE,
                 risk=0.5,
@@ -450,7 +453,7 @@ class SentinelOrchestrator:
             self._save_record(payload, response)
             return response
         if session.damaged_model:
-            self.model_store.load_model(payload.request_context.user_id, ModelType.HST)  # raises, unless it was replaced since
+            models.open(ModelType.HST)  # raises, unless it was replaced since
             session.damaged_model = False
         # When a proof was passed that counts for this action. An app's settings can say which do (/v1)
         rules = payload.rules
@@ -537,7 +540,7 @@ class SentinelOrchestrator:
         self._apply_strike_decay(session)
         
         # ===== Typing =====
-        typing_strange = keyboard_state.strange_run >= STRANGE_RUN or self._looks_strange_to_identity(user_id, keyboard_state)
+        typing_strange = keyboard_state.strange_run >= STRANGE_RUN or self._looks_strange_to_identity(models, keyboard_state)
         
         # ===== Trust inactivity decay (uses last_verified_ts) =====
         self._apply_trust_inactivity_decay(session, now)
@@ -563,7 +566,7 @@ class SentinelOrchestrator:
         if block_reason:
             session.trust_score = 0
             return self._finalize_evaluate(
-                payload, session, SentinelDecision.BLOCK, 1.0,
+                payload, session, models, SentinelDecision.BLOCK, 1.0,
                 keyboard_state, mouse_state, typing_strange,
                 block_reason=block_reason,
                 causes=[block_reason],
@@ -636,7 +639,7 @@ class SentinelOrchestrator:
         logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, missing={missing}, fresh_proof={fresh_proof}")
         
         return self._finalize_evaluate(
-            payload, session, decision, final_risk,
+            payload, session, models, decision, final_risk,
             keyboard_state, mouse_state, typing_strange,
             clean=clean,
             fresh_proof=fresh_proof,
@@ -666,12 +669,12 @@ class SentinelOrchestrator:
             return True
         return not (session.input_before_lift or SessionRepository.any_input(keyboard_state, mouse_state))
     
-    def _looks_strange_to_identity(self, user_id: str, keyboard_state: KeyboardState) -> bool:
+    def _looks_strange_to_identity(self, models: Models, keyboard_state: KeyboardState) -> bool:
         """The same rule with the identity model, over the windows that wait to be learned. Its effect is not proven (P-003)."""
         windows = keyboard_state.completed_windows[-STRANGE_RUN:]
         if len(windows) < STRANGE_RUN:
             return False
-        stored = self.model_store.load_model(user_id, ModelType.IDENTITY)
+        stored = models.open(ModelType.IDENTITY)
         if stored is None or stored.feature_window_count < JUDGES_FROM:
             return False
         return all(stored.model.score_one(window["features"])[0] >= STRANGE_SCORE for window in windows if window["features"])
@@ -814,7 +817,7 @@ class SentinelOrchestrator:
                 session.mode = "NORMAL"
                 session.consecutive_allows = 0
     
-    def _take_what_to_learn(self, user_id: str, session: SessionState, keyboard_state: KeyboardState) -> List[Dict[str, Any]]:
+    def _take_what_to_learn(self, models: Models, session: SessionState, keyboard_state: KeyboardState) -> List[Dict[str, Any]]:
         """
         The new windows that may be learned now: only after an ALLOW without any bad sign on a known device or in a proven session
         (FR-009). They leave the session, so that each is learned once, also when the learning itself fails.
@@ -826,14 +829,14 @@ class SentinelOrchestrator:
         ready = windows[:len(windows) - keyboard_state.strange_run] if keyboard_state.strange_run else windows
         if not ready:
             return []
-        young = self.model_store.get_sample_count(user_id, ModelType.HST) < YOUNG_MODEL
+        young = models.count(ModelType.HST) < YOUNG_MODEL
         if (session.mode != "NORMAL" and not young) or time.time() * 1000.0 < session.learning_suspended_until:
             return []
         keyboard_state.completed_windows = windows[len(ready):]
         keyboard_state.last_score = 0.0
         return ready
     
-    def _learn(self, user_id: str, windows: List[Dict[str, Any]]) -> None:
+    def _learn(self, models: Models, windows: List[Dict[str, Any]]) -> None:
         """Both models learn the same windows (FR-011). The answer is saved by now, so an error is no reason to take it back."""
         def learn(model: Any) -> None:
             for window in windows:
@@ -841,15 +844,16 @@ class SentinelOrchestrator:
         
         try:
             for kind in (ModelType.HST, ModelType.IDENTITY):
-                self.model_store.learn_with_retry(user_id, kind, learn, KeyboardAnomalyModel, len(windows))
+                self.model_store.learn_with_retry(models.user_id, kind, learn, KeyboardAnomalyModel, len(windows), known=models)
             logger.info(f"[LEARNING] {len(windows)} windows")
         except psycopg.Error as e:
-            logger.error(f"{len(windows)} windows were not learned: {e}")
+            logger.error(f"{len(windows)} windows were not learned: {said(e)}")
     
     def _finalize_evaluate(
         self,
         payload: EvaluatePayload,
         session: SessionState,
+        models: Models,
         decision: SentinelDecision,
         risk: float,
         keyboard_state: KeyboardState,
@@ -894,7 +898,7 @@ class SentinelOrchestrator:
             session.missed_batches = 0
         if decision == SentinelDecision.ALLOW and full and not session.open:  # before a login nobody knows whose typing and place this is
             if clean:
-                to_learn = self._take_what_to_learn(user_id, session, keyboard_state)
+                to_learn = self._take_what_to_learn(models, session, keyboard_state)
             # Where the user is now, to notice impossible travel next time (FR-022)
             coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
             device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
@@ -903,6 +907,7 @@ class SentinelOrchestrator:
         
         # Persist audit fields
         session.last_decision = decision.value
+        session.was_blocked = session.was_blocked or decision == SentinelDecision.BLOCK
         session.last_risk = risk
         session.last_eval_ts = now
         session.last_verified_ts = now  # For trust decay
@@ -964,7 +969,7 @@ class SentinelOrchestrator:
         except RedisError as e:
             if decision != SentinelDecision.BLOCK:
                 raise
-            logger.error(f"A blocked session could not be saved, its block can: {e}")
+            logger.error(f"A blocked session could not be saved, its block can: {said(e)}")
         try:
             self._save_record(payload, response)
         except Exception:
@@ -975,5 +980,5 @@ class SentinelOrchestrator:
             self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"),
                                   asdict(response.inside), payload.rules.kept_for)
         if to_learn:
-            self.repo.after_unlock(lambda: self._learn(user_id, to_learn))  # it is slow, and the next batch waits for the lock
+            self.repo.after_unlock(lambda: self._learn(models, to_learn))  # it is slow, and the next batch waits for the lock
         return response

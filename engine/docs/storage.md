@@ -7,6 +7,7 @@ Sentinel separates "Hot State" (sessions, in **Redis**) from "Cold State" (block
 |---|---|---|
 | `REDIS_URL` | `redis://:password@127.0.0.1:6380/0` | The engine doesn't start |
 | `DATABASE_URL` | `postgresql://sentinel_engine:password@127.0.0.1:5433/sentinel` | The engine starts and warns. It keeps no devices or models, and answers every question with a 503 |
+| `MODEL_SIGNING_KEY` | 48 random characters, made by `scripts/create-env.sh` | With a database, the engine doesn't start |
 
 The engine doesn't get `SENTINEL_APP_KEY`. The step before it, `db/migrate.py`, saves that key's hash as a key of the first app ([apps and keys](#apps-keys-and-limits)), and
 nothing starts without a good one.
@@ -16,7 +17,7 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 ## 1. Hot State: Redis
 
 **Every name starts with the app**, such as `first:SESSION:ses_…`, so the same user or session name in two apps is two entries. One function makes all names
-(`name_of` in `persistence/connection.py`); it takes the app from the key of the request and fails without one. `{app}:` is left out in the table.
+(`name_of` in `persistence/connection.py`); it takes the app from the key of the request and fails without one, and for a kind that isn't in the list `KINDS`, by which a deletion finds everything. `{app}:` is left out in the table.
 
 | Key | Written by | Expires | Holds |
 |---|---|---|---|
@@ -26,10 +27,10 @@ On a laptop both run in containers, from [`compose.yaml`](../../compose.yaml) at
 | `STREAM_RATE:…`, `EVAL_RATE:{session_id}:{second}` | Engine | 2 s | Requests of a session: 20 stream batches and 10 evaluations a second |
 | `USER_STREAM_RATE:…`, `USER_EVAL_RATE:{user_id}:{second}` | Engine | 2 s | Requests of all sessions of a user: 60 and 30 a second. The first of a session in a second is never refused for it |
 | `APP_STREAM_RATE:…`, `APP_EVAL_RATE:…`, `APP_REPORT_RATE:…`, `APP_PROOF_RATE:…`, `APP_SESSION_RATE:{second}` | Engine | 2 s | All batches, questions, reports (`/v1/outcomes`), proofs and new sessions of the app. Its limits are in `engine.apps` |
-| `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof: for each earlier session with strikes apart, at most 20, so that a lift ends only the part of its own |
+| `STRICT:{hash of the user}:{hash of the device}` | Engine | 20 s per strike, at most 24 h | Until when a new session of this user on this device is asked for more proof: for each earlier session with strikes apart, at most 20, so that a lift ends only the part of its own. **Going back to an engine from before issue 54**: it can't read this, so a new session on a strict device gets a 500 until the name has run out. Delete the `STRICT` names then, or wait. The other way round is fine |
 | `REFUSED_BATCH:{session_id}:{kind}` | Engine | 30 min | The highest batch number refused for the limit, so that it isn't taken for a skipped one |
 | `EVAL_DEDUP:{eval_id}` | Engine | 60 s; from `/v1` 5 min | The answer given, why, and a hash of the question it belongs to |
-| `TAKEN_BACK:{session_id}:{report}` | Engine | 30 min | A report from `/v1/outcomes` whose change was taken back because Postgres gave no answer. Sent again, it still brings its change. The note holds the time of the first try and the lift the session had then: a proof is as old as at that try, and one from before a lift stays ended (D-086) |
+| `FIRST_TRIES:{session_id}` | Engine | As long as the session | Logins and proofs reported at `/v1/outcomes` that are not settled yet, at most 20: for each its number, when it first came, the lift the session had then, and whether its change was taken back. One more entry, `""`, says that there was no room. Removed when the report is settled. Why: D-099 |
 | `LAST_PLACE:{hash of the user}:{hash of the device}` | Engine | 25 h | Where this device was last allowed: coordinates, the time, and whether that session had its own proof. Only with the location file |
 
 | `LOCK:{session_id}` | Engine | 10 s | Which request works on this session now |
@@ -124,14 +125,15 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 | Engine table | One row per | Holds | Class |
 |---|---|---|---|
 | `user_context` | app and user | `proven_devices`: the newest 20 devices with a proof. `known_devices`, `last_ip` and the last place of older versions are not read any more | `persistence/repository.py` |
-| `user_behavior_models` | app, user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum | `persistence/model_store.py` |
-| `user_behavior_models_before_proof` | app, user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Drop it when nobody needs it | none |
+| `user_behavior_models` | app, user and model type | The learned model (pickled River object, compressed, base64), how many windows it learned, version, checksum, and the engine's signature | `persistence/model_store.py` |
+| `user_behavior_models_before_proof` | app, user and model type | The models as they were before `0010`, learned without a proof. Kept, not used: no service may read it. Each goes 90 days after its last change, or with its user | none |
 | `audit_logs` | question that was answered | The full record as JSON. Beside it the number of the app's settings (`NULL` for `/evaluate`) and the version of the user's typing model that the last typing was compared with | `persistence/audit_logger.py` |
 
 | `blocks` | BLOCK decision | The session that is blocked, its user and device, the reason, start, end and record, and when a person lifted it. A lifted block no longer counts | `persistence/audit_logger.py` |
 | `apps` | app | Its name and limits | `persistence/app_keys.py` |
 | `app_settings` | app and version | What each action needs: how strict, which proofs, what the app does without an answer | `persistence/app_keys.py` |
-| `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. **Nothing deletes it yet**: issue 5 of M2a has to, like records | `persistence/reports.py` |
+| `outcomes` | report of an app (`/v1/outcomes`) | What the app knew afterwards: the login worked, a proof was passed, it was fraud. Its user, session and record. No decision reads it yet. Kept 90 days, like records | `persistence/reports.py` |
+| `deletions` | deletion that isn't finished | The user's name and the random one that takes its place. No service may read it; the row goes when nothing with the name is left | `persistence/deletion.py` |
 | `app_keys` | key | Its app and hash, when it was made and revoked, whether it is for tests | `persistence/app_keys.py` |
 
 ### A block, from start to end
@@ -149,12 +151,49 @@ What the auditor and the dashboard do with theirs: [the auditor](../../auditor/a
 A new record goes to `auditor.review_queue` by a trigger, unless its `needs_review` is false. It leaves the queue when it has a result in
 `auditor.reviews`.
 
+### How data ends
+Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), and `persistence/deletion.py` calls them.
+
+**Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
+stops no other and takes nothing back from it. Several engines may run: they take turns, one round at a time. A deletion waits for the round that runs;
+the other parts try again a moment later. When an engine freezes in a round, Postgres ends its connection after a second, and the others go on.
+
+| What | Ends |
+|---|---|
+| A record, with its block, review, steps, verdict, lift and looks | 90 days after it was made, all in one transaction |
+| Reports of an app | After 90 days |
+| Models and proven devices | 90 days after the user's last visit: their last record, proof or learning, whichever is newest |
+| A record that waits for its review | After 24 hours, or when more than 300 of one kind and user wait ([how](../../auditor/api/README.md#too-many-records-of-one-user)) |
+
+**When an app deletes a user** ([what it hears](../../docs/api/README.md#deleting-a-user)):
+1. **Before the 204**: models, devices and models set aside are deleted in Postgres, then the sessions and everything else under the user's name in Redis.
+2. **Right after**, by the same job: records lose the person. `engine.without_person()` names what *stays*, so whatever is added to a record later goes too. Reviews, steps, verdicts, lifts and reports lose their texts and the name. Only the warning that [nobody looked](../../auditor/api/README.md#too-many-records-of-one-user) stays: it names nobody.
+3. **What was on its way**: a request or a review may still write the name after the deletion. What came in the first minute after it counts as part of it, and the job looks again until nothing is left.
+4. **A block** keeps the name and the device until it has ended, because it needs both to stop its session. So the last trace goes within about 2 hours: the block's hour, and the next run of the job.
+
+**A new table or a new kind of key** has to be added there. `tests/v1/test_deletion.py` fails for one that nobody thought about.
+
+**Not covered**:
+- **The name in what belongs to somebody else**: a verdict on another user that says "same thief as anna", or another user's `details`. It stays with that record, up to 90 days. We don't search texts for names: "anna" is also a word in other sentences, and a search in all texts would
+  either miss some or destroy what others wrote.
+- Backups, and the space in Postgres' files until it is used again. There are no backups yet.
+
+**Clocks**: a block's times come from the engine, everything else's from Postgres. The deletion takes from a block only how long it lasts, and its record's time for the rest, so the two clocks may differ.
+
+Measured on our laptop, with other work beside it (`tests/replay/old_data_cost.py`, one run each). A statement may take 2 seconds, and a part with a round that takes longer is tried again an hour later.
+- **800,000 waiting records** (`6e48655`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,433 rounds, the longest 0.33 seconds, 82 in all. 200,101 were left, and 101 cases.
+- **300,000 records that rightly wait** (`6e48655`, `--stays 300000`; 1,000 users with 300 each): 336 rounds, the longest 0.48 seconds. 6,000 records older than 90 days beside them: 13 rounds, the longest 0.72 seconds, 6.1 in all.
+  The index on `event_id` that this needs makes one record 0.2 ms slower to write (2.6 instead of 2.4, median of 3,000) and is 26 MB large.
+- **100,000 records and 25,000 old profiles** (`ca9d832`): the longest round 0.2 seconds. Deleting a user with 5,300 records took 13 rounds, 1.8 seconds in all; 6,000 records older than 90 days 1.6 seconds. With nothing to do, looking through 100,000 waiting records takes 4.5 seconds.
+
 ### When models are read and written
-- **Read**: on every keyboard batch and every evaluation. They are not cached in Redis or in memory.
+- **Read**: on every keyboard batch, and once for a question, from judging to learning. They are not cached in Redis or in memory.
+- **Opened only with the engine's signature** (D-087): opening a pickled object can run code, so a model that somebody else wrote into the table is never opened. The signature covers the app, the user, the kind, the number of windows and the
+  model. Its key is `MODEL_SIGNING_KEY`, which only the engine has. **Who has that key and can write to the table can still run code in the engine.** With a new key no model can be opened any more.
 - **Written**: after an evaluation that is allowed to learn ([learning-safety.md](learning-safety.md)). An update only
   succeeds if the version is still the one that was read; otherwise it is tried again, up to 3 times.
 - **Can't be read**: the question gets a CHALLENGE or 503, and the learned model stays as it is.
-- **Damaged** (wrong checksum, or not a model): typing gets a 503 and the next question a CHALLENGE with the sign `damaged_model`, until the app reports a
+- **Damaged** (no signature or a wrong one, or not a model): typing gets a 503 and the next question a CHALLENGE with the sign `damaged_model`, until the app reports a
   proof. Only then is the model deleted, and learning starts again.
 
 ### Connections, and when Postgres is down

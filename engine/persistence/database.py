@@ -46,9 +46,10 @@ class Database:
 
     KEEP_OPEN = 4
 
-    def __init__(self, address: str) -> None:
+    def __init__(self, address: str, options: str = "") -> None:
         conninfo_to_dict(address)  # a badly written address stops the engine at the start
         self._address = address
+        self._options = f"-c statement_timeout={TIMEOUT}s {options}"  # Postgres' settings for each connection
         self._idle: LifoQueue[Connection] = LifoQueue(self.KEEP_OPEN)
         self.pause = Pause()
 
@@ -61,9 +62,9 @@ class Database:
         app = current_app().app
         return self._run(sql, {"app": app, **params}, app)
 
-    def execute_for_no_app(self, sql: str) -> List[Dict[str, Any]]:
-        """For what is read before the app is known: the apps and their keys. No row of any app can be seen this way."""
-        return self._run(sql, {}, "")
+    def execute_for_no_app(self, sql: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """For what is read before the app is known, the apps and their keys, and for the hourly job. No row of any app can be seen this way."""
+        return self._run(sql, params or {}, "")
 
     def _run(self, sql: str, params: Dict[str, Any], app: str) -> List[Dict[str, Any]]:
         if not self.pause.may_try():
@@ -127,7 +128,7 @@ class Database:
             autocommit=True,
             row_factory=dict_row,
             connect_timeout=TIMEOUT,
-            options=f"-c statement_timeout={TIMEOUT}s",
+            options=self._options,
         )
         conn.adapters.register_dumper(dict, JsonbDumper)
         return conn

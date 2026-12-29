@@ -68,6 +68,7 @@ services:
       DATABASE_URL: postgresql://sentinel_engine:${ENGINE_DB_PASSWORD}@postgres:5432/sentinel
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       SENTINEL_ENV: local
+      MODEL_SIGNING_KEY: ${MODEL_SIGNING_KEY:?run scripts/create-env.sh, it adds one} # only the engine's
     ports:
       - "127.0.0.1:8100:8000"
     volumes:

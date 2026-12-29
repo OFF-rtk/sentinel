@@ -105,7 +105,7 @@ class FakeDatabase:
             repository.SELECT_DEVICES: self._select_context,
             repository.SAVE_DEVICE: self._save_device,
             model_store.SELECT_MODEL: self._select_model,
-            model_store.SELECT_COUNT: self._select_model,
+            model_store.SELECT_MODELS: self._select_models,
             model_store.INSERT_MODEL: self._insert_model,
             model_store.UPDATE_MODEL: self._update_model,
             model_store.DELETE_MODEL: self._delete_model,
@@ -157,11 +157,16 @@ class FakeDatabase:
         return [r for r in self._models
                 if (r["user_id"], r["model_type"]) == (p["user_id"], p["model_type"])]
 
+    def _select_models(self, p):
+        return [r for r in self._models if r["user_id"] == p["user_id"]]
+
     def _insert_model(self, p):
+        if not p["replace"] and self._select_model(p):
+            return []
         for old in self._select_model(p):
             self._models.remove(old)
         self._models.append({**p, "model_version": 1})
-        return []
+        return [{"model_version": 1}]
 
     def _update_model(self, p):
         found = [r for r in self._select_model(p) if r["model_version"] == p["expected_version"]]

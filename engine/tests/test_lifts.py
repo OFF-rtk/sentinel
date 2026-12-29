@@ -8,6 +8,7 @@ real API, Redis and Postgres, and through the function that the dashboard calls.
 import json
 import secrets
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
@@ -16,12 +17,14 @@ from fastapi.testclient import TestClient
 
 from main import app, state
 from persistence import audit_logger
+from persistence.database import Database
+from persistence.session_repository import SessionBusy
 from tests.test_app_keys import KEY, batch
 from tests.test_bad_input import changed, empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
 from tests.test_blocks import App, blocks, known, line, records
-from tests.test_part_down import HOW, PARTS, both, failing, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
+from tests.test_part_down import HOW, PARTS, both, failing, forget_failures, no_rate_limit, nobody_waits, one_after_another, query, slow  # noqa: F401 (two run by themselves)
 from tests.test_proof import learned, prove
-from tests.v1.helpers import ANNA, BOB, Visit, pointer_of
+from tests.v1.helpers import ANNA, BOB, Visit, at, pointer_of
 from tests.v1.test_full_allow import WEAK, lose_answers, only_downs
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -471,3 +474,259 @@ def test_a_login_from_before_the_lift_that_is_sent_again_is_still_a_login(shop, 
     visit.user = ANNA
     assert visit.send(pointer=pointer_of(moves())).status_code == 204
     assert visit.decision() == "challenge"
+
+
+def fail_at_call(monkeypatch, number):
+    """Postgres goes away at this call of the request."""
+    execute, calls = Database.execute, iter(range(1, 100))
+
+    def away(self, sql, params):
+        if next(calls) >= number:
+            raise psycopg.OperationalError("Postgres is away")
+        return execute(self, sql, params)
+    monkeypatch.setattr(Database, "execute", away)
+
+
+def busy(monkeypatch, _):
+    def locked(*_):
+        raise SessionBusy("Another request of this session takes too long")
+    monkeypatch.setattr(state.repo, "locked", locked)
+
+
+FAILS_EARLY = pytest.mark.parametrize("how, number", [*((fail_at_call, n) for n in range(1, 5)), (busy, 0)],  # a proof makes 4 calls since issue 55
+                                      ids=[*(f"Postgres call {n}" for n in range(1, 5)), "the session is busy"])
+
+
+def blocked_and_lifted(shop, visit, lift, first=lambda: None):
+    assert visit.like_a_robot().decision() == "block"
+    first()
+    [event] = [e for e, session in shop.rows("blocks", "event_id, session_id") if session == visit.id]
+    assert lift(event) == "lifted"
+
+
+@FAILS_EARLY
+def test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift(shop, lift, monkeypatch, how, number):
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = {"report": "r-1", "outcome": "proof_passed", "proof": "code", "session": visit.id, "user": ANNA}
+    with monkeypatch.context() as broken:
+        how(broken, number)
+        assert shop.post("/v1/outcomes", body).status_code == 503
+    blocked_and_lifted(shop, visit, lift)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    assert (visit.state()["proven_at"], visit.state()["proofs"]) == (0.0, {})
+    assert visit.send(pointer=pointer_of(moves())).status_code == 204
+    assert visit.decision() == "challenge"
+
+
+def test_a_proof_reported_during_the_block_stays_ended_after_the_lift(shop, lift):
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = {"report": "r-1", "outcome": "proof_passed", "proof": "code", "session": visit.id, "user": ANNA}
+
+    def during():
+        assert shop.post("/v1/outcomes", body).status_code == 409
+    blocked_and_lifted(shop, visit, lift, during)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    assert (visit.state()["proven_at"], visit.state()["proofs"]) == (0.0, {})
+    visit.prove()  # typed after the lift
+    assert list(visit.state()["proofs"]) == ["code"]
+
+
+def test_a_new_proof_can_be_the_first_thing_after_a_lift(shop, lift):
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    blocked_and_lifted(shop, visit, lift)
+    visit.prove().send(pointer=pointer_of(moves()))
+    assert visit.decision() == "allow"
+
+
+@FAILS_EARLY
+@pytest.mark.parametrize("lifted", [True, False], ids=["after a lift", "without one"])
+def test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails(shop, lift, monkeypatch, lifted, how, number):
+    """The repeat isn't its first try, so what is noted then must not bring the proof once more."""
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = {"report": "r-1", "outcome": "proof_passed", "proof": "code", "session": visit.id, "user": ANNA}
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    if lifted:
+        blocked_and_lifted(shop, visit, lift)
+        visit.send(pointer=pointer_of(moves()))  # the lift is noticed here
+    before = visit.state()["proofs"]
+    assert bool(before) != lifted
+    at(400, monkeypatch)
+    with monkeypatch.context() as broken:
+        how(broken, number)
+        assert shop.post("/v1/outcomes", body).status_code == (503 if number < 2 else 204)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    assert visit.state()["proofs"] == before
+
+
+@FAILS_EARLY
+def test_a_proof_whose_first_report_failed_anywhere_is_as_old_as_that_try(shop, monkeypatch, how, number):
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    body = {"report": "r-1", "outcome": "proof_passed", "proof": "code", "session": visit.id, "user": ANNA}
+    with monkeypatch.context() as broken:
+        how(broken, number)
+        assert shop.post("/v1/outcomes", body).status_code == 503
+    first_try = time.time() * 1000.0
+    at(400, monkeypatch)
+    assert shop.post("/v1/outcomes", body).status_code == 204
+    assert 0 < visit.state()["proven_at"] <= first_try
+
+
+def robots_line(visit):
+    visit.like_a_robot()
+
+
+def skipped_batches(visit):
+    for _ in range(6):
+        assert visit.send(pointer=pointer_of(moves()), number=visit.number + 14).status_code == 204
+
+
+@pytest.mark.parametrize("sign", [robots_line, skipped_batches])
+def test_what_comes_after_a_late_lift_counts(shop, lift, monkeypatch, sign):
+    """The block's hour was over and a question was answered since, so the last answer is no BLOCK any more."""
+    shop.known(ANNA)
+    visit = Visit(shop, ANNA)
+    skipped_batches(visit)
+    assert visit.decision() == "block"
+    at(3700, monkeypatch)
+    assert visit.decision() != "block"  # its strikes have faded
+    lift(shop.rows("blocks", "event_id")[0][0])
+    sign(visit)
+    assert visit.decision() == "block"
+
+
+# --- Every way a report can end, then a block, a lift and the same report again: the table in D-099 ---
+
+def proof_of(visit, report="r-1"):
+    return {"report": report, "outcome": "proof_passed", "proof": "code", "session": visit.id, "user": ANNA}
+
+
+def stays_ended(shop, visit, body, when=""):
+    assert shop.post("/v1/outcomes", body).status_code == 204, when
+    assert (visit.state()["proven_at"], visit.state()["proofs"]) == (0.0, {}), when
+
+
+@pytest.mark.parametrize("how", HOW.values(), ids=HOW)
+@PARTS
+def test_a_proof_stays_ended_wherever_its_first_report_failed(shop, lift, part, how):
+    """Each call of the report to Redis and to Postgres fails in turn. Only one that never reached Redis can't be known."""
+    unknown = []
+
+    def prepare():
+        return Visit(shop, device=new_id("phone")).like_a_person().log_in()
+
+    def check(visit, reply, when):
+        forget_failures()
+        assert reply.status_code in (204, 503), when
+        noted = visit.notes()
+        for lock in state.repo.client.scan_iter(f"*LOCK*{visit.id}*"):
+            state.repo.client.delete(lock)  # one that Redis couldn't end ends by itself, after some seconds
+        blocked_and_lifted(shop, visit, lift)
+        body = proof_of(visit, visit.id[-20:])
+        assert shop.post("/v1/outcomes", body).status_code == 204, when
+        if visit.state()["proofs"]:
+            assert not noted and reply.status_code == 503, when
+            unknown.append(when)
+        else:
+            assert visit.state()["proven_at"] == 0.0, when
+    one_after_another(part, how, prepare, lambda visit: shop.post("/v1/outcomes", proof_of(visit, visit.id[-20:])), check)
+    assert part == "redis" or not unknown
+    assert len(unknown) <= 3, unknown  # reading the session, reading the notes, writing this one
+
+
+def test_the_note_lasts_as_long_as_the_session(shop, lift):
+    """A block can be lifted for 24 hours, and batches keep the session that long. When it ends, nothing can count in it any more."""
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+
+    def during():
+        assert shop.post("/v1/outcomes", proof_of(visit)).status_code == 409
+        for key in state.repo.client.scan_iter(f"*{visit.id}*"):
+            state.repo.client.expire(key, 60)  # 29 minutes later
+        assert visit.send(pointer=pointer_of(moves())).status_code == 204
+        lasts = {key.split(":")[1]: state.repo.client.ttl(key) for key in state.repo.client.scan_iter(f"*{visit.id}*")}
+        assert lasts["FIRST_TRIES"] >= lasts["SESSION"] > 1700
+    blocked_and_lifted(shop, visit, lift, during)
+    stays_ended(shop, visit, proof_of(visit))
+
+
+@pytest.mark.parametrize("limit", ["app_may_report", "app_may_prove"])
+def test_a_proof_refused_for_the_apps_limit_stays_ended_after_a_lift(shop, lift, monkeypatch, limit):
+    """A stranger can cause that on purpose, with many wrong logins at once."""
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    with monkeypatch.context() as full:
+        full.setattr(state.repo, limit, lambda: False)
+        assert shop.post("/v1/outcomes", proof_of(visit)).status_code == 429
+    blocked_and_lifted(shop, visit, lift)
+    stays_ended(shop, visit, proof_of(visit))
+
+
+def test_no_more_than_20_notes_and_those_without_one_stay_ended_too(shop, lift, monkeypatch):
+    visit = Visit(shop, device="new phone").like_a_person().log_in()
+    with monkeypatch.context() as full:
+        full.setattr(state.repo, "app_may_report", lambda: False)
+        for n in range(30):
+            assert shop.post("/v1/outcomes", proof_of(visit, f"r-{n}")).status_code == 429
+    assert len(visit.notes()) == 21  # and one that says that there was no room
+    blocked_and_lifted(shop, visit, lift)
+    stays_ended(shop, visit, proof_of(visit, "r-2"))
+    stays_ended(shop, visit, proof_of(visit, "r-29"))
+
+
+def test_a_report_that_is_settled_leaves_no_note(shop, lift):
+    visit = Visit(shop, device="new phone").like_a_person().log_in().prove()
+    assert not visit.notes()
+    assert shop.post("/v1/outcomes", proof_of(visit)).status_code == 204
+    assert shop.post("/v1/outcomes", proof_of(visit)).status_code == 204  # again
+    assert not visit.notes()
+
+    def during():
+        assert shop.post("/v1/outcomes", proof_of(visit, "r-2")).status_code == 409
+    blocked_and_lifted(shop, visit, lift, during)
+    assert len(visit.notes()) == 1
+    stays_ended(shop, visit, proof_of(visit, "r-2"))
+    assert not visit.notes()
+
+
+def test_a_session_blocked_before_the_update_knows_it(shop, lift):
+    """It has no `was_blocked`. Its last answer says it, too."""
+    shop.known(ANNA)
+    visit = Visit(shop, ANNA)
+
+    def before_the_update():
+        old = visit.state()
+        del old["was_blocked"]
+        state.repo.client.set(f"{shop.name}:SESSION:{visit.id}", json.dumps(old), keepttl=True)
+    blocked_and_lifted(shop, visit, lift, before_the_update)
+    assert visit.like_a_robot().decision() == "block"
+
+
+@pytest.mark.parametrize("outcome", [{"outcome": "login_worked"}, {"outcome": "proof_passed", "proof": "code"}], ids=["login", "proof"])
+def test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change(shop, monkeypatch, outcome):
+    """Postgres has the first copy, but the engine never hears so. The second one comes in that moment and waits for the lock."""
+    visit = Visit(shop, device="new phone").like_a_person()
+    body = {"report": "r-1", "session": visit.id, "user": ANNA, **outcome}
+    execute, note = Database.execute, state.repo.note_first_try
+    crossing, second_noted, second = threading.Event(), threading.Event(), []
+
+    def note_and_tell(*args):
+        noted = note(*args)
+        if crossing.is_set():
+            second_noted.set()
+        return noted
+
+    def lost_once(self, sql, params):
+        rows = execute(self, sql, params)
+        if "engine.outcomes" in sql and "INSERT" in sql and not crossing.is_set():
+            crossing.set()
+            second.append(pool.submit(shop.post, "/v1/outcomes", body))
+            assert second_noted.wait(0.8)
+            raise psycopg.OperationalError("the connection was lost")
+        return rows
+    with ThreadPoolExecutor(1) as pool, monkeypatch.context() as broken:
+        broken.setattr(Database, "execute", lost_once)
+        broken.setattr(state.repo, "note_first_try", note_and_tell)
+        assert shop.post("/v1/outcomes", body).status_code == 503
+        assert second[0].result(5).status_code == 204
+    after = visit.state()
+    assert after["user_id"] == ANNA and after["logged_in"] == (outcome["outcome"] == "login_worked")
+    assert list(after["proofs"]) == (["code"] if "proof" in outcome else [])
+    assert len(shop.rows("outcomes")) == 1 and not visit.notes()

@@ -83,6 +83,7 @@ developer), **Open** (not decided).
 | D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
+| D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 
@@ -993,8 +994,29 @@ developer), **Open** (not decided).
 - **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
 - **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
   the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
-- **A proof from before a lift stays ended, also when its report is sent again** (found by the review of PR 53). The note about a report that was taken back holds the time of the first try and the session's lift at that time. An older lift means: the report is
-  kept in the record and changes nothing. *Rejected*: deleting the notes at a lift, because a report that Postgres never got would then look like a new proof.
+- **A proof from before a lift stays ended, also when its report is sent again** (three reviews found ways around it: P-112). **The rule: each login or proof report is noted in Redis when it comes, before anything can fail, with the time and the session's lift, until it is settled.** The notes last as long as
+  the session, because in a session that has ended nothing can count. What the same proof report does when it is sent again, after a block and a lift:
+
+  | How the first try ended | Known? | Sent again after the lift |
+  |---|---|---|
+  | 204, it counted | It is in Postgres | 204, nothing changes |
+  | 204, but the app never heard it | It is in Postgres | 204, nothing changes |
+  | 409 `blocked` | Noted | 204, kept in the record, doesn't count |
+  | 409 `report_used`, 403 `other_user` | Noted | Refused again |
+  | 429, the app's limit | Noted | 204, doesn't count |
+  | 503, Postgres away at any of its calls, or its answer lost | Noted | 204, doesn't count |
+  | 503, the session is busy | Noted | 204, doesn't count |
+  | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
+  | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
+  | 404, the session has ended | Not needed | 404 |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue) | **No** | **It counts as new** |
+  | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
+  | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
+  | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |
+
+  *What it costs honest users*: a new code whose first report after a lift fails before the engine saw the lift (Postgres away, a busy session, the limit) is taken for an old one, and they are asked for another. After more than 20 unsettled reports in one session a new code there no longer counts after a lift, until they log in again.
+  *What would close the last rows*: the app says when the user typed the code. That changes the contract and trusts the app's clock, so it isn't built; it would be the developer's choice.
+  *Rejected*: deleting the notes at a lift (a report that Postgres never got would look new); a note only after an error (each round found another exit without one); a note for 30 minutes or 24 hours (a block may come long after the first try, and be lifted a day later).
 - **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
 - **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
   (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
@@ -1010,3 +1032,20 @@ developer), **Open** (not decided).
 - The same holds for Redis, which uses the same class.
 - *Rejected*: a pause of its own for the reading of the keys, or no reading of them during a pause (users who ask at the same moment would still be refused); letting everybody try (a crowd would use up all threads while Postgres hangs, P-017);
   a shorter pause than 1 second (fewer refusals, the same cause); trying again in the app (every app would have to).
+
+## D-119 to D-123, D-128: Data has an end
+- **Proposed**: agent, 2026-12-29, issue 55. **Status**: Proposed; accepted by merging its PR. They carry out D-087 and D-089. What the plan leaves open is marked *assumption*.
+- **D-119, how a user is deleted**: `DELETE /v1/users/{user}` with the app's key, as the plan says. Models, devices and live data are gone before the 204; the records follow in the background, because one user can have more of them than fit in the 2 seconds of a statement.
+  *Assumption*: what is written in the first minute after a deletion belongs to it, because a request or a lesson may have been on its way. *Rejected*: a lock that every write has to take (each request would pay for something that hardly ever happens); an answer only after
+  everything is done (the app would time out).
+- **D-120, what stays of a record is a list of what stays**, not of what goes, so a field that is added later is removed by itself. *Assumption*: the session's random number stays, because it names nobody and keeps the records of one session together. *Rejected*: a name made from the old
+  one with a hash (whoever has a list of users can try them all).
+- **D-121, the hourly job** runs in the engine and calls one database function for three parts, 500 rows at a time, each round a transaction of its own (review of PR 72: strangers who fill the queue must not stop a deletion). Several engines take turns by round, and a deletion waits for its turn. *Rejected*: a lock for each part (a deletion and the 90-day removal change the same rows in
+  another order, so side by side they could block each other). The engine's login may call it, and still can't read or change a record. *Assumptions*: the last visit is the newest record, proof or lesson; the first run is a minute after a start.
+  *Rejected*: the right to delete records for the engine's login; one large statement.
+- **D-122, an end for waiting records, not one review for many** (P-107). Of one user 300 blocks, 300 challenges and 300 allowed actions wait at most, those with the highest risk. **What was refused never pushes out what was let in** (review of PR 72). The rest becomes one case for a person and `NOT_REVIEWED`. *Why it is safer*: one review of many would be the AI's word about records it never saw, and one harmless
+  example could clear an attack. *Assumptions*: 300, an hour of reviews; 24 hours, and more than 5 of one user are then one case; the AI's 5 reviews a minute count for each of the three, so one user can cost 15 a minute instead of 10, else a flood that goes on would delay the
+  withdrawal behind it by a day. *Rejected*: deleting what is over the limit (nobody would know); a higher limit of reviews (each costs a call to the model); one case for each record; a list of the actions that move money (the policies' names are in the auditor's code, and an app has its own).
+- **D-123, the key that signs models** is `MODEL_SIGNING_KEY`, made by `scripts/create-env.sh`, and only the engine gets it. Without it the engine doesn't start, so it can't be forgotten. Models from before have no signature and count as damaged: each of their users gives one proof and
+  learning starts again. *Rejected*: signing what is there once (whoever put a model there before the update would get it signed).
+- **D-128, a list of what holds a user**: every table and every kind of Redis key is in one, and a test fails for a new one. The code refuses a kind of key that isn't in it. The logs name nobody.

@@ -19,15 +19,11 @@ Entry format:
 
 ## Open
 
-## P-107: Logins with invented names can fill the auditor's queue
-- **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
-- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
-- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
-  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
-- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
-- **Still open**: 5 of up to 3,000 a minute are reviewed; the rest stay in the queue for good. Blocks and other users aren't delayed by them, but the table grows. The same holds for real names, 5 a minute for each: there the first look (57 ms) comes back too.
-- **Possible**: one review for many such records, or an end for records that waited too long. Needs an issue. The app's own limit on logins helps most (M2b).
-- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
+## P-133: A dashboard test depends on which test file runs first
+- **Status**: Open. Not caused by issue 55, and left as it is there.
+- **Found**: 2026-12-29, by the agent of issue 55: `the feed is the newest 25 records` in `auditor/dashboard/tests/feed.test.ts` failed in 2 of 5 runs of all tests, and never in 3 runs beside `records.test.ts` only.
+- **Cause**: it expects its own records to be the newest. All files share one database, `verdict.test.ts` and `apps.test.ts` add newer records, and vitest runs the files in an order that it changes from run to run.
+- **Possible**: empty the table first, as `records.test.ts` does.
 
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
@@ -135,7 +131,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
+- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
   Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
   Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
@@ -329,6 +325,65 @@ Entry format:
 
 ## Fixed
 
+## P-130: The engine's log named users and sessions
+- **Status**: Fixed in issue 55 (verified by `test_the_log_of_a_real_engine_names_nobody` in `engine/tests/v1/test_deletion.py`, which reads everything a real process writes).
+- **Found**: 2026-12-29, by the agent of issue 55, reading for what a deletion has to cover.
+- **What we saw**: the model store wrote the user's name with each save. An error of Postgres was logged with its text, which quotes the values of a refused row. And uvicorn logs the path of each request: with the new address that is the deleted user's name.
+- **Fix**: no line names a user or session. Of an error the log has its kind, and its text only where it can't quote anything (`engine/persistence/errors.py`). The access log shows the address as the code writes it, `/v1/users/{user:path}`.
+- **Lesson**: other people's code logs too. Only the output of the real process shows what is in the log.
+
+## P-131: The first hourly job would have failed with many users
+- **Status**: Fixed in issue 55, before it was merged (measured, see `engine/docs/storage.md`).
+- **Found**: 2026-12-29, by the agent of issue 55, measuring with 100,000 records.
+- **What we saw**: a run with nothing to do took 0.24 seconds with 3,000 old profiles. A profile's date changes only with a proof or with learning, so every regular user looked old, and the job searched their records again each hour. It grows with the number of users, and a
+  statement ends after 2 seconds: then the job would have failed every time.
+- **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round. An index by user and time finds it without reading the user's other records: with 1,050 records for each of 50 users the longest round went from 2.4 to 0.4 seconds.
+- **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
+
+## P-134: A flood of failed logins would have hidden the withdrawal after it
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_what_was_let_in_is_never_pushed_out_by_what_was_refused` in `auditor/api/tests/test_too_many.py` and `attacks/security/test_flood.py`).
+- **Found**: 2026-12-29, by the review of PR 72.
+- **What we saw**: when too many records of a user waited, those with the lowest risk went first. A failed login from a strange device has 0.5, a withdrawal that was allowed after a stolen code 0.0. So 330 failed logins pushed the withdrawal out, and our docs said that
+  nothing let in could be lost that way. A flood from before the update also became one case per record, because the 24 hours were checked before the limit.
+- **Cause**: the risk says how sure the engine was, not how much a mistake costs. What was refused can wait; what was let in has happened.
+- **Fix**: blocks, challenges and allowed actions are counted apart, also in the auditor's 5 reviews a minute. The limit comes before the 24 hours.
+- **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
+
+## P-139: A test of the test keys can fail when an earlier test's counters run out
+- **Status**: Open. The test is from issue 52, and issue 55 didn't change it.
+- **Found**: 2026-12-29, by the agent of issue 55: `test_a_test_key_works_on_v1_only` failed once in a run of the whole engine suite. Alone, and with all of `engine/tests/v1`, it passed.
+- **What we saw**: the test compares everything in Redis before and after, also the counters per second. Those of the tests before it live for 2 seconds. When they ran out between the two looks, the two lists differed.
+- **A fix**: ask only that no counter was added.
+
+## P-138: The job that ends a long queue was stopped by the long queue
+- **Status**: Fixed in issue 55, before it was merged (measured with `engine/tests/replay/old_data_cost.py --queue 800000`).
+- **Found**: 2026-12-29, by the review of PR 72, and twice more by the agent of issue 55 when it measured its own fix.
+- **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
+  were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
+- **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **And once more after the second review**: an index on `event_id` was missing, so 500 old records cost a look at the whole queue. And 1,000 users with 300 waiting records each stopped a round again, because it counted 300 for each of up to 1,000 users. Now each user is counted once and a round
+  ends in time: 300,000 such records, the longest 0.48 seconds (`6e48655`).
+- **With two engines** a deletion could be left for an hour: the lock was taken by the other one's work on the queue, and that counted as "somebody does it already". Now they take turns (`test_a_deletion_does_not_wait_an_hour_because_another_engine_works`).
+- **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
+
+## P-132: An end for waiting records would have buried the analysts
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).
+- **Found**: 2026-12-29, by the agent of issue 55, in its own first version.
+- **What we saw**: "after 24 hours a record goes to a person" sounds safe. But every request waits in that queue, also the ordinary ones that the auditor clears without the AI. After a day without the auditor each of them would have become a case.
+- **Fix**: what the engine allowed without any sign becomes `NOT_REVIEWED` instead.
+- **Lesson**: "give it to a person" is only safe as long as the person can still find the one that matters.
+
+## P-107: Logins with invented names can fill the auditor's queue
+- **Status**: Fixed in issues 52 and 55 (verified by `auditor/api/tests/test_too_many.py`).
+- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
+- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
+  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
+- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
+- **What was left after issue 52**: 5 of up to 3,000 a minute are reviewed, and the rest stayed in the queue for good.
+- **Fixed in issue 55** (D-122): of one user at most 300 of a kind wait, those with the highest risk. The rest becomes one case for a person that says how many there were; none is cleared. After 24 hours a record ends too. With 3,000 records in the test: 300 wait, 1 case, 2,699 `NOT_REVIEWED`.
+- **What stays**: an attack that was refused like the flood, with the same risk, can be among those that nobody reviewed. What was let in keeps its place (P-134). The app's own limit on logins helps most (M2b).
+- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
+
 ## P-123: After an outage, one request came back and refused the others
 - **Status**: Fixed in issue 62 (verified by `test_the_reading_of_the_keys_does_not_cost_a_question_its_answer` and `test_everybody_who_asks_at_once_after_an_outage_is_answered` in `engine/tests/test_part_down.py`, which failed first, and by 10 of 10 runs of `attacks/security/test_part_down.py`).
 - **Found**: 2026-12-28, by the review of PR 53 and the attack study of issue 54: a 503 about 1.5 seconds after Postgres was back.
@@ -366,7 +421,21 @@ Entry format:
   D-086 says that it stays ended.
 - **Cause**: the note about a report that was taken back said only that there was one, not from when.
 - **Fix**: the note holds the time of the first try and the session's lift at that time.
-- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together.
+- **The first fix was not enough** (found by the reviewer of PR 64): the note was written only when the change itself failed. With Postgres away from the start (503), or a report during the block (409), there was none, and after the lift the old code opened an unproven phone.
+  Now every error of a proof report leaves the note. It also says whether a change was taken back: else a repeat that fails would renew a proof that had already counted. Shown by `test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift` and
+  `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
+- **The second fix was not enough either** (found by the second review of PR 64): the note lasted 30 minutes and a block can be lifted for 24 hours; and a 429, which a stranger can cause with many wrong logins, left none. Now every report is noted when it comes and not when it fails, for as long as the session
+  lasts. `test_a_proof_stays_ended_wherever_its_first_report_failed` lets every call to Redis and Postgres fail in turn, in three ways.
+- **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
+  (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
+
+## P-113: What a robot did after a late lift was forgotten once
+- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 64.
+- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
+- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
+- **Fix**: the session notes that it was blocked, and only a lift takes that away.
 
 ## P-111: The case page asked again and again without a pause, in its tests
 - **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
@@ -1107,9 +1176,9 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
 | ML-1 | High | Lost updates in session state | P-082 | Fixed in issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | Fixed in issue 23 |
-| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
+| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Fixed: printing in issue 20, loading in issue 55 (once per question) |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | Fixed in issue 25 |
-| ML-7 | Medium | `pickle.loads` on database content | - | M2a |
+| ML-7 | Medium | `pickle.loads` on database content | - | Fixed in issue 55: only with the engine's signature |
 | ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |
 | ML-9 | Low | Rate limit and ban check let requests through on Redis errors | P-081 | Fixed in issue 25 |
 | ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |

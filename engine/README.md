@@ -116,6 +116,7 @@ Only the app's backend calls the engine, with a key of its app. The first app's 
 - `/sessions/{id}/proof` — The user passed the app's own second proof: this device is known now
 - `/stream/*` — High-frequency async telemetry ingestion
 - `/evaluate` — Synchronous risk decision for sensitive actions
+- `/v1/users/{user}` — An app deletes a user
 
 > For new apps: [the contract `/v1`](../docs/api/README.md). The older addresses: [docs/api.md](docs/api.md)
 

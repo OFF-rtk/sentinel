@@ -5,7 +5,7 @@ Redis-based session state management. Two rules hold for all of it (issue 25):
 - An error is an error. A read or write that fails raises RedisError and is never taken for "nothing there" or "done" (FR-017)
 - Who changes a session has its lock, reads it after that, and writes everything in one transaction (FR-018)
 
-Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so on (FR-003)
+Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so on (FR-003). A new kind also goes into KINDS in connection.py
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
@@ -31,17 +31,18 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
 from .apps import current_app
-from .connection import get_redis_client, name_of, one_of
+from .connection import get_redis_client, hashed, name_of, one_of
+from .errors import OurOwn, said
 
 
 logger = logging.getLogger(__name__)
 
 
-class SessionBusy(RedisError):
+class SessionBusy(OurOwn, RedisError):
     """The session's lock didn't come free in time, or it was lost. Handled like a Redis that is away: nothing is certain."""
 
 
-class SessionEnded(RedisError):
+class SessionEnded(OurOwn, RedisError):
     """The session ended while a request worked on it. It must not come back."""
 
 
@@ -61,6 +62,7 @@ class SessionState:
     strikes: float = 0.0  # Only this session's own
     strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
     strict_by: Dict[str, Tuple[float, int]] = field(default_factory=dict)  # Which sessions those were: until when, and their `lift` at that time
+    was_blocked: bool = False  # Since the last lift. Then each batch asks whether a person lifted the block, also long after the last BLOCK
     lift: int = 0  # The id of the last block of this session that a person lifted, once what led to it is forgotten
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
     last_verified_ts: float = 0.0       # Evaluate only (for trust decay)
@@ -172,6 +174,7 @@ class SessionRepository:
     """
     
     SESSION_TTL: int = 1800  # 30 minutes
+    NOTES_PER_SESSION: int = 20  # Reports that are not settled
     MAX_RETRIES: int = 5
     LOCK_WAIT: float = 1.0  # seconds a request waits for the one before it in the same session
     LOCK_LASTS: float = 10.0  # seconds until the lock of a request that died ends by itself
@@ -254,7 +257,7 @@ class SessionRepository:
                     pipe.delete(key)
                     pipe.execute()
         except RedisError as e:
-            logger.warning(f"A lock was not ended, it ends by itself: {e}")
+            logger.warning(f"A lock was not ended, it ends by itself: {said(e)}")
     
     def after_unlock(self, work: Callable[[], None]) -> None:
         """Do this when this thread has let go of the session's lock: slow work that doesn't touch the session."""
@@ -307,6 +310,7 @@ class SessionRepository:
                         pipe.setex(key, *value)
                     else:
                         pipe.delete(key)
+                pipe.expire(self._tries_key(session_id), self.SESSION_TTL)
                 # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
                 if not session.open:
                     pipe.sadd(self._list_key(session.user_id), session_id)
@@ -335,7 +339,7 @@ class SessionRepository:
                         pipe.psetex(key, max(int(lasts), 1), value)
                 pipe.execute()
         except RedisError as e:
-            logger.error(f"What an unanswered question changed could not be taken back: {e}")
+            logger.error(f"What an unanswered question changed could not be taken back: {said(e)}")
     
     # -------------------------------------------------------------------------
     # Session Operations
@@ -411,30 +415,85 @@ class SessionRepository:
         self._take_strictness(session)
         return self.save(session_id, session, also={self._keyboard_key(session_id): left})
     
-    # A report that may be kept in Postgres although its change was taken back here. Sent again, it has to bring the change
+    # Every report that can change a session (a login, a proof) is noted when it comes, before anything can fail, until it is settled:
+    # its change is made and Postgres has it. So one that is sent again is known, wherever its first try ended: a proof is as old as
+    # that try, and one from before a lift stays ended (D-099). The notes last exactly as long as the session, see save()
     
-    def first_try(self, session_id: str, report: str) -> Optional[Dict[str, float]]:
+    def _tries_key(self, session_id: str) -> str:
+        return name_of("FIRST_TRIES", session_id)
+    
+    def note_first_try(self, session_id: str, report: str, now: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
-        When a report that was taken back came first, and the session's lift at that time. None: it wasn't taken back.
+        Note this report, unless it is noted already: then this gives that note. None: this is its first try, as far as is known.
         
-        So a proof that is sent again is as old as it is, and one from before a lift stays ended (D-086).
+        now: when it came, and the session's lift. `taken_back` in a note: Postgres may have the report although its change was undone.
+        A session has room for 20. After that one more note, "", says since which lift some have none: such a report counts as that old for a lift.
         """
-        return self._read(name_of("TAKEN_BACK", session_id, report))
+        key = self._tries_key(session_id)
+        with self.client.pipeline() as pipe:
+            pipe.hget(key, report)
+            pipe.hget(key, "")
+            pipe.hlen(key)
+            earlier, no_room, count = pipe.execute()
+            if earlier:
+                return json.loads(earlier)
+            note = json.dumps({**now, "taken_back": False})
+            full = no_room is not None or count >= self.NOTES_PER_SESSION
+            name = "" if full else report
+            pipe.hsetnx(key, name, note)
+            pipe.expire(key, self.SESSION_TTL)
+            pipe.hget(key, name)
+            new, _, stored = pipe.execute()
+        if full:
+            return {**now, "lift": json.loads(stored)["lift"], "taken_back": False}
+        return None if new else json.loads(stored)
     
-    def note_taken_back(self, session_id: str, report: str, first: Dict[str, float]) -> None:
+    def taken_back(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
+        """The note of a report whose change was undone and that still has to bring it. Call it with the lock."""
+        stored = self.client.hget(self._tries_key(session_id), report)
+        note = json.loads(stored) if stored else {}  # type: ignore[arg-type]
+        return note if note.get("taken_back") else None
+    
+    def note_taken_back(self, session_id: str, report: str, first: Dict[str, Any]) -> None:
         """Never raises: the reason for taking it back is what the app has to hear."""
         try:
-            self.client.setex(name_of("TAKEN_BACK", session_id, report), self.SESSION_TTL, json.dumps(first))
+            if self.client.hexists(self._tries_key(session_id), report):
+                self.client.hset(self._tries_key(session_id), report, json.dumps({**first, "taken_back": True}))
         except RedisError as e:
-            logger.error(f"A report was taken back without a note: {e}")
+            logger.error(f"A report was taken back without a note: {said(e)}")
     
-    def forget_taken_back(self, session_id: str, report: str) -> None:
-        self.client.delete(name_of("TAKEN_BACK", session_id, report))
+    def forget_first_try(self, session_id: str, report: str) -> None:
+        """The report is settled. Never raises: a note that stays does no harm."""
+        try:
+            self.client.hdel(self._tries_key(session_id), report)
+        except RedisError as e:
+            logger.warning(f"The note of a settled report stays: {said(e)}")
     
     def end_unused(self, session_id: str, user_id: str) -> None:
         """This session is one of the user's now, so another one may be too many."""
         list_key = self._list_key(user_id)
         self._end_unused(list_key, sorted(self.client.smembers(list_key) - {session_id}))  # type: ignore[operator]
+    
+    def forget_user(self, user_id: str) -> None:
+        """
+        An app deletes this user: their sessions and all live data end (FR-014). Raises RedisError; then the app sends it again.
+        
+        A request that is on its way finds its session gone when it saves, and writes nothing. Counters end by themselves within 2 seconds,
+        and a lock within 10: it belongs to the request that has it.
+        """
+        list_key = self._list_key(user_id)
+        sessions = self.client.smembers(list_key)
+        with self.client.pipeline() as pipe:
+            for session_id in sessions:  # type: ignore[union-attr]
+                pipe.delete(*self._keys_of(session_id))
+                pipe.srem(list_key, session_id)  # not the list itself: a new session may just have come
+            pipe.execute()
+        # Names that hold the user hashed, or a session. Redis can only find them by looking at all names, without stopping for others
+        lock, theirs = name_of("LOCK", ""), {hashed(user_id), *sessions}  # type: ignore[misc]
+        found = [key for key in self.client.scan_iter(f"{current_app().app}:*", count=1000)
+                 if not key.startswith(lock) and not theirs.isdisjoint(key.split(":"))]
+        for at in range(0, len(found), 1000):
+            self.client.delete(*found[at:at + 1000])
     
     # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
     # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade, for each
@@ -445,7 +504,7 @@ class SessionRepository:
     
     def _keys_of(self, session_id: str) -> List[str]:
         return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
-                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
+                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse"), self._tries_key(session_id)]
     
     def _take_strictness(self, session: SessionState) -> None:
         """A session on this device begins: until when it is asked for more proof, and because of whom."""
@@ -532,7 +591,7 @@ class SessionRepository:
         session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
         session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
         session.proven_at, session.proofs = 0.0, {}
-        session.keyboard_window_count, session.missed_batches, session.last_decision = 0, 0, None
+        session.keyboard_window_count, session.missed_batches, session.last_decision, session.was_blocked = 0, 0, None, False
         self.save(session_id, session, also={self._keyboard_key(session_id): None, self._mouse_key(session_id): None})
         return True
     
@@ -638,4 +697,4 @@ class SessionRepository:
         try:
             self.client.setex(self._eval_dedup_key(eval_id), seconds, json.dumps({"question": question, "answer": answer, "inside": inside}))
         except RedisError as e:
-            logger.warning(f"Failed to keep an answer: {e}")
+            logger.warning(f"Failed to keep an answer: {said(e)}")
