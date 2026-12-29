@@ -63,6 +63,7 @@ test("a block is lifted with a reason, and the page says at once who did it", as
   expect(text()).toMatch(/Lifted by anna@example\.com/);
   expect(text()).toContain("I called the owner");
   expect(button(/lift/i)).toBeUndefined();
+  expect(text()).toMatch(/if the session has ended meanwhile, the visitor starts a new one/i); // the engine may have needed its room (issue 78)
 });
 
 test("a verdict is sent with a reason and shown beside the AI's recommendation", async () => {

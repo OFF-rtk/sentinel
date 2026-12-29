@@ -19,15 +19,6 @@ Entry format:
 
 ## Open
 
-## P-150: Blocked sessions can keep new visitors of one app out
-- **Status**: Open. It gets its own issue.
-- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
-- **What we saw**: with 96 MB and three apps, an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it takes about 800 seconds ([both runs](../../engine/docs/storage.md#sessions-before-a-login)).
-- **Cause**: a session with a block never ends to make room (issue 70 asks for that), and a stranger can get one blocked with one batch. One tiny batch in 30 minutes keeps it.
-- **Not affected**: users who are logged in, and other apps.
-- **Looked at**: a smaller blocked session. Its behaviour is dropped at the block already. 1.3 to 1.4 KB are left; the smallest form that still gives the same answers, also after a lift, takes about 0.9 KB (calculated from the size of one such name and 400 bytes for the lists). So the flood would take about half as long again, no more.
-- **Possible**: let a blocked session without a user end too, because the block itself is in Postgres and whoever is blocked can start a new session anyway. That changes a rule of issue 70, so it is the developer's choice. And a limit by address in the app (#56).
-
 ## P-143: Large batches of a visitor keep the engine's processor busy
 - **Status**: Open. It isn't new with issue 70, and it isn't solved there.
 - **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
@@ -347,6 +338,37 @@ Entry format:
 - **Found while building it**: a BLOCK whose record can't be saved is taken back, with its count. A report that came in that moment has noted a higher count than the session has later, and the difference was below zero: a credit of up to 2 strikes. It can't go below zero now
   (`test_a_block_that_was_taken_back_gives_no_credit`, failed first). In that moment up to 2 newer strikes can still be cleared.
 - **Lesson**: a count that "only grows" doesn't when a change can be undone. Look for what takes it back.
+
+## P-150: Blocked sessions could keep new visitors of one app out
+- **Status**: Fixed in issue 78 (verified by `engine/tests/v1/test_room_before_login.py` and the floods below).
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75: with 96 MB and three apps an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it took about 800 seconds.
+- **Cause**: a session with a block never ended to make room, and a stranger can get one blocked with one batch. One tiny batch in 30 minutes kept it. The same held for more than 3 strikes, with 7 tiny batches and no question.
+- **Fix**: they end first (D-155). The block is in Postgres and goes on without its session.
+- **How we know it's fixed**: one run each. In a part of 1.3 MB 52 of 88 honest visitors didn't get in before and none after; with strikes 21 of 88 and none. The flood at 96 MB: 143 of 828, then 29, and nobody lost a session. That one says less: no sample of the run before shows the part full, and the output doesn't say from which limit the `too_many` came that 81 and 29 heard ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: the first idea, to end them last, sounds more careful and helps nobody. A small model with the real storage code showed it in 45 seconds, before anything was built.
+
+## P-165: A few strikes held a session as long as the attacker liked
+- **Status**: Fixed in issue 78 (verified by `test_a_few_strikes_do_not_hold_a_session_and_do_not_end_it_sooner` and the floods below).
+- **Found**: 2026-12-29, by the agent of issue 78, who wrote that it was at most 60 seconds. The reviewer of PR 82 showed that this was wrong.
+- **What we saw**: a session with 3 strikes or fewer stayed while they faded. A question starts that time again, so one question and a few skipped batches renewed it. With 2 new sessions a second and a part of 1.3 MB 45 of 113 honest visitors didn't get in. With 20 a second and no renewing 40 of 48 in a part of 0.7 MB.
+- **Fix**: strikes hold nothing (D-155). The first try, one hold of a minute at most, stopped the renewing and left 42 of 48 and 49 of 88 outside in the other flood.
+- **How we know it's fixed**: 0 of 113, 0 of 48 and 0 of 88, one run each ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: "at most" needs a test that tries to get past it. And before limiting a rule, ask what it protects: this one protected nothing.
+
+## P-166: Questions in an ended blocked session counted for whoever they named
+- **Status**: Fixed in issue 78 (verified by `test_an_ended_blocked_session_does_not_use_up_a_users_questions`).
+- **Found**: 2026-12-29, by the agent of issue 78, reading what happens when a blocked session is gone.
+- **What we saw**: a question before a login isn't counted for the user it names, because anybody can name anybody. When the blocked session had ended, the engine no longer knew that it had no user, and counted. So a stranger could use up the 30 questions a second of any user, except the first of each session. It was possible after 30 minutes without use; ending them early would have made it easy.
+- **Fix**: a blocked session that has ended counts for no user. Its own limit of 10 a second stays.
+- **Lesson**: when something may end earlier than before, look at every answer that is given without it.
+
+## P-167: The flood tool measured with the memory of the run before
+- **Status**: Fixed in issue 78 (the part has its right size from the first second in `results/after-issue-78/test_flood_before_login.txt`, also in the second test).
+- **Found**: 2026-12-29, by the agent of issue 78: with 4 MB for Redis an app's part grew to 2.3 MB instead of 0.7, Redis was full after 20 seconds, and users who were logged in got a 503.
+- **Cause**: the engine reads Redis's limit once a minute, and the run before had 96 MB. That run was thrown away.
+- **Fix**: the tool restarts the copy's engine after it changed the limit.
+- **Real life**: whoever makes Redis smaller while Sentinel runs has the same minute.
+- **Lesson**: compare a number with what it should be before believing the ones beside it.
 
 ## P-142: A stranger without an account could fill Redis for every app
 - **Status**: Fixed in issue 70 (verified by `engine/tests/v1/test_room_before_login.py` and the flood below). The rest of PRIV-22, for whoever has no account.

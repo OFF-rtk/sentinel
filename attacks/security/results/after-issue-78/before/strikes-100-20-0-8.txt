@@ -1,0 +1,11 @@
+       0 s:   2.7 of 8 MB,  0.0 by this app's sessions before a login
+      10 s:   3.0 of 8 MB,  0.2 by this app's sessions before a login
+      20 s:   3.3 of 8 MB,  0.4 by this app's sessions before a login
+      30 s:   3.5 of 8 MB,  0.6 by this app's sessions before a login
+      40 s:   3.9 of 8 MB,  0.7 by this app's sessions before a login
+      50 s:   4.1 of 8 MB,  0.9 by this app's sessions before a login
+      60 s:   4.4 of 8 MB,  1.1 by this app's sessions before a login
+      70 s:   4.6 of 8 MB,  1.3 by this app's sessions before a login
+      80 s:   4.6 of 8 MB,  1.3 by this app's sessions before a login
+      90 s:   4.3 of 8 MB,  1.3 by this app's sessions before a login
+    result: {"kind": "strikes", "attacker tried": 2000, "attacker started": 1582, "full after seconds": null, "most memory MB": 4.6, "most before a login MB": 1.3, "honest": {"logged in": 67, "couldn't log in": 6, "lost the session, no new one": 15}, "honest, first try": 67, "honest, details": {"('no_session', 404, 'no_session', 404)": 2, "started again": 4}, "a user of this app": {"(204, 'allow')": 60}, "a user of another app": {"(204, 'allow')": 64}, "their seconds, median and slowest": [[0.38, 2.33], [0.36, 1.54]]}

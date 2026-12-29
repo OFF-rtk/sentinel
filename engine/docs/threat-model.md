@@ -128,6 +128,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     | No device | **ALLOW** → CHALLENGE | **ALLOW** → CHALLENGE |
 
 *   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
+*   **Filling the memory so that the blocked session ends**: gives nothing. The block is read from Postgres, so the old number stays refused and the device strict (issue 78, `engine/tests/v1/test_room_before_login.py`).
 *   **With Redis away** a blocked session stays BLOCK: the block is read from Postgres (issue 25, `engine/tests/test_part_down.py`).
 
 ### 9. A false name for an action

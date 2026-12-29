@@ -105,7 +105,7 @@ flowchart LR
 | **UX** | **RUN SIMULATION** plays the steps again, one every 0.6 seconds. It only replays what is stored; no review runs. |
 
 **What a person can do there** (issue 54), in the strip above the graph:
-- **Lift this block**, with a reason: the session goes on at its next question ([what the engine forgets](../../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). Possible for 24 hours, because that long the block makes the device strict. The record of
+- **Lift this block**, with a reason: the session goes on at its next question ([what the engine forgets](../../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). If the session has ended meanwhile, the visitor starts a new one; the page says so after each lift, because only the engine knows. Possible for 24 hours, because that long the block makes the device strict. The record of
   a try during a block links to the case where the block began.
 - **Judge the case**, allow or block, with a reason. It stands beside the AI's recommendation and changes nothing else. The first verdict stays; whoever comes second is told so. A judged case no longer waits for a person.
 - **See who looked**: every case that is opened notes the person and the time, once per half hour while the page stays open. If that can't be noted, the case isn't shown.

@@ -89,7 +89,7 @@ export default function PersonStrip({ url, ofCase, verdict, block, looks, onDone
                         {canLift && open !== "lift" && <button onClick={() => choose("lift")} className={GREEN}>LIFT THIS BLOCK</button>}
                         {!ownBlock && <Link href={`/investigate/${encodeURIComponent(block.event_id)}`} className="text-green-500 underline">Open the case where it began</Link>}
                     </div>
-                    {block.lift && <p><strong className="text-green-400">Lifted by {block.lift.analyst}</strong>, {when(block.lift.at)}: {block.lift.reason}</p>}
+                    {block.lift && <p><strong className="text-green-400">Lifted by {block.lift.analyst}</strong>, {when(block.lift.at)}: {block.lift.reason}<span className="block text-zinc-500">If the session has ended meanwhile, the visitor starts a new one.</span></p>}
                     {canLift && open === "lift" && form}
                 </div>
             )}

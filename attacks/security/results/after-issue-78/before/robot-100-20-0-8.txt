@@ -1,0 +1,11 @@
+       0 s:   2.7 of 8 MB,  0.0 by this app's sessions before a login
+      10 s:   3.4 of 8 MB,  0.5 by this app's sessions before a login
+      20 s:   3.8 of 8 MB,  0.9 by this app's sessions before a login
+      30 s:   4.3 of 8 MB,  1.3 by this app's sessions before a login
+      40 s:   4.6 of 8 MB,  1.3 by this app's sessions before a login
+      50 s:   4.6 of 8 MB,  1.3 by this app's sessions before a login
+      60 s:   4.3 of 8 MB,  1.3 by this app's sessions before a login
+      70 s:   4.4 of 8 MB,  1.3 by this app's sessions before a login
+      80 s:   4.3 of 8 MB,  1.3 by this app's sessions before a login
+      90 s:   4.3 of 8 MB,  1.3 by this app's sessions before a login
+    result: {"kind": "robot", "attacker tried": 2000, "attacker started": 1803, "full after seconds": null, "most memory MB": 4.6, "most before a login MB": 1.3, "honest": {"logged in": 36, "lost the session, no new one": 19, "couldn't log in": 24, "couldn't start": 9}, "honest, first try": 33, "honest, details": {"('no_session', 404, 'no_session', 404)": 2, "started again": 22, "429": 9}, "a user of this app": {"(204, 'allow')": 58}, "a user of another app": {"(204, 'allow')": 59}, "their seconds, median and slowest": [[0.37, 2.32], [0.39, 1.66]]}
