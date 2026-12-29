@@ -136,7 +136,8 @@ def test_the_engine_does_it_by_itself_and_again_every_hour(owner, app, cleaner, 
     monkeypatch.setattr(Cleaner, "EVERY", 0.1)
     cleaner.start()
     for _ in range(2):
-        fill(owner, app[0], 100)
+        with owner.transaction():  # at once, because the job is running
+            fill(owner, app[0], 100)
         for _ in range(100):
             if not left(owner, app[0]):
                 break
