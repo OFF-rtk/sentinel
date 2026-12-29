@@ -145,6 +145,27 @@ test("a real key isn't sent, and is taken out of the field", async () => {
   expect(keyField().value).toBe("");
 });
 
+test.each([
+  ["the first app's key, from create-env.sh", "a1".repeat(24)], ["a key with Bearer before it", `Bearer ${TEST_KEY}`], ["a real key with Bearer", `Bearer ${REAL_KEY}`],
+  ["half a test key", TEST_KEY.slice(0, 30)], ["two keys", `${TEST_KEY} ${REAL_KEY}`], ["something else", "my password"],
+])("%s isn't sent, is taken out of the field, and isn't repeated", async (_, typed) => {
+  await show("");
+  await type(keyField(), typed);
+  await click(/^send$/i);
+  expect(sent).toEqual([]);
+  expect(keyField().value).toBe("");
+  expect(alert()).toMatch(/starts with sentinel_test_ and has 43 more characters/);
+  expect(document.documentElement.outerHTML).not.toContain(typed);
+});
+
+test("a key that only the engine knows to be real is taken out of the field too", async () => {
+  await show("");
+  await type(keyField(), TEST_KEY);
+  reply = () => Response.json({ error: "no_test_key" }, { status: 422 });
+  await click(/^send$/i);
+  expect(keyField().value).toBe("");
+});
+
 test("without a key, or with a question that is no JSON or asks for no answer, nothing is sent", async () => {
   await show("");
   await click(/^send$/i);
