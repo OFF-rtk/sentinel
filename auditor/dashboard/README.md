@@ -160,6 +160,10 @@ flowchart LR
 ### 7. The landing page (issue 61)
 `/welcome`, open to everybody, linked from the login page and from "How to connect": what Sentinel is, how it decides, what was measured and what isn't solved. `/` stays the start page of whoever is logged in; anybody else is sent to the login (D-150).
 
+![The landing page on a wide window](assets/welcome-1440.png)
+
+Also on [a phone](assets/welcome-360.png) and [a tablet](assets/welcome-768.png).
+
 - **Its numbers** come from one table, "Numbers on the landing page" in [attacks/security/RESULT.md](../../attacks/security/RESULT.md#numbers-on-the-landing-page), and the list of open holes from the table under it. After a newer run change them there, then `npx pnpm@10.34.10 run docs`, which writes `lib/measured.json`. A test counts each number again in its raw output, and fails on a number that isn't in the table.
 - **It reads nothing** from the database and runs no script of its own, so it says the same without scripts. The bars in the opening grow once, each as long as its key was down, and stand still for people who asked for less movement.
 - **Its look and words**: [DESIGN.md](DESIGN.md), the proposal for the redesign of the other pages.
