@@ -51,7 +51,7 @@ local function place_of(one, session, last)  -- until when it must stay, and its
     if redis.call('EXISTS', notes .. one) == 1 then return last, OTHERS end
     if session.was_blocked or session.last_decision == 'BLOCK' then return 0, BLOCKED end
     local strikes = session.strikes or 0
-    if strikes > 3 then return 0, STRUCK end  -- a question takes away 3 at most, so only a block could follow, and a new session is free of it too
+    if strikes > 3 then return 0, STRUCK end  -- the next question is a BLOCK, or takes 3 away at most. A new session has none of them
     return strikes > 0 and (session.last_strike_decay_ts or now) + math.ceil(strikes * 2) * 10000 or 0, OTHERS
 end
 
