@@ -479,7 +479,7 @@ class SessionRepository:
             raise NoRoom("No room for one more session before a login")
     
     def _keeps_less(self, session: SessionState) -> bool:
-        """These must stay when room is needed, so they have to be small. Their behaviour decides nothing now: the next question is a BLOCK anyway."""
+        """Many of these may come, so they have to be small. Their behaviour decides nothing now: the next question is a BLOCK anyway."""
         blocked = session.last_decision == "BLOCK" and time.time() * 1000.0 < (session.last_eval_ts or 0.0) + self.BLOCK_LASTS * 1000.0
         return blocked or session.strikes > self.FADES_AT_ONCE
     

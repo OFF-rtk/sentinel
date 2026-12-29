@@ -51,9 +51,14 @@ could lock the owner out. This limits what the sessions of one account take, not
 A stranger can start sessions without an account (`/v1`), so together they get a fixed part of Redis: **half of its memory, the same for each app** (D-133). With 96 MB and two apps that is 24 MB each. An app has its part also when others
 don't use theirs, so a flood in one is not felt in another. `persistence/before_login.py` counts the bytes with Redis's own `MEMORY USAGE`, in one script.
 
-- **When the part is full, whoever would end first ends now**: first kept answers of logins (the same question is then judged again), then the session that was not used for the longest time. Its browser gets `no_session` and the app starts a new one.
-- **Never ended for this**: a session with a user, with a block, with a strike that still counts (10 seconds for each half), with a report that isn't settled, or whose request is being worked on.
-- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
+- **When the part is full, sessions end in this order** (D-155). In each group the one that was not used for the longest time goes first.
+  1. **Blocked ones.** The block is a row in Postgres and goes on: the old number is refused with `blocked` until the block is over, the user's device stays strict for 24 hours, and the record and the case keep everything. Only then the number gets `no_session`.
+  2. **Those with more than 3 strikes** that never asked. Strikes before a login follow no device, so a new session never had them either.
+  3. **All others**: first kept answers of logins (the same question is then judged again), then sessions. The browser gets `no_session` and the app starts a new one.
+- **Never ended for this**: a session with a user, whose request is being worked on, or with a report that isn't settled. The last doesn't hold a blocked session: without the session its report counts nowhere, it only hears `blocked`, then `no_session`.
+- **3 strikes or fewer change nothing**: they hold no session and end none sooner.
+- **A person lifts the block of a session that has ended?** Then there is nothing left to forget: the old number gets `no_session`, and the next session isn't strict because of that block. The dashboard can't see whether a session has ended, so the case page says what happens then.
+- **Only those that never end are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
 - **They are stored smaller**: only what differs from a new session, and the behaviour packed. When one is blocked, or has more than 3 strikes, its behaviour goes and only what was found in it stays (the score of the mouse, its clicks), because nothing else counts any more.
 - **A device name longer than 64 characters, or with other signs than ASCII, is kept as its SHA-256**, everywhere behind `/v1`. An app should send a random number, but one that passes on a cookie without a look lets the visitor choose it, and 256 emoji took 4 KB.
 - **At most 200 end in one call of the script**, then others get their turn. Many must end when an app is added, because each part gets smaller. For 10,000 sessions another client of Redis waited 0.015 seconds at most, and 0.55 with all in one call (`18111d0`, one run on a laptop).
@@ -67,17 +72,28 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 | Honest visitors of the app, 198 | 12 couldn't start, 48 couldn't log in | All logged in |
 | A user of the app, a user of another app | 32 of 69 and 33 of 82 batches got a 503 | Every batch kept |
 
-**What stays**: sessions that may not end can fill the part, and then most new visitors of that app don't get in. With 4 MB for Redis, so 0.7 MB for each app, that took less than a minute: of 48 honest visitors 13 logged in while the attacker got every session blocked
-([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. 
+**With sessions that get themselves blocked** (issue 78): 20 tries a second, three apps, before on `0981380`, after on `dce47a5`, one run each on a busy laptop. The small floods show the change more clearly than the one at 96 MB ([outputs](../../attacks/security/results/after-issue-78)). In its first 50 seconds the later 96 MB run still had the small part of the run before it (P-167), which makes it harder for the visitors, not easier.
 
-At the usual 96 MB, three apps and 20 tries a second (about 15 got through on busy laptops), with sessions that get themselves blocked and have the longest device names:
+| Flood | Honest visitors who didn't get in, before | After |
+|---|---|---|
+| Blocked, longest device names, 96 MB, 840 seconds. The app's 16 MB: before, no sample shows them full (the last says 15.6), so most of its 62 who lost their session or couldn't log in were probably hit at the very end; after, full from about 650 seconds on | 143 of 828 | 29 of 828, all because they couldn't start. Nobody lost a session |
+| Blocked, 8 MB, 100 seconds, so a part of 1.3 MB | 52 of 88 | 0 of 88 |
+| 3.5 strikes and no question, 8 MB, 100 seconds | 21 of 88 | 0 of 88 |
 
-| | The app's 16 MB full after | Honest visitors who didn't get in | Sessions with a user |
+"Couldn't start" was 81 before and 29 after. All of them heard `too_many`, and the output doesn't say from which limit; probably the app's 20 new sessions a second, which the flood alone uses up (D-085, open). Every batch of the logged-in users of both apps was kept in all of these runs.
+
+**With strikes** (P-165). Until issue 78 a few strikes held a session while they faded, and a question started that time again. Honest visitors who didn't get in, three apps, one run each:
+
+| Flood | Strikes hold ([`04a88a8`, gaps on `dce47a5`](../../attacks/security/results/after-issue-78/strikes-hold)) | They hold once, a minute at most ([`5b7dcda`](../../attacks/security/results/after-issue-78/strikes-hold-once)) | They hold nothing ([`deb5a76`](../../attacks/security/results/after-issue-78)) |
 |---|---|---|---|
-| `527f6ba`, measured by the reviewer of PR 75 | 230 seconds | 116 of 318 | Every batch kept, in both apps |
-| `18111d0`, names kept as fingerprints ([output](../../attacks/security/results/after-issue-70/names-96mb.txt)) | About 800 seconds | 265 of 828. How many of them came before it was full, the output does not say | Every batch kept, in both apps |
+| `renewed`: 2 new sessions a second with 2.5 strikes, renewed every 40 seconds, 8 MB, 125 seconds | 45 of 113 | 0 of 113 | 0 of 113 |
+| `gaps`: 20 tries a second, half a strike each, 4 MB, 60 seconds | 40 of 48 | 42 of 48 | 0 of 48 |
+| The same, 8 MB, 100 seconds | not run | 49 of 88 | 0 of 88 |
+| Control, the same sessions without strikes, 4 and 8 MB | not run | 0 of 48, 0 of 88 | not run |
 
-It stays full with about one request in 30 minutes for each session. This is open: P-150.
+**What stays**: only an unsettled report of a session that isn't blocked, and a request that is worked on, hold a session without a user. The app sends the reports, not the visitor.
+
+**During the update to issue 78**: sessions that were blocked or had strikes before it stay among the held ones until their next use or their end, at most 30 minutes. For that long an app's part can still be short of room. It heals by itself.
 
 A limit by address in the app is what helps: Sentinel doesn't see who the visitors are.
 

@@ -2,11 +2,11 @@
 
     python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries] [seconds that a visitor reads first] [memory of Redis, MB]
 
-Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets strikes).
+Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets half a strike), strikes (each gets 3.5 and never asks), renewed (each gets 2.5, and every 40 seconds a question and 2 again).
 At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
-import collections, concurrent.futures, statistics, sys, threading
+import collections, concurrent.futures, statistics, subprocess, sys, threading
 from common import *
 from test_two_apps import new_app
 from test_v1_contract import BROWSER, load_settings
@@ -73,9 +73,29 @@ def attack(kind, key):
         c.ask("login", None)
     elif kind == "gaps":
         c.send(TYPED, MOVED, skip=11)
+    elif kind == "strikes":
+        for _ in range(7):
+            c.send(TYPED[:1], skip=11)
+    elif kind == "renewed":
+        skipped(c, 5)
+        RENEW.append((time.time() + 40, c))
     return True
 
 
+def skipped(c, times):
+    """Half a strike each. Skipping drops the behaviour from before, so the last batch is the one that fills."""
+    for n in range(1, times + 1):
+        c.send(*(TYPED, MOVED) if n == times else (TYPED[:1],), skip=11)
+
+
+def renew(c):
+    """A question starts the time of the strikes again."""
+    c.ask("login", None)
+    skipped(c, 4)
+    RENEW.append((time.time() + 40, c))
+
+
+RENEW = collections.deque()  # when, and which session. Always sorted, as each waits for equally long
 TYPED, MOVED = presses(150, 1, 1), pointer(300)  # one batch that the engine takes in quickly and that fills much: no click, so all moves wait for one
 
 
@@ -117,10 +137,24 @@ def memory():
     return int(info["used_memory"]) / 2**20, int(info["maxmemory"]) / 2**20
 
 
+def start_engine_again():
+    """It reads Redis's limit once a minute, so for that long it would go on with the one of the run before (P-167)."""
+    subprocess.run(["docker", "restart", f"{PROJECT}-engine-1"], check=True, capture_output=True, timeout=60)
+    for _ in range(60):
+        time.sleep(0.5)
+        try:
+            if requests.get(ENGINE + "/health", timeout=2).ok:
+                return
+        except requests.ConnectionError:
+            pass
+    raise SystemExit("The copy's engine didn't start again")
+
+
 def run(kind, seconds=60, rate=20, wait=0, limit=96, apart=1.0, every=10):
     """The flood, with an honest visitor every `apart` seconds. Gives what happened to everybody."""
     redis("FLUSHDB")  # what an earlier flood left
     redis("CONFIG", "SET", "maxmemory", f"{limit}mb")
+    start_engine_again()
     sql("UPDATE engine.app_keys SET revoked_at = now() WHERE app LIKE 'sectest-%' AND revoked_at IS NULL")  # three apps in every run: they share the room
     try:
         return _run(kind, seconds, rate, wait, apart, every)
@@ -135,15 +169,18 @@ def _run(kind, seconds, rate, wait, apart, every):
         list(pool.map(load_settings, (first, other)))
     time.sleep(1.1)
     post("/v1/sessions", {}, "a key that nobody has")  # so the engine reads keys and settings again now, and not in 30 seconds
+    RENEW.clear()
     stop, visitors, mine, theirs = threading.Event(), [], collections.Counter(), collections.Counter()
     full_at, lines, my_times, their_times, begun = None, [], [], [], time.time()
     with concurrent.futures.ThreadPoolExecutor(120) as pool:
         users = [pool.submit(goes_on, key, stop, mine, my_times), pool.submit(goes_on, other_key, stop, theirs, their_times)]
-        people, attacks, n, seen, came = [], [], 0, 0.0, 0.0
+        people, attacks, renewals, n, seen, came = [], [], [], 0, 0.0, 0.0
         while (now := time.time() - begun) < seconds:
             if n < now * rate:
                 attacks.append(pool.submit(attack, kind, key))
                 n += 1
+            while RENEW and RENEW[0][0] <= time.time():
+                renewals.append(pool.submit(renew, RENEW.popleft()[1]))
             if came <= now < seconds - 12 - wait:
                 people.append(pool.submit(honest, key, wait, visitors))
                 came += apart
@@ -155,11 +192,11 @@ def _run(kind, seconds, rate, wait, apart, every):
                 print(f"    {now:4.0f} s: {used:5.1f} of {limit:.0f} MB, {share:4.1f} by this app's sessions before a login", flush=True)
                 seen += every
             time.sleep(0.005)
-        concurrent.futures.wait([*attacks, *people])
+        concurrent.futures.wait([*attacks, *people, *renewals])
         stop.set()
         concurrent.futures.wait(users)
     started = sum(a.result() for a in attacks)
-    for work in (*people, *users):
+    for work in (*people, *users, *renewals):
         work.result()
     result = {"kind": kind, "attacker tried": n, "attacker started": started, "full after seconds": full_at, "most memory MB": max(used for used, _ in lines), "most before a login MB": max(share for _, share in lines),
               "honest": dict(collections.Counter(what for what, _, _ in visitors)), "honest, first try": sum(t == 1 for w, _, t in visitors if w == "logged in"),

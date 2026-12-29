@@ -2,11 +2,12 @@
 Sentinel Room Before a Login
 
 A stranger can start sessions without ever logging in (/v1). So all of an app's sessions without a user share a fixed part of Redis (issue 70).
-When it is full, the one that would end first ends now. One with a block, a strike or an unsettled report never does; when only those are left,
-a new visitor is refused. A session with a user isn't counted here and never ends for this.
+When it is full, blocked sessions end first (issue 78): the block itself is in Postgres and goes on, so nothing is lost, and else each newcomer would
+end somebody who is typing. Then those with more than 3 strikes, then the one that would end first by itself. Fewer strikes change nothing. One with an unsettled report
+never does, unless it is blocked; when only those are left, a new visitor is refused. A session with a user isn't counted here and never ends for this.
 
 Redis does the counting, in one script, so that two requests at once can't both take the last room:
-    OPEN_ENDS   → the sessions without a user, and the answers given in them, sorted by when each ends by itself
+    OPEN_ENDS   → the sessions without a user, and the answers given in them, sorted by when each ends by itself: the blocked ones before all others (BLOCKED), then STRUCK
     OPEN_HELD   → those that must stay, sorted by until when
     OPEN_SIZES  → how many bytes each takes, under "" all of them together, and under "held" those that must stay
 """
@@ -24,6 +25,7 @@ SCRIPT = """
 local ends, held, sizes = KEYS[1], KEYS[2], KEYS[3]
 local what, id, answers, names, notes, lock, lasts = ARGV[1], ARGV[2], ARGV[3], cjson.decode(ARGV[4]), ARGV[5], ARGV[6], ARGV[7]
 local INDEX = 400  -- what the three keys themselves take for one ID, and two small names that are written without a count
+local BLOCKED, STRUCK, OTHERS = -2e13, -1e13, 0  -- added to the time at which one ends, so each kind stands before the next
 local time = redis.call('TIME')
 local now = time[1] * 1000 + math.floor(time[2] / 1000)
 
@@ -45,11 +47,11 @@ local function forget(one)
     end
 end
 
-local function held_until(one, session, last)
-    if session.was_blocked or session.last_decision == 'BLOCK' or redis.call('EXISTS', notes .. one) == 1 then return last end
-    local strikes = session.strikes or 0
-    if strikes > 3 then return last end  -- a question takes away 3 at most, however late it comes
-    return strikes > 0 and (session.last_strike_decay_ts or now) + math.ceil(strikes * 2) * 10000 or 0
+local function place_of(one, session, last)  -- until when it must stay, and its kind
+    if session.was_blocked or session.last_decision == 'BLOCK' then return 0, BLOCKED end  -- its note too: a report counts nowhere without the session
+    if redis.call('EXISTS', notes .. one) == 1 then return last, OTHERS end
+    if (session.strikes or 0) > 3 then return 0, STRUCK end  -- the next question is a BLOCK, or takes 3 away at most. A new session has none of them
+    return 0, OTHERS  -- fewer strikes hold nothing: else a flood of them keeps everybody else out (P-165)
 end
 
 local function count(one)
@@ -57,11 +59,11 @@ local function count(one)
     local all = keys_of(one)
     local left = redis.call('PTTL', all[1])
     if left <= 0 then return end
-    local last, stays = now + left, 0
+    local last, stays, kind = now + left, 0, OTHERS
     if all[2] then
         local session = cjson.decode(redis.call('GET', all[1]))
         if not session.open then return end  -- it has a user now
-        stays = held_until(one, session, last)
+        stays, kind = place_of(one, session, last)
     end
     local size = INDEX
     for _, key in ipairs(all) do size = size + (redis.call('MEMORY', 'USAGE', key) or 0) end
@@ -69,7 +71,7 @@ local function count(one)
         redis.call('ZADD', held, stays, one)
         redis.call('HINCRBY', sizes, 'held', size)
     else
-        redis.call('ZADD', ends, last, one)
+        redis.call('ZADD', ends, last + kind, one)
     end
     redis.call('HSET', sizes, one, size)
     redis.call('HINCRBY', sizes, '', size)
@@ -77,7 +79,9 @@ end
 
 local function room(bytes, share, most)
     for _, one in ipairs(redis.call('ZRANGEBYSCORE', held, '-inf', now, 'LIMIT', 0, 100)) do count(one) end
-    for _, one in ipairs(redis.call('ZRANGEBYSCORE', ends, '-inf', now, 'LIMIT', 0, 100)) do count(one) end
+    for _, kind in ipairs({BLOCKED, STRUCK, OTHERS}) do
+        for _, one in ipairs(redis.call('ZRANGEBYSCORE', ends, kind, kind + now, 'LIMIT', 0, 100)) do count(one) end
+    end
     local more = bytes + INDEX - tonumber(redis.call('HGET', sizes, id) or 0)
     if more <= 0 then return 1 end
     local over = tonumber(redis.call('HGET', sizes, '') or 0) + more - share
