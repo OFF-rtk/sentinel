@@ -77,17 +77,21 @@ def attack(kind, key):
         for _ in range(7):
             c.send(TYPED[:1], skip=11)
     elif kind == "renewed":
-        for n in range(5):
-            c.send(TYPED[:1] if n else TYPED, () if n else MOVED, skip=11)
+        skipped(c, 5)
         RENEW.append((time.time() + 40, c))
     return True
+
+
+def skipped(c, times):
+    """Half a strike each. Skipping drops the behaviour from before, so the last batch is the one that fills."""
+    for n in range(1, times + 1):
+        c.send(*(TYPED, MOVED) if n == times else (TYPED[:1],), skip=11)
 
 
 def renew(c):
     """A question starts the time of the strikes again."""
     c.ask("login", None)
-    for _ in range(4):
-        c.send(TYPED[:1], skip=11)
+    skipped(c, 4)
     RENEW.append((time.time() + 40, c))
 
 
