@@ -615,8 +615,8 @@ def judge(payload: EvaluatePayload) -> EvaluateResponse:
         block = e.block
     
     # Counted before the block is answered, so a blocked session is limited too. Before a login anybody can name any user, so it isn't
-    # counted for the user: they would be locked out
-    if not state.repo.check_eval_rate_limit(payload.session_id, None if is_open else user_id):
+    # counted for the user: they would be locked out. A blocked session that has ended doesn't say anymore whether it had a user
+    if not state.repo.check_eval_rate_limit(payload.session_id, None if is_open or block else user_id):
         raise Refusal(
             "too_many", status=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded (max 10 evaluations/sec in a session, 30 for a user)"

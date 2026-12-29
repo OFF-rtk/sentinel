@@ -51,9 +51,13 @@ could lock the owner out. This limits what the sessions of one account take, not
 A stranger can start sessions without an account (`/v1`), so together they get a fixed part of Redis: **half of its memory, the same for each app** (D-133). With 96 MB and two apps that is 24 MB each. An app has its part also when others
 don't use theirs, so a flood in one is not felt in another. `persistence/before_login.py` counts the bytes with Redis's own `MEMORY USAGE`, in one script.
 
-- **When the part is full, whoever would end first ends now**: first kept answers of logins (the same question is then judged again), then the session that was not used for the longest time. Its browser gets `no_session` and the app starts a new one.
-- **Never ended for this**: a session with a user, with a block, with a strike that still counts (10 seconds for each half), with a report that isn't settled, or whose request is being worked on.
-- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
+- **When the part is full, sessions end in this order** (D-155). In each group the one that was not used for the longest time goes first.
+  1. **Blocked ones.** The block is a row in Postgres and goes on: the old number is refused with `blocked` until the block is over, the user's device stays strict for 24 hours, and the record and the case keep everything. Only then the number gets `no_session`.
+  2. **Those with more than 3 strikes** that never asked. Strikes before a login follow no device, so a new session never had them either.
+  3. **All others**: first kept answers of logins (the same question is then judged again), then sessions. The browser gets `no_session` and the app starts a new one.
+- **Never ended for this**: a session with a user, with a report that isn't settled, with 3 strikes or fewer while they fade (10 seconds for each half), or whose request is being worked on.
+- **A person lifts the block of a session that has ended?** Then there is nothing left to forget: the old number gets `no_session`, and the next session isn't strict because of that block. The dashboard can't see whether a session has ended, so the case page says what happens then.
+- **Only those that never end are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
 - **They are stored smaller**: only what differs from a new session, and the behaviour packed. When one is blocked, or has more than 3 strikes, its behaviour goes and only what was found in it stays (the score of the mouse, its clicks), because nothing else counts any more.
 - **A device name longer than 64 characters, or with other signs than ASCII, is kept as its SHA-256**, everywhere behind `/v1`. An app should send a random number, but one that passes on a cookie without a look lets the visitor choose it, and 256 emoji took 4 KB.
 - **At most 200 end in one call of the script**, then others get their turn. Many must end when an app is added, because each part gets smaller. For 10,000 sessions another client of Redis waited 0.015 seconds at most, and 0.55 with all in one call (`18111d0`, one run on a laptop).
