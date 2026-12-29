@@ -34,8 +34,11 @@ No conflict was in code. All were text or lists that both sides had extended at 
 - [x] T012 The suites after 55, on `f512f76`: engine 1529 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 265 and 25 in two browsers, auditor 400, its measuring tool 278 (the 2 with the real embedding model were not run again), method 642; lint and types clean. An earlier run of the engine suite beside others had failures (P-148)
 - [x] T013 Merge `68-older-strikes` (PR 77, `0981380`), which holds `70-sessions-before-login` (PR 75, `656b7ef`), and `60-how-to-connect` (PR 79, `a1572c4`)
 - [x] T014 The suites after 68 and 60, on `83bd3a5`: engine 1597 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 320 and 51 in two browsers, auditor 400; types and lint of the dashboard clean. The 27 with the engine first failed because its container could not start: port 48100 was taken. Linux gives the ports from 32768 to 60999 to outgoing connections, so a test stack belongs below them
-- [ ] T015 Merge 76, 61 and 78. `0022` of 76 comes after `0023`: a new database, and one that already ran `0023`
-- [ ] T016 The whole attack study, the user story in Firefox and Chromium, the PR
+- [x] T015 Merge `61-landing-page` (PR 81, `dbfec44`). One conflict, in `docs/journal/problems.md`: both sides kept. On `51ecc49`: dashboard 334 and 77 in two browsers. The engine suite runs again after 76 and 78
+- [ ] T016 Merge 76 and 78. `0022` of 76 comes after `0023`: a new database, and one that already ran `0023`
+- [ ] T017 All suites, the whole attack study, and an update of a database made by a real stack of `main`
+- [ ] T018 After the study, in `attacks/security/RESULT.md`: the sentence "The newest whole run", the table "Numbers on the landing page" and the two tables in plain words; then `pnpm run docs`
+- [ ] T019 The user story in Firefox and Chromium, the PR
 
 ### How each conflict with 55 was solved
 | File | Sides | Solved |
