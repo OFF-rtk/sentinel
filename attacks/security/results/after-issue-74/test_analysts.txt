@@ -1,0 +1,16 @@
+test_admin_screens_and_changes (__main__.Analysts.test_admin_screens_and_changes) ... ok
+test_another_apps_case_can_not_be_judged_or_lifted (__main__.Analysts.test_another_apps_case_can_not_be_judged_or_lifted) ... ok
+test_nothing_of_another_app_is_in_any_answer (__main__.Analysts.test_nothing_of_another_app_is_in_any_answer) ... ok
+test_sql_as_the_dashboard_sees_only_what_the_named_login_may (__main__.Analysts.test_sql_as_the_dashboard_sees_only_what_the_named_login_may)
+Our routes are not there, so this is Postgres alone. ... ok
+test_taking_away_works_at_the_next_request (__main__.Analysts.test_taking_away_works_at_the_next_request) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 11.306s
+
+OK
+    an analyst at the admin's addresses: {"read apps": 403, "read people": 403, "an app of the own": 403, "take an app": 403, "invite": 403, "a key": 403}
+    verdict and lift: the other app's case, then the own: [404, 404, 200, 200]
+    an analyst's answers that name the other app: []
+    records that SQL as the dashboard gets: {"no login": "nothing", "a made-up login": "nothing", "the analyst": "mine-4750918a", "the admin": "mine-4750918a,theirs-4750918a"}
+    a case: before, without the app, without the person: [200, 403, 401]

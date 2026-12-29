@@ -224,7 +224,7 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     const page = await context.newPage();
     await page.goto(`${site}/welcome`);
     for (const heading of await page.locator("h1, h2, h3").all()) expect(await heading.isVisible()).toBe(true);
-    for (const text of ["10 of 10", "0 of 10", "27 of 33", "no real users"]) expect(await page.getByText(text).first().isVisible(), text).toBe(true);
+    for (const text of ["10 of 10", "0 of 10", "28 of 33", "no real users"]) expect(await page.getByText(text).first().isVisible(), text).toBe(true);
     await page.getByRole("link", { name: "How to connect" }).first().click();
     await page.waitForURL(`${site}/connect`);
     await context.close();

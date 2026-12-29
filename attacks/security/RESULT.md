@@ -7,9 +7,14 @@ The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of iss
 
 Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
 
-**Issue 62** came after the newest whole run. On `e9b94dc`, `test_part_down.py` passed in 10 of 10 runs and `test_priv03_priv07_database_down.py` in one. The other files were not run again. Both failures of `test_part_down` below are explained and gone: `results/after-issue-62/after_an_outage.txt`.
+**Issue 62** came after issue 54's run. On `e9b94dc`, `test_part_down.py` passed in 10 of 10 runs and `test_priv03_priv07_database_down.py` in one. The other files were not run again. Both failures of `test_part_down` below are explained and gone: `results/after-issue-62/after_an_outage.txt`.
 
-**The newest whole run** (issue 54, `dd88769`, 2026-12-28): 23 of 25 files pass, 105 of 108 tests. PRIV-16 fails as before. Outputs: `results/after-issue-54/`. The two others are in `test_part_down`, and neither comes from issue 54:
+**The newest whole run** (issue 74, `4e204f0`, 2026-12-29): 27 of 28 files pass, 120 of 121 tests. PRIV-16 fails as before. Outputs: `results/after-issue-74/`. This is all of M1, M1b and M2a together, on a copy with an empty database. The laptop was in use (load 2 to 5, `load.txt`).
+- **Every row of the table below** was compared with the outputs of the run on `e2ae2f3`. No answer got weaker. Better: P-013 (issue 42) and PRIV-29 (issue 76).
+- **Compared with issue 54's run**, both failures in `test_part_down` are gone (issue 62). 13 tests are new: analysts (5), a flood before a login (2), a flood before a withdrawal (4), and 2 more for PRIV-29. Otherwise no answer of the engine changed, except that a question now also gets a `sentence`.
+- **A whole run on `2cee6fa`, an hour before, had 119 of 121.** The second failure was made by a test: the new case with four other users needs 21 reviews, more than an app gets in a minute (D-146), so the next test found none left. Alone that test passed. The new case now waits a minute afterwards, and everything ran again from nothing (P-149, `results/after-issue-74/first-run/`).
+
+**The whole run before it** (issue 54, `dd88769`, 2026-12-28): 23 of 25 files pass, 105 of 108 tests. PRIV-16 fails as before. Outputs: `results/after-issue-54/`. The two others are in `test_part_down`, and neither comes from issue 54:
 - `test_postgres_stopped`: one 503 more, 1.5 seconds after Postgres was back. It happens without issue 54 too: over whole runs of the file in turns, the engine of issue 52 (`f0978d9`) failed 5 of 6 and that of issue 54 (`64f79ba`) 6 of 6 (`part_down_compared.txt`).
   Cause, shown in issue 62: after a failure only one request tries Postgres, and the reading of the app keys took that turn. Nobody was let in by it (P-123).
 - `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second (P-124). Not seen again in 12 runs on each engine.
@@ -20,22 +25,22 @@ After that run the review of PR 64 changed when an old proof counts and what a l
 After the second review, on `2d1a49b`, where every report is noted when it comes, 11 files about lifts, blocks, proof, `/v1`, two apps and outages ran again: 57 of 58 tests pass, outputs in `results/after-issue-54/after-second-review/`. The one is a 503 in a test's setup in the file that takes
 Postgres down; `test_part_down` passed whole this time.
 
-**The whole run before it** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
+**The one before that** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
 Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
 After that run the review of PR 53 changed what a small action may change (P-108). On `4da2e35`, with those fixes, the 13 files about proof, travel, typing, the auditor and the apps ran again: 61 of 61 tests pass, outputs in `results/after-issue-52/after-review/`.
 The reviewer ran the other 11 files on `f0978d9` (the same code), with `test_v1_contract.py`: 47 of 50 tests pass. PRIV-16 fails as before; two of `test_part_down.py` failed once and are not from issue 52 (the review of PR 53 says why). Those outputs are not in the repo.
 After the second review's fixes (P-108, P-109), on `4491947`, the 7 files about proof and the contract ran again: 41 of 41 tests pass, outputs in `results/after-issue-52/after-second-review/`. The other 17 files were not run again on it.
 
-**The one before that** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
+**And the one before** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
 - **12 tests more**: 4 for honest mouse lines (issue 42), 1 for what the model gets (issue 27), 1 for blocks from many sessions (issue 45), 6 for two apps (issue 44).
 - **PRIV-29 and A-2, other numbers of model calls** (6 instead of 2, and 7 instead of 14; PRIV-30: 1 instead of 2): the newer auditor (issues 27, 37 and 45). The run after issue 45 had the same numbers.
 - **The dashboard's case shows the line "App: first"** (issue 44), and its container used 63 of 384 MB instead of 98 (cause not looked for).
 - The rest is times, made-up names and counts that differ on every run. No answer of the engine changed.
 
-**27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** Issue 42 doesn't change the count: P-013 is better, but still not closed. "Closed" means that the attack we tried no longer works, not that no other way exists.
+**28 of the 33 holes are closed, 5 are harder but not closed, 0 are as open as before.** Issue 76 closed PRIV-29, with a wait that is left (its row). Issue 42 doesn't change the count: P-013 is better, but still not closed. "Closed" means that the attack we tried no longer works, not that no other way exists.
 Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
 
-| Hole | What it was | Now | Test | Result on `e2ae2f3` |
+| Hole | What it was | Now | Test | Result on `4e204f0` |
 |---|---|---|---|---|
 | P-010, PRIV-12 | No authentication, any user ID | closed | `test_p010_priv12…` | 401 for all |
 | PRIV-12, second part | A repeated question ID returns an old answer | closed | `test_priv12_repeated_question` | 409 |
@@ -57,7 +62,7 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-21 | A hidden character keeps an action out of the log | closed | `test_priv20_to_priv28` | 422 |
 | PRIV-27 | A nonsense date avoids the block | closed | `test_priv20_to_priv28` | 422 |
 | A-2 | Five harmless requests hide an attack | closed | `test_priv29_31_32_a2_auditor` | The attack is reviewed first |
-| PRIV-29 | Junk requests hold up real reviews | **harder** | `test_priv29_31_32_a2_auditor` | 0 model calls before the attack's turn; 30 tries in a blocked session leave 1 record. But every new session can cause one more block, and those are reviewed first if they are older: with 6 blocked sessions of the same user the attack waited for the limit of 5 reviews a minute. A delay only: nothing is dropped, and the engine's block doesn't wait for a review |
+| PRIV-29 | Junk requests hold up real reviews | closed | `test_priv29_31_32_a2_auditor` | A record's review comes after a number of others that is fixed when it arrives, whatever comes later (issue 76). Made-up questions: 0 model calls before the attack's turn. 5 blocked sessions each of 4 other users: 5 reviews before it, before issue 76 all 20. **What is left is a wait**: a user gets 5 reviews of blocks a minute, so behind 6 blocked sessions of the same user it took about a minute, and behind 30 still 6 to 8. The block itself doesn't wait, and nothing is lost |
 | P-011, PRIV-11, PRIV-19 | The AI's answer alone lifts and sets bans | closed | `test_p011_priv11_priv19_auditor` | No answer changes a ban. Not tested: a real language model |
 | PRIV-31 | An unclear AI answer lifts a ban | closed | `test_priv29_31_32_a2_auditor` | Ban kept, 3 of 3 |
 | PRIV-32 | Pardoned, then banned by your own retries | closed | `test_priv29_31_32_a2_auditor` | The block stays as the engine set it |
@@ -76,7 +81,7 @@ In the A-2 test the five harmless records now get a review too, 6 model calls in
 
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072: #88, by 2027-02-19), rare honest mouse lines that still count as a robot's (P-091: #87, by 2027-02-19), a mouse stroke over two batches (P-084: #87), and many accounts that together fill Redis (PRIV-22: #84, by 2027-01-15). Of the others in the table: PRIV-16 is #85, by 2027-01-15; P-012 is #89 and impossible travel in small steps (PRIV-2) is #90, both by 2027-02-19. The dates are targets (D-156); [the threat model](../../engine/docs/threat-model.md#what-stays-with-a-date) lists every one.
+**Still open besides these**: a young model at the owner's own device (P-072: #88, by 2027-02-19), rare honest mouse lines that still count as a robot's (P-091: #87, by 2027-02-19), a mouse stroke over two batches (P-084: #87), and many accounts that together fill Redis (PRIV-22: #84, by 2027-01-15). Of the others in the table: PRIV-16 is #85, by 2027-01-15; P-012 is #89 and impossible travel in small steps (PRIV-2) is #90, both by 2027-02-19. The dates are targets (D-156); [the threat model](../../engine/docs/threat-model.md#what-stays-with-a-date) lists every one.
 Starting sessions without a limit per second is closed by issue 44: 20 a second for each app. Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Numbers on the landing page
@@ -87,11 +92,11 @@ The dashboard's page `/welcome` shows these numbers and no others, and takes the
 | `stranger_first` | 10 of 10 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
 | `harmless_questions` | 15 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
 | `stranger_before` | 10 of 10 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
-| `stranger_now` | 0 of 10 | `dd88769` | 2026-12-28 | [output](results/after-issue-54/test_takeover_10_accounts.txt) |
-| `owner_now` | 10 of 10 | `dd88769` | 2026-12-28 | [output](results/after-issue-54/test_takeover_10_accounts.txt) |
-| `holes_closed` | 27 of 33 | `e2ae2f3` | 2026-12-28 | [the table](RESULT.md#after-the-fixes) |
-| `holes_harder` | 6 of 33 | `e2ae2f3` | 2026-12-28 | [the table](RESULT.md#after-the-fixes) |
-| `study_passed` | 105 of 108 | `dd88769` | 2026-12-28 | [outputs](results/after-issue-54/) |
+| `stranger_now` | 0 of 10 | `4e204f0` | 2026-12-29 | [output](results/after-issue-74/test_takeover_10_accounts.txt) |
+| `owner_now` | 10 of 10 | `4e204f0` | 2026-12-29 | [output](results/after-issue-74/test_takeover_10_accounts.txt) |
+| `holes_closed` | 28 of 33 | `4e204f0` | 2026-12-29 | [the table](RESULT.md#after-the-fixes) |
+| `holes_harder` | 5 of 33 | `4e204f0` | 2026-12-29 | [the table](RESULT.md#after-the-fixes) |
+| `study_passed` | 120 of 121 | `4e204f0` | 2026-12-29 | [outputs](results/after-issue-74/) |
 
 ### In plain words: what is only harder
 One line for each hole that the table above calls "harder", in its order.
@@ -102,17 +107,14 @@ One line for each hole that the table above calls "harder", in its order.
 | PRIV-35 | While Sentinel has seen little of the owner's typing, it lets a stranger through on the owner's own device. |
 | P-013 | Honest people can still be blocked as robots, for example when they move the pointer with the number keys. |
 | PRIV-16 | Strangers can use up the login tries of the dashboard. Staff then have to wait, unless their browser has logged in before. |
-| PRIV-29 | Many blocked sessions can delay the review of a real attack. The block itself doesn't wait for the review. |
 | PRIV-22 | Many accounts together can fill Sentinel's memory. Then nobody gets an allow, not even the owner. |
 
 ### In plain words: the tests that failed
-One line for each test that failed in the run behind `study_passed`. Each failed because Sentinel refused somebody whom the test expected it to serve. None of them let a stranger in.
+One line for each test that failed in the run behind `study_passed`. Sentinel refused somebody whom the test expected it to serve. No stranger was let in.
 
 | Test | On the page |
 |---|---|
 | `test_priv16_strangers_cannot_keep_analysts_out` | Strangers used up the login tries of the dashboard, and staff had to wait. This hole is still open, and listed below. |
-| `test_postgres_stopped` | The database had just come back, and one more question got no answer. The cause was found, and this no longer happens in our tests. |
-| `test_others_go_on_while_20_questions_wait` | The test itself started sessions faster than an app may, and one was refused. It didn't come back in later runs. |
 
 ## Between two apps (added with issue 44)
 Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.py` attacks with a good key of another app, on `f508bc4`.
@@ -453,6 +455,15 @@ Somebody who runs their own code as the engine can name any app ([threat model](
   Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
 - **After issue 76**: other users' blocks no longer all come first, because users take turns. `test_one_users_flood_does_not_delay_another_user` in `auditor/api/tests/test_turns.py`: 30 blocks of one user, then one of another, which is the 2nd review. With 5 each of 4 users the attack would be the 5th instead of the 21st
   (follows from the turns, not run). All 8 tests of the file pass on `3aa21a3`: `results/after-issue-76/`.
+- **After issue 74**: **closed**, by what issue 76 promises: the review comes after at most 4 times as many reviews as older records wait in its lane, and 4 more. Run on `4e204f0`, `results/after-issue-74/`:
+
+  | Before the real block | Reviews before its own | Promised | Seconds |
+  |---|---|---|---|
+  | 5 blocked sessions each of 4 other users | 5 | 84 at most | 2 |
+  | 6 of the same user | 6 | 28 at most | 67 |
+  | 30 of the same user | 30 | 124 at most | 389, and 449 in a try before |
+
+  **Still a wait of about 7 minutes behind 30 blocked sessions of the same user**, because a user gets 5 reviews of blocks a minute. When other users have just used up the app's 20 reviews of a minute, it is about a minute more (117 seconds behind 6, `first-run/`). The session stays blocked meanwhile.
 
 ## The AI reviewer
 

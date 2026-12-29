@@ -160,7 +160,7 @@ Entry format:
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
 - **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
-  limits: PRIV-16 is only harder (#85, fix by 2027-01-15, D-156), and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
+  limits: PRIV-16 is only harder (#85, fix by 2027-01-15, D-156), and PRIV-29 was too (blocks from many new sessions delayed a real review; found in the review of PR 41) until issue 76 closed it: a wait of about 7 minutes is left behind 30 blocked sessions of the same user (`4e204f0`). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
@@ -438,6 +438,13 @@ Entry format:
 - **Fix**: they end first (D-155). The block is in Postgres and goes on without its session.
 - **How we know it's fixed**: one run each. In a part of 1.3 MB 52 of 88 honest visitors didn't get in before and none after; with strikes 21 of 88 and none. The flood at 96 MB: 143 of 828, then 29, and nobody lost a session. That one says less: no sample of the run before shows the part full, and the output doesn't say from which limit the `too_many` came that 81 and 29 heard ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
 - **Lesson**: the first idea, to end them last, sounds more careful and helps nobody. A small model with the real storage code showed it in 45 seconds, before anything was built.
+
+## P-149: A new attack test took the reviews of the test after it
+- **Status**: Fixed in issue 74 (verified by a second run of the whole study from nothing: 120 of 121, `attacks/security/results/after-issue-74/`).
+- **Found**: 2026-12-29, by the agent of issue 74, in the first whole run on the joined code (`2cee6fa`): `test_priv29_blocks_of_one_user_delay_a_review_and_lose_none` found 0 reviews at its first look instead of 5.
+- **Cause**: agent, issue 74. A new case in the same file ran right before it and needed 21 reviews. An app gets 20 in a minute (D-146), so none was left. Alone the test passed; right after the new case it failed again.
+- **Fix**: the new case waits 61 seconds when it is done. The old test wasn't changed.
+- **Lesson**: a limit for a whole app is shared by the tests too. A new test that uses it up has to give it back.
 
 ## P-146: The type check's cache got into a commit
 - **Status**: Fixed in issue 74 (verified: `git check-ignore auditor/api/.mypy_cache` names the rule, and `git ls-files` lists no cache).

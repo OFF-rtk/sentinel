@@ -20,33 +20,33 @@
     },
     "stranger_now": {
       "number": "0 of 10",
-      "commit": "dd88769",
-      "day": "2026-12-28",
-      "from": "attacks/security/results/after-issue-54/test_takeover_10_accounts.txt"
+      "commit": "4e204f0",
+      "day": "2026-12-29",
+      "from": "attacks/security/results/after-issue-74/test_takeover_10_accounts.txt"
     },
     "owner_now": {
       "number": "10 of 10",
-      "commit": "dd88769",
-      "day": "2026-12-28",
-      "from": "attacks/security/results/after-issue-54/test_takeover_10_accounts.txt"
+      "commit": "4e204f0",
+      "day": "2026-12-29",
+      "from": "attacks/security/results/after-issue-74/test_takeover_10_accounts.txt"
     },
     "holes_closed": {
-      "number": "27 of 33",
-      "commit": "e2ae2f3",
-      "day": "2026-12-28",
+      "number": "28 of 33",
+      "commit": "4e204f0",
+      "day": "2026-12-29",
       "from": "attacks/security/RESULT.md#after-the-fixes"
     },
     "holes_harder": {
-      "number": "6 of 33",
-      "commit": "e2ae2f3",
-      "day": "2026-12-28",
+      "number": "5 of 33",
+      "commit": "4e204f0",
+      "day": "2026-12-29",
       "from": "attacks/security/RESULT.md#after-the-fixes"
     },
     "study_passed": {
-      "number": "105 of 108",
-      "commit": "dd88769",
-      "day": "2026-12-28",
-      "from": "attacks/security/results/after-issue-54/"
+      "number": "120 of 121",
+      "commit": "4e204f0",
+      "day": "2026-12-29",
+      "from": "attacks/security/results/after-issue-74/"
     }
   },
   "open": [
@@ -67,10 +67,6 @@
       "says": "Strangers can use up the login tries of the dashboard. Staff then have to wait, unless their browser has logged in before."
     },
     {
-      "hole": "PRIV-29",
-      "says": "Many blocked sessions can delay the review of a real attack. The block itself doesn't wait for the review."
-    },
-    {
       "hole": "PRIV-22",
       "says": "Many accounts together can fill Sentinel's memory. Then nobody gets an allow, not even the owner."
     }
@@ -79,14 +75,6 @@
     {
       "test": "test_priv16_strangers_cannot_keep_analysts_out",
       "says": "Strangers used up the login tries of the dashboard, and staff had to wait. This hole is still open, and listed below."
-    },
-    {
-      "test": "test_postgres_stopped",
-      "says": "The database had just come back, and one more question got no answer. The cause was found, and this no longer happens in our tests."
-    },
-    {
-      "test": "test_others_go_on_while_20_questions_wait",
-      "says": "The test itself started sessions faster than an app may, and one was refused. It didn't come back in later runs."
     }
   ]
 }

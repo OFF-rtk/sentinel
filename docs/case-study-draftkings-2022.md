@@ -123,6 +123,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-28 | Issue 22: a thief who gets blocked no longer locks the owner out of the account (`attacks/security/results/after-issue-22/`, run on `ea6c8c0`). The block stops the thief's session for an hour; a new session on the same device is asked for more proof. |
 | 2026-12-28 | Issue 23: the takeover is closed for a stranger on their own device: 0 of 10 test accounts instead of 10 (`attacks/security/results/after-issue-23/`). The stranger is asked for the app's second proof, and their typing is no longer learned. |
 | 2026-12-28 | Issue 25, the last of M1: the whole attack study again, on `e2ae2f3` (`attacks/security/RESULT.md`, "After the fixes"). The logged-in stranger is accepted on 0 of 10 test accounts, before 10 of 10; the owner on 10 of 10. Stopping, freezing or filling Redis or Postgres gives nobody an ALLOW. Not a rate for real people. |
+| 2026-12-29 | Issue 74, all of M2a together: the whole attack study again, on `4e204f0`. The logged-in stranger is still accepted on 0 of 10 test accounts and the owner on 10 of 10. New for this case: failed logins in many names no longer hide the withdrawal after them; it is the 2nd review by the AI (`attacks/security/results/after-issue-74/`). Not a rate for real people. |
 
 ---
 

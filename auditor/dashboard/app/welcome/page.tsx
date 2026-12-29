@@ -178,8 +178,8 @@ export default function WelcomePage() {
                             <Source names={["study_passed"]}>Raw output of every test</Source>
                         </div>
                         {measured.failed.length > 0 && <div>
-                            <h3>What went wrong in the others</h3>
-                            <p>Each time Sentinel refused somebody whom the test expected it to serve. None of them let a stranger in.</p>
+                            <h3>What went wrong otherwise</h3>
+                            <p>Sentinel refused somebody whom the test expected it to serve. No stranger was let in.</p>
                             <ul className={css.failed}>{measured.failed.map(({ test, says }) => <li key={test}>{says}</li>)}</ul>
                         </div>}
                     </div>

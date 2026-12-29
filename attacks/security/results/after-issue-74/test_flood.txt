@@ -1,0 +1,22 @@
+test_a_thief_hides_the_withdrawal_behind_small_actions_of_their_own (__main__.Flood.test_a_thief_hides_the_withdrawal_behind_small_actions_of_their_own)
+Review of PR 80: 6 allowed actions a minute with a higher risk kept the withdrawal waiting without end. ... ok
+test_a_withdrawal_behind_failed_logins (__main__.Flood.test_a_withdrawal_behind_failed_logins) ... ok
+test_a_withdrawal_behind_failed_logins_of_40_other_names (__main__.Flood.test_a_withdrawal_behind_failed_logins_of_40_other_names)
+Before issue 76 the AI reviewed 200 of them first, and more when that took longer than a minute. ... ok
+test_who_waits_longest_is_not_hidden_by_names_that_come_back (__main__.Flood.test_who_waits_longest_is_not_hidden_by_names_that_come_back)
+Review of PR 80: 215 reviews came before the oldest record. Here with failed logins, which are challenged: 15 names that had a review, and 30 new ones. ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 131.780s
+
+OK
+    the withdrawal, the small actions, their risk: ["allow", 7, ["allow"], ["0.3"]]
+    the withdrawal was this user's review number: 2
+    the flood, the code, the withdrawal: [330, ["challenge"], 204, "allow"]
+    what waits for the auditor: ["ALLOW|1", "CHALLENGE|300"]
+    the case for the rest: 30|30 records of this user could not be reviewed in time. This is one of them. None was reviewed, and none was cleared: a real attack can hide among them. The engine's own answers to them stand
+    the signs of the withdrawal: ["mouse_teleportation_1.00"]
+    the flood, the code, the withdrawal: [400, ["challenge"], 204, "allow"]
+    reviews by the AI up to and with the withdrawal's: 2
+    reviews by the AI in this first minute: 20
+    reviews before the flood, and before the oldest record after it: [16, 0]
