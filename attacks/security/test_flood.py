@@ -33,7 +33,7 @@ def take_the_money(key, victim):
 
 class Flood(unittest.TestCase):
     def test_a_withdrawal_behind_failed_logins_of_40_other_names(self):
-        """Before issue 76 the AI reviewed 200 of them first."""
+        """Before issue 76 the AI reviewed 200 of them first, and more when that took longer than a minute."""
         app, key = ready_app()
         sql("DELETE FROM auditor.review_queue")
         logins = []

@@ -50,10 +50,10 @@ def test_a_withdrawal_behind_failed_logins_of_40_names_is_among_the_first(main, 
         for _ in range(10):
             evaluate(user=f"name_{name}", risk=0.5, decision="CHALLENGE")
     withdrawal = evaluate(user="victim", risk=0.0, decision="ALLOW")
-    review_all(main)
-    place = asked().index(withdrawal) + 1
-    print(f"\nthe withdrawal was review {place} of {len(asked())}")
-    assert place <= 2
+    while withdrawal not in asked():
+        assert main.review_next_record()
+    print(f"\nthe withdrawal was review {len(asked())}")
+    assert len(asked()) <= 2
 
 
 def test_blocks_challenges_and_allowed_actions_take_turns(main, evaluate):

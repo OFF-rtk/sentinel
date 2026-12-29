@@ -33,7 +33,7 @@ flowchart LR
     end
     
     subgraph API["Sentinel API"]
-        GW[Worker: one record at a time, blocks first]:::security
+        GW[Worker: one record at a time, in turns]:::security
         
         subgraph Agents["Agent Pipeline"]
             direction TB
@@ -144,8 +144,8 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
 5 reviews a minute, and anybody can cause more. The engine's hourly job gives the waiting records an end (`engine.end_waiting()` in `db/migrations/0020_data_has_an_end.sql`):
 
 - **Blocks, challenges and allowed actions are counted apart**, here and in the 5 reviews a minute. So what was refused never pushes out what was let in.
-- **Under the same name it doesn't delay it for long either. Under other names it does**: all blocks and challenges of all users come before the first allowed action. After 10 failed logins for each of 40 other names, 200 reviews by the AI came before the withdrawal
-  (review of PR 72, fixed answers instead of a model). Whoever keeps that up for a day pushes it to the 24 hours below. Not solved yet; taking turns between the three kinds would.
+- **It doesn't delay it either**, under the same name or under many others: [everybody takes turns](#whose-turn-it-is). After 10 failed logins for each of 40 names the withdrawal is the 2nd review by the AI; before issue 76 it was the 201st
+  (`attacks/security/test_flood.py` on `e555c63`, fixed answers instead of a model).
 - **Of one user of an app at most 300 of each wait**, an hour of reviews. Those with the highest risk stay, among equal ones the oldest. Of the allowed ones first those with a sign stay, then every action that isn't called `Login`: nothing here knows which of them move money.
 - **The rest becomes one case for a person**, with the number of records: "2,700 records of this user could not be reviewed in time ... none was cleared". When they were allowed the case says that. Each of the others says `NOT_REVIEWED` and names that case. More of the same in the
   next hour adds to it, unless a person has judged it.
@@ -153,7 +153,7 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
   nobody could find an attack between them. **So that is what an outage of a day costs**: an allowed action that a policy names, but that had no sign, is then marked and not shown to anybody.
 
 **What a real attack hidden in such a flood looks like to the analyst**:
-- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place (`attacks/security/test_flood.py`). When the failed logins were in the victim's name it is reviewed after at most 5 of them a minute. When they were in many other names it waits behind all of those, at worst for the 24 hours: then a person gets it if it had a sign, and nobody is told if it had none.
+- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place and is reviewed among the first, whoever's name the logins were in (`attacks/security/test_flood.py`). It waits longer only when many *other users* had allowed actions with a sign at the same time.
 - *It was refused like the flood*: with a higher risk it is among the 300. Otherwise it can be one of the rest: marked "NOT REVIEWED", with the engine's own answer, kept for its 90 days. The analyst sees one case that says how many there were and that an attack can hide among them.
 - *The thief is inside and floods with allowed actions*: over 300 of them are one case that says so. The withdrawal can be one of its records.
 
@@ -222,12 +222,14 @@ The larger model is asked at once when one of these is true. They use only what 
 ### Taking new records
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
   `0007_reviews.sql`). A record added with `needs_review = false` is not queued.
-- **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
+- **Order**: [in turns](#whose-turn-it-is).
 - **Apps**: one auditor reviews for all apps. Each result and each trace gets the app of the record's row, never of what the record says. The model isn't told the app.
 - **Limit**: per user of an app in 60 seconds, 5 reviews of blocks, 5 of challenges and 5 of allowed actions, so at most 15 with one auditor, as in `compose.yaml`. Several at once can go a few
   over it, because a review counts only when it has ended: two did 6 + 6 in a test, four did 8 + 8. What is over it stays in the queue until its turn; nothing is dropped.
-  They are counted apart, so a user's other records can't delay the review of their block, and failed logins under the same name hardly delay that of a withdrawal. Under [many other names](#too-many-records-of-one-user) they do. A 6th block in a minute does wait.
-- **No upper end per app**: the limits are per user. 10 failed logins for each of 40 names gave 200 AI reviews in one go, and each costs a call to the model. With one auditor the only end is that it does one after the other.
+  They are counted apart, so a user's other records can't delay the review of their block, and failed logins under the same name hardly delay that of a withdrawal. A 6th block in a minute does wait.
+- **Upper end per app**: 20 records of one app in 60 seconds, or `AUDITOR_REVIEWS_PER_MINUTE`. **So an app costs at most 28,800 reviews by the AI a day**, and up to twice as many calls, because a hard case or a thrown-away answer asks the larger model. A review that fails and is tried again counts again.
+  At the upper end the app's records wait, and other apps go on. Only the app's quiet ones are still looked at, because most of them need no AI. Two auditors that ask at the same moment can go a few over it.
+  20 is more than the 15 that one user can cause, so one name alone can't use up an app's minute.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
   Groq key is not tried again. The case shows the kind of the error, not its text, which could quote the record or the model (P-059).
 - During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The
@@ -235,6 +237,18 @@ The larger model is asked at once when one of these is true. They use only what 
 - Stopped after the result, but before the record left the queue? It is taken out without a second review.
 - Records that arrive while the auditor is down wait for it. Empty queue: it looks again after 1 second.
 - Nothing outside the database can start a review: the HTTP API has only a health check.
+
+### Whose turn it is
+One line for all let failed logins with many invented names go before the withdrawal that mattered (issue 76, D-145). Now three things take turns (`Turns` and `CLAIM` in `agents/reviews.py`):
+
+1. **Apps.** The one whose last turn is longest ago.
+2. **In an app, four lanes**: blocks, challenges, allowed actions with a sign, and allowed ones without. Blocks go first only when nobody had a turn yet.
+3. **In a lane, users.** The oldest record of a user who had no review in the last hour, or one of the user whose last review is longest ago, whichever has waited longer. So a new name never gets before somebody who was there first. Of a user who had a turn, the record with the highest weight goes first,
+   the same that would stay longest when there are [too many](#too-many-records-of-one-user).
+
+- **A turn** is one review by the AI, or 20 records that needed none, about a second. With one record per turn the ordinary requests would pile up during a flood; without an end they would hold up everybody else.
+- **Whose turn it is stays in memory.** After a restart everybody is equal again. The users' turns come from `auditor.reviews`.
+- **What it can't do**: when more comes in than the AI may review, something waits. Turns only decide that everybody gets a share. What waited for 24 hours ends [as before](#too-many-records-of-one-user).
 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
@@ -324,13 +338,14 @@ Lint runs from the top of the repo: `uvx ruff@0.17.8 check`. Every pull request 
 
 ## Settings
 
-`compose.yaml` sets the first four, the last three of them from the `.env` at the top.
+`compose.yaml` sets the first five, all but the first of them from the `.env` at the top.
 
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | Postgres, with the login `sentinel_auditor` |
 | `GROQ_API_KEY` | Optional: your key for the hosted language models |
 | `AUDITOR_SMALL_MODEL`, `AUDITOR_LARGE_MODEL` | Optional: other models. They have to support Groq's [structured outputs](https://console.groq.com/docs/structured-outputs) in strict mode. The defaults are in `agents/model.py`: what Groq named as replacements when it ended the Llama models (P-046, D-070) |
+| `AUDITOR_REVIEWS_PER_MINUTE` | Optional: how many records of one app the AI gets in a minute, a whole number from 1 on. The default is 20. With anything else the auditor doesn't start |
 | `EMBEDDING_MODEL` | Folder of the embedding model; set in the image. Without it, the model is downloaded at the first start |
 
 ## API Endpoints

@@ -85,7 +85,7 @@ services:
       redis: { condition: service_healthy }
     mem_limit: 512m
 
-  # Reviews new audit records, blocks first. It only recommends, so it gets no way to Redis.
+  # Reviews new audit records. It only recommends, so it gets no way to Redis.
   auditor:
     image: sentinel-auditor:local
     build: ./auditor/api

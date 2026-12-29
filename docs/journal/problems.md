@@ -340,6 +340,23 @@ Entry format:
 - **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round. An index by user and time finds it without reading the user's other records: with 1,050 records for each of 50 users the longest round went from 2.4 to 0.4 seconds.
 - **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
 
+## P-156: Failed logins in many names delayed the review of a withdrawal
+- **Status**: Fixed in issue 76 (verified by `test_a_withdrawal_behind_failed_logins_of_40_names_is_among_the_first` in `auditor/api/tests/test_turns.py` and by `attacks/security/test_flood.py` on a real stack, `e555c63`).
+- **Found**: 2026-12-28, by the review of PR 72.
+- **What we saw**: 10 failed logins for each of 40 names, then a withdrawal after a stolen code. 200 reviews by the AI came before it. Whoever kept that up for a day pushed it out of the review.
+- **Cause**: one line for all, blocks and challenges before anything allowed. The limit was per user, and the attacker chooses how many users there are.
+- **Fix**: apps, kinds and users take turns, and an app has an upper end (D-145, D-146). The withdrawal is now the 2nd review.
+- **What stays**: with more records than the AI may review, some wait up to 24 hours and then go to a person. An attack that was refused waits behind one record of each name that was there before it.
+- **Lesson**: a limit per user is no limit when users can be invented. And "the worst first" is an order that an attacker can use.
+
+## P-155: The new way to choose a record could take 7 seconds in a flood
+- **Status**: Fixed in issue 76, before it was reviewed (verified by `test_a_long_flood_does_not_stop_the_choosing`, which fails on the first version).
+- **Found**: 2026-12-29, by the agent of issue 76, in one of two measurements of its own query with 210,000 waiting records.
+- **What we saw**: the same query took 0.07 seconds in the first run and was cancelled after 5 in the second.
+- **Cause**: Postgres plans with statistics that it renews by itself now and then. When they were from the moment the flood was all there was, it expected to find each user's record at once, and read 100,000 records for each of about 1,000 users: 7.4 seconds. The auditor would have stopped exactly during a flood.
+- **Fix**: the query asks for each user's record in the order of an index that starts with the user. Then the plan is the same whatever the statistics say: 0.09 seconds.
+- **Lesson**: measure a query more than once, and with old statistics too. My first explanation was a guess, and the test for it passed on the broken version. Only the plans showed which state of the statistics it takes.
+
 ## P-134: A flood of failed logins would have hidden the withdrawal after it
 - **Status**: Fixed in issue 55, before it was merged (verified by `test_what_was_let_in_is_never_pushed_out_by_what_was_refused` in `auditor/api/tests/test_too_many.py` and `attacks/security/test_flood.py`).
 - **Found**: 2026-12-29, by the review of PR 72.

@@ -10,11 +10,11 @@
 - [x] T004 Two older tests name an exact order in which challenges came before anything else: `auditor/api/tests/test_too_many.py`, `auditor/api/tests/test_fixed_rules.py`
 
 ## Phase 2: Code
-- [ ] T005 `auditor/api/agents/reviews.py`, `auditor/api/main.py`
-- [ ] T006 Indexes: `db/migrations/0022_turns.sql`
-- [ ] T007 The setting: `compose.yaml`, `.env.example`, `auditor/api/.env.example`
+- [x] T005 `auditor/api/agents/reviews.py`, `auditor/api/main.py`
+- [x] T006 Indexes: `db/migrations/0022_turns.sql`
+- [x] T007 The setting: `compose.yaml`, `.env.example`, `auditor/api/.env.example`
 
 ## Phase 3: Checks
-- [ ] T008 The scene on a real stack: `attacks/security/test_flood.py`
-- [ ] T009 What choosing a record costs with a long queue
-- [ ] T010 Every suite, docs and records
+- [x] T008 The scene on a real stack: `attacks/security/test_flood.py`
+- [x] T009 What choosing a record costs with a long queue
+- [x] T010 Every suite, docs and records
