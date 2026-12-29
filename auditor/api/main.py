@@ -12,8 +12,8 @@ from agents.judge import prepare
 from agents.model import NoLanguageModel
 from agents.policies import store_policies
 from agents.reviews import (
-    APPS, CLAIM, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, MOST_PER_APP, NO_ACCOUNT, NO_ROOM, REMOVE, WAIT_FOR_CODE, Turns, as_text, block_reason,
-    new_device_proven, save_result
+    APPS, CODE_LOOKS, LATER, LOCK, MAX_FOR_MODELS, MAX_TRIES, MOST_PER_APP, NO_ACCOUNT, NO_ROOM, REMOVE, WAIT_FOR_CODE, Turns, as_text, block_reason,
+    new_device_proven, place_new_ones, save_result
 )
 from agents.triage import CLEARED, asks_for_code, cleared_by_code, is_harmless, is_settled_by_code
 from agents.utils import log_trace
@@ -131,9 +131,15 @@ def review_next_record() -> bool:
     A first login on a new device is looked at again after 1 and 10 minutes, to see whether the user typed their code (D-074).
     """
     with connect() as conn:
+        place_new_ones(conn, turns.rounds)
         for lane in turns.order(conn.execute(APPS, {"most": MOST_PER_APP}).fetchall()):
-            claimed = conn.execute(CLAIM, lane).fetchone()
+            try:
+                claimed = conn.execute(turns.claim(lane), lane).fetchone()
+            except Exception:
+                turns.took(lane, quick=False)  # else it would be first again, and nobody else would get a review
+                raise
             if claimed is not None:
+                turns.claimed(lane, claimed["round"])
                 break
         else:
             return False

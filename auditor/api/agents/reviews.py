@@ -4,8 +4,10 @@ A result is a recommendation or a note that a person must look. Nothing here can
 """
 
 import os
+import time
 from collections import Counter
 
+from psycopg import Connection
 from psycopg.rows import DictRow
 
 from .database import execute
@@ -14,6 +16,7 @@ from .record import NOT_KNOWN
 MAX_TRIES = 3
 MAX_PER_USER = 5  # reviews by the AI per user of an app in 60 seconds, counted apart for blocks, challenges and allowed actions; what is over it waits
 QUICK_ONES = 20  # records that needed no AI are one turn together. Each takes about 0.05 seconds, a review by the AI some seconds
+OLDEST_EVERY = 4  # every 4th record of a lane is the one that is there longest
 NO_ACCOUNT = "sentinel:no-account"  # logins with a name that the app doesn't know (engine/v1/forms.py). Nobody can type a code for them
 CODE_LOOKS = (60, 600)  # seconds after a first login on a new device: was the code typed? After the last one it is reviewed as any other
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
@@ -26,50 +29,64 @@ APPS = """
         UNION ALL SELECT (SELECT min(q.app) FROM auditor.review_queue q WHERE q.app > apps.app) FROM apps WHERE app IS NOT NULL
     ), by_ai AS (
         SELECT app, count(*) AS n FROM auditor.agent_traces
-        WHERE created_at > now() - interval '60 seconds' AND agent_role = 'JUDGE' AND status = 'THINKING' GROUP BY app)
+        WHERE created_at BETWEEN now() - interval '60 seconds' AND now() AND agent_role = 'JUDGE' AND status = 'THINKING' GROUP BY app)
     SELECT apps.app, coalesce(by_ai.n, 0) >= %(most)s AS full FROM apps LEFT JOIN by_ai USING (app) WHERE apps.app IS NOT NULL
 """
 
-# Takes the next record of one lane (Turns). Its users take turns too: the oldest record of a user who had no review by the AI in the last hour, or one of the user
-# whose last review is longest ago, whichever waits longer since then. So new names never come before somebody who was there first.
-# "ORDER BY weight DESC, id" is the order of the index review_queue_user: of one user the record that would also stay longest (0020). By id alone Postgres can choose
-# to read a whole flood once for each user, which took 7 seconds (P-155).
+# Gives each new record its round in its lane (Turns). A user has one record in each round, the oldest in the first. Whoever comes joins the round after the one that
+# is on, or the one after their own last. So a round that has begun gets no longer, and new names never come before somebody who was there first.
+# A round is a number, not a time, so a clock that is set changes nothing.
+# lanes: the round that is on is the one that this auditor took a record of last; after a start, the lowest that waits.
+ONLY_ONE = "SELECT pg_try_advisory_xact_lock(76, 1) AS mine"  # two auditors at once could give two records of one user the same round
+AT_ONCE = 2000
+PLACE = f"""
+    WITH new AS MATERIALIZED (
+        SELECT *, row_number() OVER (PARTITION BY app, user_id, priority, quiet ORDER BY id) AS nth FROM (
+            SELECT id, app, user_id, priority, quiet FROM auditor.review_queue WHERE round IS NULL ORDER BY id LIMIT {AT_ONCE} FOR UPDATE SKIP LOCKED) AS part
+    ), lanes AS MATERIALIZED (
+        SELECT app, priority, quiet, greatest(0, taken.round, (
+            SELECT q.round FROM auditor.review_queue q WHERE q.app = l.app AND q.priority = l.priority AND q.quiet = l.quiet AND q.round IS NOT NULL
+            ORDER BY q.round, q.id LIMIT 1)) AS round
+        FROM (SELECT DISTINCT app, priority, quiet FROM new) AS l
+            LEFT JOIN unnest(%(apps)s::text[], %(kinds)s::smallint[], %(quiets)s::boolean[], %(rounds)s::bigint[]) AS taken (app, priority, quiet, round)
+            USING (app, priority, quiet)
+    ), users AS MATERIALIZED (
+        SELECT app, user_id, priority, quiet, (
+            SELECT q.round FROM auditor.review_queue q
+            WHERE q.app = u.app AND q.user_id = u.user_id AND q.priority = u.priority AND q.quiet = u.quiet AND q.round IS NOT NULL
+            ORDER BY q.round DESC LIMIT 1) AS round
+        FROM (SELECT DISTINCT app, user_id, priority, quiet FROM new) AS u)
+    UPDATE auditor.review_queue q SET round = greatest(lanes.round, users.round) + new.nth
+    FROM new JOIN lanes USING (app, priority, quiet) JOIN users USING (app, user_id, priority, quiet)
+    WHERE q.id = new.id
+"""
+
+# Takes the next record of one lane: by round, or the one that is there longest. Not of a user who had enough in the last 60 seconds.
+# A not_before that is further away than any that is set here comes from a clock that was ahead, so it doesn't count.
 # The 5 seconds keep other auditors away until LOCK holds the record.
 # The try is counted before the review starts, so that a record that stops the auditor doesn't come back forever.
-CLAIM = f"""
-    WITH by_ai AS (
-        SELECT user_id, created_at FROM auditor.reviews
-        WHERE app = %(app)s AND created_at > now() - interval '1 hour' AND outcome NOT IN ('CLEARED', 'NOT_REVIEWED')
+CLAIM, CLAIM_OLDEST = (f"""
+    WITH at_the_limit AS MATERIALIZED (
+        SELECT user_id FROM auditor.reviews
+        WHERE app = %(app)s AND created_at BETWEEN now() - interval '60 seconds' AND now() AND outcome NOT IN ('CLEARED', 'NOT_REVIEWED')
             AND CASE engine_decision WHEN 'BLOCK' THEN 1 WHEN 'CHALLENGE' THEN 2 ELSE 3 END = %(kind)s
-    ), had_a_turn AS (
-        SELECT user_id, max(created_at) AS last FROM by_ai GROUP BY 1
-    ), at_the_limit AS (
-        SELECT user_id FROM by_ai WHERE created_at > now() - interval '60 seconds' GROUP BY 1 HAVING count(*) >= {MAX_PER_USER})
+        GROUP BY 1 HAVING count(*) >= {MAX_PER_USER})
     UPDATE auditor.review_queue SET tries = tries + 1, not_before = now() + interval '5 seconds'
     WHERE id = (
-        SELECT id FROM (
-            SELECT * FROM (
-                SELECT id, created_at AS since FROM auditor.review_queue
-                WHERE app = %(app)s AND priority = %(kind)s AND quiet = %(quiet)s AND not_before <= now() AND user_id NOT IN (SELECT user_id FROM had_a_turn)
-                ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) AS new
-            UNION ALL
-            SELECT * FROM (
-                SELECT q.id, greatest(q.created_at, u.last) AS since
-                FROM (SELECT * FROM had_a_turn WHERE user_id NOT IN (SELECT user_id FROM at_the_limit) ORDER BY last) AS u, LATERAL (
-                    SELECT id, created_at FROM auditor.review_queue
-                    WHERE app = %(app)s AND priority = %(kind)s AND quiet = %(quiet)s AND not_before <= now() AND user_id = u.user_id
-                    ORDER BY weight DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED) AS q
-                ORDER BY u.last LIMIT 1) AS known
-        ) AS either ORDER BY since, id LIMIT 1)
-    RETURNING id
-"""
+        SELECT id FROM auditor.review_queue
+        WHERE app = %(app)s AND priority = %(kind)s AND quiet = %(quiet)s AND round IS NOT NULL
+            AND (not_before <= now() OR not_before > now() + interval '15 minutes')
+            AND NOT (needs_ai AND %(full)s) AND user_id NOT IN (SELECT user_id FROM at_the_limit)
+        ORDER BY {order} LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING id, round
+""" for order in ("round, id", "id"))
 
 # It may have to wait a moment: another auditor that looks for its next record locks this one while it checks it.
 # for_triage: what triage looks at (triage.py), also for a record that is too large to be read whole.
 # The lock ends with the connection. If the auditor stops during a review, the record is free again.
 LOCK = f"""
     SELECT id, app, event_id, user_id, tries, size, payload #>> '{{sentinel_analysis,decision}}' AS engine_decision,
-        extract(epoch FROM now() - created_at)::float AS waited,
+        CASE WHEN created_at <= now() THEN extract(epoch FROM now() - created_at)::float ELSE 'infinity' END AS waited, -- else the clock was ahead
         jsonb_build_object(
             'sentinel_analysis', payload->'sentinel_analysis',
             'actor', jsonb_build_object('role', payload #> '{{actor,role}}', 'session_age_seconds', payload #> '{{actor,session_age_seconds}}'),
@@ -86,8 +103,8 @@ LATER = "UPDATE auditor.review_queue SET not_before = now() + %(seconds)s * inte
 WAIT_FOR_CODE = """
     UPDATE auditor.review_queue SET tries = tries - 1, not_before = created_at + %(look)s * interval '1 second' WHERE id = %(id)s
 """
-# As above. For a quiet record that needs the AI when its app is at the upper end
-NO_ROOM = "UPDATE auditor.review_queue SET tries = tries - 1, not_before = now() + interval '30 seconds' WHERE id = %(id)s"
+# As above. For a quiet record that needs the AI when its app is at the upper end. It keeps its round, so it comes first when there is room again
+NO_ROOM = "UPDATE auditor.review_queue SET tries = tries - 1, needs_ai = true, not_before = now() WHERE id = %(id)s"
 NEW_DEVICE_PROVEN = "SELECT auditor.new_device_proven(%(event_id)s) AS proven"
 BLOCK_REASON = "SELECT auditor.block_reason(%(event_id)s) AS reason"
 REMOVE = "DELETE FROM auditor.review_queue WHERE id = %(id)s"
@@ -111,11 +128,27 @@ def upper_end() -> int:
 MOST_PER_APP = upper_end()
 
 
+def place_new_ones(conn: Connection[DictRow], rounds: dict[tuple, int]) -> None:
+    """Every new record gets its round. After a long pause there can be very many, so it stops after half a second and goes on before the next review."""
+    end = time.monotonic() + 0.5
+    lanes = {"apps": [n[0] for n in rounds], "kinds": [n[1] for n in rounds], "quiets": [n[2] for n in rounds], "rounds": list(rounds.values())}
+    placed = AT_ONCE
+    while placed == AT_ONCE and time.monotonic() < end:
+        with conn.transaction():
+            only_one = conn.execute(ONLY_ONE).fetchone()
+            if not only_one or not only_one["mine"]:
+                return
+            placed = conn.execute(PLACE, lanes).rowcount
+
+
 class Turns:
     """
     Who comes next (issue 76). The apps take turns, and in each app its four lanes: blocks, challenges, allowed actions with a sign, and quiet ones.
 
-    A turn is one review by the AI, or 20 records that needed none. The one whose last turn is longest ago comes first; when that is the same, blocks do.
+    A turn is one review by the AI, or 20 records that needed none. The app whose last turn is longest ago comes first. In an app every second turn is for blocks,
+    because they are what a person most wants to see explained; the others go to the lane whose last turn is longest ago.
+    In a lane the records go by round (PLACE). Every 4th goes to the one that is there longest instead: so what comes later can't put off a record for ever, also
+    when many of the same user are before it and more and more new names join each round.
     Kept in memory only: after a start everybody is equal again, and two auditors each have their own turns.
     """
 
@@ -126,15 +159,31 @@ class Turns:
         self.number = 0
         self.last: Counter[tuple] = Counter()  # an app, or one of its lanes: the number of its last turn
         self.quick: Counter[tuple] = Counter()
+        self.taken: Counter[tuple] = Counter()  # how many records of a lane
+        self.rounds: dict[tuple, int] = {}  # the round of a lane that is on
 
     def order(self, apps: list[DictRow]) -> list[dict]:
         """The lanes, the next one first. An app at the upper end keeps only its quiet lane, where most records need no AI."""
         lanes = [{**app, "kind": kind, "quiet": quiet} for app in apps for kind, quiet in ((1, False), (2, False), (3, False), (3, True)) if quiet or not app["full"]]
-        return sorted(lanes, key=lambda lane: (self.last[(lane["app"],)], lane["app"], self.last[self.name(lane)], lane["kind"], lane["quiet"]))
+
+        def place(lane: dict) -> tuple:
+            of_app, of_lane = self.last[(lane["app"],)], self.last[self.name(lane)]
+            blocks_turn = lane["kind"] == 1 and of_lane < of_app  # another lane had the app's last turn
+            return of_app, lane["app"], not blocks_turn, of_lane, lane["kind"], lane["quiet"]
+        return sorted(lanes, key=place)
 
     @staticmethod
     def name(lane: dict) -> tuple:
         return lane["app"], lane["kind"], lane["quiet"]
+
+    def claim(self, lane: dict) -> str:
+        return CLAIM_OLDEST if self.taken[self.name(lane)] % OLDEST_EVERY == OLDEST_EVERY - 1 else CLAIM
+
+    def claimed(self, lane: dict, number: int) -> None:
+        name = self.name(lane)
+        if self.claim(lane) == CLAIM:  # the oldest can be of a round that is far away
+            self.rounds[name] = max(number, self.rounds.get(name, 0))
+        self.taken[name] += 1
 
     def took(self, lane: dict, quick: bool) -> None:
         name = self.name(lane)
