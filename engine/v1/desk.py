@@ -137,10 +137,11 @@ class Desk(Checks):
     def report(self, outcome: Outcome) -> None:
         self.outcome(outcome)
         repo, kind = main.state.repo, outcome.outcome
-        first, now = None, {"at": time.time() * 1000.0, "lift": 0}
+        came = time.time() * 1000.0
+        first, now = None, {"at": came, "since": came, "lift": 0, "strikes": 0.0}
         changes = outcome.session is not None and kind in (OutcomeKind.login_worked, OutcomeKind.proof_passed)
         if outcome.session and changes and (begun := repo.get_session(outcome.session)):
-            now["lift"] = begun.lift
+            now["lift"], now["strikes"] = begun.lift, begun.strikes_given
             first = repo.note_first_try(outcome.session, outcome.report, now)  # before anything can fail, the limit too: a stranger can cause that one
         if not repo.app_may_report() or kind == OutcomeKind.proof_passed and not repo.app_may_prove():
             raise Refusal("too_many")
@@ -164,7 +165,8 @@ class Desk(Checks):
                 latest = repo.get_session(outcome.session)  # read again: a lift may have changed it just now
                 if latest is None:
                     raise main.SESSION_ENDED
-                first = first or {**now, "lift": latest.lift}
+                # Its first try: it ends every strike until now, also one that came while it waited for the lock
+                first = first or {"at": came, "since": time.time() * 1000.0, "lift": latest.lift, "strikes": latest.strikes_given}
                 if kind == OutcomeKind.login_worked or first["lift"] >= latest.lift:
                     self._change_and_keep(outcome, outcome.session, outcome.user, session.device_id, first)
                 elif not came_before:  # a lift ended this proof, and sending it again doesn't change that (D-086)
@@ -188,7 +190,7 @@ class Desk(Checks):
                 assert outcome.proof is not None and self.app.settings
                 full = outcome.proof in self.app.settings.full_proofs
                 damaged = main.state.orchestrator.model_store.damaged(user_id) if full else []
-                proven = repo.prove_session(session_id, outcome.proof.value, full, first["at"])
+                proven = repo.prove_session(session_id, outcome.proof.value, full, first)
                 if proven is None:
                     raise main.SESSION_ENDED
                 take_back.append(proven)

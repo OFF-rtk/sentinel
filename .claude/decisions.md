@@ -85,6 +85,7 @@ developer), **Open** (not decided).
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 | D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-133 | Each app has a fixed part of the memory for sessions before a login; who was quiet longest ends first | Proposed |
+| D-136 | A proof that is sent again ends only strikes from before its first try; the session counts all it ever got | Proposed |
 | D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
 | D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 
@@ -1066,3 +1067,15 @@ developer), **Open** (not decided).
 - **After the review of PR 75**: a refused request ends nobody, at most 200 sessions end in one call, and a long device name is kept as its fingerprint. *Rejected for the name*: refusing it (an app with long cookies would stop working), and storing it without escapes (still 1 KB).
 - **Still open** (P-150): sessions that are blocked can fill an app's part, because they may not end.
 - **Not solved here**: 20 new sessions a second is still the app's limit (D-085, open). A flood above it takes places from honest visitors, and from users for whom the app starts a new session. Only the app sees addresses, so only it can tell them apart: the ready-made code (#56) does.
+
+## D-136: A proof that is sent again ends only older strikes
+- **Proposed**: agent, 2026-12-29, issue 68. **Status**: Proposed; accepted by merging its PR. It adds to D-099: the note of a report's first try is used for strikes too.
+- **The session counts all strikes it ever got, and the note holds that count.** The difference is what came in between, and that stays. *Why a count and not times*: strikes fade together, as one number, so a list of them with times would need a rule for which one fades first and could grow without end.
+  *Assumption*: the oldest fade first, so a repeat never ends a newer one because an older one is gone.
+- **For the device each session's part has the time of its last strike.** Parts from before the first try end, later ones stay whole. *Assumption*: whole, so a session with strikes on both sides keeps its device strict for the older ones too, 20 seconds per strike. It only asks for a proof.
+  *Rejected*: leaving the device's strictness as it was on a repeat, because an honest report that is repeated in time would then no longer end it.
+- **A first report still ends everything until it has the session's lock**, also a strike of a batch that was just being worked on. Only a repeat compares, and a report without room for a note (next point).
+- **No room for a note**: the entry that says so counts for strikes as it does for a lift. So once more than 20 reports of a session were unsettled at the same time, a new code ends only the strikes from before that moment, for as long as the session lasts, also when all of them are settled by then. Newer strikes can then add up to a BLOCK (measured by the reviewer of PR 77).
+  *Rejected*: dropping that entry once no note is left. The reports without room have no note, so the engine can't know that they are settled, and one of them could bring an old proof back after a lift.
+- **What stays as it was**: a late repeat still ends the mode CHALLENGE and a jump of the cursor that came after its first try. The issue is about strikes, and neither can block.
+- **Not known**: a first try that the engine never heard of (the rows in bold in D-099's table), and the older address, where a proof has no number.

@@ -338,6 +338,16 @@ Entry format:
 
 ## Fixed
 
+## P-144: A proof that was sent again cleared strikes that came after it
+- **Status**: Fixed in issue 68 (verified by `engine/tests/v1/test_older_strikes.py`; 26 of its first 34 tests failed before the change, the other 8 show what had to stay as it was).
+- **Found**: 2026-12-28, by the agent of issue 54; the reviewer of PR 64 measured it: 5 gaps in the batch numbers after the first try gave 2.5 strikes, and the repeat set them to 0, once.
+- **What it was worth**: little. It takes a real second proof, a first report that failed, and an app that repeats late. A new proof at that moment does the same.
+- **Cause**: the repeat knew how old the proof was, and used that for its age only. The strikes were one number, without a sign of when they came.
+- **Fix**: the session counts all strikes it ever got, the note of the first try holds that count, and the repeat keeps the difference. The strictness of the device had the same mistake, also for strikes of other sessions, and follows the same rule (D-136).
+- **Found while building it**: a BLOCK whose record can't be saved is taken back, with its count. A report that came in that moment has noted a higher count than the session has later, and the difference was below zero: a credit of up to 2 strikes. It can't go below zero now
+  (`test_a_block_that_was_taken_back_gives_no_credit`, failed first). In that moment up to 2 newer strikes can still be cleared.
+- **Lesson**: a count that "only grows" doesn't when a change can be undone. Look for what takes it back.
+
 ## P-142: A stranger without an account could fill Redis for every app
 - **Status**: Fixed in issue 70 (verified by `engine/tests/v1/test_room_before_login.py` and the flood below). The rest of PRIV-22, for whoever has no account.
 - **Found**: 2026-12-28, by the reviewer of PR 64, calculated. Measured 2026-12-29 by the agent of issue 70.

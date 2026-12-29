@@ -90,6 +90,7 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `main.py` | `tests/test_api.py` |
 | Blocks, strikes, limits and records, across files | `tests/test_blocks.py` |
 | What a person's lift of a block changes, and what it doesn't, across files | `tests/test_lifts.py` |
+| Which strikes a proof ends when its report is sent again, across files | `tests/v1/test_older_strikes.py` |
 | Proofs, known devices, strange typing, who teaches the models, across files | `tests/test_proof.py` |
 | Redis or Postgres down, slow or full; two requests at once, across files | `tests/test_part_down.py` |
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
