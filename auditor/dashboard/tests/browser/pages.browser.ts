@@ -258,6 +258,15 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await page.close();
   });
 
+  test.each([["/login", 320], ["/login", 360], ["/welcome", 360]])("%s fits a phone %i pixels wide", async (address, width) => {
+    const page = await people.nobody.newPage();
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(site + address);
+    await page.locator("h1").waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
   test("the browser refuses what the rule doesn't allow", async () => {
     const { page, problems } = await open(people.nobody);
     await page.goto(`${site}/login`);
