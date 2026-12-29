@@ -33,7 +33,7 @@ No conflict was in code. All were text or lists that both sides had extended at 
 - [x] T011 Redis names: the typed sentence has none of its own, it is in the session, and its tries use the counters of a page's batches. Nothing to add to `KINDS`
 - [x] T012 The suites after 55, on `f512f76`: engine 1529 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 265 and 25 in two browsers, auditor 400, its measuring tool 278 (the 2 with the real embedding model were not run again), method 642; lint and types clean. An earlier run of the engine suite beside others had failures (P-148)
 - [x] T013 Merge `68-older-strikes` (PR 77, `0981380`), which holds `70-sessions-before-login` (PR 75, `656b7ef`), and `60-how-to-connect` (PR 79, `a1572c4`)
-- [ ] T014 The suites after 68 and 60
+- [x] T014 The suites after 68 and 60, on `83bd3a5`: engine 1597 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 320 and 51 in two browsers, auditor 400; types and lint of the dashboard clean. The 27 with the engine first failed because its container could not start: port 48100 was taken. Linux gives the ports from 32768 to 60999 to outgoing connections, so a test stack belongs below them
 - [ ] T015 Merge 76, 61 and 78. `0022` of 76 comes after `0023`: a new database, and one that already ran `0023`
 - [ ] T016 The whole attack study, the user story in Firefox and Chromium, the PR
 
