@@ -130,6 +130,8 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await page.goto(site + address);
     await page.getByText(shows).first().waitFor({ timeout: 20_000 });
     await settled(page);
+    // Nobody checked how the page came, and over plain HTTP it would be wrong (P-160). The docs may tell an admin to use TLS
+    expect(await page.locator("body").innerText()).not.toMatch(/TLS \d|AES|cipher|secure connection|session: encrypted/i);
     expect(elsewhere()).toEqual([]);
     expect(problems).toEqual([]);
     expect(asked.length).toBeGreaterThan(3); // the page, its styles and its scripts: the list is not empty by mistake
