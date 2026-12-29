@@ -117,6 +117,35 @@ class Queue(unittest.TestCase):
         self.assertIsNotNone(took, "the review of the real block was lost")
         self.assertEqual(reviews(u), [REVIEWED] * 7, "nothing is lost")
 
+    def until_reviewed(self, users, victim, most):
+        """One blocked session for each name in `users`, then the one that matters. Gives the seconds and the reviews before its own."""
+        self.assertEqual([attack(u) for u in users], ["BLOCK"] * len(users), "setup")
+        s = block(victim)
+        start, before = time.time(), None
+        while before is None and time.time() - start < most:
+            review_queue(victim, [["", "BLOCK"]])
+            names = ", ".join(f"'{u}'" for u in {*users, victim})
+            order = sql(f"""SELECT string_agg((l.payload->'actor'->>'session_id' = '{s}')::text, ' ' ORDER BY r.id)
+                            FROM auditor.reviews r JOIN engine.audit_logs l USING (app, event_id) WHERE r.user_id IN ({names})""").split()
+            before = order.index("true") if "true" in order else None
+            time.sleep(5 if before is None else 0)
+        took = round(time.time() - start)
+        show(f"{len(users)} blocked sessions of {len(set(users))} user(s) before it: seconds until its review, reviews before it", [took, before])
+        self.assertIsNotNone(before, "it wasn't reviewed in that time")
+        self.assertLessEqual(before, 4 * len(users) + 4, "the bound in auditor/api/README.md, Whose turn it is (issue 76)")
+        self.assertEqual(evaluate(s, victim).json().get("decision"), "BLOCK", "the block holds meanwhile")
+        return before
+
+    def test_priv29_thirty_blocked_sessions_of_the_same_user(self):
+        """The thief's own blocks before the one that matters: 5 reviews of blocks a minute for each user, so some minutes (issue 74)."""
+        u = new_id("u")
+        self.until_reviewed([u] * 30, u, 600)
+
+    def test_priv29_blocked_sessions_of_other_users_take_turns(self):
+        """5 each of 4 others. Before issue 76 all 20 were reviewed first."""
+        others = [new_id("u") for _ in range(4)]
+        self.assertLess(self.until_reviewed([u for u in others for _ in range(5)], new_id("u"), 120), 10)
+
     def test_priv32_retries_do_not_ban_again_after_a_pardon(self):
         u = new_id("u")
         s = block(u)

@@ -1251,6 +1251,7 @@ developer), **Open** (not decided).
   | The same, 8 MB | not run | 49 of 88 | 0 of 88 |
 
   *Why it is safe*: whoever loses such a session has no advantage over any new one, at the login neither. The device, its strictness and the blocks are not in the session (`test_who_loses_a_session_with_strikes_gains_nothing_over_any_new_session`).
+- **What it costs an honest visitor**: somebody with a few strikes from a bad line, who waits 15 seconds for the code while a flood fills the part, needed one new session: 43 of 43, and 0 of 43 while strikes still held (`04a88a8`; the second review of PR 82, one run each, 8 MB). All 43 got in, because their app reported the same code for the new session. An app that doesn't do that after `no_session` loses them.
 - **An unsettled report no longer holds a blocked session.** Somebody with an account and a right code could make the app send one, and hold the session for 30 minutes. The note itself stays, because it stops the same report from counting after a lift (D-099); without the session the report counts nowhere.
 - **Still never ended**: a session with a user, with an unsettled report when it isn't blocked, or with a request under way.
 - **The case page says what happens when the session has ended meanwhile**, not whether it has. *Rejected*: a login for Redis in the dashboard (D-099), and a new column that the engine fills (a migration for one sentence).
