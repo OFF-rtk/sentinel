@@ -1071,7 +1071,8 @@ developer), **Open** (not decided).
   *Assumption*: the oldest fade first, so a repeat never ends a newer one because an older one is gone.
 - **For the device each session's part has the time of its last strike.** Parts from before the first try end, later ones stay whole. *Assumption*: whole, so a session with strikes on both sides keeps its device strict for the older ones too, 20 seconds per strike. It only asks for a proof.
   *Rejected*: leaving the device's strictness as it was on a repeat, because an honest report that is repeated in time would then no longer end it.
-- **A first report still ends everything until it has the session's lock**, also a strike of a batch that was just being worked on. Only a repeat compares.
-- **No room for a note**: the entry that says so counts for strikes as it does for a lift. So after more than 20 unsettled reports in one session a new code ends only the strikes from before that.
+- **A first report still ends everything until it has the session's lock**, also a strike of a batch that was just being worked on. Only a repeat compares, and a report without room for a note (next point).
+- **No room for a note**: the entry that says so counts for strikes as it does for a lift. So once more than 20 reports of a session were unsettled at the same time, a new code ends only the strikes from before that moment, for as long as the session lasts, also when all of them are settled by then. Newer strikes can then add up to a BLOCK (measured by the reviewer of PR 77).
+  *Rejected*: dropping that entry once no note is left. The reports without room have no note, so the engine can't know that they are settled, and one of them could bring an old proof back after a lift.
 - **What stays as it was**: a late repeat still ends the mode CHALLENGE and a jump of the cursor that came after its first try. The issue is about strikes, and neither can block.
 - **Not known**: a first try that the engine never heard of (the rows in bold in D-099's table), and the older address, where a proof has no number.

@@ -105,8 +105,8 @@ happened in it must not block the owner. Sessions without a device share nothing
 A batch that the engine refused for the rate limit doesn't count as skipped.
 
 **A full proof ends all strikes from before it**, and those of other sessions that make the device strict. When the app sends the same report again because the first try failed, only strikes from before that first try end (D-136). If some have faded in between, those were the oldest.
-Three limits: a first try that the engine never knew of counts as new ([the same cases as after a lift](../../.claude/decisions.md#d-099-to-d-101-a-person-judges-a-case-and-lifts-a-block-as-built)); after more than 20 unsettled reports in one session, a code there ends only
-strikes from before there was no more room; and only strikes are compared: a late repeat still ends the mode CHALLENGE and a jump of the cursor, whenever they came.
+Three limits: a first try that the engine never knew of counts as new ([the same cases as after a lift](../../.claude/decisions.md#d-099-to-d-101-a-person-judges-a-case-and-lifts-a-block-as-built)); once more than 20 reports of a session were unsettled at the same time, every new code there ends only
+strikes from before that moment, for as long as the session lasts, also when all reports are settled by then, so newer strikes can add up to a BLOCK; and only strikes are compared: a late repeat still ends the mode CHALLENGE and a jump of the cursor, whenever they came.
 
 ### After a person lifted a block
 Ignoring the block is not enough: what led to it is still in the session, and the next question would block again (P-092). So once for each lifted block the session starts over (D-099):
