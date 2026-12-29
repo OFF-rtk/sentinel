@@ -130,6 +130,7 @@ APP_TABLES = ("engine.user_context", "engine.user_behavior_models", "engine.user
 
 SINCE_V1 = ("settings_number", "typing_model_version")  # beside each record (issue 52)
 SINCE_DELETION = ("signature", "quiet", "weight", "stands_for")  # of a model, a waiting record, a case (issue 55)
+SINCE_TURNS = ("round", "needs_ai")  # of a waiting record (issue 76)
 
 
 def content(conn, without=()):
@@ -154,7 +155,7 @@ def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
         before = content(conn)
         assert [len(before[t]) for t in APP_TABLES] == [1, 2, 0, 3, 1, 1, 1, 1], "the file doesn't hold what it should"
         assert migrate(old, {}, first_key=key)
-        assert content(conn, without=("app", "lifted_at", *SINCE_V1, *SINCE_DELETION)) == before  # nothing is lost or changed
+        assert content(conn, without=("app", "lifted_at", *SINCE_V1, *SINCE_DELETION, *SINCE_TURNS)) == before  # nothing is lost or changed
         assert conn.execute("SELECT DISTINCT settings_number, typing_model_version FROM engine.audit_logs").fetchall() == [(None, None)]
         for table in APP_TABLES:
             assert conn.execute(f"SELECT DISTINCT app FROM {table}").fetchall() == ([("first",)] if before[table] else []), table
