@@ -77,6 +77,7 @@ class SessionState:
     mode: str = "NORMAL"
     strikes: float = 0.0  # Only this session's own
     strikes_given: float = 0.0  # All it ever got, also those that ended. Two values of it say how many came in between (issue 68)
+    first_strike_ts: float = 0.0  # Strikes hold a session before a login for a minute from here, once (before_login.py)
     strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
     strict_by: Dict[str, Part] = field(default_factory=dict)  # Which sessions those were
     was_blocked: bool = False  # Since the last lift. Then each batch asks whether a person lifted the block, also long after the last BLOCK
@@ -114,6 +115,7 @@ class SessionState:
     def strike(self, number: float) -> None:
         self.strikes += number
         self.strikes_given += number
+        self.first_strike_ts = self.first_strike_ts or time.time() * 1000.0
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
