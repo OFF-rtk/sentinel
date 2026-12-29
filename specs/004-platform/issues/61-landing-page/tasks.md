@@ -10,7 +10,7 @@
 - [x] T004 [US10] AS1: the ways to "How to connect", the console and the login, and links only to files that are there, in the same file
 - [x] T005 Open without a login, its neighbours aren't, and `/` stays what it was with and without a login, in `auditor/dashboard/tests/rule.test.ts`
 - [x] T006 "How to connect" leads back to the landing page, in `auditor/dashboard/tests/connect.test.tsx`
-- [x] T007 In Firefox and Chromium: only our own files, without scripts, by keyboard, without movement, 320 px wide, in `auditor/dashboard/tests/browser/pages.browser.ts`
+- [x] T007 In Firefox and Chromium: only our own files, without scripts, by keyboard, without movement, 320 px wide; the login page too, at 320 and 360, in `auditor/dashboard/tests/browser/pages.browser.ts`
 
 ## Phase 2: Code
 - [x] T008 The numbers' one place: a table in `attacks/security/RESULT.md`, its copy `auditor/dashboard/lib/measured.json`, made by `scripts/copy-docs.mjs`
@@ -19,7 +19,7 @@
 
 ## Phase 3: Checks
 - [x] T011 Screenshots at 360, 768 and 1440 px in both browsers, looked at; contrast measured
-- [ ] T012 Every suite, on an own stack
+- [x] T012 Every suite, on an own stack
 - [x] T013 The design note `auditor/dashboard/DESIGN.md`, docs and records
 
 ## Coverage
