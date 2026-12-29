@@ -3,8 +3,8 @@ Sentinel Room Before a Login
 
 A stranger can start sessions without ever logging in (/v1). So all of an app's sessions without a user share a fixed part of Redis (issue 70).
 When it is full, blocked sessions end first (issue 78): the block itself is in Postgres and goes on, so nothing is lost, and else each newcomer would
-end somebody who is typing. Then those with more than 3 strikes, then the one that would end first by itself. One with an unsettled report never does, nor one with
-fewer strikes while they fade, at most a minute from its first one; when only those are left, a new visitor is refused. A session with a user isn't counted here and never ends for this.
+end somebody who is typing. Then those with more than 3 strikes, then the one that would end first by itself. Fewer strikes change nothing. One with an unsettled report
+never does, unless it is blocked; when only those are left, a new visitor is refused. A session with a user isn't counted here and never ends for this.
 
 Redis does the counting, in one script, so that two requests at once can't both take the last room:
     OPEN_ENDS   → the sessions without a user, and the answers given in them, sorted by when each ends by itself: the blocked ones before all others (BLOCKED), then STRUCK
@@ -50,11 +50,8 @@ end
 local function place_of(one, session, last)  -- until when it must stay, and its kind
     if session.was_blocked or session.last_decision == 'BLOCK' then return 0, BLOCKED end  -- its note too: a report counts nowhere without the session
     if redis.call('EXISTS', notes .. one) == 1 then return last, OTHERS end
-    local strikes = session.strikes or 0
-    if strikes > 3 then return 0, STRUCK end  -- the next question is a BLOCK, or takes 3 away at most. A new session has none of them
-    if strikes <= 0 then return 0, OTHERS end
-    local fade, once = (session.last_strike_decay_ts or now) + math.ceil(strikes * 2) * 10000, (session.first_strike_ts or session.started_ts or 0) + 60000
-    return math.min(fade, once), OTHERS  -- a question starts the first time again, nothing the second (P-165)
+    if (session.strikes or 0) > 3 then return 0, STRUCK end  -- the next question is a BLOCK, or takes 3 away at most. A new session has none of them
+    return 0, OTHERS  -- fewer strikes hold nothing: else a flood of them keeps everybody else out (P-165)
 end
 
 local function count(one)
