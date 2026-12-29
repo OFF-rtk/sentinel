@@ -1065,7 +1065,7 @@ developer), **Open** (not decided).
   *Rejected*: keeping fewer events or windows of everybody (it would change decisions, and nobody has measured how).
 - **Redis counts in one script**, with its own `MEMORY USAGE`. *Rejected*: counting in the engine (two requests at once could both take the last room, and the sizes would be guesses). *Assumption*: a hosted Redis allows both; without them a session before a login gets a 503.
 - **After the review of PR 75**: a refused request ends nobody, at most 200 sessions end in one call, and a long device name is kept as its fingerprint. *Rejected for the name*: refusing it (an app with long cookies would stop working), and storing it without escapes (still 1 KB).
-- **Changed by D-155**: a block, or more than 3 strikes, no longer holds a session without a user. Such sessions end first.
+- **Changed by D-155**: a block or strikes no longer hold a session without a user. Blocked ones end first, then those with more than 3 strikes.
 - **Not solved here**: 20 new sessions a second is still the app's limit (D-085, open). A flood above it takes places from honest visitors, and from users for whom the app starts a new session. Only the app sees addresses, so only it can tell them apart: the ready-made code (#56) does.
 
 ## D-136: A proof that is sent again ends only older strikes
@@ -1084,8 +1084,18 @@ developer), **Open** (not decided).
 - **Proposed**: the coordinator, 2026-12-29, issue 78, for the developer to confirm. **Status**: Proposed; accepted by merging its PR. It changes one point of D-133, and the must-not of issues 70 and 78 that a blocked session never ends early.
 - **Why nothing is lost**: the block, its record and the 24 hours in which it makes the device strict are in Postgres. The old number is refused until the block is over. Whoever is blocked could always start a new session anyway, and before a login strikes follow no device.
 - **First, not last.** The coordinator's first answer was "last". Tried on a small part (300 KB, 45 seconds, one run each): 11 of 45 honest visitors kept their session, as many as when blocked sessions never end, because each newcomer then ends the oldest unblocked one, which is somebody who types. With "first" 45 of 45 did, so the coordinator changed it.
-- **The same for more than 3 strikes without a question**, after the blocked ones. Such a session hears BLOCK when it asks before enough of them have faded, and a new one has no strikes. *Who could be hit*: a visitor who lost more than 10 batches in a row seven times; they get a new session without strikes. 3 strikes or fewer still hold a session while they fade, at most 60 seconds.
-- **Still never ended**: a session with a user, with an unsettled report, or with a request under way.
+- **The same for more than 3 strikes without a question**, after the blocked ones. Such a session hears BLOCK when it asks before enough of them have faded, and a new one has no strikes. *Who could be hit*: a visitor who lost more than 10 batches in a row seven times; they get a new session without strikes.
+- **3 strikes or fewer hold nothing** and end no session sooner. *Rejected, each measured with one run*, honest visitors who didn't get in:
+
+  | Flood, three apps | Strikes hold while they fade (D-133) | They hold once, a minute at most | They hold nothing |
+  |---|---|---|---|
+  | 2.5 strikes, renewed every 40 seconds, 8 MB | 45 of 113 | 0 of 113 | 0 of 113 |
+  | Half a strike, 20 tries a second, 4 MB | 40 of 48 | 42 of 48 | 0 of 48 |
+  | The same, 8 MB | not run | 49 of 88 | 0 of 88 |
+
+  *Why it is safe*: whoever loses such a session has no advantage over any new one, at the login neither. The device, its strictness and the blocks are not in the session (`test_who_loses_a_session_with_strikes_gains_nothing_over_any_new_session`).
+- **An unsettled report no longer holds a blocked session.** Somebody with an account and a right code could make the app send one, and hold the session for 30 minutes. The note itself stays, because it stops the same report from counting after a lift (D-099); without the session the report counts nowhere.
+- **Still never ended**: a session with a user, with an unsettled report when it isn't blocked, or with a request under way.
 - **The case page says what happens when the session has ended meanwhile**, not whether it has. *Rejected*: a login for Redis in the dashboard (D-099), and a new column that the engine fills (a migration for one sentence).
 - **A question in a blocked session that has ended counts for no user's limit.** Before a login anybody can name any user, and the ended session can't say anymore whether it had one.
 - *Rejected*: a smaller blocked session (P-150: the flood would take half as long again, no more).

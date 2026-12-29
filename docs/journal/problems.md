@@ -19,14 +19,6 @@ Entry format:
 
 ## Open
 
-## P-165: Sessions with a few strikes hold their room for up to a minute
-- **Status**: Open. What is left of P-150.
-- **Found**: 2026-12-29, by the agent of issue 78, measuring what the change doesn't cover.
-- **What we saw**: with 4 MB for Redis, so 0.7 MB for each app, an attacker who skips batches kept 40 of 48 honest visitors out ([output](../../attacks/security/results/after-issue-78/gaps-60-20-0-4.txt)).
-- **Cause**: a session with 3 strikes or fewer may not end while they fade, 10 seconds for each half (D-133).
-- **How far it reaches**: about 11 of the 16 MB that an app has with 96 MB and three apps (calculated). So it is felt only with more apps or less memory.
-- **Possible**: let these end before the others too. Strikes before a login follow no device, so the reason of D-155 holds here as well. But a few strikes can also come from a bad line, and such a visitor would then lose their session first.
-
 ## P-143: Large batches of a visitor keep the engine's processor busy
 - **Status**: Open. It isn't new with issue 70, and it isn't solved there.
 - **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
@@ -348,12 +340,20 @@ Entry format:
 - **Lesson**: a count that "only grows" doesn't when a change can be undone. Look for what takes it back.
 
 ## P-150: Blocked sessions could keep new visitors of one app out
-- **Status**: Fixed in issue 78 (verified by `engine/tests/v1/test_room_before_login.py` and the floods below). P-165 is what stays.
+- **Status**: Fixed in issue 78 (verified by `engine/tests/v1/test_room_before_login.py` and the floods below).
 - **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75: with 96 MB and three apps an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it took about 800 seconds.
 - **Cause**: a session with a block never ended to make room, and a stranger can get one blocked with one batch. One tiny batch in 30 minutes kept it. The same held for more than 3 strikes, with 7 tiny batches and no question.
 - **Fix**: they end first (D-155). The block is in Postgres and goes on without its session.
-- **How we know it's fixed**: the flood at 96 MB: 143 of 828 honest visitors didn't get in before, 29 after, and nobody lost a session. In a part of 1.3 MB 52 of 88 before and none after; with strikes 21 of 88 and none ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **How we know it's fixed**: one run each. In a part of 1.3 MB 52 of 88 honest visitors didn't get in before and none after; with strikes 21 of 88 and none. The flood at 96 MB: 143 of 828, then 29, and nobody lost a session. That one says less: no sample of the run before shows the part full, and the output doesn't say from which limit the `too_many` came that 81 and 29 heard ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
 - **Lesson**: the first idea, to end them last, sounds more careful and helps nobody. A small model with the real storage code showed it in 45 seconds, before anything was built.
+
+## P-165: A few strikes held a session as long as the attacker liked
+- **Status**: Fixed in issue 78 (verified by `test_a_few_strikes_do_not_hold_a_session_and_do_not_end_it_sooner` and the floods below).
+- **Found**: 2026-12-29, by the agent of issue 78, who wrote that it was at most 60 seconds. The reviewer of PR 82 showed that this was wrong.
+- **What we saw**: a session with 3 strikes or fewer stayed while they faded. A question starts that time again, so one question and a few skipped batches renewed it. With 2 new sessions a second and a part of 1.3 MB 45 of 113 honest visitors didn't get in. With 20 a second and no renewing 40 of 48 in a part of 0.7 MB.
+- **Fix**: strikes hold nothing (D-155). The first try, one hold of a minute at most, stopped the renewing and left 42 of 48 and 49 of 88 outside in the other flood.
+- **How we know it's fixed**: 0 of 113, 0 of 48 and 0 of 88, one run each ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: "at most" needs a test that tries to get past it. And before limiting a rule, ask what it protects: this one protected nothing.
 
 ## P-166: Questions in an ended blocked session counted for whoever they named
 - **Status**: Fixed in issue 78 (verified by `test_an_ended_blocked_session_does_not_use_up_a_users_questions`).

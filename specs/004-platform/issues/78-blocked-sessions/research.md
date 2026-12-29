@@ -32,7 +32,7 @@ The brief was: blocked sessions last. Tried first with the engine's own storage 
 | End last | 11 of 45: each newcomer ends the oldest unblocked session, which is somebody who types |
 | End first | 45 of 45 |
 
-The coordinator then changed the brief to "first".
+The coordinator then changed the brief to "first". After the review of PR 82 strikes hold nothing either (P-165, D-155).
 
 ## Completeness claims
 - One place decides who may end: `grep -rn "OPEN_HELD\|OPEN_ENDS" engine --include=*.py` returned `before_login.py` and the list of names in `connection.py`, besides tests

@@ -1,0 +1,7 @@
+       0 s:   1.7 of 4 MB,  0.0 by this app's sessions before a login
+      10 s:   2.4 of 4 MB,  0.7 by this app's sessions before a login
+      20 s:   2.5 of 4 MB,  0.7 by this app's sessions before a login
+      30 s:   2.6 of 4 MB,  0.7 by this app's sessions before a login
+      40 s:   2.6 of 4 MB,  0.7 by this app's sessions before a login
+      50 s:   2.6 of 4 MB,  0.7 by this app's sessions before a login
+    result: {"kind": "gaps", "attacker tried": 1200, "attacker started": 878, "full after seconds": null, "most memory MB": 2.6, "most before a login MB": 0.7, "honest": {"couldn't log in": 13, "lost the session, no new one": 26, "logged in": 8, "couldn't start": 1}, "honest, first try": 8, "honest, details": {"started again": 18, "429": 1, "('no_session', 404, 'no_session', 404)": 1}, "a user of this app": {"(204, 'allow')": 43}, "a user of another app": {"(204, 'allow')": 43}, "their seconds, median and slowest": [[0.38, 1.64], [0.4, 1.57]]}

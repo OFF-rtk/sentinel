@@ -18,3 +18,8 @@
 - [x] T008 The flood at 96 MB with 3 apps, before and after
 - [x] T009 The whole engine suite in one run, mypy, ruff, the dashboard's suite, the attack files about blocks and floods
 - [x] T010 Docs and records
+
+## Phase 4: The review of PR 82
+- [x] T011 Strikes hold nothing, and why that is safe
+- [x] T012 A refused report doesn't hold a blocked session, and never counts
+- [x] T013 The floods of the review, and the text
