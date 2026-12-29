@@ -22,7 +22,7 @@ const rowsBelow = (line: string) => {
   const table = below.split("\n").slice(below.split("\n").findIndex((l) => l.startsWith("|")));
   return table.slice(2, table.findIndex((l) => !l.startsWith("|"))).map((row) => row.slice(1, -1).split("|").map((cell) => cell.trim()));
 };
-const NUMBERS = "## Numbers on the landing page", OPEN = "### In plain words: what is only harder";
+const NUMBERS = "## Numbers on the landing page", OPEN = "### In plain words: what is only harder", FAILED = "### In plain words: the tests that failed";
 const numbers = () => Object.fromEntries(rowsBelow(NUMBERS).map(([name, number, commit, day, from]) =>
   [name.replaceAll("`", ""), { number, commit: commit.replaceAll("`", ""), day, from: path.posix.join("attacks/security", /\(([^)]+)\)/.exec(from)![1]) }]));
 
@@ -45,13 +45,16 @@ describe("the numbers", () => {
     // Different? In auditor/dashboard: npx pnpm@10.34.10 run docs
     expect(copy.numbers).toEqual(numbers());
     expect(copy.open).toEqual(rowsBelow(OPEN).map(([hole, says]) => ({ hole, says })));
+    expect(copy.failed).toEqual(rowsBelow(FAILED).map(([test, says]) => ({ test: test.replaceAll("`", ""), says })));
   });
 
   test("each is what its source says", () => {
-    const { stranger_before, stranger_now, owner_now, holes_closed, holes_harder, study_passed, answer_time, answer_questions, ...more } = numbers();
+    const { stranger_first, harmless_questions, stranger_before, stranger_now, owner_now, holes_closed, holes_harder, study_passed, ...more } = numbers();
     expect(more).toEqual({}); // a new number needs a check here
 
     const accounts = (file: string, line: string) => `${new RegExp(`${line}: (\\d+)`).exec(read(file))![1]} of ${read(file).match(/stranger holds keys/g)!.length}`;
+    expect(stranger_first.number).toBe(accounts(stranger_first.from, "stranger challenged straight away"));
+    expect(new Set([...read(harmless_questions.from).matchAll(/\d+ of (\d+) pages allowed, then/g)].map(([, n]) => n))).toEqual(new Set([harmless_questions.number]));
     expect(stranger_before.number).toBe(accounts(stranger_before.from, "stranger allowed after the 15 questions"));
     expect(stranger_now.number).toBe(accounts(stranger_now.from, "stranger allowed after the 15 questions"));
     expect(owner_now.number).toBe(accounts(owner_now.from, "owner allowed"));
@@ -63,27 +66,33 @@ describe("the numbers", () => {
     expect(holes_harder.number).toBe(count("harder"));
 
     let ran = 0, failed = 0;
+    const names: string[] = [];
     for (const file of readdirSync(path.join(REPO, study_passed.from)).filter((name) => /^test_.*\.txt$/.test(name))) {
       const output = read(path.join(study_passed.from, file));
       ran += Number(/^Ran (\d+) tests? in/m.exec(output)![1]);
       for (const [, n] of (/^FAILED \((.*)\)/m.exec(output)?.[1] ?? "").matchAll(/=(\d+)/g)) failed += Number(n);
+      for (const [, name] of output.matchAll(/^(?:FAIL|ERROR): (\w+) /gm)) names.push(name);
     }
     expect(study_passed.number).toBe(`${ran - failed} of ${ran}`);
-
-    const [, time, questions] = /median question took [\d.]+ and ([\d.]+) ms [^]*?two measurements of (\d+) questions/.exec(read(answer_time.from))!;
-    expect([answer_time.number, answer_questions.number]).toEqual([`${time} ms`, questions]);
+    // Every test that failed is told in plain words
+    expect(copy.failed.map(({ test }) => test).sort()).toEqual(names.sort());
+    for (const { says } of copy.failed) expect(words()).toContain(says);
   });
 
-  test("each was measured on the commit it names", () => {
+  test("each was measured on the commit and the day it names", () => {
+    const study = read(STUDY);
+    const [, first, firstDay] = /^# Results: attacking Sentinel at `(\w+)`\n\nRun on ([\d-]+) /.exec(study)!;
+    const [, newest, newestDay, outputs] = /\*\*The newest whole run\*\* \(issue \d+, `(\w+)`, ([\d-]+)\)[^\n]*Outputs: `(results\/[^`]+)`/.exec(study)!;
+    const [, againDay, again] = /The whole study ran once more on ([\d-]+), on `(\w+)`/.exec(study)!;
+    const days: Record<string, string> = { [first]: firstDay, [newest]: newestDay, [again]: againDay };
+    const counted = /\| Result on `(\w+)` \|/.exec(study)![1]; // the heading of the table of holes
+
     for (const [name, { commit, day, from }] of Object.entries(numbers())) {
       const [file, place] = from.split("#");
-      const own = file === STUDY || !file.startsWith("attacks/security/results/");
-      // The study, or the doc itself, names the commit in the same paragraph as the output's folder (or first file)
-      const output = /results\/(?:after-[^/]+\/|.*)/.exec(file)?.[0];
-      const paragraphs = read(own ? file : STUDY).split(/\n\s*\n/).filter((text) => !text.includes("`stranger_before`"));
-      expect(paragraphs.some((text) => text.includes(commit) && (own || text.includes(output!))), `${name}: ${commit}`).toBe(true);
-      expect(day, name).toMatch(/^20\d\d-\d\d-\d\d$/);
-      if (place) expect(read(file).toLowerCase()).toContain(`\n## ${place.replaceAll("-", " ")}\n`);
+      const own = file.startsWith(`attacks/security/${outputs}`) ? newest : file === STUDY ? counted : first;
+      expect({ name, commit, day }).toEqual({ name, commit: own, day: days[own] });
+      if (own === first) expect(path.posix.dirname(file)).toBe("attacks/security/results"); // the first run's outputs have no folder of their own
+      if (place) expect(study.toLowerCase()).toContain(`\n## ${place.replaceAll("-", " ")}\n`);
     }
   });
 
@@ -110,6 +119,28 @@ test("it says what isn't solved: every hole that is only harder, no real users, 
   expect(words()).toMatch(/no real users/i);
   expect(words()).toMatch(/one laptop/i);
   expect(words()).toMatch(/by mistake/i);
+});
+
+test("it names everything that Sentinel looks at, and says that the visitor's address goes there", () => {
+  const [, table] = read("docs/api/README.md").split("| `reasons` | |\n|---|---|\n");
+  const reasons = table.split("\n\n")[0].split("\n").flatMap((row) => [...row.split("|")[1].matchAll(/`(\w+)`/g)].map(([, reason]) => reason));
+  const said: Record<string, RegExp> = {
+    unknown_device: /proven that this device is theirs/, blocked_before: /blocked before/, unusual_typing: /typing fit the owner/, unusual_mouse: /unlike a hand/,
+    fast_travel: /too far from the last place/, robot_mouse: /as no hand does/, too_many_strikes: /too much gone wrong/,
+  };
+  expect(Object.keys(said).sort()).toEqual(reasons.sort()); // a new reason in the contract needs a word here
+  for (const [reason, sentence] of Object.entries(said)) expect(words(), reason).toMatch(sentence);
+  expect(words()).toMatch(/sends the visitor.s network address/);
+  expect(words()).toMatch(/What somebody types is never sent/);
+});
+
+test("the title is in the main part, where the first link leads", () => {
+  expect(document.querySelector("main#content h1")).not.toBeNull();
+});
+
+test("the fonts' licence is with them", () => {
+  const licence = read("auditor/dashboard/public/font-licences.txt");
+  for (const words of ["Schibsted-Grotesk Project Authors", "Geist Project Authors", "SIL OPEN FONT LICENSE Version 1.1"]) expect(licence).toContain(words);
 });
 
 test("it claims nothing that wasn't measured, and sells nothing", () => {

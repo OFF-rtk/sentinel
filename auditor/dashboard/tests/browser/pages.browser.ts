@@ -286,6 +286,52 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await page.close();
   });
 
+  test.each([360, 1440])("the landing page with letters twice as big, %i pixels wide: no broken word, nothing on top of something", async (width) => {
+    const page = await people.nobody.newPage();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${site}/welcome`);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    expect(await page.evaluate(() => {
+      const broken: string[] = [];
+      for (const heading of document.querySelectorAll("h1, h2, h3")) {
+        const walk = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+        for (let text = walk.nextNode(); text; text = walk.nextNode()) for (const word of text.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) broken.push(word[0]);
+        }
+      }
+      const letters = [...document.querySelectorAll("figure [role=img]")].map((word) => [...word.querySelectorAll("b")].map((letter) => {
+        const range = document.createRange();
+        range.selectNodeContents(letter);
+        return range.getBoundingClientRect();
+      }));
+      return { broken, covered: letters.flatMap((word) => word.filter((box, i) => i > 0 && box.left < word[i - 1].right - 0.5)).length, wide: document.documentElement.scrollWidth };
+    })).toEqual({ broken: [], covered: 0, wide: width });
+    if (width === 1440) { // ten marks stand in one line
+      const tops = await page.locator("dl span[aria-hidden]").first().locator("i").evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().top));
+      expect([tops.length, new Set(tops).size]).toEqual([10, 1]);
+    }
+    await page.close();
+  });
+
+  test("the landing page in high contrast: full and empty marks differ, and the bars can be seen", async () => {
+    const context = await browser.newContext({ forcedColors: "active" });
+    const page = await context.newPage();
+    await page.goto(`${site}/welcome`);
+    const { full, empty, bar, ground } = await page.evaluate(() => {
+      const color = (element: Element) => getComputedStyle(element).backgroundColor;
+      const rows = [...document.querySelectorAll("dl span[aria-hidden]")];
+      const canvas = document.body.appendChild(document.createElement("div"));
+      canvas.style.background = "Canvas";
+      return { full: color(rows[0].children[0]), empty: color(rows[1].children[0]), bar: color(document.querySelector("figure [data-key]")!), ground: color(canvas) };
+    });
+    expect(full).not.toBe(empty);
+    expect(full).not.toBe(ground);
+    expect(bar).not.toBe(ground);
+    await context.close();
+  });
+
   test("the browser refuses what the rule doesn't allow", async () => {
     const { page, problems } = await open(people.nobody);
     await page.goto(`${site}/login`);
