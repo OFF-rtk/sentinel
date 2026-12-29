@@ -47,7 +47,7 @@ No conflict was in code. All were text or lists that both sides had extended at 
 - [x] T023 The whole attack study, on `4e204f0` from an empty database: 120 of 121 tests, 27 of 28 files, PRIV-16 fails as before. The first run, on `2cee6fa`, had 119 of 121 because a new case disturbed the test after it (P-149). And PRIV-29 with 6 and with 30 blocked sessions of the same user
 - [x] T018 After the study, in `attacks/security/RESULT.md`: the sentence "The newest whole run", the table "Numbers on the landing page" and the two tables in plain words; then `pnpm run docs`
 - [x] T019 The user story in Firefox and in Chromium: below
-- [ ] T024 The PR
+- [ ] T024 The PR: its text is `pr.md`. Not opened yet, because nothing is written to GitHub for now
 
 ### How each conflict with 55 was solved
 | File | Sides | Solved |
@@ -115,6 +115,8 @@ A stack built from `f0b568c` in a copy of its own (`attacks/security/setup.sh`),
 - **A block of `main` doesn't come along**: it was a ban in Redis, which nothing reads any more. The robot's record is kept.
 - **Without `create-env.sh`** nothing starts, and the message names that script.
 - **The backup**: `pg_dump` of the one database brings back every row but not the logins, and 13 grants failed. `pg_dumpall` brought back everything, and the update was then made on that. It is the command in the PR.
+
+**And from the state after the third batch of PRs** (PR 66's commit `5f4d660`), because the PRs are merged in batches: a stack filled by three of the attack files (730 records, 34 typing models, 9 blocks, 708 records that wait), then the same two commands. 6 migrations (0018 to 0023), every table has at least its rows from before, all services healthy. Its models have no signature, so each of their users gives one proof and starts a new one (D-123): tried with one, CHALLENGE, then ALLOW after the proof. `test_lift.py` and the takeover test pass on the updated stack.
 
 ### The user story, in Firefox and in Chromium
 On the updated stack, and again on an empty database (`4e204f0`), with the three files taken from `docs/quickstart.md`: the admin adds an app and its settings on the screens. An unknown browser is asked for a proof, after the code it is allowed, and again without one. A perfectly even mouse is stopped, and a code doesn't help. The admin lifts the block with a reason, and the browser goes on. The app deletes the user: 204, and the next question asks for a proof. No error in the admin's pages.
