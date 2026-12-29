@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 
 DELETE_USER = "SELECT engine.forget_user(%(app)s, %(user_id)s)"
 REMOVE_OLD = "SELECT engine.remove_old_data(%(part)s, 500, %(place)s) AS place"  # rows in one round, far below the 2 seconds that a statement may take
+# A round holds the lock until its COMMIT. When its engine freezes before that, Postgres ends the connection, so the others can go on. Shorter than the
+# 2 seconds that a deletion waits for the lock
+FROZEN_AFTER = "-c idle_in_transaction_session_timeout=1s"
 PARTS = ("deleted users", "waiting", "expired")  # a part that fails stops no other
 
 
@@ -29,7 +32,7 @@ class Cleaner:
 
     def __init__(self) -> None:
         shared = get_database()
-        self.db = Database(shared._address) if shared else None  # its own: when a round fails, no request has to wait for that
+        self.db = Database(shared._address, FROZEN_AFTER) if shared else None  # its own: when a round fails, no request has to wait for that
         self._wake, self._stopped = threading.Event(), False
         self._thread = threading.Thread(target=self._work, name="cleaner", daemon=True)
 
@@ -70,12 +73,19 @@ class Cleaner:
                 logger.error(f"Old data could not be removed ({part}), it is tried again in an hour: {said(e)}")
 
     def _finish(self, part: str) -> int:
-        """One round after the other, until nothing is left to do. Each goes on where the one before ended."""
+        """One round after the other, until nothing is left to do. Each goes on where the one before ended.
+
+        A user with too many waiting records is counted where their top record is. When the auditor finishes just that one between two rounds, and the
+        next one is in a part that was already looked at, they are missed. The next run does it.
+        """
         assert self.db
-        rounds, place = 0, 1
+        rounds, place, told = 0, 1, False
         while place and not self._stopped:
             answer = self.db.execute_for_no_app(REMOVE_OLD, {"part": part, "place": place})[0]["place"]
             if answer is None:  # another engine has its turn. It may do another part, so this one isn't done yet
+                if not told:
+                    logger.info(f"Old data ({part}): another engine has its turn, trying again until it is done")
+                    told = True
                 time.sleep(self.TURN)
                 continue
             place = answer

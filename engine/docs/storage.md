@@ -193,7 +193,7 @@ Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), 
 
 **Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
 stops no other and takes nothing back from it. Several engines may run: they take turns, one round at a time. A deletion waits for the round that runs;
-the other parts try again a moment later.
+the other parts try again a moment later. When an engine freezes in a round, Postgres ends its connection after a second, and the others go on.
 
 | What | Ends |
 |---|---|

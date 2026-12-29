@@ -46,9 +46,10 @@ class Database:
 
     KEEP_OPEN = 4
 
-    def __init__(self, address: str) -> None:
+    def __init__(self, address: str, options: str = "") -> None:
         conninfo_to_dict(address)  # a badly written address stops the engine at the start
         self._address = address
+        self._options = f"-c statement_timeout={TIMEOUT}s {options}"  # Postgres' settings for each connection
         self._idle: LifoQueue[Connection] = LifoQueue(self.KEEP_OPEN)
         self.pause = Pause()
 
@@ -127,7 +128,7 @@ class Database:
             autocommit=True,
             row_factory=dict_row,
             connect_timeout=TIMEOUT,
-            options=f"-c statement_timeout={TIMEOUT}s",
+            options=self._options,
         )
         conn.adapters.register_dumper(dict, JsonbDumper)
         return conn
