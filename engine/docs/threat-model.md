@@ -39,7 +39,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     ([how](storage.md#two-apps-in-one-database)). Each app has its own limits per second and at most 30 of the engine's 40 threads. The engine
     is one process, though: an app that floods it, also with refused requests, makes the others' answers slower.
 *   **What stays**: someone who runs their own code as the engine can name any app. Two apps that both wait on a part that hangs can use up all threads. All apps share one
-    Redis: one that keeps starting sessions for new users can still fill it, more slowly.
+    Redis: one that keeps starting sessions for new users can still fill it, more slowly. Sessions without a user can't: each app has a part of its own for them (D-133).
 *   **A stolen key** works until the admin revokes it, and up to 60 seconds longer. While Postgres is away nobody can revoke one, but then no key works for longer than 60 seconds either.
 
 ### 2. Replay Attacks
@@ -91,8 +91,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
 *   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). A user has at most 20
-    sessions at a time. An app may start 20 sessions a second (chosen, not measured), so one that passes on every login attempt, or very many accounts, can still fill Redis, only more slowly. Then
-    nobody gets an ALLOW, attackers and owners alike. Refused requests don't count for the rate limit: it belongs to a
+    sessions at a time. An app may start 20 sessions a second (chosen, not measured), so very many accounts can still fill Redis, only more slowly. Then
+    nobody gets an ALLOW, attackers and owners alike. Without an account nobody can (D-133): sessions before a login share a fixed part for each app. Under a flood honest visitors can lose a session that they
+    didn't use for a while, or have to try again; [how many](storage.md#sessions-before-a-login). Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
 
 ### 6a. A part that is down

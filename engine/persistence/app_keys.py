@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+from dataclasses import replace
 from time import monotonic
 from typing import Any, Dict, List, Optional
 
@@ -74,7 +75,9 @@ class AppKeys:
     async def _read(self) -> None:
         begun = monotonic()  # before the read: a key that is revoked during it may still be in the answer
         rows = await anyio.to_thread.run_sync(self._rows, limiter=self._thread)
-        self._apps = {bytes(row.pop("key_hash")): app_from(row) for row in rows}
+        found = {bytes(row.pop("key_hash")): app_from(row) for row in rows}
+        apps = len({app.app for app in found.values() if not app.test})
+        self._apps = {key: replace(app, apps=max(apps, 1)) for key, app in found.items()}
         self._read_at = begun
 
     async def _renew(self) -> None:

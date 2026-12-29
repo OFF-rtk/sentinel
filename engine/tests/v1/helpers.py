@@ -6,6 +6,7 @@ import secrets
 import time
 
 from main import state
+from persistence.session_repository import SessionState
 from tests.test_bad_input import moves, typing
 from tests.test_blocks import line
 
@@ -143,7 +144,8 @@ class Visit:
         return self
 
     def state(self):
-        return json.loads(state.repo.client.get(f"{self.shop.name}:SESSION:{self.id}"))
+        """Every field. A session without a user is stored without those that are as in a new one (issue 70)."""
+        return SessionState.from_dict(json.loads(state.repo.client.get(f"{self.shop.name}:SESSION:{self.id}"))).to_dict()
 
     def notes(self):
         """The reports of this session that came and are not settled."""

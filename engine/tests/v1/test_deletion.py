@@ -75,7 +75,8 @@ def in_redis(*words):
     client, found = state.repo.client, set()
     for key in client.scan_iter(count=1000):
         kind = client.type(key)
-        value = {"string": client.get, "set": client.smembers, "hash": client.hgetall}[kind](key) if kind != "none" else ""
+        value = {"string": client.get, "set": client.smembers, "hash": client.hgetall,
+                 "zset": lambda k: client.zrange(k, 0, -1)}[kind](key) if kind != "none" else ""
         if any(w in f"{key} {value}" for w in words):
             found.add(key)
     return found

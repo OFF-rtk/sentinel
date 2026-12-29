@@ -19,6 +19,21 @@ Entry format:
 
 ## Open
 
+## P-150: Blocked sessions can keep new visitors of one app out
+- **Status**: Open. It gets its own issue.
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
+- **What we saw**: with 96 MB and three apps, an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it takes about 800 seconds ([both runs](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Cause**: a session with a block never ends to make room (issue 70 asks for that), and a stranger can get one blocked with one batch. One tiny batch in 30 minutes keeps it.
+- **Not affected**: users who are logged in, and other apps.
+- **Looked at**: a smaller blocked session. Its behaviour is dropped at the block already. 1.3 to 1.4 KB are left; the smallest form that still gives the same answers, also after a lift, takes about 0.9 KB (calculated from the size of one such name and 400 bytes for the lists). So the flood would take about half as long again, no more.
+- **Possible**: let a blocked session without a user end too, because the block itself is in Postgres and whoever is blocked can start a new session anyway. That changes a rule of issue 70, so it is the developer's choice. And a limit by address in the app (#56).
+
+## P-143: Large batches of a visitor keep the engine's processor busy
+- **Status**: Open. It isn't new with issue 70, and it isn't solved there.
+- **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
+- **Cause**: the engine is one process. Working out the features of such a batch takes tens of milliseconds, and an app may send 300 batches a second.
+- **Possible**: count the events instead of the batches for the app's limit, or more than one process. The app itself can limit visitors by address (#56).
+
 ## P-133: A dashboard test depends on which test file runs first
 - **Status**: Open. Not caused by issue 55, and left as it is there.
 - **Found**: 2026-12-29, by the agent of issue 55: `the feed is the newest 25 records` in `auditor/dashboard/tests/feed.test.ts` failed in 2 of 5 runs of all tests, and never in 3 runs beside `records.test.ts` only.
@@ -131,9 +146,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
-  Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
-  Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
+- **PRIV-22, what was left**: very many small sessions could fill Redis. Without an account that is **fixed in issue 70** (P-142). Many accounts together can still fill it: a user has at most 20 sessions (issue 25), and the app limits its logins (M2b). A full Redis allows nobody.
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
@@ -324,6 +337,15 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-142: A stranger without an account could fill Redis for every app
+- **Status**: Fixed in issue 70 (verified by `engine/tests/v1/test_room_before_login.py` and the flood below). The rest of PRIV-22, for whoever has no account.
+- **Found**: 2026-12-28, by the reviewer of PR 64, calculated. Measured 2026-12-29 by the agent of issue 70.
+- **What we saw**: an app starts a session for each visitor before the login. At the app's limit of 20 a second, 2,933 sessions with one batch each filled the 96 MB in 170 seconds. Then users who were logged in got a 503, also in another app: 33 of 82 batches.
+- **Cause**: a session without a user counts for no user's limit, and all apps share one memory.
+- **Fix**: a part of the memory for each app's sessions before a login (D-133). When it is full, the one that would end first ends. Sessions are also stored smaller.
+- **How we know it's fixed**: the same flood fills 18.6 MB, all 198 honest visitors log in (138 before), and no batch of either user is refused. Not closed: a flood of blocked sessions can take an app's whole part, and then its new visitors wait ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: one of my own runs of all tests and a flood used the same Redis at the same time, and each spoiled the other. Both were thrown away and run again, one after the other. Whatever empties a store needs one of its own.
 
 ## P-130: The engine's log named users and sessions
 - **Status**: Fixed in issue 55 (verified by `test_the_log_of_a_real_engine_names_nobody` in `engine/tests/v1/test_deletion.py`, which reads everything a real process writes).

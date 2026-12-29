@@ -978,7 +978,7 @@ class SentinelOrchestrator:
             raise
         if payload.eval_id:
             self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"),
-                                  asdict(response.inside), payload.rules.kept_for)
+                                  asdict(response.inside), payload.rules.kept_for, before_login=session.open)
         if to_learn:
             self.repo.after_unlock(lambda: self._learn(models, to_learn))  # it is slow, and the next batch waits for the lock
         return response

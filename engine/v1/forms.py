@@ -4,6 +4,7 @@ Sentinel Forms of /v1
 What an app sends and gets (docs/api/README.md). A field that isn't here is refused.
 """
 
+import hashlib
 import ipaddress
 from datetime import datetime
 from enum import Enum
@@ -30,6 +31,16 @@ def _address(value: str) -> str:
     return str(getattr(address, "ipv4_mapped", None) or address)
 
 
+def _short(value: str) -> str:
+    """
+    A random number stays as it is. Of anything longer, or with other signs, a fingerprint: the same browser has the same one.
+    
+    The app may pass on a cookie that the visitor changed, and a session that is blocked keeps this name for half an hour (issue 70).
+    """
+    return value if value.isascii() and len(value) <= 64 else "sha256:" + hashlib.sha256(value.encode()).hexdigest()
+
+
+Device = Annotated[Id, AfterValidator(_short)]
 User = Annotated[Id, AfterValidator(_a_real_user)]
 Number = Annotated[Id, Field(max_length=100)]  # the app's own, of a question or a report
 Session = Annotated[Id, Field(max_length=100)]
@@ -106,7 +117,7 @@ class Did(str, Enum):
 
 
 class NewSession(Form):
-    device: Optional[Id] = Field(None, description="The number your server gave this browser. Without it every session needs a proof")
+    device: Optional[Device] = Field(None, description="The number your server gave this browser. Without it every session needs a proof")
     user: Optional[User] = Field(None, description="Only when they are logged in already")
 
 
@@ -149,7 +160,7 @@ class Batch(Form):
 
 class Client(Form):
     """Who sends this request to the app now."""
-    device: Optional[Id] = None
+    device: Optional[Device] = None
     address: Address = Field(..., description="IPv4 or IPv6 address of the user")
     browser: LongText = Field(..., description="The User-Agent")
 

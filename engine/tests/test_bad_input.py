@@ -82,7 +82,8 @@ NORMAL = {
 def stored(database):
     """Everything the engine keeps: all of Redis (without the counters of requests per second), and all rows in Postgres."""
     client = state.repo.client
-    readers = {"string": client.get, "set": lambda k: sorted(client.smembers(k)), "hash": client.hgetall}
+    readers = {"string": client.get, "set": lambda k: sorted(client.smembers(k)), "hash": client.hgetall,
+               "zset": lambda k: client.zrange(k, 0, -1, withscores=True)}
     keys = {k: readers[client.type(k)](k) for k in client.keys("*") if "_RATE:" not in k}
     with psycopg.connect(database["owner"]) as conn:
         tables = conn.execute("SELECT schemaname || '.' || tablename FROM pg_tables "

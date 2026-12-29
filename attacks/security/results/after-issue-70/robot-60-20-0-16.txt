@@ -1,0 +1,7 @@
+       0 s:   2.1 of 16 MB,  0.0 by this app's sessions before a login
+      10 s:   2.7 of 16 MB,  0.5 by this app's sessions before a login
+      20 s:   2.9 of 16 MB,  0.8 by this app's sessions before a login
+      30 s:   3.2 of 16 MB,  1.0 by this app's sessions before a login
+      40 s:   3.4 of 16 MB,  1.2 by this app's sessions before a login
+      50 s:   3.6 of 16 MB,  1.4 by this app's sessions before a login
+    result: {"kind": "robot", "attacker tried": 1200, "attacker started": 1195, "full after seconds": null, "most memory MB": 3.6, "most before a login MB": 1.4, "honest": {"logged in": 48}, "honest, first try": 48, "honest, details": {}, "a user of this app": {"(204, 'allow')": 16}, "a user of another app": {"(204, 'allow')": 33}}

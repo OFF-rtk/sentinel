@@ -15,22 +15,29 @@ Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so o
     LOCK:{session_id}            → Which request works on this session now
     USER_SESSIONS:{user_id}      → The user's sessions, at most 20. Not those before a login
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
+    OPEN_ENDS, OPEN_HELD, OPEN_SIZES → What the app's sessions without a user take, see before_login.py
+
+A session without a user (`open`) is stored smaller than others, because a stranger can start as many as the app allows: only what differs from a new
+session, and its behaviour packed.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import math
 import secrets
 import threading
 import time
+import zlib
 from contextlib import contextmanager
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
 from .apps import current_app
+from .before_login import count_again, make_room
 from .connection import get_redis_client, hashed, name_of, one_of
 from .errors import OurOwn, said
 
@@ -44,6 +51,10 @@ class SessionBusy(OurOwn, RedisError):
 
 class SessionEnded(OurOwn, RedisError):
     """The session ended while a request worked on it. It must not come back."""
+
+
+class NoRoom(OurOwn, RedisError):
+    """The app's share for sessions before a login is full of sessions that must stay. Nothing was written."""
 
 
 # =============================================================================
@@ -88,7 +99,7 @@ class SessionState:
     last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
     missed_batches: int = 0  # Since the last question
     input_before_login: bool = False  # It is dropped when the session gets its user, but not missing when the login is asked
-    input_before_lift: bool = False  # The same for what is dropped when a person lifted the session's block
+    input_before_lift: bool = False  # The same for what is dropped when a person lifted the session's block, or to save room (_keep_less)
     silent_since_login: bool = False  # Nothing came since the login. What came before says nothing about this user
     typing_model_version: Optional[int] = None  # Of the user's model that the last typing was compared with
     
@@ -97,9 +108,18 @@ class SessionState:
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
     
+    def changed(self) -> Dict[str, Any]:
+        return changes(self)
+    
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> SessionState:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+
+def changes(state: Any) -> Dict[str, Any]:
+    """Only what differs from a new state of its kind. from_dict() fills in the rest."""
+    new = asdict(type(state)())
+    return {name: value for name, value in asdict(state).items() if value != new[name]}
 
 
 def is_strict(parts: Dict[str, Tuple[float, int]], until: float, lifted: Dict[str, int]) -> bool:
@@ -187,11 +207,16 @@ class SessionRepository:
     STRICT_TTL: int = 86400
     MAX_PENDING_EVENTS: int = 300  # Mouse events that wait for the end of a stroke
     MAX_COMPLETED_ITEMS: int = 20
+    BLOCK_LASTS: float = 3600.0  # seconds, as in audit_logger.py, which can't be imported here: it needs core, and core needs this
+    FADES_AT_ONCE: float = 3.0  # strikes, as in the orchestrator. More of them would block the next question
+    PART_BEFORE_LOGIN: float = 0.5  # of Redis's memory, for the sessions without a user of all apps together
+    USUAL_LIMIT: int = 96 * 1024 * 1024  # bytes, as in compose.yaml. For a Redis that has no limit
     
     def __init__(self) -> None:
         self.client = get_redis_client()
         self._mine = threading.local()  # the locks that this thread has: session ID -> token
         self._work = threading.local()  # what this thread does after it let go of its lock
+        self._limit, self._limit_read = 0, float("-inf")
     
     # -------------------------------------------------------------------------
     # Key Builders
@@ -282,15 +307,20 @@ class SessionRepository:
         lock, strict_key = self._lock_key(session_id), None
         if new_strikes and session.user_id and session.device_id:
             strict_key = self._strict_key(session.user_id, session.device_id)
+        more = session.open and bool(keyboard or mouse)  # new behaviour. Only that is refused without room, never a block
+        if session.open and self._keeps_less(session):
+            keyboard, mouse = self._keep_less(session_id, session, keyboard, mouse)
         writes: Dict[str, Optional[Tuple[int, str]]] = {
-            self._session_key(session_id): (self.SESSION_TTL, json.dumps(session.to_dict())), **(also or {})}
+            self._session_key(session_id): (self.SESSION_TTL, self._session_text(session)), **(also or {})}
         if keyboard:
             keyboard.completed_windows = keyboard.completed_windows[-self.MAX_COMPLETED_ITEMS:]
-            writes[self._keyboard_key(session_id)] = (self.SESSION_TTL, json.dumps(keyboard.to_dict()))
+            writes[self._keyboard_key(session_id)] = self._behaviour(keyboard, session.open)
         if mouse:
             mouse.completed_strokes = mouse.completed_strokes[-self.MAX_COMPLETED_ITEMS:]
             mouse.pending_events = mouse.pending_events[-self.MAX_PENDING_EVENTS:]
-            writes[self._mouse_key(session_id)] = (self.SESSION_TTL, json.dumps(mouse.to_dict()))
+            writes[self._mouse_key(session_id)] = self._behaviour(mouse, session.open)
+        if more:
+            self._make_room(session_id, sum(len(key) + len(value[1]) for key, value in writes.items() if value))
         for _ in range(self.MAX_RETRIES):
             with self.client.pipeline() as pipe:
                 keys = [*writes, *([strict_key] if strict_key else [])]
@@ -300,6 +330,7 @@ class SessionRepository:
                 before = {key: (pipe.get(key), pipe.pttl(key)) for key in keys}
                 if before[self._session_key(session_id)][0] is None:
                     raise SessionEnded("The session ended meanwhile")
+                was_open = '"open": true' in str(before[self._session_key(session_id)][0])
                 now = dict(writes)
                 strict = self._strict_entry(session_id, session, before[strict_key][0]) if strict_key else None
                 if strict_key and strict:
@@ -315,14 +346,16 @@ class SessionRepository:
                 if not session.open:
                     pipe.sadd(self._list_key(session.user_id), session_id)
                     pipe.expire(self._list_key(session.user_id), self.SESSION_TTL)
+                if was_open:
+                    count_again(pipe, self._keys_of("*"), session_id)
                 try:
                     pipe.execute()
-                    return lambda: self._take_back(lock, session_id, now, before)
+                    return lambda: self._take_back(lock, session_id, now, before, was_open)
                 except WatchError:  # another session made this device strict, or the session or its lock is gone
                     continue
         raise SessionBusy("This session's keys change all the time")
     
-    def _take_back(self, lock: str, session_id: str, written: Dict[str, Optional[Tuple[int, str]]], before: Dict[str, Any]) -> None:
+    def _take_back(self, lock: str, session_id: str, written: Dict[str, Optional[Tuple[int, str]]], before: Dict[str, Any], was_open: bool) -> None:
         """After save(): as if it had not been. What someone else has changed since then stays. Never raises."""
         try:
             with self.client.pipeline() as pipe:
@@ -337,6 +370,8 @@ class SessionRepository:
                         pipe.delete(key)
                     else:
                         pipe.psetex(key, max(int(lasts), 1), value)
+                if was_open:
+                    count_again(pipe, self._keys_of("*"), session_id)
                 pipe.execute()
         except RedisError as e:
             logger.error(f"What an unanswered question changed could not be taken back: {said(e)}")
@@ -348,7 +383,24 @@ class SessionRepository:
     def _read(self, key: str) -> Optional[Dict[str, Any]]:
         """The stored object, or None when there is none."""
         data = self.client.get(key)
-        return json.loads(data) if data else None  # type: ignore[arg-type]
+        return json.loads(self._unpacked(data)) if data else None  # type: ignore[arg-type]
+    
+    def _behaviour(self, behaviour: KeyboardState | MouseState, is_open: bool) -> Optional[Tuple[int, str]]:
+        """How it is stored. Without a user packed: much of it takes about a sixth of the bytes, for a millisecond of work. None: there is nothing to store."""
+        if not is_open:
+            return self.SESSION_TTL, json.dumps(behaviour.to_dict())
+        what = changes(behaviour)
+        plain = json.dumps(what)
+        packed = "z:" + base64.b64encode(zlib.compress(plain.encode())).decode()
+        return (self.SESSION_TTL, min(plain, packed, key=len)) if what else None
+    
+    @staticmethod
+    def _unpacked(data: str) -> str:
+        return zlib.decompress(base64.b64decode(data[2:])).decode() if data.startswith("z:") else data
+    
+    @staticmethod
+    def _session_text(session: SessionState) -> str:
+        return json.dumps(session.changed() if session.open else session.to_dict())
     
     def get_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when it has ended or never was."""
@@ -389,10 +441,43 @@ class SessionRepository:
                 pipe.execute()
     
     def start_open_session(self, session_id: str, device_id: Optional[str]) -> None:
-        """A session before any login (/v1). Nobody's limit of 20 holds for it, only the app's own per second."""
+        """A session before any login (/v1). Nobody's limit of 20 holds for it, only the app's own: so many per second, and a share of the memory. Raises NoRoom."""
         now = time.time() * 1000.0
-        self._save_session(session_id, SessionState(
+        text = self._session_text(SessionState(
             open=True, logged_in=False, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now))
+        self._make_room(session_id, len(text))
+        with self.client.pipeline() as pipe:
+            pipe.setex(self._session_key(session_id), self.SESSION_TTL, text)
+            count_again(pipe, self._keys_of("*"), session_id)
+            pipe.execute()
+    
+    # Sessions without a user, all of an app together (issue 70)
+    
+    def memory_limit(self) -> int:
+        """How many bytes Redis may use. Read again after a minute, because the admin can change it."""
+        if time.monotonic() - self._limit_read > 60:
+            self._limit, self._limit_read = int(self.client.info("memory").get("maxmemory") or 0), time.monotonic()  # type: ignore[union-attr]
+        return self._limit or self.USUAL_LIMIT
+    
+    def share_before_login(self) -> int:
+        """How many bytes this app's sessions without a user may take. The same for each app, used or not: so a flood in one is not felt in another."""
+        return int(self.memory_limit() * self.PART_BEFORE_LOGIN / current_app().apps)
+    
+    def _make_room(self, of: str, size: int) -> None:
+        if not make_room(self.client, self._keys_of("*"), of, size, self.share_before_login()):
+            raise NoRoom("No room for one more session before a login")
+    
+    def _keeps_less(self, session: SessionState) -> bool:
+        """These must stay when room is needed, so they have to be small. Their behaviour decides nothing now: the next question is a BLOCK anyway."""
+        blocked = session.last_decision == "BLOCK" and time.time() * 1000.0 < (session.last_eval_ts or 0.0) + self.BLOCK_LASTS * 1000.0
+        return blocked or session.strikes > self.FADES_AT_ONCE
+    
+    def _keep_less(self, session_id: str, session: SessionState, keyboard: Optional[KeyboardState], mouse: Optional[MouseState]) -> Tuple[KeyboardState, MouseState]:
+        """What was found in the behaviour, without the behaviour: when the block ends by itself, a robot is still one."""
+        keyboard, mouse = keyboard or self.get_keyboard_state(session_id), mouse or self.get_mouse_state(session_id)
+        session.input_before_lift = session.input_before_lift or self.any_input(keyboard, mouse)
+        unreadable = {"unreadable": True} if keyboard.processor.get("unreadable") else {}
+        return KeyboardState(processor=unreadable), replace(mouse, completed_strokes=[], pending_events=[])
     
     def give_to(self, session_id: str, user_id: str, logged_in: bool) -> Callable[[], None]:
         """
@@ -443,7 +528,8 @@ class SessionRepository:
             pipe.hsetnx(key, name, note)
             pipe.expire(key, self.SESSION_TTL)
             pipe.hget(key, name)
-            new, _, stored = pipe.execute()
+            count_again(pipe, self._keys_of("*"), session_id)  # from now on it must stay
+            new, _, stored, _ = pipe.execute()
         if full:
             return {**now, "lift": json.loads(stored)["lift"], "taken_back": False}
         return None if new else json.loads(stored)
@@ -465,7 +551,10 @@ class SessionRepository:
     def forget_first_try(self, session_id: str, report: str) -> None:
         """The report is settled. Never raises: a note that stays does no harm."""
         try:
-            self.client.hdel(self._tries_key(session_id), report)
+            with self.client.pipeline() as pipe:
+                pipe.hdel(self._tries_key(session_id), report)
+                count_again(pipe, self._keys_of("*"), session_id)
+                pipe.execute()
         except RedisError as e:
             logger.warning(f"The note of a settled report stays: {said(e)}")
     
@@ -688,13 +777,21 @@ class SessionRepository:
         """What keep_answer() stored for this eval_id, or None."""
         return self._read(self._eval_dedup_key(eval_id))
     
-    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any], inside: Dict[str, Any], seconds: int = 60) -> None:
+    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any], inside: Dict[str, Any], seconds: int = 60, before_login: bool = False) -> None:
         """
         Keep an answer, with the fingerprint of the question it was given to and what else is known about it.
         
         Never raises: the answer has its record by now and will be given. Without this, the same question is judged again.
+        before_login: the session has no user, so the answer takes room of the share.
         """
+        text = json.dumps({"question": question, "answer": answer, "inside": inside})
         try:
-            self.client.setex(self._eval_dedup_key(eval_id), seconds, json.dumps({"question": question, "answer": answer, "inside": inside}))
+            if before_login:
+                self._make_room(eval_id, len(text))
+            with self.client.pipeline() as pipe:
+                pipe.setex(self._eval_dedup_key(eval_id), seconds, text)
+                if before_login:
+                    count_again(pipe, self._keys_of("*"), eval_id)
+                pipe.execute()
         except RedisError as e:
             logger.warning(f"Failed to keep an answer: {said(e)}")
