@@ -1,4 +1,5 @@
 import threading
+import time
 from contextlib import asynccontextmanager, contextmanager
 
 import uvicorn
@@ -133,6 +134,7 @@ def review_next_record() -> bool:
     with connect() as conn:
         place_new_ones(conn, turns.rounds)
         for lane in turns.order(conn.execute(APPS, {"most": MOST_PER_APP}).fetchall()):
+            began = time.monotonic()
             try:
                 claimed = conn.execute(turns.claim(lane), lane).fetchone()
             except Exception:
@@ -141,6 +143,7 @@ def review_next_record() -> bool:
             if claimed is not None:
                 turns.claimed(lane, claimed["round"])
                 break
+            turns.nothing_for(lane, time.monotonic() - began)
         else:
             return False
         quick = True

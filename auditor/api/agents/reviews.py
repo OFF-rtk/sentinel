@@ -61,7 +61,8 @@ PLACE = f"""
     WHERE q.id = new.id
 """
 
-# Takes the next record of one lane: by round, or the one that is there longest. Not of a user who had enough in the last 60 seconds.
+# Takes the next record of one lane: by round, or the one that is there longest. Each has an index that only it can use: ordered by a bare id, Postgres prefers the
+# primary key and reads past the flood of another kind (as in P-155). Not of a user who had enough in the last 60 seconds.
 # A not_before that is further away than any that is set here comes from a clock that was ahead, so it doesn't count.
 # The 5 seconds keep other auditors away until LOCK holds the record.
 # The try is counted before the review starts, so that a record that stops the auditor doesn't come back forever.
@@ -79,7 +80,7 @@ CLAIM, CLAIM_OLDEST = (f"""
             AND NOT (needs_ai AND %(full)s) AND user_id NOT IN (SELECT user_id FROM at_the_limit)
         ORDER BY {order} LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING id, round
-""" for order in ("round, id", "id"))
+""" for order in ("round, id", "(id + 0)"))
 
 # It may have to wait a moment: another auditor that looks for its next record locks this one while it checks it.
 # for_triage: what triage looks at (triage.py), also for a record that is too large to be read whole.
@@ -161,6 +162,7 @@ class Turns:
         self.quick: Counter[tuple] = Counter()
         self.taken: Counter[tuple] = Counter()  # how many records of a lane
         self.rounds: dict[tuple, int] = {}  # the round of a lane that is on
+        self.rests: dict[tuple, float] = {}  # until when a lane isn't looked at
 
     def order(self, apps: list[DictRow]) -> list[dict]:
         """The lanes, the next one first. An app at the upper end keeps only its quiet lane, where most records need no AI."""
@@ -170,7 +172,7 @@ class Turns:
             of_app, of_lane = self.last[(lane["app"],)], self.last[self.name(lane)]
             blocks_turn = lane["kind"] == 1 and of_lane < of_app  # another lane had the app's last turn
             return of_app, lane["app"], not blocks_turn, of_lane, lane["kind"], lane["quiet"]
-        return sorted(lanes, key=place)
+        return sorted((lane for lane in lanes if self.rests.get(self.name(lane), 0) <= time.monotonic()), key=place)
 
     @staticmethod
     def name(lane: dict) -> tuple:
@@ -178,6 +180,14 @@ class Turns:
 
     def claim(self, lane: dict) -> str:
         return CLAIM_OLDEST if self.taken[self.name(lane)] % OLDEST_EVERY == OLDEST_EVERY - 1 else CLAIM
+
+    def nothing_for(self, lane: dict, seconds: float) -> None:
+        """
+        A look that found nothing, and how long it took. That is long when everything there belongs to a user who had enough for now: 0.6 seconds for 800,000 records.
+        Such a lane rests for ten times as long, so it can't take the time of the others.
+        """
+        if seconds > 0.05:
+            self.rests[self.name(lane)] = time.monotonic() + 10 * seconds
 
     def claimed(self, lane: dict, number: int) -> None:
         name = self.name(lane)

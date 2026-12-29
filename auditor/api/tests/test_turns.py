@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -233,6 +234,18 @@ def test_when_the_choice_for_one_lane_fails_the_others_go_on(main, evaluate, mon
         except psycopg.Error:
             pass
     assert others <= set(asked())
+
+
+def test_a_lane_that_takes_long_to_find_nothing_rests(main):
+    """All in it belongs to a user who had enough for now. Else each ordinary request would wait for that look."""
+    app = [{"app": "shop", "full": False}]
+    blocks, *others = main.turns.order(app)
+    main.turns.nothing_for(blocks, 0.01)
+    assert main.turns.order(app) == [blocks, *others]
+    main.turns.nothing_for(blocks, 0.06)
+    assert main.turns.order(app) == others
+    time.sleep(0.65)
+    assert main.turns.order(app) == [blocks, *others]
 
 
 # --- A clock that was ahead

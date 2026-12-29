@@ -31,5 +31,5 @@ ALTER TABLE auditor.review_queue
 DROP INDEX auditor.review_queue_order; -- by kind alone: nothing uses it any more
 CREATE INDEX review_queue_new ON auditor.review_queue (id) WHERE round IS NULL;
 CREATE INDEX review_queue_round ON auditor.review_queue (app, priority, quiet, round, id) WHERE round IS NOT NULL;
-CREATE INDEX review_queue_oldest ON auditor.review_queue (app, priority, quiet, id) WHERE round IS NOT NULL;
+CREATE INDEX review_queue_oldest ON auditor.review_queue (app, priority, quiet, (id + 0)) WHERE round IS NOT NULL; -- "+ 0": see CLAIM_OLDEST
 CREATE INDEX review_queue_last_round ON auditor.review_queue (app, user_id, priority, quiet, round) WHERE round IS NOT NULL;
