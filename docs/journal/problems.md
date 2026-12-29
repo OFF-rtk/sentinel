@@ -343,6 +343,14 @@ Entry format:
 
 ## Fixed
 
+## P-161: The login page was wider than a phone
+- **Status**: Fixed in issue 61 (verified by "/login fits a phone" in `auditor/dashboard/tests/browser/pages.browser.ts`, at 320 and 360 pixels in Firefox and Chromium, which failed first with 460 and 480).
+- **Found**: 2026-12-29, by the reviewer of PR 79. The landing page links there.
+- **What we saw**: at a width of 320 pixels the page was 460 wide, so it moved sideways under the finger.
+- **Cause**: the glow behind the form is 600 pixels wide and stands in the middle. The box around it cuts off what is too wide, but only for things placed inside it, and the glow was placed by the whole page.
+- **Fix**: agent, issue 61. The box is now what the glow is placed by (`relative`, one word).
+- **Lesson**: the width test ran only for the newest pages. It should name every page a stranger can open.
+
 ## P-146: The type check's cache got into a commit
 - **Status**: Fixed in issue 74 (verified: `git check-ignore auditor/api/.mypy_cache` names the rule, and `git ls-files` lists no cache).
 - **Found**: 2026-12-29, by the agent of issue 74, in `git status` after the type check had ended.

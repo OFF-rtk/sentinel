@@ -47,7 +47,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen bg-black font-mono flex items-center justify-center p-4 overflow-hidden">
+        <div className="relative min-h-screen bg-black font-mono flex items-center justify-center p-4 overflow-hidden">
             {/* Animated grid background */}
             <div
                 className="absolute inset-0 opacity-20"
