@@ -3,8 +3,10 @@ How long one round of the hourly job takes with many rows (issue 55). A statemen
 
 By hand, in engine/, with the local stack running: `.venv/bin/python tests/replay/old_data_cost.py`. It takes about a minute, in a database of its own.
 With `--queue 800000`: only a waiting queue of that size, as in the review of PR 72. That takes some minutes and about 2 GB of disk.
+With `--stays 300000`: a queue of that size that rightly waits, 6,000 old records beside it, and what the index on `event_id` costs a write.
 """
 
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -49,6 +51,27 @@ def long_queue(conn, count):
           "cases:", conn.execute("SELECT count(*), sum(stands_for) FROM auditor.reviews WHERE stands_for IS NOT NULL").fetchone())
 
 
+def queue_that_stays(conn, count):
+    conn.execute(ADD.format(count=count, user=f"'user' || i % {count // 300}", decision="CHALLENGE", age="1 hour"))
+    conn.execute(ADD.format(count=6000, user="'old' || i", decision="ALLOW", age="100 days"))
+    rounds(conn, f"{count:,} records that stay, 6,000 older than 90 days")
+    print("Left:", conn.execute("SELECT count(*) FROM auditor.review_queue").fetchone()[0])
+    one, index = ADD.format(count=1, user="'writer'", decision="CHALLENGE", age="0 days"), conn.execute(
+        "SELECT pg_get_indexdef('auditor.review_queue_event'::regclass), pg_size_pretty(pg_relation_size('auditor.review_queue_event'))").fetchone()
+    took = {True: [], False: []}
+    for turn in range(6):
+        has_it = turn % 2 == 0
+        conn.execute(index[0] if turn and has_it else "SELECT 1" if has_it else "DROP INDEX auditor.review_queue_event")
+        conn.execute("CHECKPOINT")
+        for _ in range(1000):
+            begun = time.monotonic()
+            conn.execute(one)
+            took[has_it].append((time.monotonic() - begun) * 1000)
+    for has_it, times in took.items():
+        print(f"One record written, index {has_it}: median {statistics.median(times):.2f} ms, 95% below {statistics.quantiles(times, n=20)[-1]:.2f} ms ({len(times)} writes)")
+    print("Size of the index:", index[1])
+
+
 def measure(conn):
     def add(count, user, decision, age):
         conn.execute(ADD.format(count=count, user=user, decision=decision, age=age))
@@ -81,6 +104,9 @@ if __name__ == "__main__":
             address = conftest.with_database(owner, NAME)
             conftest.load_migrate().migrate(address, {})
             with psycopg.connect(address, autocommit=True) as conn:
-                long_queue(conn, int(sys.argv[2])) if sys.argv[1:2] == ["--queue"] else measure(conn)
+                if len(sys.argv) == 3:
+                    {"--queue": long_queue, "--stays": queue_that_stays}[sys.argv[1]](conn, int(sys.argv[2]))
+                else:
+                    measure(conn)
         finally:
             server.execute(f"DROP DATABASE {NAME} WITH (FORCE)")

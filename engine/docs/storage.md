@@ -53,8 +53,10 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 
 - **When the part is full, whoever would end first ends now**: first kept answers of logins (the same question is then judged again), then the session that was not used for the longest time. Its browser gets `no_session` and the app starts a new one.
 - **Never ended for this**: a session with a user, with a block, with a strike that still counts (10 seconds for each half), with a report that isn't settled, or whose request is being worked on.
-- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. Sessions with a user go on.
+- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
 - **They are stored smaller**: only what differs from a new session, and the behaviour packed. When one is blocked, or has more than 3 strikes, its behaviour goes and only what was found in it stays (the score of the mouse, its clicks), because nothing else counts any more.
+- **A device name longer than 64 characters, or with other signs than ASCII, is kept as its SHA-256**, everywhere behind `/v1`. An app should send a random number, but one that passes on a cookie without a look lets the visitor choose it, and 256 emoji took 4 KB.
+- **At most 200 end in one call of the script**, then others get their turn. Many must end when an app is added, because each part gets smaller. For 10,000 sessions another client of Redis waited 0.015 seconds at most, and 0.55 with all in one call (`18111d0`, one run on a laptop).
 - Requests at the same moment can go over the part by what they write.
 
 **Measured** with `attacks/security/flood_before_login.py` on `c08209f`, before on `f6426d5`: 20 new sessions a second (the app's limit), each with one large batch, 210 seconds, 96 MB, three apps ([before](../../attacks/security/results/after-issue-70/before/typing-96mb.txt), [after](../../attacks/security/results/after-issue-70/typing-96mb.txt)).
@@ -66,10 +68,20 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 | A user of the app, a user of another app | 32 of 69 and 33 of 82 batches got a 503 | Every batch kept |
 
 **What stays**: sessions that may not end can fill the part, and then most new visitors of that app don't get in. With 4 MB for Redis, so 0.7 MB for each app, that took less than a minute: of 48 honest visitors 13 logged in while the attacker got every session blocked
-([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. A blocked session takes 1.2 KB, so 16 MB are full after about 11 minutes (calculated, not run).
+([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. 
+
+At the usual 96 MB, three apps and 20 tries a second (about 15 got through on busy laptops), with sessions that get themselves blocked and have the longest device names:
+
+| | The app's 16 MB full after | Honest visitors who didn't get in | Sessions with a user |
+|---|---|---|---|
+| `527f6ba`, measured by the reviewer of PR 75 | 230 seconds | 116 of 318 | Every batch kept, in both apps |
+| `18111d0`, names kept as fingerprints ([output](../../attacks/security/results/after-issue-70/names-96mb.txt)) | About 800 seconds | 265 of 828. How many of them came before it was full, the output does not say | Every batch kept, in both apps |
+
+It stays full with about one request in 30 minutes for each session. This is open: P-150.
+
 A limit by address in the app is what helps: Sentinel doesn't see who the visitors are.
 
-**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine.
+**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. So do sessions that got their user lately: their mouse data stays packed until the next batch. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine, except for a session that was started with a long device name: its next question gets `other_device`.
 
 Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
 account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute
@@ -180,7 +192,8 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), and `persistence/deletion.py` calls them.
 
 **Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
-stops no other and takes nothing back from it. Several engines may run: a lock lets one work at a time.
+stops no other and takes nothing back from it. Several engines may run: they take turns, one round at a time. A deletion waits for the round that runs;
+the other parts try again a moment later. When an engine freezes in a round, Postgres ends its connection after a second, and the others go on.
 
 | What | Ends |
 |---|---|
@@ -205,7 +218,9 @@ stops no other and takes nothing back from it. Several engines may run: a lock l
 **Clocks**: a block's times come from the engine, everything else's from Postgres. The deletion takes from a block only how long it lasts, and its record's time for the rest, so the two clocks may differ.
 
 Measured on our laptop, with other work beside it (`tests/replay/old_data_cost.py`, one run each). A statement may take 2 seconds, and a part with a round that takes longer is tried again an hour later.
-- **800,000 waiting records** (`39f8b6e`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,429 rounds, the longest 0.37 seconds, 107 in all. 200,101 were left, and 101 cases.
+- **800,000 waiting records** (`6e48655`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,433 rounds, the longest 0.33 seconds, 82 in all. 200,101 were left, and 101 cases.
+- **300,000 records that rightly wait** (`6e48655`, `--stays 300000`; 1,000 users with 300 each): 336 rounds, the longest 0.48 seconds. 6,000 records older than 90 days beside them: 13 rounds, the longest 0.72 seconds, 6.1 in all.
+  The index on `event_id` that this needs makes one record 0.2 ms slower to write (2.6 instead of 2.4, median of 3,000) and is 26 MB large.
 - **100,000 records and 25,000 old profiles** (`ca9d832`): the longest round 0.2 seconds. Deleting a user with 5,300 records took 13 rounds, 1.8 seconds in all; 6,000 records older than 90 days 1.6 seconds. With nothing to do, looking through 100,000 waiting records takes 4.5 seconds.
 
 ### When models are read and written

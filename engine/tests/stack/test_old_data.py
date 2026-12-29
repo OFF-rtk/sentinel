@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from persistence.deletion import Cleaner
+from persistence.deletion import REMOVE_OLD, Cleaner
 from tests.v1.test_deletion import GONE, NOBODY, WITHOUT_THE_USER, tables, work
 
 DAY = 86400
@@ -136,7 +136,8 @@ def test_the_engine_does_it_by_itself_and_again_every_hour(owner, app, cleaner, 
     monkeypatch.setattr(Cleaner, "EVERY", 0.1)
     cleaner.start()
     for _ in range(2):
-        fill(owner, app[0], 100)
+        with owner.transaction():  # at once, because the job is running
+            fill(owner, app[0], 100)
         for _ in range(100):
             if not left(owner, app[0]):
                 break
@@ -184,6 +185,83 @@ def test_a_queue_that_is_too_slow_stops_neither_deletions_nor_old_data(owner, ap
     assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall()
     assert not owner.execute("SELECT FROM engine.audit_logs WHERE payload #>> '{actor,user_id}' = %s", (user,)).fetchall()
     assert "Old data could not be removed (waiting)" in caplog.text
+
+
+def test_a_deletion_does_not_wait_an_hour_because_another_engine_works(owner, app, local_stack, monkeypatch):
+    """Two engines (review of PR 72): one is past the deleted users and busy with a long queue when the other is told to delete a user."""
+    [name, other], (_, user) = app, fill(owner, app[0], 1)
+    owner.execute("""INSERT INTO engine.audit_logs (app, event_id, payload) SELECT %s, 'evt_' || gen_random_uuid(), jsonb_build_object('actor',
+        jsonb_build_object('user_id', 'u-flood'), 'sentinel_analysis', jsonb_build_object('decision', 'CHALLENGE', 'risk_score', 0.5)) FROM generate_series(1, 6000)""", (other,))
+    first, second, busy = Cleaner(), Cleaner(), threading.Event()
+    real = type(first.db).execute_for_no_app
+
+    def tells(self, sql, params):
+        if self is first.db and params["part"] == "waiting":
+            busy.set()
+        return real(self, sql, params)
+    monkeypatch.setattr(type(first.db), "execute_for_no_app", tells)
+    works = threading.Thread(target=first.remove_old_data)
+    works.start()
+    assert busy.wait(30)
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name) VALUES (%s, %s, 'deleted_1')", (name, user))
+    second.remove_old_data()
+    works.join(60)
+    for table, of_user in (("engine.audit_logs", "payload #>> '{actor,user_id}'"), ("auditor.reviews", "user_id"), ("engine.outcomes", "user_id")):
+        assert not owner.execute(f"SELECT FROM {table} WHERE app = %s AND {of_user} = %s", (name, user)).fetchall(), table
+    # And what the first had begun was finished by one of them
+    assert owner.execute("SELECT count(*) FROM auditor.review_queue WHERE app = %s", (other,)).fetchone() == (300,)
+
+
+def test_no_part_is_left_undone_because_another_engine_had_its_turn(database, owner, app, cleaner):
+    event, _ = fill(owner, app[0], 100)
+    with psycopg.connect(database["owner"]) as other:
+        other.execute("SELECT engine.remove_old_data('expired', 1, 1)")
+        works = threading.Thread(target=cleaner.remove_old_data)
+        works.start()
+        works.join(0.5)
+        assert works.is_alive()
+        other.rollback()
+    works.join(30)
+    assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall()
+
+
+def test_an_engine_that_freezes_in_a_round_stops_no_other(owner, app, local_stack):
+    """As `docker pause` does (review of PR 72). Its round is open and nobody ends it, so Postgres has to."""
+    event, _ = fill(owner, app[0], 100)
+    _, user = fill(owner, app[1], 1)
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name) VALUES (%s, %s, 'deleted_1')", (app[1], user))
+    frozen, other = Cleaner(), Cleaner()
+    held = frozen.db._take("")
+    try:
+        held.execute(REMOVE_OLD, {"part": "waiting", "place": 1})  # and no COMMIT
+        works = threading.Thread(target=other.remove_old_data, daemon=True)
+        works.start()
+        works.join(15)
+        assert not works.is_alive()
+        assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s OR payload #>> '{actor,user_id}' = %s", (event, user)).fetchall()
+    finally:
+        other._stopped = True
+        held.close()
+
+
+def test_waiting_for_another_engine_is_said_once(database, cleaner, caplog):
+    caplog.set_level("INFO")
+    with psycopg.connect(database["owner"]) as other:
+        other.execute("SELECT engine.remove_old_data('expired', 1, 1)")
+        works = threading.Thread(target=cleaner.remove_old_data)
+        works.start()
+        works.join(3)  # the deletions give up after 2 seconds, the next part asks again and again
+        other.rollback()
+    works.join(30)
+    assert caplog.text.count("Old data (waiting): another engine has its turn") == 1
+
+
+def test_what_goes_with_its_record_is_found_by_an_index(owner):
+    """Else a long queue is read whole for every 500 old records, and the 90 days wait for it (review of PR 72)."""
+    first_columns = {t for t, in owner.execute("""SELECT i.indrelid::regclass::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+        WHERE a.attname = 'event_id' AND i.indpred IS NULL""")}
+    assert first_columns >= {"dashboard.looks", "dashboard.verdicts", "dashboard.lifts", "auditor.agent_traces", "auditor.reviews", "auditor.review_queue",
+                             "engine.blocks", "engine.audit_logs"}
 
 
 def test_the_examples_are_young_enough_to_stay(database, owner):

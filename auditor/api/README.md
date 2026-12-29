@@ -143,7 +143,9 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
 ### Too many records of one user
 5 reviews a minute, and anybody can cause more. The engine's hourly job gives the waiting records an end (`engine.end_waiting()` in `db/migrations/0020_data_has_an_end.sql`):
 
-- **Blocks, challenges and allowed actions are counted apart**, here and in the 5 reviews a minute. So what was refused never pushes out what was let in, and doesn't delay it either.
+- **Blocks, challenges and allowed actions are counted apart**, here and in the 5 reviews a minute. So what was refused never pushes out what was let in.
+- **Under the same name it doesn't delay it for long either. Under other names it does**: all blocks and challenges of all users come before the first allowed action. After 10 failed logins for each of 40 other names, 200 reviews by the AI came before the withdrawal
+  (review of PR 72, fixed answers instead of a model). Whoever keeps that up for a day pushes it to the 24 hours below. Not solved yet; taking turns between the three kinds would.
 - **Of one user of an app at most 300 of each wait**, an hour of reviews. Those with the highest risk stay, among equal ones the oldest. Of the allowed ones first those with a sign stay, then every action that isn't called `Login`: nothing here knows which of them move money.
 - **The rest becomes one case for a person**, with the number of records: "2,700 records of this user could not be reviewed in time ... none was cleared". When they were allowed the case says that. Each of the others says `NOT_REVIEWED` and names that case. More of the same in the
   next hour adds to it, unless a person has judged it.
@@ -151,7 +153,7 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
   nobody could find an attack between them. **So that is what an outage of a day costs**: an allowed action that a policy names, but that had no sign, is then marked and not shown to anybody.
 
 **What a real attack hidden in such a flood looks like to the analyst**:
-- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place and gets its review as without the flood (`attacks/security/test_flood.py`).
+- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place (`attacks/security/test_flood.py`). When the failed logins were in the victim's name it is reviewed after at most 5 of them a minute. When they were in many other names it waits behind all of those, at worst for the 24 hours: then a person gets it if it had a sign, and nobody is told if it had none.
 - *It was refused like the flood*: with a higher risk it is among the 300. Otherwise it can be one of the rest: marked "NOT REVIEWED", with the engine's own answer, kept for its 90 days. The analyst sees one case that says how many there were and that an attack can hide among them.
 - *The thief is inside and floods with allowed actions*: over 300 of them are one case that says so. The withdrawal can be one of its records.
 
@@ -224,7 +226,8 @@ The larger model is asked at once when one of these is true. They use only what 
 - **Apps**: one auditor reviews for all apps. Each result and each trace gets the app of the record's row, never of what the record says. The model isn't told the app.
 - **Limit**: per user of an app in 60 seconds, 5 reviews of blocks, 5 of challenges and 5 of allowed actions, so at most 15 with one auditor, as in `compose.yaml`. Several at once can go a few
   over it, because a review counts only when it has ended: two did 6 + 6 in a test, four did 8 + 8. What is over it stays in the queue until its turn; nothing is dropped.
-  They are counted apart, so a user's other records can't delay the review of their block, and failed logins can't delay that of a withdrawal. A 6th block in a minute does wait.
+  They are counted apart, so a user's other records can't delay the review of their block, and failed logins under the same name hardly delay that of a withdrawal. Under [many other names](#too-many-records-of-one-user) they do. A 6th block in a minute does wait.
+- **No upper end per app**: the limits are per user. 10 failed logins for each of 40 names gave 200 AI reviews in one go, and each costs a call to the model. With one auditor the only end is that it does one after the other.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
   Groq key is not tried again. The case shows the kind of the error, not its text, which could quote the record or the model (P-059).
 - During its review a record stays in the queue, locked, so a second auditor takes another one. Stopped during a review? The

@@ -8,7 +8,7 @@ a new visitor is refused. A session with a user isn't counted here and never end
 Redis does the counting, in one script, so that two requests at once can't both take the last room:
     OPEN_ENDS   → the sessions without a user, and the answers given in them, sorted by when each ends by itself
     OPEN_HELD   → those that must stay, sorted by until when
-    OPEN_SIZES  → how many bytes each takes, and under "" all of them together
+    OPEN_SIZES  → how many bytes each takes, under "" all of them together, and under "held" those that must stay
 """
 
 import json
@@ -18,7 +18,8 @@ from .connection import name_of
 
 # KEYS: ends, held, sizes. ARGV: what to do ("count" or "room"), the ID of a session or of an answer ("v1:..."), the name of the answers, the names that a
 # session has with "*" for its ID (first the session itself), the name of its notes, of its lock, how long the three keys last.
-# "room" also gets the bytes that the ID will have, and the share.
+# "room" also gets the bytes that the ID will have, the share, and how many it may end in this call. It answers 0 (no room, and nobody ended),
+# 1 (there is room) or 2 (so many ended, and it needs more: ask again).
 SCRIPT = """
 local ends, held, sizes = KEYS[1], KEYS[2], KEYS[3]
 local what, id, answers, names, notes, lock, lasts = ARGV[1], ARGV[2], ARGV[3], cjson.decode(ARGV[4]), ARGV[5], ARGV[6], ARGV[7]
@@ -36,8 +37,9 @@ end
 local function forget(one)
     local size = tonumber(redis.call('HGET', sizes, one) or 0)
     redis.call('ZREM', ends, one)
-    redis.call('ZREM', held, one)
+    local stayed = redis.call('ZREM', held, one)
     if size > 0 then
+        if stayed == 1 then redis.call('HINCRBY', sizes, 'held', -size) end
         redis.call('HDEL', sizes, one)
         redis.call('HINCRBY', sizes, '', -size)
     end
@@ -63,35 +65,48 @@ local function count(one)
     end
     local size = INDEX
     for _, key in ipairs(all) do size = size + (redis.call('MEMORY', 'USAGE', key) or 0) end
-    if stays > now then redis.call('ZADD', held, stays, one) else redis.call('ZADD', ends, last, one) end
+    if stays > now then
+        redis.call('ZADD', held, stays, one)
+        redis.call('HINCRBY', sizes, 'held', size)
+    else
+        redis.call('ZADD', ends, last, one)
+    end
     redis.call('HSET', sizes, one, size)
     redis.call('HINCRBY', sizes, '', size)
 end
 
-local function room(bytes, share)
+local function room(bytes, share, most)
     for _, one in ipairs(redis.call('ZRANGEBYSCORE', held, '-inf', now, 'LIMIT', 0, 100)) do count(one) end
     for _, one in ipairs(redis.call('ZRANGEBYSCORE', ends, '-inf', now, 'LIMIT', 0, 100)) do count(one) end
     local more = bytes + INDEX - tonumber(redis.call('HGET', sizes, id) or 0)
     if more <= 0 then return 1 end
-    local passed = 0  -- those in use now: their requests go on
-    while tonumber(redis.call('HGET', sizes, '') or 0) + more > share do
-        local one = redis.call('ZRANGE', ends, passed, passed)[1]
-        if not one then return 0 end
-        if one == id or redis.call('EXISTS', lock .. one) == 1 then
-            passed = passed + 1
-        else
-            redis.call('DEL', unpack(keys_of(one)))  -- first, because a full Redis lets a script go on that has made room
-            forget(one)
+    local over = tonumber(redis.call('HGET', sizes, '') or 0) + more - share
+    if over > 0 and tonumber(redis.call('HGET', sizes, 'held') or 0) + more > share then return 0 end
+    local chosen, freed, place = {}, 0, 0
+    while freed < over and #chosen < most do
+        local one = redis.call('ZRANGE', ends, place, place)[1]
+        if not one then return 0 end  -- nobody ended yet, so a refused request costs nobody anything
+        place = place + 1
+        if one ~= id and redis.call('EXISTS', lock .. one) == 0 then  -- those in use now go on
+            chosen[#chosen + 1] = one
+            freed = freed + tonumber(redis.call('HGET', sizes, one) or 0)
         end
     end
-    return 1
+    for _, one in ipairs(chosen) do
+        redis.call('DEL', unpack(keys_of(one)))  -- first, because a full Redis lets a script go on that has made room
+        forget(one)
+    end
+    return freed < over and 2 or 1
 end
 
 local answer = 1
-if what == 'count' then count(id) else answer = room(tonumber(ARGV[8]), tonumber(ARGV[9])) end
+if what == 'count' then count(id) else answer = room(tonumber(ARGV[8]), tonumber(ARGV[9]), tonumber(ARGV[10])) end
 for _, key in ipairs(KEYS) do redis.call('EXPIRE', key, lasts) end
 return answer
 """
+
+END_AT_ONCE = 200  # sessions in one call: Redis answers nobody meanwhile. Many must end when an app is added, because then each part gets smaller
+CALLS = 100
 
 
 def _ask(client: Any, session_names: List[str], what: str, of: str, *more: int) -> Any:
@@ -115,4 +130,8 @@ def make_room(client: Any, session_names: List[str], of: str, size: int, share: 
     
     Requests at the same moment can go over the share by what they write, at most AT_ONCE of them (main.py).
     """
-    return bool(_ask(client, session_names, "room", of, size, share))
+    for _ in range(CALLS):
+        answer = _ask(client, session_names, "room", of, size, share, END_AT_ONCE)
+        if answer != 2:
+            return bool(answer)
+    return False

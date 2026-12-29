@@ -19,6 +19,15 @@ Entry format:
 
 ## Open
 
+## P-150: Blocked sessions can keep new visitors of one app out
+- **Status**: Open. It gets its own issue.
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
+- **What we saw**: with 96 MB and three apps, an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it takes about 800 seconds ([both runs](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Cause**: a session with a block never ends to make room (issue 70 asks for that), and a stranger can get one blocked with one batch. One tiny batch in 30 minutes keeps it.
+- **Not affected**: users who are logged in, and other apps.
+- **Looked at**: a smaller blocked session. Its behaviour is dropped at the block already. 1.3 to 1.4 KB are left; the smallest form that still gives the same answers, also after a lift, takes about 0.9 KB (calculated from the size of one such name and 400 bytes for the lists). So the flood would take about half as long again, no more.
+- **Possible**: let a blocked session without a user end too, because the block itself is in Postgres and whoever is blocked can start a new session anyway. That changes a rule of issue 70, so it is the developer's choice. And a limit by address in the app (#56).
+
 ## P-143: Large batches of a visitor keep the engine's processor busy
 - **Status**: Open. It isn't new with issue 70, and it isn't solved there.
 - **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
@@ -384,6 +393,9 @@ Entry format:
 - **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
   were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
 - **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **And once more after the second review**: an index on `event_id` was missing, so 500 old records cost a look at the whole queue. And 1,000 users with 300 waiting records each stopped a round again, because it counted 300 for each of up to 1,000 users. Now each user is counted once and a round
+  ends in time: 300,000 such records, the longest 0.48 seconds (`6e48655`).
+- **With two engines** a deletion could be left for an hour: the lock was taken by the other one's work on the queue, and that counted as "somebody does it already". Now they take turns (`test_a_deletion_does_not_wait_an_hour_because_another_engine_works`).
 - **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
 
 ## P-132: An end for waiting records would have buried the analysts

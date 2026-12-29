@@ -2,7 +2,7 @@
 
     python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries] [seconds that a visitor reads first] [memory of Redis, MB]
 
-Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), gaps (each gets strikes).
+Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets strikes).
 At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
@@ -63,12 +63,12 @@ class Caller:
 
 def attack(kind, key):
     """One session of the attacker. False: the app wasn't allowed to start it."""
-    c = Caller(key, device=new_id("d"))
+    c = Caller(key, device=new_id("d") + "\U0001F600" * 220 if kind == "names" else new_id("d"))
     if c.start() != 201:
         return False
     if kind == "typing":
         c.send(TYPED, MOVED)
-    elif kind == "robot":
+    elif kind in ("robot", "names"):
         c.send(TYPED, LINE + MOVED)
         c.ask("login", None)
     elif kind == "gaps":

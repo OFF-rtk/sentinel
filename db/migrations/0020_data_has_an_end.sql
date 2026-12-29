@@ -158,6 +158,7 @@ ALTER TABLE auditor.review_queue
         + CASE jsonb_typeof(payload #> '{sentinel_analysis,risk_score}')
             WHEN 'number' THEN greatest(0, least(1, (payload #> '{sentinel_analysis,risk_score}')::numeric)) ELSE 1 END) STORED;
 CREATE INDEX review_queue_user ON auditor.review_queue (app, user_id, priority, weight, id DESC);
+CREATE INDEX review_queue_event ON auditor.review_queue (event_id); -- for remove_expired(): else 500 old records cost a look at the whole queue
 
 -- Many records of one user become one case for a person: a new one each hour, or when the last one was judged. The first of them stands for all.
 -- Blocks, challenges and allowed actions (priority 1, 2 and 3) are never in one case
@@ -208,6 +209,7 @@ DECLARE
     late CONSTANT timestamptz := now() - interval '24 hours';
     last bigint;
     done integer := 0;
+    counted integer := 0;
     n integer;
     many record;
     ended text[];
@@ -216,11 +218,20 @@ BEGIN
     IF place IS NULL OR place > pg_sequence_last_value('auditor.review_queue_id_seq') THEN RETURN 0; END IF;
     last := (SELECT max(id) FROM (SELECT id FROM auditor.review_queue WHERE id >= place AND id < place + 20 * most ORDER BY id LIMIT 2 * most) AS part);
     IF last IS NULL THEN RETURN place + 20 * most; END IF;
-    FOR many IN SELECT DISTINCT app, user_id, priority FROM auditor.review_queue WHERE id BETWEEN place AND last LOOP
+    -- Each user is counted once, where the record is that would stay longest. And when many of them have many, the part ends earlier
+    FOR many IN SELECT q.id, q.app, q.user_id, q.priority FROM auditor.review_queue q WHERE q.id BETWEEN place AND last
+            AND q.id = (SELECT f.id FROM auditor.review_queue f WHERE f.app = q.app AND f.user_id = q.user_id AND f.priority = q.priority ORDER BY f.weight DESC, f.id LIMIT 1)
+            ORDER BY q.id LOOP
         EXIT WHEN done >= most;
+        IF counted >= 20 * most THEN
+            last := many.id - 1;
+            EXIT;
+        END IF;
         SELECT count(*) INTO n FROM (SELECT FROM auditor.review_queue
-            WHERE app = many.app AND user_id = many.user_id AND priority = many.priority OFFSET 300 LIMIT most - done) AS over;
-        CONTINUE WHEN n = 0;
+            WHERE app = many.app AND user_id = many.user_id AND priority = many.priority LIMIT 300 + most - done) AS theirs;
+        counted := counted + n;
+        n := n - 300;
+        CONTINUE WHEN n <= 0;
         WITH over AS (
             DELETE FROM auditor.review_queue WHERE id IN (
                 SELECT id FROM auditor.review_queue WHERE app = many.app AND user_id = many.user_id AND priority = many.priority
@@ -240,12 +251,14 @@ BEGIN
     SELECT app, event_id, user_id, 'ALLOW', 'NOT_REVIEWED', 'There was no review within 24 hours. The engine allowed it and saw nothing strange' FROM quiet
     ON CONFLICT (event_id) DO NOTHING;
     FOR many IN SELECT DISTINCT app, user_id, priority FROM auditor.review_queue WHERE id BETWEEN place AND last AND created_at < late LOOP
+        IF done >= most THEN RETURN place; END IF; -- the same part again
         WITH old AS (
             DELETE FROM auditor.review_queue WHERE id IN (
                 SELECT id FROM auditor.review_queue WHERE app = many.app AND user_id = many.user_id AND priority = many.priority AND created_at < late AND NOT quiet
-                FOR UPDATE SKIP LOCKED)
+                LIMIT most FOR UPDATE SKIP LOCKED)
             RETURNING event_id, weight, id
         ) SELECT coalesce(array_agg(event_id ORDER BY weight DESC, id), '{}') INTO ended FROM old;
+        done := done + cardinality(ended);
         IF cardinality(ended) > 5 OR auditor.open_case(many.app, many.user_id, CASE many.priority WHEN 1 THEN 'BLOCK' WHEN 2 THEN 'CHALLENGE' ELSE 'ALLOW' END) IS NOT NULL THEN
             PERFORM auditor.into_one_case(many.app, many.user_id, many.priority, ended);
         ELSE
@@ -255,7 +268,7 @@ BEGIN
             ON CONFLICT (event_id) DO NOTHING;
         END IF;
     END LOOP;
-    RETURN last + 1;
+    RETURN CASE WHEN done >= most THEN place ELSE last + 1 END;
 END
 $$;
 
@@ -307,7 +320,8 @@ $$;
 
 -- One round of one part of the hourly job, for all apps. The engine calls each part until it gives 0, every time from the place that it gave last,
 -- first 1. Each round is a transaction of its own, so a part that fails takes nothing from the others.
--- NULL: another engine does it right now.
+-- One round at a time, whichever part and engine: the parts change the same rows in another order, so side by side they could stop each other.
+-- A deletion waits for the round that runs. For the others NULL: another engine has its turn, so try again.
 CREATE FUNCTION engine.remove_old_data(part text, most integer, place bigint) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -316,7 +330,11 @@ DECLARE
     looked boolean := false;
     d engine.deletions;
 BEGIN
-    IF NOT pg_try_advisory_xact_lock(hashtext('engine.remove_old_data')) THEN RETURN NULL; END IF;
+    IF part = 'deleted users' THEN
+        PERFORM pg_advisory_xact_lock(hashtext('engine.remove_old_data'));
+    ELSIF NOT pg_try_advisory_xact_lock(hashtext('engine.remove_old_data')) THEN
+        RETURN NULL;
+    END IF;
     IF part = 'waiting' THEN RETURN engine.end_waiting(most, place); END IF;
     IF part = 'expired' THEN RETURN least(1, engine.remove_expired(most)); END IF;
     IF part <> 'deleted users' THEN RAISE EXCEPTION 'No such part: %', part; END IF;

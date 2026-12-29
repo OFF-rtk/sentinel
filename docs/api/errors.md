@@ -19,7 +19,7 @@ Every error has the same form. `word` never changes its meaning; `says` is one s
 | <a id="test_only"></a>`test_only` | 422 | `test_answer` was sent with a real key | Take it out |
 | <a id="key_needed"></a>`key_needed` | 401 | No key, or one that doesn't work (any more) | Check the key |
 | <a id="keys_away"></a>`keys_away` | 503 | Sentinel can't check keys now | Again, a little later |
-| <a id="no_session"></a>`no_session` | 404 | No such session, or it has ended. Before a login that can be sooner than after 30 minutes, when very many visitors come | Start a new one, and count its batches from 1 |
+| <a id="no_session"></a>`no_session` | 404 | No such session, or it has ended. Before a login that can be sooner than after 30 minutes, when very many visitors come | Start a new one, and count its batches from 1. Were they waiting for a code? Report the same code for the new session, don't send another |
 | <a id="other_user"></a>`other_user` | 403 | The session belongs to another user | Never use a session for two people. Start a new one |
 | <a id="other_device"></a>`other_device` | 403 | The session was started for another device | Treat it as a stolen session: log them out |
 | <a id="login_first"></a>`login_first` | 409 | The session has no user yet, and this needs one | Report `login_worked` first, or leave `user` out of a batch |
