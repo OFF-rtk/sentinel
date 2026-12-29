@@ -246,6 +246,25 @@ def test_push_of_a_feature_branch_as_the_bot_is_allowed(command):
     assert rule(command) is None
 
 
+@pytest.mark.parametrize("command", [
+    "cat ~/.config/sentinel-agent/key.pem", "~/.config/sentinel-agent/token.sh", "echo $(~/.config/sentinel-agent/token.sh)",
+    "T=$(~/.config/sentinel-agent/token.sh)", "cd ~/.config/sentinel-agent && cat key.pem", "cp /home/someone/.config/sentinel-agent/key.pem x",
+    "bash -c 'cat $HOME/.config/sentinel-agent/key.pem'", "bash ~/.config/sentinel-agent/token.sh > token.txt",
+    BOT + "gh issue view 3; cat ~/.config/sentinel-agent/key.pem"])
+def test_the_apps_key_and_token_are_not_read(command):
+    assert rule(command) == "app-key"
+
+
+def test_the_apps_key_may_be_named_and_its_token_tried():
+    assert rule('~/.config/sentinel-agent/token.sh >/dev/null && echo "the App gives a token"') is None
+    assert rule(AS_BOT + "commit -m 'the key is in ~/.config/sentinel-agent/ on the laptop'") is None
+
+
+def test_the_filter_lets_the_guard_see_the_apps_key():
+    code, said = run_hook(call("Bash", "cat ~/.config/sentinel-agent/key.pem"))
+    assert code == 2 and "App's key" in said
+
+
 def test_no_persons_token_is_read():
     for account in ("", " --user OFF-rtk", " --user OFF-rtk-bot", " -u OFF-rtk-bot"):
         assert rule("gh auth token" + account) == "identity"

@@ -51,6 +51,8 @@ RULES = {
                  "session and the developer's own terminal.",
                  "Stop and give the developer the command to run. To act as the bot, use "
                  f"GH_TOKEN=$({TOKEN}) gh ..."),
+    "app-key": ("Nobody reads, copies or prints the App's key or token (sdlc.md, Tooling). Whoever has it can write to the repo.",
+                f"Use the token only as GH_TOKEN=$({TOKEN}) gh ...  To see whether it works: {TOKEN} >/dev/null"),
     "signed-out": ("Every GitHub write is made as the GitHub App sentinel-agents-rtk (D-160). Without a token of the App, gh ignores the empty "
                    "token and acts as the developer.",
                    f"Stop and tell the developer that {TOKEN} gives no token: no internet, or the App's key or installation "
@@ -307,6 +309,7 @@ def after_cd(command, folder):
 
 BOT_LOGIN = re.compile(re.escape(TOKEN))
 BOT_TOKEN = re.compile(rf"\"?\$\(\s*{BOT_LOGIN.pattern}( 2>/dev/null)?\s*\)\"?")
+MAY_USE_TOKEN = re.compile(rf"\bGH_TOKEN=\"?\$\(\s*{BOT_LOGIN.pattern}( 2>/dev/null)?\s*\)\"?|{BOT_LOGIN.pattern} *> */dev/null")
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!", "time", "command", "exec", "builtin", "nohup"}
 LAUNCHERS = {"env", "xargs", "timeout", "nice", "ionice", "setsid", "stdbuf", "find", "parallel", "sudo", "systemd-run"}
 SHELLS = {"bash", "sh", "zsh", "dash", "eval"}
@@ -335,6 +338,9 @@ def check(text, folder=None, bot=False, named=False):
         block, bot = check_command(command, folders[scope], bot, named)
         if block:
             return block
+    for command in Shell(MAY_USE_TOKEN.sub("ok", text)).read():
+        if any(re.search(r"^\S*\.config/sentinel-agent\S*$", word.text) for word in command):
+            return Block("app-key", "a command that reaches the folder of the App's key")
     return None
 
 

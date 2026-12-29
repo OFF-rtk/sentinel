@@ -9,6 +9,7 @@ case $input in
   *[Gg][Ii][Tt]*[!a-z]am[!a-z]* | *[Gg][Ii][Tt]*tag*) ;;
   *[Gg][Ii][Tt]*config*[Uu][Ss][Ee][Rr]*) ;;
   *[Gg][Ii][Tt]*filter-* | *[Gg][Ii][Tt]*[\$@]*) ;; # and a subcommand hidden in a variable
+  *sentinel-agent*) ;; # the folder of the App's key
   *) exit 0 ;;
 esac
 
