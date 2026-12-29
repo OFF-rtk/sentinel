@@ -19,6 +19,13 @@ Entry format:
 
 ## Open
 
+## P-162: The check "Dashboard" ran out of time while it downloaded
+- **Status**: Open. It passed on the commit before in 3:50, and the tests themselves were not the cause.
+- **Found**: 2026-12-29, by the agent of issue 61, on `7b8763d` (PR 81).
+- **What we saw**: the check was ended at its limit of 15 minutes. The browser tests had run for 16 seconds.
+- **Cause**: before them, `playwright install --with-deps` gets packages from Ubuntu's server, and that was very slow this time: single files took up to 107 seconds.
+- **Next**: when it comes back, keep the browsers and their packages between runs, or take an image that has them. A longer limit would only hide it.
+
 ## P-160: The login page claims an encryption that nobody checked
 - **Status**: Open, for the redesign of the dashboard (D-054). Not changed here, because issue 61 is about another page.
 - **Found**: 2026-12-29, by the agent of issue 61, while adding the link to the landing page.
