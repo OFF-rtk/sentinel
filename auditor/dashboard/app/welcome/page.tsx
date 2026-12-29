@@ -7,7 +7,7 @@ import css from "./welcome.module.css";
 
 const font = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-landing" });
 
-export const metadata: Metadata = { title: "Sentinel | Same password, different hands", description: "Sentinel looks at how somebody types and moves the mouse. Your app asks it before anything important happens." };
+export const metadata: Metadata = { title: "Sentinel | Same password, different hands", description: "Sentinel looks at how somebody types and moves the mouse, and at their device and place. Your app asks it before anything important happens." };
 
 const REPO = "https://github.com/OFF-rtk/sentinel";
 type Name = keyof typeof measured.numbers;
@@ -59,6 +59,16 @@ function Rhythm() {
     );
 }
 
+/** Everything that can change an answer: the contract's `reasons` and `missing`. A test compares them (docs/api/README.md). */
+const LOOKS = [
+    ["Mouse", "Did it move as no hand does, or unlike a hand?"],
+    ["Device", "Has the owner proven that this device is theirs?"],
+    ["Typing", "Does the typing fit the owner's, once Sentinel has seen enough of it?"],
+    ["Place", "Roughly where is the network address? Is that too far from the last place for the time in between? A VPN can look the same."],
+    ["What happened before", "Was this session, or somebody on this device, blocked before? Has too much gone wrong in this session?"],
+    ["What is missing", "Did the timing arrive, and could it be read?"],
+];
+
 const ANSWERS = [
     ["Allow", css.allow, "Your app goes on."],
     ["Challenge", css.challenge, "Your app asks for one more proof, such as a code, and then asks Sentinel again."],
@@ -73,28 +83,29 @@ export default function WelcomePage() {
     return (
         <div className={`${font.variable} ${css.page}`}>
             <a href="#content" className={css.skip}>Skip to the content</a>
-            <div className={css.field}>
-                <header className={`${css.wide} ${css.top}`}>
+            <header className={css.field}>
+                <div className={`${css.wide} ${css.top}`}>
                     <p className={css.name}>Sentinel</p>
                     <nav aria-label="Main">
                         <Link href="/connect">How to connect</Link>
                         <Link href="/login">Log in</Link>
                     </nav>
-                </header>
-                <div id="content" tabIndex={-1} className={`${css.wide} ${css.opening}`}>
+                </div>
+            </header>
+
+            <main id="content" tabIndex={-1}>
+                <div className={css.field}><div className={`${css.wide} ${css.opening}`}>
                     <h1>Same password, different hands</h1>
                     <div className={css.offer}>
-                        <p>A stolen password is still the right password. Sentinel also looks at how somebody types and moves the mouse. Your app asks it before anything important happens, such as a withdrawal.</p>
+                        <p>A stolen password is still the right password. Sentinel also looks at how somebody types and moves the mouse, and at their device and place. Your app asks it before anything important happens, such as a withdrawal.</p>
                         <p className={css.actions}>
                             <Link href="/connect" className={css.button}>Connect your app</Link>
                             <a href="#measured">See what we measured</a>
                         </p>
                     </div>
                     <Rhythm />
-                </div>
-            </div>
+                </div></div>
 
-            <main>
                 <section className={`${css.wide} ${css.split}`} aria-labelledby="why">
                     <h2 id="why">Why the right password isn&apos;t enough</h2>
                     <div className={css.text}>
@@ -108,15 +119,17 @@ export default function WelcomePage() {
                     <ol className={css.steps}>
                         <li>
                             <h3>Your page notes the timing</h3>
-                            <p>When a key goes down and up, what kind of key it is, and where the mouse goes. What somebody types stays in the page. One exception: when Sentinel asks them to copy a sentence, the characters that match it are sent, compared and forgotten.</p>
+                            <p>Our script notes when a key goes down and up, whether it is a letter, a digit or another kind, and where the mouse goes. What somebody types is never sent, and in a password field not even the kind of key. One exception: when Sentinel asks them to copy a sentence, the characters that match it are sent, compared and forgotten.</p>
                         </li>
                         <li>
                             <h3>Your server asks before the action</h3>
-                            <p>It passes the timing on and says who wants to do what. The page itself never talks to Sentinel.</p>
+                            <p>It passes the timing on and says who wants to do what. It also sends the visitor&apos;s network address, the name of their browser and a number for their device. Sentinel keeps these three in its record, where the people who look at cases can read them. The page itself never talks to Sentinel.</p>
                         </li>
                         <li>
-                            <h3>Sentinel looks at three things</h3>
-                            <p>Is this a movement that no hand makes? Has the owner proven that this device is theirs? Does the typing fit the owner&apos;s, once Sentinel has seen enough of it?</p>
+                            <h3>Sentinel looks at all of this</h3>
+                            <dl className={css.answers}>
+                                {LOOKS.map(([what, asks]) => <div key={what}><dt>{what}</dt><dd>{asks}</dd></div>)}
+                            </dl>
                         </li>
                         <li>
                             <h3>Your app gets one of three answers</h3>
@@ -130,7 +143,8 @@ export default function WelcomePage() {
                         <p>This is the example from our docs, with a test key. <code>test_answer</code> is the answer you want to see.</p>
                         <pre tabIndex={0} role="group" aria-label="Example of a question"><code>{`POST /v1/decisions\n\n${JSON.stringify(testQuestion(), null, 2)}`}</code></pre>
                         <p className={css.alone}><Link href="/connect#console">Send it from your browser</Link></p>
-                        <p>Fixed rules decide. An AI model can write a recommendation about a case afterwards, for the person who looks at it. It can&apos;t change a block.</p>
+                        <p>Fixed limits decide. One of the things they look at comes from a model that learns: how unusual the typing is for this owner. When it stays unusual for long enough, the limits ask for proof. Typing alone never blocks.</p>
+                        <p>An AI model can write a recommendation about a case afterwards, for the person who looks at it. It can&apos;t change a block.</p>
                     </div>
                 </section>
 
@@ -141,12 +155,13 @@ export default function WelcomePage() {
                     </div>
 
                     <div className={css.takeover}>
-                        <h3>A stranger is logged in as the owner, on the stranger&apos;s own device, and asks for a withdrawal</h3>
+                        <h3>A stranger is logged in as the owner on the stranger&apos;s own device, first opens <Num name="harmless_questions" /> harmless pages, and then asks for a withdrawal</h3>
                         <dl>
-                            <div><dt>Stranger, before the fixes</dt><dd><Marks filled={strangersBefore} all={accounts} className={css.other} /><span><Num name="stranger_before" /> test accounts allowed it</span></dd><dd><Source names={["stranger_before"]}>Raw output</Source></dd></div>
-                            <div><dt>Stranger, after the fixes</dt><dd><Marks filled={strangersNow} all={accounts} className={css.other} /><span><Num name="stranger_now" /> allowed it</span></dd><dd><Source names={["stranger_now"]}>Raw output</Source></dd></div>
-                            <div><dt>Owner, after the fixes</dt><dd><Marks filled={owners} all={accounts} className={css.owner} /><span><Num name="owner_now" /> allowed it</span></dd><dd><Source names={["owner_now"]}>Raw output</Source></dd></div>
+                            <div><dt>Stranger, before the fixes</dt><dd><Marks filled={strangersBefore} all={accounts} className={css.other} /><span>allowed on <Num name="stranger_before" /> test accounts</span></dd><dd><Source names={["stranger_before", "stranger_first", "harmless_questions"]}>Raw output</Source></dd></div>
+                            <div><dt>Stranger, after the fixes</dt><dd><Marks filled={strangersNow} all={accounts} className={css.other} /><span>allowed on <Num name="stranger_now" /></span></dd><dd><Source names={["stranger_now"]}>Raw output</Source></dd></div>
+                            <div><dt>Owner on their own device, after the fixes</dt><dd><Marks filled={owners} all={accounts} className={css.owner} /><span>allowed on <Num name="owner_now" /></span></dd><dd><Source names={["owner_now"]}>Raw output</Source></dd></div>
                         </dl>
+                        <p>Before the fixes, too, a stranger who asked for the withdrawal straight away was asked for proof, on <Num name="stranger_first" /> accounts. The harmless pages were the way around it.</p>
                         <p>A rule made the difference here, and not the typing: a device counts as the owner&apos;s only after your app&apos;s own second proof, such as a code. If your app has no second proof, or the stranger gets the code too, this result doesn&apos;t cover you.</p>
                     </div>
 
@@ -158,15 +173,15 @@ export default function WelcomePage() {
                             <Source names={["holes_closed"]}>Every hole, one by one</Source>
                         </div>
                         <div>
-                            <h3><Num name="study_passed" /> attack tests pass</h3>
-                            <p>That is the newest run of the whole study. <a href={`${REPO}/blob/main/attacks/security/RESULT.md`}>The report</a> says what happened in the others.</p>
+                            <h3>In <Num name="study_passed" /> attack tests Sentinel did what it should</h3>
+                            <p>A test passes when the attack fails, or when somebody honest is still served. This is the newest run of <a href={`${REPO}/blob/main/attacks/security/RESULT.md`}>the whole study</a>.</p>
                             <Source names={["study_passed"]}>Raw output of every test</Source>
                         </div>
-                        <div>
-                            <h3><Num name="answer_time" /> for the middle one of <Num name="answer_questions" /> answers</h3>
-                            <p>On a laptop, with everything on the same machine. We haven&apos;t tried it with many people at once.</p>
-                            <Source names={["answer_time", "answer_questions"]}>How it was measured</Source>
-                        </div>
+                        {measured.failed.length > 0 && <div>
+                            <h3>What went wrong in the others</h3>
+                            <p>Each time Sentinel refused somebody whom the test expected it to serve. None of them let a stranger in.</p>
+                            <ul className={css.failed}>{measured.failed.map(({ test, says }) => <li key={test}>{says}</li>)}</ul>
+                        </div>}
                     </div>
                 </section>
 

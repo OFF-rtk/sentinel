@@ -1,5 +1,17 @@
 {
   "numbers": {
+    "stranger_first": {
+      "number": "10 of 10",
+      "commit": "026b149",
+      "day": "2026-12-27",
+      "from": "attacks/security/results/takeover-10-accounts-output.txt"
+    },
+    "harmless_questions": {
+      "number": "15",
+      "commit": "026b149",
+      "day": "2026-12-27",
+      "from": "attacks/security/results/takeover-10-accounts-output.txt"
+    },
     "stranger_before": {
       "number": "10 of 10",
       "commit": "026b149",
@@ -35,18 +47,6 @@
       "commit": "dd88769",
       "day": "2026-12-28",
       "from": "attacks/security/results/after-issue-54/"
-    },
-    "answer_time": {
-      "number": "11.0 ms",
-      "commit": "f508bc4",
-      "day": "2026-12-28",
-      "from": "engine/docs/storage.md"
-    },
-    "answer_questions": {
-      "number": "640",
-      "commit": "f508bc4",
-      "day": "2026-12-28",
-      "from": "engine/docs/storage.md"
     }
   },
   "open": [
@@ -73,6 +73,20 @@
     {
       "hole": "PRIV-22",
       "says": "Many accounts together can fill Sentinel's memory. Then nobody gets an allow, not even the owner."
+    }
+  ],
+  "failed": [
+    {
+      "test": "test_priv16_strangers_cannot_keep_analysts_out",
+      "says": "Strangers used up the login tries of the dashboard, and staff had to wait. This hole is still open, and listed below."
+    },
+    {
+      "test": "test_postgres_stopped",
+      "says": "The database had just come back, and one more question got no answer. The cause was found, and this no longer happens in our tests."
+    },
+    {
+      "test": "test_others_go_on_while_20_questions_wait",
+      "says": "The test itself started sessions faster than an app may, and one was refused. It didn't come back in later runs."
     }
   ]
 }

@@ -16,7 +16,7 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 | `docs/api/README.md`, `errors.md`, `settings.md` | The contract for apps, `/v1` | Any address, field, word, limit or setting changes. `openapi.v1.json` is made by `python -m v1.saved_copy`; tests run the examples and compare the words |
 | `docs/quickstart.md` | How a developer protects a first action | The example in `sdk/example/` changes (a test compares them), or a command or an error it names |
 | `auditor/dashboard/lib/docs.json` | The copy of the quickstart and the three docs of `docs/api/` that "How to connect" shows | Any of the four changes: `npx pnpm@10.34.10 run docs` in `auditor/dashboard/`. A test compares them |
-| `auditor/dashboard/lib/measured.json` | The copy of the landing page's numbers and open holes, from two tables in `attacks/security/RESULT.md` | A newer run of the study: change the table, then the same command. A test counts each number again in its raw output |
+| `auditor/dashboard/lib/measured.json` | The copy of the landing page's numbers, open holes and failed tests, from three tables in `attacks/security/RESULT.md` | A newer run of the study: change the table, then the same command. A test counts each number again in its raw output |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
 
 The system design says where Sentinel is going; the engine and auditor docs say what runs now.

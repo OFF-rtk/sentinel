@@ -80,18 +80,18 @@ In the A-2 test the five harmless records now get a review too, 6 model calls in
 Starting sessions without a limit per second is closed by issue 44: 20 a second for each app. Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Numbers on the landing page
-The dashboard's page `/welcome` shows these numbers and no others, and takes them from here. After a newer run change them in this table, then run `npx pnpm@10.34.10 run docs` in `auditor/dashboard/`. A test counts each one again in the file it comes from.
+The dashboard's page `/welcome` shows these numbers and no others, and takes them from here. After a newer run change them in this table, then run `npx pnpm@10.34.10 run docs` in `auditor/dashboard/`. A test counts each one again in the file it comes from, and compares commit and day with the sentences about the runs above.
 
 | Name | Number | Commit | Day | Comes from |
 |---|---|---|---|---|
+| `stranger_first` | 10 of 10 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
+| `harmless_questions` | 15 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
 | `stranger_before` | 10 of 10 | `026b149` | 2026-12-27 | [output](results/takeover-10-accounts-output.txt) |
 | `stranger_now` | 0 of 10 | `dd88769` | 2026-12-28 | [output](results/after-issue-54/test_takeover_10_accounts.txt) |
 | `owner_now` | 10 of 10 | `dd88769` | 2026-12-28 | [output](results/after-issue-54/test_takeover_10_accounts.txt) |
 | `holes_closed` | 27 of 33 | `e2ae2f3` | 2026-12-28 | [the table](RESULT.md#after-the-fixes) |
 | `holes_harder` | 6 of 33 | `e2ae2f3` | 2026-12-28 | [the table](RESULT.md#after-the-fixes) |
 | `study_passed` | 105 of 108 | `dd88769` | 2026-12-28 | [outputs](results/after-issue-54/) |
-| `answer_time` | 11.0 ms | `f508bc4` | 2026-12-28 | [storage](../../engine/docs/storage.md) |
-| `answer_questions` | 640 | `f508bc4` | 2026-12-28 | [storage](../../engine/docs/storage.md) |
 
 ### In plain words: what is only harder
 One line for each hole that the table above calls "harder", in its order.
@@ -104,6 +104,15 @@ One line for each hole that the table above calls "harder", in its order.
 | PRIV-16 | Strangers can use up the login tries of the dashboard. Staff then have to wait, unless their browser has logged in before. |
 | PRIV-29 | Many blocked sessions can delay the review of a real attack. The block itself doesn't wait for the review. |
 | PRIV-22 | Many accounts together can fill Sentinel's memory. Then nobody gets an allow, not even the owner. |
+
+### In plain words: the tests that failed
+One line for each test that failed in the run behind `study_passed`. Each failed because Sentinel refused somebody whom the test expected it to serve. None of them let a stranger in.
+
+| Test | On the page |
+|---|---|
+| `test_priv16_strangers_cannot_keep_analysts_out` | Strangers used up the login tries of the dashboard, and staff had to wait. This hole is still open, and listed below. |
+| `test_postgres_stopped` | The database had just come back, and one more question got no answer. The cause was found, and this no longer happens in our tests. |
+| `test_others_go_on_while_20_questions_wait` | The test itself started sessions faster than an app may, and one was refused. It didn't come back in later runs. |
 
 ## Between two apps (added with issue 44)
 Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.py` attacks with a good key of another app, on `f508bc4`.

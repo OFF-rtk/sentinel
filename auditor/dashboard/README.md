@@ -164,7 +164,8 @@ flowchart LR
 
 Also on [a phone](assets/welcome-360.png) and [a tablet](assets/welcome-768.png).
 
-- **Its numbers** come from one table, "Numbers on the landing page" in [attacks/security/RESULT.md](../../attacks/security/RESULT.md#numbers-on-the-landing-page), and the list of open holes from the table under it. After a newer run change them there, then `npx pnpm@10.34.10 run docs`, which writes `lib/measured.json`. A test counts each number again in its raw output, and fails on a number that isn't in the table.
+- **Its numbers** come from one table, "Numbers on the landing page" in [attacks/security/RESULT.md](../../attacks/security/RESULT.md#numbers-on-the-landing-page), and the lists of open holes and of failed tests from the two tables under it. After a newer run change them there, then `npx pnpm@10.34.10 run docs`, which writes `lib/measured.json`. A test counts each number again in its raw output, compares its commit and day with the study, and fails on a number that isn't in the table.
+- **What Sentinel looks at**, step 3, has to name every word in the contract's list of `reasons`. A new reason fails a test until the page says it.
 - **It reads nothing** from the database and runs no script of its own, so it says the same without scripts. The bars in the opening grow once, each as long as its key was down, and stand still for people who asked for less movement.
 - **Its look and words**: [DESIGN.md](DESIGN.md), the proposal for the redesign of the other pages.
 
@@ -282,6 +283,7 @@ dashboard/
 ├── scripts/copy-docs.mjs     # Makes lib/docs.json from docs/, and lib/measured.json from the attack study
 ├── tests/                    # Login and data routes, on the local stack. browser/: the built pages in Firefox and Chromium
 ├── DESIGN.md                 # The look and the words of the landing page
+├── public/font-licences.txt  # The licence of the three fonts (SIL Open Font License 1.1)
 ├── proxy.ts                  # Sends visitors without a session to the login page, and gives each page its number
 └── Dockerfile
 ```

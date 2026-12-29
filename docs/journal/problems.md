@@ -343,6 +343,14 @@ Entry format:
 
 ## Fixed
 
+## P-163: The landing page said less than Sentinel does, and one result looked worse than it was
+- **Status**: Fixed in issue 61 (verified by `auditor/dashboard/tests/welcome.test.tsx`: every `reasons` word of the contract, the failed tests, commit and day; and by reading).
+- **Found**: 2026-12-29, by the review of PR 81.
+- **What we saw**: "Sentinel looks at three things" left out the place, which comes from the visitor's network address, and what happened before. "105 of 108 attack tests pass" could be read as attacks that got through. "10 of 10 allowed" didn't say that a stranger who asked straight away was asked for proof on all 10. The numbers' test let a wrong day pass, and a commit from the same paragraph.
+- **Cause**: agent, issue 61. The page was checked for claims that are too strong and not for things left out, and every number was right, so the tests were quiet.
+- **Fix**: agent, issue 61. The page names everything that can change an answer and says that the address is sent and kept, what a passed test means and why each other one failed. The answer time is gone, because its raw output isn't in the repo.
+- **Lesson**: a right number can still mislead. Ask of each sentence what a stranger would take from it, and what they would want to know that it doesn't say.
+
 ## P-160: The login page claimed an encryption that nobody checked
 - **Status**: Fixed in issue 61 (verified by "asks only the dashboard, and works" in `auditor/dashboard/tests/browser/pages.browser.ts`, which reads every page in Firefox and Chromium, and failed first on the login page).
 - **Found**: 2026-12-29, by the agent of issue 61, while adding the link to the landing page.

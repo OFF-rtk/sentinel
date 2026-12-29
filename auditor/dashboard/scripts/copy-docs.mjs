@@ -1,5 +1,5 @@
 // Copies the docs that "How to connect" shows into lib/docs.json, line by line. The image is built from this folder alone, so it can't read docs/ itself.
-// And the numbers of the landing page, from two tables in the attack study, into lib/measured.json.
+// And the numbers of the landing page, from three tables in the attack study, into lib/measured.json.
 // A test fails when a copy is old (tests/connect.test.tsx, tests/welcome.test.tsx): npx pnpm@10.34.10 run docs
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -20,5 +20,6 @@ const measured = {
   numbers: Object.fromEntries(rowsBelow("## Numbers on the landing page").map(([name, number, commit, day, from]) =>
     [name, { number, commit, day, from: path.posix.join(path.posix.dirname(STUDY), from.match(/\(([^)]+)\)/)[1]) }])),
   open: rowsBelow("### In plain words: what is only harder").map(([hole, says]) => ({ hole, says })),
+  failed: rowsBelow("### In plain words: the tests that failed").map(([test, says]) => ({ test, says })),
 };
 writeFileSync(new URL("../lib/measured.json", import.meta.url), `${JSON.stringify(measured, null, 2)}\n`);
