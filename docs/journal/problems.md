@@ -352,7 +352,7 @@ Entry format:
 - **Status**: Fixed in issue 76, before it was merged (verified by `auditor/api/tests/test_update_beside.py`).
 - **Found**: 2026-12-29, by the review of PR 80, in 5 of 5 runs. Twice Postgres ended the migration, so the update would have failed.
 - **Cause**: `CREATE INDEX` let the auditor go on, and `DROP INDEX` then waited for its review while the auditor waited to delete its record. Any lock that waits also stops the engine, because whoever comes after it waits too.
-- **Fix**: one lock for all, taken first, in tries of 0.3 seconds with a pause between them. After 3 minutes the update ends with a text that says what to do, and nothing has changed. Beside the old auditor with 800,000 records: 3 of 3 went through in 2.2 to 8.3 seconds, and the engine waited at most 2.3 seconds for a record, while the indexes were built.
+- **Fix**: one lock for all, taken first, in tries of 0.3 seconds with a pause between them. After 3 minutes the update ends with a text that says what to do, and nothing has changed. Beside the old auditor with 800,000 records: 3 of 3 went through in 2.2 to 8.3 seconds, and the engine waited at most 2.3 seconds for a record, while the indexes were built. In the second review it was 4.4 to 5.8 seconds. The engine gives up after 2, so decisions get `503 not_kept` for that time: safe, but update at a quiet time.
 - **Lesson**: try a migration while the old version works, not only on a quiet database.
 
 ## P-157: The fair turns let a thief hide the withdrawal again
@@ -360,7 +360,7 @@ Entry format:
 - **Found**: 2026-12-29, by the review of PR 80. The test with random queues then found the third one.
 - **What we saw**: three ways to put off a record for ever. Six small allowed actions a minute with a slightly higher risk kept the thief's own withdrawal waiting. Names that came back hid whoever waited longest: 215 reviews came first. And a review in the quiet lane also moved the same user back in the lane with signs.
 - **Cause**: each rule was fair to somebody, and none said when a certain record's turn comes. All my tests were scenes that I had thought of.
-- **Fix**: rounds, and every 4th record is the oldest (D-145). So there is a bound that can be checked, and a test checks it for every record of random queues, attackers included.
+- **Fix**: rounds, and every 4th review is for the oldest (D-145). The second review found that older records that fail made the bound three times as long, so a record that was tried is no longer taken as the oldest. So there is a bound that can be checked, and a test checks it for every record of random queues, attackers included.
 - **Lesson**: "fair" isn't a property that a test can check, "at most so many before it" is. And my first two attack scenes for this passed on the broken version too: one had the wrong risk, the other lost its records to a rate limit. Run a new scene against the old code before believing it.
 
 ## P-156: Failed logins in many names delayed the review of a withdrawal

@@ -243,21 +243,24 @@ One line for all let failed logins with many invented names go before the withdr
 
 1. **Apps.** The one whose last turn is longest ago.
 2. **In an app, four lanes**: blocks, challenges, allowed actions with a sign, and allowed ones without. Every second turn is for a block, because that is what a person most wants to see explained. The others go to the lane whose last turn is longest ago.
-3. **In a lane, users, by rounds.** Before each look the new records get the number of their round. A user has one record in each round, the oldest first, and whoever comes joins the round after the one that is on. So a round that has begun gets no longer, and a new name never gets before somebody who was there first.
-   **Every 4th record of a lane is the one that is there longest**, whatever its round.
+3. **In a lane, users, by rounds.** Before each look the new records get the number of their round. A user has one record in each round, the oldest first, and whoever comes joins the round after the one that is on. So a round that has begun gets no longer, and a new name doesn't get before somebody who was there first.
+   One exception: the round that is on is known only to the auditor that works on it. After a restart, or with several auditors, new names can come before others for a while. The bound below still holds.
+   **Every 4th review of a lane is for the record that is there longest** and wasn't tried yet, whatever its round.
 
 - **How long a record can wait** (`tests/test_waiting_ends.py` plays random queues with attackers in them and checks it for every record):
-  - Once it has its round, a record is reviewed after at most **4 times as many reviews of its lane as older records wait there, and 4 more**. Nothing that comes later changes that: no other name, no other app, and no later record of the same user.
+  - Once it has its round, a record gets its first review after at most **4 times as many reviews of its lane as older records wait there, and 4 more**. Nothing that comes later changes that: no other name, no other app, and no later record of the same user.
   - The oldest record of a user is much closer: at most two of each other user who waits already, and a third more for the 4th ones.
   - A lane gets at least every 6th turn of its app while other lanes have records, a block every 2nd. With n apps that have records, each gets every n-th turn.
-  - These are reviews, not minutes. A user who had 5 in the last minute is passed over until that is over, an app at its upper end waits for its next minute, and a try that failed counts as a review. What waits for 24 hours still ends [as before](#too-many-records-of-one-user).
+  - These are reviews, not minutes. A user who had 5 in the last minute is passed over until that is over, an app at its upper end waits for its next minute, and a try that failed counts as a review. A quick look that only puts a record back, to wait for a code or for room, doesn't count. What waits for 24 hours still ends [as before](#too-many-records-of-one-user).
 - **What a block waits**: behind 100 names with one record in each kind it is the 201st review, 10 minutes at 20 a minute. With equal turns it was the 301st, 15 minutes. Before issue 76 it was the 101st, with no upper end.
+- **What a withdrawal with a sign waits** there: all of them, because it has only every 6th turn. Behind 60 names in each kind 180 reviews came before it, 9 minutes; before a block it would be 120.
 - **A turn** is one review by the AI, or 20 records that needed none, about a second. With one record per turn the ordinary requests would pile up during a flood; without an end they would hold up everybody else.
 - **Rounds are numbers, not times**, so a clock that is set right changes no order. Where a time counts (5 per user, the upper end, when a record is due), one that lies in the future is not believed.
 - **At the upper end** a quiet record that needs the AI is marked and passed over. It keeps its round, so it comes first when there is room again.
 - **Whose turn it is among apps and lanes stays in memory.** After a restart everybody is equal again. The rounds are in the queue.
-- **When a choice fails**, that lane has had its turn, so the others go on. A lane that took long to find nothing rests for ten times as long: when one user at the limit has 800,000 records there, one look takes 0.6 seconds.
-- **What it costs**, with 800,000 waiting records of 1,200 users, on a laptop with other work: 5 ms for a choice in the middle, 43 ms at most. Giving out the rounds takes at most 0.85 seconds before a review, and 129 such looks for all 800,000.
+- **When a choice fails**, that lane has had its turn, so the others go on. When giving out the rounds fails, the records that have one are still reviewed. A lane that took long to find nothing rests for ten times as long: when one user at the limit has 800,000 records there, one look takes 0.6 seconds.
+- **What it costs**, with 800,000 waiting records of 1,200 users, on a laptop with other work: 5 ms for a choice in the middle, 43 ms at most. Giving out the rounds took at most 1.8 seconds before a review, and 129 to 185 such looks for all 800,000.
+- **The update that brings the rounds** (0022) keeps the engine from adding records while it builds indexes: up to 5.8 seconds with 800,000 waiting records. The engine gives up after 2, so decisions get `503 not_kept` for some seconds. That is safe, but **update at a quiet time**.
 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
