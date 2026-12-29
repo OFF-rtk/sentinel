@@ -25,7 +25,7 @@ const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | 
   { file: "/invitation", address: `/invitation#${SECRET}`, as: "nobody", shows: "This link doesn't work" },
   { file: "/connect", address: "/connect", as: "nobody", shows: "Try it here" },
   { file: "/connect", address: "/connect", as: "admin", shows: "Try it here" },
-  { file: "/connect/[doc]", address: "/connect/contract", as: "nobody", shows: "Five addresses" },
+  { file: "/connect/[doc]", address: "/connect/contract", as: "nobody", shows: "A login, from start to end" },
   { file: "/connect/[doc]", address: "/connect/errors", as: "nobody", shows: "unknown_action" },
   { file: "/connect/[doc]", address: "/connect/settings", as: "nobody", shows: "How strict" },
   { file: "/connect/[doc]", address: "/connect/nothing", as: "nobody", shows: "could not be found" },

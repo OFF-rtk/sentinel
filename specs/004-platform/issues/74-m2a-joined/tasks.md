@@ -62,6 +62,7 @@ None was in the code of a service.
 | `auditor/dashboard/README.md` | The line about unreviewed actions; "How to connect" | Both |
 | `engine/tests/stack/test_stack_files.py` | The signing key is only the engine's; only the dashboard knows the engine's address | Both tests |
 | `auditor/dashboard/lib/docs.json` | No conflict, but a copy of docs that have changed since | Made again with `pnpm run docs` |
+| `auditor/dashboard/tests/browser/pages.browser.ts` | No conflict: 60's test waited for the heading "Five addresses", which 55 made six | It waits for a heading without a number |
 | `.claude/decisions.md`, `docs/journal/problems.md` | Entries on both sides | All kept, in order |
 
 A typed sentence and 70's smaller sessions don't meet: before a login every action except the login itself is refused (`login_first`), and the login never gets a sentence.
