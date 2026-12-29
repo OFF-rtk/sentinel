@@ -35,7 +35,9 @@ No conflict was in code. All were text or lists that both sides had extended at 
 - [x] T013 Merge `68-older-strikes` (PR 77, `0981380`), which holds `70-sessions-before-login` (PR 75, `656b7ef`), and `60-how-to-connect` (PR 79, `a1572c4`)
 - [x] T014 The suites after 68 and 60, on `83bd3a5`: engine 1597 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 320 and 51 in two browsers, auditor 400; types and lint of the dashboard clean. The 27 with the engine first failed because its container could not start: port 48100 was taken. Linux gives the ports from 32768 to 60999 to outgoing connections, so a test stack belongs below them
 - [x] T015 Merge `61-landing-page` (PR 81, `dbfec44`). One conflict, in `docs/journal/problems.md`: both sides kept. On `51ecc49`: dashboard 334 and 77 in two browsers. The engine suite runs again after 76 and 78
-- [ ] T016 Merge 76 and 78. `0022` of 76 comes after `0023`: a new database, and one that already ran `0023`
+- [x] T016 Merge `76-fair-reviews` (PR 80, `ead209a`). On `b079c0b`: auditor 448, the engine's tests of the queue, migrations, storage, deletion and lifts 392, the dashboard's of the feed, analysts and people 66
+- [ ] T020 Merge 78 (PR 82)
+- [ ] T021 The issues and target dates of the holes that stay open, asked for by the developer: #83 (P-006 to P-009) 2027-01-08; #84 (PRIV-22), #85 (PRIV-16) and #86 (P-143) 2027-01-15; #87 (P-091, P-084, rest of P-013), #88 (P-072, rest of PRIV-35), #89 (P-012, the level and upright robot) and #90 (PRIV-2, impossible journey in small steps) 2027-02-19. Into `docs/journal/problems.md`, `attacks/security/RESULT.md`, `engine/docs/threat-model.md`, `docs/remaster-plan.md` and a decision, after 78
 - [ ] T017 All suites, the whole attack study, and an update of a database made by a real stack of `main`
 - [ ] T018 After the study, in `attacks/security/RESULT.md`: the sentence "The newest whole run", the table "Numbers on the landing page" and the two tables in plain words; then `pnpm run docs`
 - [ ] T019 The user story in Firefox and Chromium, the PR
@@ -69,3 +71,22 @@ None was in the code of a service.
 | `.claude/decisions.md`, `docs/journal/problems.md` | Entries on both sides | All kept, in order |
 
 A typed sentence and 70's smaller sessions don't meet: before a login every action except the login itself is refused (`login_first`), and the login never gets a sentence.
+
+### How each conflict with 76 was solved
+None was in the code of a service.
+
+| File | Sides | Solved |
+|---|---|---|
+| `auditor/api/README.md` | A withdrawal behind a flood of other names waits behind all of them, and is only a number on the dashboard; since 76 it is among the first | 76's text, because its code is what runs now. That a quiet record without a review is counted on the dashboard still stands, in the point about the 24 hours |
+| `auditor/README.md` | "How to connect" at the dashboard; "kinds, users and apps in turn" at the API | One row from each |
+| `attacks/security/README.md` | `test_flood_before_login.py`; the longer row of `test_flood.py` | Both |
+| `engine/tests/test_update.py` | `typed_sentence`; `SINCE_TURNS` | Both |
+| `auditor/api/tests/test_update_beside.py` | No conflict, but it expected `0022` to be the last migration | It runs twice: `0022` and `0023` in order, and `0022` on a database that already has `0023`. Both work |
+| `.claude/decisions.md`, `docs/journal/problems.md` | Entries on both sides | All kept, in order |
+
+**What was checked where 76 meets the others**: the migrations change no table that 59's row rules guard, and the dashboard has no way to the queue. The two new columns name nobody. The count of unreviewed actions excludes what 76 reviews, and its test runs the real hourly job on the new schema.
+
+**800,000 waiting records on `b079c0b`**, half of them from one user, 1,200 users in all, on the laptop with other work beside it, one run each:
+- Giving out the rounds: 150 looks, half of them under 0.66 seconds, the longest 0.83. No user had two records in one round.
+- A choice: half under 3 ms, the longest 35 ms in 400; while rounds were given out 188 ms once in 150. With the flood's user at the limit the longest of 200 was 4 ms.
+- The hourly job (`engine/tests/replay/old_data_cost.py --queue 800000`): 1,433 rounds, the longest 0.29 seconds, 53 in all. 200,101 records were left, and 101 cases, the same as before `0022`.
