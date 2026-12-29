@@ -30,8 +30,10 @@ APPS = """
     SELECT apps.app, coalesce(by_ai.n, 0) >= %(most)s AS full FROM apps LEFT JOIN by_ai USING (app) WHERE apps.app IS NOT NULL
 """
 
-# Takes the next record of one lane (Turns). Its users take turns too: the oldest record of a user who had no review by the AI in the last hour, or the oldest of the
-# one whose last review is longest ago, whichever waits longer since then. So new names never come before somebody who was there first.
+# Takes the next record of one lane (Turns). Its users take turns too: the oldest record of a user who had no review by the AI in the last hour, or one of the user
+# whose last review is longest ago, whichever waits longer since then. So new names never come before somebody who was there first.
+# "ORDER BY weight DESC, id" is the order of the index review_queue_user: of one user the record that would also stay longest (0020). By id alone Postgres can choose
+# to read a whole flood once for each user, which took 7 seconds (P-155).
 # The 5 seconds keep other auditors away until LOCK holds the record.
 # The try is counted before the review starts, so that a record that stops the auditor doesn't come back forever.
 CLAIM = f"""
@@ -56,7 +58,7 @@ CLAIM = f"""
                 FROM (SELECT * FROM had_a_turn WHERE user_id NOT IN (SELECT user_id FROM at_the_limit) ORDER BY last) AS u, LATERAL (
                     SELECT id, created_at FROM auditor.review_queue
                     WHERE app = %(app)s AND priority = %(kind)s AND quiet = %(quiet)s AND not_before <= now() AND user_id = u.user_id
-                    ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) AS q
+                    ORDER BY weight DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED) AS q
                 ORDER BY u.last LIMIT 1) AS known
         ) AS either ORDER BY since, id LIMIT 1)
     RETURNING id

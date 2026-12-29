@@ -137,6 +137,19 @@ def test_every_record_gets_exactly_one_review(main, evaluate):
     assert query("SELECT count(*) FROM auditor.review_queue") == [(0,)]
 
 
+def test_a_long_flood_does_not_stop_the_choosing(main, evaluate):
+    """1,100 users had a review in the last hour and one of them floods: Postgres must not read the flood once for each, also when its
+    statistics are from a moment when the flood was all there was. That took 7 seconds, and the auditor gives up after 5 (P-155)."""
+    query("""INSERT INTO auditor.reviews (app, event_id, user_id, engine_decision, outcome, created_at)
+             SELECT 'first', 'old_' || i, 'n' || i, 'CHALLENGE', 'WAITS_FOR_PERSON', now() - i * interval '3 seconds' FROM generate_series(1, 1100) AS i""")
+    query("""INSERT INTO auditor.review_queue (app, event_id, payload) SELECT 'first', 'flood_' || i, jsonb_build_object('actor', jsonb_build_object('user_id', 'n1'),
+             'sentinel_analysis', jsonb_build_object('decision', 'CHALLENGE', 'risk_score', 0.5, 'anomaly_vectors', '["x"]'::jsonb)) FROM generate_series(1, 40000) AS i""")
+    query("ANALYZE auditor.review_queue")
+    with main.connect() as conn:
+        conn.execute("SET statement_timeout = '1s'")
+        assert conn.execute(main.CLAIM, {"app": "first", "kind": 2, "quiet": False}).fetchone()
+
+
 # --- The upper end per app
 
 def test_an_app_has_an_upper_end_of_reviews_in_a_minute(main, evaluate):
