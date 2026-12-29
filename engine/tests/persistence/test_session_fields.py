@@ -17,7 +17,6 @@ KEPT = {
     "damaged_model", "typing_model_version",  # the user's model, not what happened here
     "learning_suspended_until", "last_clean_activity_ts",  # ends by itself after 30 seconds, and only holds learning back
     "strikes_given",  # a count that only grows. A proof that is sent again compares it with its first try (issue 68)
-    "first_strike_ts",  # strikes hold a session before a login once, so a lift doesn't start that again (issue 78)
     "last_activity_ts", "last_verified_ts", "last_risk", "last_eval_ts", "last_eval_id",  # when and what was asked last
 }
 
