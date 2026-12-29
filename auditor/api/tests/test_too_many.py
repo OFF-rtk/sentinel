@@ -104,7 +104,7 @@ def test_what_was_let_in_is_never_pushed_out_by_what_was_refused():
 
 
 def test_what_was_let_in_does_not_wait_for_the_reviews_of_what_was_refused(monkeypatch):
-    """A flood that goes on uses up its 5 reviews every minute. Else the withdrawal would wait until its day is over."""
+    """A flood that goes on uses up its 5 reviews every minute. Else the withdrawal would wait until its day is over. Since issue 76 it doesn't wait for those 5 either."""
     import main
     asked = []
     monkeypatch.setattr(main, "review", lambda record: asked.append(record["engine_decision"]) or main.save_result(record, "RECOMMENDED", "x", "ALLOW") or True)
@@ -112,7 +112,7 @@ def test_what_was_let_in_does_not_wait_for_the_reviews_of_what_was_refused(monke
     flood(1, user="victim", decision="ALLOW", risk="0.0", signs='["mouse_teleportation_1.00"]', action="withdraw")
     while main.review_next_record():
         pass
-    assert asked == ["CHALLENGE"] * 5 + ["ALLOW"]
+    assert asked == ["CHALLENGE", "ALLOW"] + ["CHALLENGE"] * 4
 
 
 def test_too_many_allowed_actions_are_a_case_that_says_so():

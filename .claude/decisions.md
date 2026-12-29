@@ -97,6 +97,7 @@ developer), **Open** (not decided).
 | D-136 | A proof that is sent again ends only strikes from before its first try; the session counts all it ever got | Proposed |
 | D-137 | An end for unused invitations, and one line about allowed actions that nobody reviewed | Proposed |
 | D-140, D-141 | How to connect: a page from a copy of the docs, open to everybody; its console asks only what a real key can't | Proposed |
+| D-145, D-146 | Whose record is reviewed next, and how many reviews by the AI an app gets | Proposed |
 | D-150 to D-152 | The landing page: at `/welcome` beside the analysts' start page, its numbers from one table in the attack study, and a new look that the redesign can follow | Proposed |
 
 ---
@@ -1207,6 +1208,22 @@ developer), **Open** (not decided).
   **Trying out keys**: strangers share 10 tries in 10 seconds, and a key that worked has 20 of its own, so whoever is at work isn't shut out. A key has 43 random characters, so guessing one is hopeless anyway; the limit is for the load. *Chosen, not measured.* *Known limits*: strangers can use up the shared tries, as at the login; the limits are in memory and count per copy of the dashboard.
   **The key** is in the field and in that request only. The field isn't one for passwords, because browsers offer to keep those; its text is covered by a style, has no name that a form could send, and is emptied when the page is left.
 - *Changes if* the dashboard gets a public address (M5): the console is then a public way to one answer of the engine, and its limits need a number for each address.
+
+## D-145, D-146: Turns for a review, and an upper end per app
+- **Proposed**: agent, 2026-12-29, issue 76. **Status**: Proposed; accepted by merging its PR. Replaces "blocks first, then challenges" of D-067. The 5 reviews a minute for a user and kind (D-122), the looks for a code (D-074) and how waiting ends (D-122) stay.
+- **D-145, apps take turns, in an app four lanes, in a lane users.** The lanes are blocks, challenges, allowed actions with a sign, and allowed ones without. *Why*: in one line failed logins of 40 invented names put 200 reviews before the withdrawal that mattered. A block can wait longest of all, because the engine
+  already stopped it; what was allowed has happened.
+  - A turn is one review by the AI, or 20 records that needed none. *Assumption*: 20, about a second's work.
+  - Of the users, by rounds: each waiting record gets the number of its round, one per user, and whoever comes joins the next one. Every 4th review of a lane is for the record that is there longest and wasn't tried yet. So a record's first review comes after at most 4 times as many reviews of its lane as older records wait there, and 4 more, whatever comes later, also when reviews fail. After a restart new names can come before others for a while, because the round that is on isn't stored; the bound still holds.
+    *Rejected* (this PR's first version, P-157): work out from the last hour's reviews who waits longest. It could put off a record for ever, trusted the clock, and read past every record of known users.
+    *Rejected*: only rounds. With many records of the same user before it and ever more new names, each round gets longer and a record's turn has no bound. *Rejected*: only the oldest first. That is the line that let the flood go first.
+  - Every second turn of an app is for a block. *Why*: a person most wants to see a block explained. Behind 100 names in each kind it is the 201st review, 10 minutes, and with equal turns the 301st. A withdrawal with a sign pays for it: behind 60 names in each kind 180 reviews come before it. Behind failed logins of 40 names alone it stays the 2nd.
+  - Whose turn it is among apps and lanes stays in the auditor's memory. *Rejected*: a table for it (it would have to be written for each look; a restart loses nothing that matters). The round of a record is a column of the queue, filled in by the auditor, so the engine's own write stays as it was.
+  - *Rejected*: allowed actions always first (then a thief inside keeps blocks from being reviewed); the highest risk first (the withdrawal had 0.0, P-134); choosing by chance (nobody could say how long something waits).
+- **D-146, at most 20 records of an app go to the AI in a minute**, `AUDITOR_REVIEWS_PER_MINUTE` for all apps alike. That is at most 28,800 a day for each app, and up to two calls for each. *Assumption*: 20, because one user can cause 15. What it costs in money depends on the provider's prices.
+  Counted from the trace that is written before each try, so a failed try counts too. *Rejected*: a limit per day (an attacker uses it up in the morning, and nothing is reviewed until the next day); a number for each app in its settings (nobody asked for it yet, and it would change the contract).
+  D-067 rejected a limit for all users together, because one flood would hold up everyone. With turns it doesn't: whoever the app's users are, each gets a share of the 20.
+- *Changes if* real numbers show that ordinary use of an app needs more than 20 a minute: one line in `.env`.
 
 ## D-150 to D-152: The landing page
 - **Proposed**: agent, 2026-12-29, issue 61. **Status**: Proposed. That the page is built in M2a is the developer's word (2026-12-28).

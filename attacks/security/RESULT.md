@@ -149,6 +149,13 @@ Not one of the 33 holes: before issue 52 there was no `/v1`. `test_v1_contract.p
 **Found by the review and closed**: before `2b0227c` an email code for a small action also cleaned the evidence for a big one (P-108). Shown by `engine/tests/v1/test_full_allow.py`, of which 22 tests failed on the code before; this attack file did not show it, because its thief had an unknown device.
 **What this doesn't show**: how long an app takes for an unknown name, which is up to the app.
 
+## A flood of failed logins before a withdrawal (added with issues 55 and 76)
+Not one of the 33 holes; the reviewer of PR 72 found it. `test_flood.py`, on `3aa21a3`, with fixed answers instead of a model. Output: `results/after-issue-76/test_flood.txt`.
+- **In the victim's name**, 330 failed logins: the withdrawal keeps its place in the queue.
+- **In 40 other names**, 10 each: the withdrawal is the 2nd review by the AI. With the auditor's code before issue 76 it was the 377th: 200 in the first minute, and as it took longer than a minute, each name got more. In the first minute the app got 20 reviews, its upper end.
+- **Behind the thief's own small actions** (found by the review of PR 80): 6 allowed ones a minute with a risk of 0.3. The withdrawal is the 2nd review of this user. With the auditor of `d83ba70`, this issue's first version, it had none after 3 minutes and 19 such actions.
+- **Behind names that come back** (same review): 16 names had a review, then one of them fails again, and after it the 15 others and 31 new ones. The oldest record is the next review. With the auditor of `d83ba70` it had none in the first minute.
+
 ## Lifting a block (added with issue 54)
 Not one of the 33 holes: before issue 54 nobody could lift a block. `test_lift.py`, on `dd88769`. Output: `results/after-issue-54/test_lift.txt`.
 
@@ -444,6 +451,8 @@ Somebody who runs their own code as the engine can name any app ([threat model](
 - **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `35ea894`, `results/after-issue-45/`: 6 sessions of one user get blocked,
   then the one that matters. At the first look 5 are reviewed and 2 wait, the real one among them, and its session stays blocked. Its review came after 68 seconds, and all 7 were done: nothing is lost.
   Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
+- **After issue 76**: other users' blocks no longer all come first, because users take turns. `test_one_users_flood_does_not_delay_another_user` in `auditor/api/tests/test_turns.py`: 30 blocks of one user, then one of another, which is the 2nd review. With 5 each of 4 users the attack would be the 5th instead of the 21st
+  (follows from the turns, not run). All 8 tests of the file pass on `3aa21a3`: `results/after-issue-76/`.
 
 ## The AI reviewer
 

@@ -4,7 +4,7 @@ The part of Sentinel that reviews what the engine decided, and shows it to an an
 
 | Service | What it does | Docs | Address |
 |---|---|---|---|
-| **API** (`api/`) | Reviews new audit records, blocks first: triage, policy search, a recommendation by hosted language models | [api/README.md](api/README.md) | <http://127.0.0.1:8101> |
+| **API** (`api/`) | Reviews new audit records, kinds, users and apps in turn: triage, policy search, a recommendation by hosted language models | [api/README.md](api/README.md) | <http://127.0.0.1:8101> |
 | **Dashboard** (`dashboard/`) | Where analysts log in, watch new records arrive and open an investigation. Also [how to connect an app](dashboard/README.md#6-how-to-connect-issue-60), without a login | [dashboard/README.md](dashboard/README.md) | <http://127.0.0.1:3100> |
 
 Both start with the rest of the stack: see [the README at the top](../README.md). No hosted database is needed.
@@ -13,7 +13,7 @@ Both start with the rest of the stack: see [the README at the top](../README.md)
 flowchart LR
     E[Engine] -->|adds a record| L[(engine.audit_logs)]
     L -->|trigger copies it| Q[(auditor.review_queue)]
-    Q -->|blocks first| A[Auditor API]
+    Q -->|in turns| A[Auditor API]
     A -->|each step| T[(auditor.agent_traces)]
     A -->|one result per record| V[(auditor.reviews)]
     A -.->|only with your key| G[Groq]
