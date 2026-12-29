@@ -23,6 +23,8 @@ const SECRET = "browserabcdefghijklmnopqrstuvwxyz0123456789";
 const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | "none"; shows: string }[] = [
   { file: "/login", address: "/login", as: "nobody", shows: "INITIATE VERIFICATION" },
   { file: "/invitation", address: `/invitation#${SECRET}`, as: "nobody", shows: "This link doesn't work" },
+  { file: "/welcome", address: "/welcome", as: "nobody", shows: "Same password, different hands" },
+  { file: "/welcome", address: "/welcome", as: "admin", shows: "Same password, different hands" },
   { file: "/connect", address: "/connect", as: "nobody", shows: "Try it here" },
   { file: "/connect", address: "/connect", as: "admin", shows: "Try it here" },
   { file: "/connect/[doc]", address: "/connect/contract", as: "nobody", shows: "A login, from start to end" },
@@ -128,6 +130,8 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await page.goto(site + address);
     await page.getByText(shows).first().waitFor({ timeout: 20_000 });
     await settled(page);
+    // Nobody checked how the page came, and over plain HTTP it would be wrong (P-160). The docs may tell an admin to use TLS
+    expect(await page.locator("body").innerText()).not.toMatch(/TLS \d|AES|cipher|secure connection|session: encrypted/i);
     expect(elsewhere()).toEqual([]);
     expect(problems).toEqual([]);
     expect(asked.length).toBeGreaterThan(3); // the page, its styles and its scripts: the list is not empty by mistake
@@ -215,12 +219,124 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await context.close();
   });
 
-  test.each(["/connect", "/connect/contract", "/connect/errors", "/connect/settings"])("%s fits a narrow screen", async (address) => {
+  test("the landing page says everything without scripts", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${site}/welcome`);
+    for (const heading of await page.locator("h1, h2, h3").all()) expect(await heading.isVisible()).toBe(true);
+    for (const text of ["10 of 10", "0 of 10", "27 of 33", "no real users"]) expect(await page.getByText(text).first().isVisible(), text).toBe(true);
+    await page.getByRole("link", { name: "How to connect" }).first().click();
+    await page.waitForURL(`${site}/connect`);
+    await context.close();
+  });
+
+  test("the landing page by keyboard: past the menu first, then every link, each with a ring that can be seen", async () => {
+    const { page } = await open(people.nobody);
+    await page.goto(`${site}/welcome`);
+    const now = () => page.evaluate(() => {
+      const at = document.activeElement as HTMLElement, box = at.getBoundingClientRect(), style = getComputedStyle(at);
+      return { text: at.textContent!.trim(), href: at.getAttribute("href"), ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2, seen: box.width > 1 && box.bottom > 0 && box.top < innerHeight };
+    });
+    await page.keyboard.press("Tab");
+    expect(await now()).toMatchObject({ text: "Skip to the content", href: "#content", ring: true, seen: true });
+    const reached = new Set<string | null>();
+    const all = await page.locator("a[href]").count();
+    for (let i = 1; i < all; i++) {
+      await page.keyboard.press("Tab");
+      const { text, href, ring, seen } = await now();
+      expect({ text, ring, seen }).toEqual({ text, ring: true, seen: true });
+      reached.add(href);
+    }
+    for (const href of ["/connect", "/connect#console", "/login"]) expect(reached).toContain(href);
+    await page.close();
+  });
+
+  test("the landing page moves only for people who want movement, and shows the same either way", async () => {
+    const seen: string[] = [];
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      const context = await browser.newContext({ reducedMotion, viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await page.goto(`${site}/welcome`);
+      const moving = await page.evaluate(() => document.getAnimations().length);
+      if (reducedMotion === "reduce") expect(moving).toBe(0);
+      else expect(moving).toBeGreaterThan(0);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+      seen.push(JSON.stringify(await page.locator("figure [data-key]").evaluateAll((keys) => keys.map((key) => { const { x, width } = key.getBoundingClientRect(); return [Math.round(x), Math.round(width)]; }))));
+      await context.close();
+    }
+    expect(JSON.parse(seen[0]).length).toBeGreaterThan(10);
+    expect(seen[1]).toBe(seen[0]);
+  });
+
+  test.each(["/welcome", "/connect", "/connect/contract", "/connect/errors", "/connect/settings"])("%s fits a narrow screen", async (address) => {
     const page = await people.nobody.newPage();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(site + address);
     await page.locator("h1").waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.close();
+  });
+
+  test.each([["/login", 320], ["/login", 360], ["/welcome", 360]])("%s fits a phone %i pixels wide", async (address, width) => {
+    const page = await people.nobody.newPage();
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(site + address);
+    await page.locator("h1").waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
+  test.each([360, 1440])("the landing page with letters twice as big, %i pixels wide: no broken word, nothing on top of something", async (width) => {
+    const page = await people.nobody.newPage();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${site}/welcome`);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    expect(await page.evaluate(() => {
+      const broken: string[] = [];
+      for (const heading of document.querySelectorAll("h1, h2, h3")) {
+        const walk = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+        for (let text = walk.nextNode(); text; text = walk.nextNode()) for (const word of text.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) broken.push(word[0]);
+        }
+      }
+      const letters = [...document.querySelectorAll("figure [role=img]")].map((word) => [...word.querySelectorAll("b")].map((letter) => {
+        const range = document.createRange();
+        range.selectNodeContents(letter);
+        return range.getBoundingClientRect();
+      }));
+      return { broken, covered: letters.flatMap((word) => word.filter((box, i) => i > 0 && box.left < word[i - 1].right - 0.5)).length, wide: document.documentElement.scrollWidth };
+    })).toEqual({ broken: [], covered: 0, wide: width });
+    if (width === 1440) { // ten marks stand in one line
+      const tops = await page.locator("dl span[aria-hidden]").first().locator("i").evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().top));
+      expect([tops.length, new Set(tops).size]).toEqual([10, 1]);
+    }
+    await page.close();
+  });
+
+  test("the landing page in high contrast: full and empty marks differ, and the bars can be seen", async () => {
+    const context = await browser.newContext({ forcedColors: "active" });
+    const page = await context.newPage();
+    await page.goto(`${site}/welcome`);
+    const { full, empty, bar, ground } = await page.evaluate(() => {
+      const color = (element: Element) => getComputedStyle(element).backgroundColor;
+      const rows = [...document.querySelectorAll("dl span[aria-hidden]")];
+      const canvas = document.body.appendChild(document.createElement("div"));
+      canvas.style.background = "Canvas";
+      return { full: color(rows[0].children[0]), empty: color(rows[1].children[0]), bar: color(document.querySelector("figure [data-key]")!), ground: color(canvas) };
+    });
+    expect(full).not.toBe(empty);
+    expect(full).not.toBe(ground);
+    expect(bar).not.toBe(ground);
+    await context.close();
+  });
+
+  test("somebody without a login can read the fonts' licence", async () => {
+    const page = await people.nobody.newPage();
+    const answer = await page.goto(`${site}/font-licences.txt`);
+    expect([answer!.status(), new URL(page.url()).pathname]).toEqual([200, "/font-licences.txt"]);
+    expect(await answer!.text()).toContain("SIL OPEN FONT LICENSE Version 1.1");
     await page.close();
   });
 

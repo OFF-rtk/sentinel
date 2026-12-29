@@ -73,7 +73,7 @@ M2a (the platform) and M2b (the payouts app) are the two halves of M2 (Q10, D-04
 |---|---|---|---|
 | **Engine** | Sessions, behaviour, decisions, typing challenge, bans | `engine/` | Exists; M1 (own spec), M2a contract, limits, challenge, mailbox; M2b recorder; M4 detection |
 | **Auditor** | Reviews flagged decisions, recommends, passes verdicts on | `auditor/api/` | Exists; its AI reworked in M1b (D-070), measured old against new in issue 28 (D-024) |
-| **Dashboard** | Cases, verdicts, lifting bans, apps, keys and settings; how to connect, with a console; the landing page (D-083) | `auditor/dashboard/` | Exists; M0 local login, M2a the rest |
+| **Dashboard** | Cases, verdicts, lifting bans, apps, keys and settings; how to connect, with a console; the landing page at `/welcome` (D-083, D-150) | `auditor/dashboard/` | Exists; M0 local login, M2a the rest |
 | **Browser SDK** | Collects timing, sends it to the app's server, shows the typing challenge | `sdk/browser/` | M2a |
 | **Server SDK** | Starts sessions, passes behaviour on, asks, applies the rule when there is no answer. TypeScript first | `sdk/server/` | M2a |
 | **Payouts app** | The first customer: sales in, withdrawals out, its own second proof | `demo/payouts/` | M2b, replaces `legacy/` |

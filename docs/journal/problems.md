@@ -19,6 +19,13 @@ Entry format:
 
 ## Open
 
+## P-162: The check "Dashboard" ran out of time while it downloaded
+- **Status**: Open. It passed on the commit before in 3:50, and the tests themselves were not the cause.
+- **Found**: 2026-12-29, by the agent of issue 61, on `7b8763d` (PR 81).
+- **What we saw**: the check was ended at its limit of 15 minutes. The browser tests had run for 16 seconds.
+- **Cause**: before them, `playwright install --with-deps` gets packages from Ubuntu's server, and that was very slow this time: single files took up to 107 seconds.
+- **Next**: when it comes back, keep the browsers and their packages between runs, or take an image that has them. A longer limit would only hide it.
+
 ## P-150: Blocked sessions can keep new visitors of one app out
 - **Status**: Open. It gets its own issue.
 - **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
@@ -345,6 +352,30 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-163: The landing page said less than Sentinel does, and one result looked worse than it was
+- **Status**: Fixed in issue 61 (verified by `auditor/dashboard/tests/welcome.test.tsx`: every `reasons` word of the contract, the failed tests, commit and day; and by reading).
+- **Found**: 2026-12-29, by the review of PR 81.
+- **What we saw**: "Sentinel looks at three things" left out the place, which comes from the visitor's network address, and what happened before. "105 of 108 attack tests pass" could be read as attacks that got through. "10 of 10 allowed" didn't say that a stranger who asked straight away was asked for proof on all 10. The numbers' test let a wrong day pass, and a commit from the same paragraph.
+- **Cause**: agent, issue 61. The page was checked for claims that are too strong and not for things left out, and every number was right, so the tests were quiet.
+- **Fix**: agent, issue 61. The page names everything that can change an answer and says that the address is sent and kept, what a passed test means and why each other one failed. The answer time is gone, because its raw output isn't in the repo.
+- **Lesson**: a right number can still mislead. Ask of each sentence what a stranger would take from it, and what they would want to know that it doesn't say.
+
+## P-161: The login page was wider than a phone
+- **Status**: Fixed in issue 61 (verified by "/login fits a phone" in `auditor/dashboard/tests/browser/pages.browser.ts`, at 320 and 360 pixels in Firefox and Chromium, which failed first with 460 and 480).
+- **Found**: 2026-12-29, by the reviewer of PR 79. The landing page links there.
+- **What we saw**: at a width of 320 pixels the page was 460 wide, so it moved sideways under the finger.
+- **Cause**: the glow behind the form is 600 pixels wide and stands in the middle. The box around it cuts off what is too wide, but only for things placed inside it, and the glow was placed by the whole page.
+- **Fix**: agent, issue 61. The box is now what the glow is placed by (`relative`, one word).
+- **Lesson**: the width test ran only for the newest pages. It should name every page a stranger can open.
+
+## P-160: The login page claimed an encryption that nobody checked
+- **Status**: Fixed in issue 61 (verified by "asks only the dashboard, and works" in `auditor/dashboard/tests/browser/pages.browser.ts`, which reads every page in Firefox and Chromium, and failed first on the login page).
+- **Found**: 2026-12-29, by the agent of issue 61, while adding the link to the landing page.
+- **What we saw**: under the form stood "PROTOCOL: TLS 1.3 | CIPHER: AES-256-GCM | SESSION: ENCRYPTED" and "Secure Connection Established", as fixed texts. On the local stack the page comes over plain HTTP.
+- **Cause**: decoration from the old dashboard.
+- **Fix**: agent, issue 61. Both are gone, with nothing in their place: the browser itself shows whether a connection is encrypted. First left for the redesign; the coordinator asked for it now, because people type a password there.
+- **Lesson**: a fixed text about safety is a claim, and needs something behind it like any number.
 
 ## P-146: The type check's cache got into a commit
 - **Status**: Fixed in issue 74 (verified: `git check-ignore auditor/api/.mypy_cache` names the rule, and `git ls-files` lists no cache).
