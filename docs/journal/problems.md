@@ -19,6 +19,15 @@ Entry format:
 
 ## Open
 
+## P-150: Blocked sessions can keep new visitors of one app out
+- **Status**: Open. It gets its own issue.
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
+- **What we saw**: with 96 MB and three apps, an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it takes about 800 seconds ([both runs](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Cause**: a session with a block never ends to make room (issue 70 asks for that), and a stranger can get one blocked with one batch. One tiny batch in 30 minutes keeps it.
+- **Not affected**: users who are logged in, and other apps.
+- **Looked at**: a smaller blocked session. Its behaviour is dropped at the block already. 1.3 to 1.4 KB are left; the smallest form that still gives the same answers, also after a lift, takes about 0.9 KB (calculated from the size of one such name and 400 bytes for the lists). So the flood would take about half as long again, no more.
+- **Possible**: let a blocked session without a user end too, because the block itself is in Postgres and whoever is blocked can start a new session anyway. That changes a rule of issue 70, so it is the developer's choice. And a limit by address in the app (#56).
+
 ## P-143: Large batches of a visitor keep the engine's processor busy
 - **Status**: Open. It isn't new with issue 70, and it isn't solved there.
 - **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.

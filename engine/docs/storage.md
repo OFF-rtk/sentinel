@@ -53,8 +53,10 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 
 - **When the part is full, whoever would end first ends now**: first kept answers of logins (the same question is then judged again), then the session that was not used for the longest time. Its browser gets `no_session` and the app starts a new one.
 - **Never ended for this**: a session with a user, with a block, with a strike that still counts (10 seconds for each half), with a report that isn't settled, or whose request is being worked on.
-- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. Sessions with a user go on.
+- **Only those are left?** Then a new visitor, or more behaviour before a login, gets a 429 `too_many`. A refused request ends nobody. Sessions with a user go on.
 - **They are stored smaller**: only what differs from a new session, and the behaviour packed. When one is blocked, or has more than 3 strikes, its behaviour goes and only what was found in it stays (the score of the mouse, its clicks), because nothing else counts any more.
+- **A device name longer than 64 characters, or with other signs than ASCII, is kept as its SHA-256**, everywhere behind `/v1`. An app should send a random number, but one that passes on a cookie without a look lets the visitor choose it, and 256 emoji took 4 KB.
+- **At most 200 end in one call of the script**, then others get their turn. Many must end when an app is added, because each part gets smaller. For 10,000 sessions another client of Redis waited 0.015 seconds at most, and 0.55 with all in one call (`18111d0`, one run on a laptop).
 - Requests at the same moment can go over the part by what they write.
 
 **Measured** with `attacks/security/flood_before_login.py` on `c08209f`, before on `f6426d5`: 20 new sessions a second (the app's limit), each with one large batch, 210 seconds, 96 MB, three apps ([before](../../attacks/security/results/after-issue-70/before/typing-96mb.txt), [after](../../attacks/security/results/after-issue-70/typing-96mb.txt)).
@@ -66,10 +68,20 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 | A user of the app, a user of another app | 32 of 69 and 33 of 82 batches got a 503 | Every batch kept |
 
 **What stays**: sessions that may not end can fill the part, and then most new visitors of that app don't get in. With 4 MB for Redis, so 0.7 MB for each app, that took less than a minute: of 48 honest visitors 13 logged in while the attacker got every session blocked
-([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. A blocked session takes 1.2 KB, so 16 MB are full after about 11 minutes (calculated, not run).
+([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. 
+
+At the usual 96 MB, three apps and 20 tries a second (about 15 got through on busy laptops), with sessions that get themselves blocked and have the longest device names:
+
+| | The app's 16 MB full after | Honest visitors who didn't get in | Sessions with a user |
+|---|---|---|---|
+| `527f6ba`, measured by the reviewer of PR 75 | 230 seconds | 116 of 318 | Every batch kept, in both apps |
+| `18111d0`, names kept as fingerprints ([output](../../attacks/security/results/after-issue-70/names-96mb.txt)) | About 800 seconds | 265 of 828. How many of them came before it was full, the output does not say | Every batch kept, in both apps |
+
+It stays full with about one request in 30 minutes for each session. This is open: P-150.
+
 A limit by address in the app is what helps: Sentinel doesn't see who the visitors are.
 
-**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine.
+**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. So do sessions that got their user lately: their mouse data stays packed until the next batch. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine, except for a session that was started with a long device name: its next question gets `other_device`.
 
 Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
 account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute
