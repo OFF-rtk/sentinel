@@ -259,7 +259,7 @@ One line for all let failed logins with many invented names go before the withdr
 - **At the upper end** a quiet record that needs the AI is marked and passed over. It keeps its round, so it comes first when there is room again.
 - **Whose turn it is among apps and lanes stays in memory.** After a restart everybody is equal again. The rounds are in the queue.
 - **When a choice fails**, that lane has had its turn, so the others go on. When giving out the rounds fails, the records that have one are still reviewed. A lane that took long to find nothing rests for ten times as long: when one user at the limit has 800,000 records there, one look takes 0.6 seconds.
-- **What it costs**, with 800,000 waiting records of 1,200 users, on a laptop with other work: 5 ms for a choice in the middle, 43 ms at most. Giving out the rounds took at most 1.8 seconds before a review, and 129 to 185 such looks for all 800,000.
+- **What it costs**, with 800,000 waiting records of 1,200 users, on a laptop with other work: 5 ms for a choice in the middle, 43 ms at most. Giving out the rounds took at most 1.8 seconds before a review, and 129 to 185 such looks for all 800,000. Measured once more on the joined code (issue 74, `b079c0b`, load of about 6): 3 ms in the middle and 35 ms at most, but 188 ms once in 150 while rounds were given out. What caused that one is not known. Giving out the rounds took at most 0.83 seconds, in 150 looks.
 - **The update that brings the rounds** (0022) keeps the engine from adding records while it builds indexes: up to 5.8 seconds with 800,000 waiting records. The engine gives up after 2, so decisions get `503 not_kept` for some seconds. That is safe, but **update at a quiet time**.
 
 ### RAG Policy Retrieval
