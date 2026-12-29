@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from persistence.deletion import Cleaner
+from persistence.deletion import REMOVE_OLD, Cleaner
 from tests.v1.test_deletion import GONE, NOBODY, WITHOUT_THE_USER, tables, work
 
 DAY = 86400
@@ -222,6 +222,37 @@ def test_no_part_is_left_undone_because_another_engine_had_its_turn(database, ow
         other.rollback()
     works.join(30)
     assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall()
+
+
+def test_an_engine_that_freezes_in_a_round_stops_no_other(owner, app, local_stack):
+    """As `docker pause` does (review of PR 72). Its round is open and nobody ends it, so Postgres has to."""
+    event, _ = fill(owner, app[0], 100)
+    _, user = fill(owner, app[1], 1)
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name) VALUES (%s, %s, 'deleted_1')", (app[1], user))
+    frozen, other = Cleaner(), Cleaner()
+    held = frozen.db._take("")
+    try:
+        held.execute(REMOVE_OLD, {"part": "waiting", "place": 1})  # and no COMMIT
+        works = threading.Thread(target=other.remove_old_data, daemon=True)
+        works.start()
+        works.join(15)
+        assert not works.is_alive()
+        assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s OR payload #>> '{actor,user_id}' = %s", (event, user)).fetchall()
+    finally:
+        other._stopped = True
+        held.close()
+
+
+def test_waiting_for_another_engine_is_said_once(database, cleaner, caplog):
+    caplog.set_level("INFO")
+    with psycopg.connect(database["owner"]) as other:
+        other.execute("SELECT engine.remove_old_data('expired', 1, 1)")
+        works = threading.Thread(target=cleaner.remove_old_data)
+        works.start()
+        works.join(3)  # the deletions give up after 2 seconds, the next part asks again and again
+        other.rollback()
+    works.join(30)
+    assert caplog.text.count("Old data (waiting): another engine has its turn") == 1
 
 
 def test_what_goes_with_its_record_is_found_by_an_index(owner):
