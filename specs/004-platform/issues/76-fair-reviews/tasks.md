@@ -1,0 +1,20 @@
+# Tasks: A flood can't delay the review of a withdrawal
+
+**Input**: issue 76, the three reviews of PR 72, D-122, `research.md`
+**Tests**: written first
+
+## Phase 1: Tests
+- [x] T001 Turns between kinds, users and apps, with the scene of the review of PR 72, in `auditor/api/tests/test_turns.py`
+- [x] T002 The upper end per app, as a setting with a default, in `auditor/api/tests/test_turns.py`
+- [x] T003 Must not: a record is never reviewed, or twice, in `auditor/api/tests/test_turns.py`
+- [x] T004 Two older tests name an exact order in which challenges came before anything else: `auditor/api/tests/test_too_many.py`, `auditor/api/tests/test_fixed_rules.py`
+
+## Phase 2: Code
+- [ ] T005 `auditor/api/agents/reviews.py`, `auditor/api/main.py`
+- [ ] T006 Indexes: `db/migrations/0022_turns.sql`
+- [ ] T007 The setting: `compose.yaml`, `.env.example`, `auditor/api/.env.example`
+
+## Phase 3: Checks
+- [ ] T008 The scene on a real stack: `attacks/security/test_flood.py`
+- [ ] T009 What choosing a record costs with a long queue
+- [ ] T010 Every suite, docs and records

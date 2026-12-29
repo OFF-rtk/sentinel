@@ -69,6 +69,8 @@ def clean(database):
         for table in ("auditor.review_queue", "auditor.reviews"):
             if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
                 conn.execute(f"TRUNCATE {table}")
+    if turns := getattr(sys.modules.get("main"), "turns", None):
+        turns.forget()  # who had the last turn is kept in memory
 
 
 def query(sql, params=(), login="owner", app="first"):

@@ -180,7 +180,7 @@ def test_blocks_have_a_limit_of_their_own(main, judge, evaluate):
     blocks = [evaluate(decision="BLOCK") for _ in range(8)]
     other = evaluate(risk=0.9, decision="CHALLENGE")
     review_all(main)
-    assert asked == [*blocks[:5], other]
+    assert asked == [blocks[0], other, *blocks[1:5]]  # the kinds take turns (issue 76)
     assert waiting() == 3
 
 
