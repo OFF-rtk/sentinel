@@ -18,3 +18,10 @@
 - [x] T008 The scene on a real stack: `attacks/security/test_flood.py`
 - [x] T009 What choosing a record costs with a long queue
 - [x] T010 Every suite, docs and records
+
+## Phase 4: The review of PR 80
+- [x] T011 Every record's turn comes within a bound, with random queues and attackers: `auditor/api/tests/test_waiting_ends.py`
+- [x] T012 Rounds instead of the last hour's reviews, every 4th record the oldest, every second turn a block: `auditor/api/agents/reviews.py`
+- [x] T013 The update beside a running auditor: `db/migrations/0022_turns.sql`, `auditor/api/tests/test_update_beside.py`
+- [x] T014 Two scenes on a real stack, seen to fail on the first version: `attacks/security/test_flood.py`
+- [x] T015 What it costs with 800,000 waiting records

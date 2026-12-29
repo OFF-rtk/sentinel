@@ -145,7 +145,7 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
 
 - **Blocks, challenges and allowed actions are counted apart**, here and in the 5 reviews a minute. So what was refused never pushes out what was let in.
 - **It doesn't delay it either**, under the same name or under many others: [everybody takes turns](#whose-turn-it-is). After 10 failed logins for each of 40 names the withdrawal is the 2nd review by the AI; before issue 76 it was the 201st
-  (`attacks/security/test_flood.py` on `e555c63`, fixed answers instead of a model).
+  (`attacks/security/test_flood.py` on `3aa21a3`, fixed answers instead of a model).
 - **Of one user of an app at most 300 of each wait**, an hour of reviews. Those with the highest risk stay, among equal ones the oldest. Of the allowed ones first those with a sign stay, then every action that isn't called `Login`: nothing here knows which of them move money.
 - **The rest becomes one case for a person**, with the number of records: "2,700 records of this user could not be reviewed in time ... none was cleared". When they were allowed the case says that. Each of the others says `NOT_REVIEWED` and names that case. More of the same in the
   next hour adds to it, unless a person has judged it.
@@ -153,7 +153,7 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
   nobody could find an attack between them. **So that is what an outage of a day costs**: an allowed action that a policy names, but that had no sign, is then marked and not shown to anybody.
 
 **What a real attack hidden in such a flood looks like to the analyst**:
-- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place and is reviewed among the first, whoever's name the logins were in (`attacks/security/test_flood.py`). It waits longer only when many *other users* had allowed actions with a sign at the same time.
+- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place and is reviewed among the first, whoever's name the logins were in (`attacks/security/test_flood.py`). It waits longer only when many allowed actions with a sign were there before it, [and never without end](#whose-turn-it-is).
 - *It was refused like the flood*: with a higher risk it is among the 300. Otherwise it can be one of the rest: marked "NOT REVIEWED", with the engine's own answer, kept for its 90 days. The analyst sees one case that says how many there were and that an attack can hide among them.
 - *The thief is inside and floods with allowed actions*: over 300 of them are one case that says so. The withdrawal can be one of its records.
 
@@ -239,16 +239,25 @@ The larger model is asked at once when one of these is true. They use only what 
 - Nothing outside the database can start a review: the HTTP API has only a health check.
 
 ### Whose turn it is
-One line for all let failed logins with many invented names go before the withdrawal that mattered (issue 76, D-145). Now three things take turns (`Turns` and `CLAIM` in `agents/reviews.py`):
+One line for all let failed logins with many invented names go before the withdrawal that mattered (issue 76, D-145). Now three things take turns (`Turns`, `PLACE` and `CLAIM` in `agents/reviews.py`):
 
 1. **Apps.** The one whose last turn is longest ago.
-2. **In an app, four lanes**: blocks, challenges, allowed actions with a sign, and allowed ones without. Blocks go first only when nobody had a turn yet.
-3. **In a lane, users.** The oldest record of a user who had no review in the last hour, or one of the user whose last review is longest ago, whichever has waited longer. So a new name never gets before somebody who was there first. Of a user who had a turn, the record with the highest weight goes first,
-   the same that would stay longest when there are [too many](#too-many-records-of-one-user).
+2. **In an app, four lanes**: blocks, challenges, allowed actions with a sign, and allowed ones without. Every second turn is for a block, because that is what a person most wants to see explained. The others go to the lane whose last turn is longest ago.
+3. **In a lane, users, by rounds.** Before each look the new records get the number of their round. A user has one record in each round, the oldest first, and whoever comes joins the round after the one that is on. So a round that has begun gets no longer, and a new name never gets before somebody who was there first.
+   **Every 4th record of a lane is the one that is there longest**, whatever its round.
 
+- **How long a record can wait** (`tests/test_waiting_ends.py` plays random queues with attackers in them and checks it for every record):
+  - Once it has its round, a record is reviewed after at most **4 times as many reviews of its lane as older records wait there, and 4 more**. Nothing that comes later changes that: no other name, no other app, and no later record of the same user.
+  - The oldest record of a user is much closer: at most two of each other user who waits already, and a third more for the 4th ones.
+  - A lane gets at least every 6th turn of its app while other lanes have records, a block every 2nd. With n apps that have records, each gets every n-th turn.
+  - These are reviews, not minutes. A user who had 5 in the last minute is passed over until that is over, an app at its upper end waits for its next minute, and a try that failed counts as a review. What waits for 24 hours still ends [as before](#too-many-records-of-one-user).
+- **What a block waits**: behind 100 names with one record in each kind it is the 201st review, 10 minutes at 20 a minute. With equal turns it was the 301st, 15 minutes. Before issue 76 it was the 101st, with no upper end.
 - **A turn** is one review by the AI, or 20 records that needed none, about a second. With one record per turn the ordinary requests would pile up during a flood; without an end they would hold up everybody else.
-- **Whose turn it is stays in memory.** After a restart everybody is equal again. The users' turns come from `auditor.reviews`.
-- **What it can't do**: when more comes in than the AI may review, something waits. Turns only decide that everybody gets a share. What waited for 24 hours ends [as before](#too-many-records-of-one-user).
+- **Rounds are numbers, not times**, so a clock that is set right changes no order. Where a time counts (5 per user, the upper end, when a record is due), one that lies in the future is not believed.
+- **At the upper end** a quiet record that needs the AI is marked and passed over. It keeps its round, so it comes first when there is room again.
+- **Whose turn it is among apps and lanes stays in memory.** After a restart everybody is equal again. The rounds are in the queue.
+- **When a choice fails**, that lane has had its turn, so the others go on. A lane that took long to find nothing rests for ten times as long: when one user at the limit has 800,000 records there, one look takes 0.6 seconds.
+- **What it costs**, with 800,000 waiting records of 1,200 users, on a laptop with other work: 5 ms for a choice in the middle, 43 ms at most. Giving out the rounds takes at most 0.85 seconds before a review, and 129 such looks for all 800,000.
 
 ### RAG Policy Retrieval
 - HuggingFace MiniLM embeddings. The model is in the image at a fixed version, so running it needs no download
