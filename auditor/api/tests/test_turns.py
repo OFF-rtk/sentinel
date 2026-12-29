@@ -314,17 +314,32 @@ def test_what_needs_no_ai_goes_on_at_the_upper_end(main, evaluate):
 
 
 def test_at_the_upper_end_the_quiet_ones_keep_their_order(main, evaluate):
-    """Review of PR 80: one that had no room was put back for 30 seconds, and a newer one took the free place."""
-    main.MOST_PER_APP = 2
+    """Review of PR 80: one that had no room was put back for 30 seconds, and a newer one took the free place. More wait than there is room for, and new ones come."""
+    main.MOST_PER_APP = 3
 
     def staff(n):
         return evaluate(user=f"staff{n}", risk=0.0, decision="ALLOW", signs=(), says={"actor": {"user_id": f"staff{n}", "role": "admin", "session_age_seconds": 60}})
-    came = []
-    for n in range(24):
-        came += [staff(2 * n), staff(2 * n + 1)]
+    came = [staff(n) for n in range(15)]
+    for n in range(15, 45):
+        came.append(staff(n))
         review_all(main)
-        later(20)
-    assert asked() == came[:len(asked())] and len(asked()) > 10
+        later(7)
+    assert asked() == came[:len(asked())] and len(asked()) > 8
+
+
+def test_when_no_rounds_can_be_given_out_those_that_have_one_are_reviewed(main, evaluate, monkeypatch):
+    first = evaluate(user="a")
+    assert main.review_next_record()
+    there = {evaluate(user="b"), evaluate(user="c")}
+    with main.connect() as conn:
+        place_new_ones(conn, {})
+
+    def fails(*_):
+        raise RuntimeError("Postgres gave up")
+    monkeypatch.setattr(main, "place_new_ones", fails)
+    evaluate(user="d")
+    review_all(main)
+    assert set(asked()) == {first} | there
 
 
 def setting(value):

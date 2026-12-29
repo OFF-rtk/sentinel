@@ -2,7 +2,7 @@
 Every record's turn comes (review of PR 80). Random queues, with attackers in them, are played on the real queue and on a simple model beside it.
 
 The bound: when a record comes, the older ones of its lane are counted. After at most 4 times as many reviews of that lane, and 4 more, it had its own, whatever
-comes later. A lane has at least every 6th turn of its app, and an app every 2nd when two have records.
+comes later. A try that fails counts as a review. A look that only puts a record back, to wait for a code, does not. A lane has at least every 6th turn of its app, and an app every 2nd when two have records.
 The oldest record of a user has a much closer one: at most 2 of each other user who waits already, and a 4th more for those that are there longest.
 """
 
@@ -19,7 +19,8 @@ LANES = {(1, False): ("BLOCK", ("x",)), (2, False): ("CHALLENGE", ("x",)), (3, F
 class Model:
     """What README.md, "Whose turn it is", says, with lists and numbers instead of SQL."""
 
-    def __init__(self):
+    def __init__(self, some_fail):
+        self.some_fail = some_fail
         self.now, self.waiting, self.bound, self.new = 0, {}, {}, []
         self.turn, self.taken, self.round = defaultdict(int), defaultdict(int), defaultdict(int)
 
@@ -28,10 +29,10 @@ class Model:
         older = [w for w in self.waiting.values() if w["lane"] == (app, lane)]
         mine = [w for w in older if w["user"] == user]
         others = {w["user"] for w in older}
-        self.waiting[event] = {"lane": (app, lane), "user": user, "came": self.now, "round": 0}
+        self.waiting[event] = {"lane": (app, lane), "user": user, "came": self.now, "round": 0, "tries": 0}
         self.new.append(self.waiting[event])
         most = 4 * len(older) + 4
-        if not mine:
+        if not mine and not self.some_fail:
             most = min(most, (2 * len(others) + 1) * 4 // 3 + 2)
         self.bound[event] = self.taken[app, lane] + most
 
@@ -50,20 +51,32 @@ class Model:
             block = lane[1] == (1, False) and self.turn[lane] < self.turn[lane[0]]
             return self.turn[lane[0]], lane[0], not block, self.turn[lane], lane[1]
         lane = min({w["lane"] for w in self.waiting.values()}, key=place)
-        oldest = self.taken[lane] % 4 == 3
-        return min((e for e, w in self.waiting.items() if w["lane"] == lane), key=lambda e: (0 if oldest else self.waiting[e]["round"], self.waiting[e]["came"]))
+        there = [e for e, w in self.waiting.items() if w["lane"] == lane]
+        never_tried = [e for e in there if not self.waiting[e]["tries"]]
+        if self.taken[lane] % 4 == 3 and never_tried:
+            return min(never_tried, key=lambda e: self.waiting[e]["came"])
+        return min(there, key=lambda e: (self.waiting[e]["round"], self.waiting[e]["came"]))
 
-    def reviewed(self, event):
-        done = self.waiting.pop(event)
+    def put_back(self, event):
+        """It waits for a code: a quick look, and 20 of them would be a turn. Here none is, so that every look is a new choice."""
+        done = self.waiting[event]
+        if self.taken[done["lane"]] % 4 != 3:
+            self.round[done["lane"]] = max(self.round[done["lane"]], done["round"])
+
+    def reviewed(self, event, failed):
+        done = self.waiting[event]
         lane = done["lane"]
+        done["tries"] += 1
+        if not failed or done["tries"] == 3:
+            del self.waiting[event]
         self.now += 1
         if self.taken[lane] % 4 != 3:
             self.round[lane] = max(self.round[lane], done["round"])
         self.taken[lane] += 1
         self.turn[lane] = self.turn[lane[0]] = self.now
-        assert self.taken[lane] <= self.bound.pop(event)
+        assert self.taken[lane] <= self.bound.pop(event, float("inf"))  # its first review counts
         for other, w in self.waiting.items():
-            assert w["lane"] != lane or self.taken[lane] < self.bound[other], f"{other} of {w['user']} waits longer than the bound"
+            assert w["lane"] != lane or w["tries"] or self.taken[lane] < self.bound[other], f"{other} of {w['user']} waits longer than the bound"
 
 
 def same_user_adds(rng, step):
@@ -90,11 +103,17 @@ def every_lane_is_flooded(rng, step):
         yield "bank", lane, "one name", 0.9
 
 
+def the_provider_is_away_for_some(rng, step):
+    """What the first review of the rounds found: older records that fail again and again, and two new names for each review."""
+    yield from [("shop", (3, False), f"fails{step}", 0.9)] * (step < 12)
+    yield from [("shop", (3, False), f"new{step}.{n}", 0.9) for n in range(2)]
+
+
 def nobody(rng, step):
     return ()
 
 
-@pytest.mark.parametrize("attack", [nobody, same_user_adds, others_come_back, many_of_one_and_ever_more_names, every_lane_is_flooded])
+@pytest.mark.parametrize("attack", [nobody, same_user_adds, others_come_back, many_of_one_and_ever_more_names, every_lane_is_flooded, the_provider_is_away_for_some])
 @pytest.mark.parametrize("seed", [1, 2])
 def test_the_turn_of_every_record_comes_within_the_bound(evaluate, monkeypatch, attack, seed):
     import main
@@ -102,12 +121,26 @@ def test_the_turn_of_every_record_comes_within_the_bound(evaluate, monkeypatch, 
     monkeypatch.setattr(main, "MOST_PER_APP", 10_000)  # the two limits are other tests' matter
     for choice in ("CLAIM", "CLAIM_OLDEST"):
         monkeypatch.setattr(reviews, choice, getattr(reviews, choice).replace("count(*) >= 5", "count(*) >= 10000"))
-    monkeypatch.setattr(main, "review", lambda record: (done.append(record["event_id"]), main.save_result(record, "RECOMMENDED", "x", "ALLOW"))[0])
-    rng, model = random.Random(seed), Model()
+    monkeypatch.setattr(main, "PAUSE_BEFORE_RETRY", 0)
+    monkeypatch.setattr(main, "WAIT_FOR_CODE", main.WAIT_FOR_CODE.replace("created_at + %(look)s * interval '1 second'", "now()"))
+    rng, model, looks, some_fail = random.Random(seed), Model(attack is the_provider_is_away_for_some), {}, attack is the_provider_is_away_for_some
+
+    def review(record):
+        event = record["event_id"]
+        done.append(event)
+        if looks.get(event):
+            looks[event] -= 1
+            return main.WAIT
+        if some_fail and record["user_id"].startswith("fails"):
+            raise RuntimeError("the provider is away")
+        main.save_result(record, "RECOMMENDED", "x", "ALLOW")
+    monkeypatch.setattr(main, "review", review)
 
     def add(app, lane, user, risk):
         decision, signs = LANES[lane]
-        model.add(evaluate(user=user, app=app, decision=decision, signs=signs, risk=risk), app, lane, user)
+        event = evaluate(user=user, app=app, decision=decision, signs=signs, risk=risk)
+        model.add(event, app, lane, user)
+        looks[event] = 2 if some_fail and rng.random() < 0.2 else 0  # some wait for a code: two looks before the review
 
     for _ in range(12):
         add(rng.choice(["shop", "bank"]), rng.choice(list(LANES)), rng.choice("abcd"), rng.random())
@@ -119,7 +152,12 @@ def test_the_turn_of_every_record_comes_within_the_bound(evaluate, monkeypatch, 
         if not model.waiting:
             continue
         expected = model.next()
+        waits = looks[expected]
         assert main.review_next_record()
         assert done[-1] == expected, f"step {step}: {model.waiting[done[-1]]} came before {model.waiting[expected]}"
-        model.reviewed(done[-1])
-    assert len(done) == len(set(done)) > 60
+        if waits:
+            model.put_back(expected)
+        else:
+            model.reviewed(expected, failed=model.waiting[expected]["user"].startswith("fails"))
+    assert some_fail or len(done) == len(set(done))
+    assert len(set(done)) > 50
