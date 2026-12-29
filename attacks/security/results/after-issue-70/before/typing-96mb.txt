@@ -1,0 +1,22 @@
+       0 s:   1.6 of 96 MB
+      10 s:   8.7 of 96 MB
+      20 s:  14.5 of 96 MB
+      30 s:  19.2 of 96 MB
+      40 s:  25.6 of 96 MB
+      50 s:  31.4 of 96 MB
+      60 s:  37.3 of 96 MB
+      70 s:  42.8 of 96 MB
+      80 s:  47.9 of 96 MB
+      90 s:  52.4 of 96 MB
+     100 s:  58.8 of 96 MB
+     110 s:  64.1 of 96 MB
+     120 s:  71.2 of 96 MB
+     130 s:  77.4 of 96 MB
+     140 s:  83.3 of 96 MB
+     150 s:  90.0 of 96 MB
+     160 s:  94.0 of 96 MB
+     170 s:  96.1 of 96 MB
+     180 s:  96.0 of 96 MB
+     190 s:  96.2 of 96 MB
+     200 s:  96.0 of 96 MB
+    result: {"kind": "typing", "attacker tried": 4200, "attacker started": 2933, "full after seconds": 170, "memory MB": 96.0, "honest": {"logged in": 138, "couldn't log in": 48, "couldn't start": 12}, "honest, first try": 114, "honest, details": {"('challenge', 204, 'allow', 503)": 2, "('challenge', 204, 'challenge', 503)": 3, "('challenge', 204, 'challenge', 204)": 1, "('challenge', 503, 'challenge', 503)": 42, "503": 12}, "a user of this app": {"(204, 'allow')": 35, "(503, 'allow')": 1, "(503, 'challenge')": 31, "(204, 'challenge')": 2}, "a user of another app": {"(204, 'allow')": 46, "(204, 'challenge')": 3, "(503, 'allow')": 2, "(503, 'challenge')": 31}}

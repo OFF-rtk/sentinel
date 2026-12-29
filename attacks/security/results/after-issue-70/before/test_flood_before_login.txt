@@ -1,0 +1,42 @@
+test_much_behaviour (__main__.Flood.test_much_behaviour) ...        0 s:   2.2 of 16 MB,  0.0 by this app's sessions before a login
+      10 s:   9.1 of 16 MB,  0.0 by this app's sessions before a login
+      20 s:  15.8 of 16 MB,  0.0 by this app's sessions before a login
+      30 s:  15.9 of 16 MB,  0.0 by this app's sessions before a login
+FAIL
+test_sessions_that_must_stay (__main__.Flood.test_sessions_that_must_stay)
+Blocked ones never end to make room. So new visitors may be refused, but nobody with a session. ...     result: {"kind": "typing", "attacker tried": 800, "attacker started": 505, "full after seconds": 30, "most memory MB": 15.9, "most before a login MB": 0.0, "honest": {"logged in": 16, "couldn't log in": 12}, "honest, first try": 16, "honest, details": {"('challenge', 204, 'challenge', 503)": 2, "('challenge', 503, 'challenge', 503)": 10}, "a user of this app": {"(204, 'allow')": 16, "(503, 'challenge')": 15, "(503, 'allow')": 1}, "a user of another app": {"(204, 'allow')": 14, "(204, 'challenge')": 1, "(503, 'challenge')": 15, "(503, 'allow')": 2}, "their seconds, median and slowest": [[0.13, 0.66], [0.07, 0.83]]}
+       0 s:   2.1 of 16 MB,  0.0 by this app's sessions before a login
+      10 s:   8.7 of 16 MB,  0.0 by this app's sessions before a login
+      20 s:  13.6 of 16 MB,  0.0 by this app's sessions before a login
+      30 s:  15.9 of 16 MB,  0.0 by this app's sessions before a login
+FAIL
+
+======================================================================
+FAIL: test_much_behaviour (__main__.Flood.test_much_behaviour)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "attacks/security/test_flood_before_login.py", line 22, in test_much_behaviour
+    got = self.others_go_on("typing")
+  File "attacks/security/test_flood_before_login.py", line 16, in others_go_on
+    self.assertLessEqual(set(got[who]), FINE, who)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {"(204, 'allow')", "(503, 'challenge')", "(503, 'allow')"} not less than or equal to {"(204, 'allow')", "(204, 'challenge')"} : a user of this app
+
+======================================================================
+FAIL: test_sessions_that_must_stay (__main__.Flood.test_sessions_that_must_stay)
+Blocked ones never end to make room. So new visitors may be refused, but nobody with a session.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "attacks/security/test_flood_before_login.py", line 27, in test_sessions_that_must_stay
+    self.others_go_on("robot")
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "attacks/security/test_flood_before_login.py", line 16, in others_go_on
+    self.assertLessEqual(set(got[who]), FINE, who)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {"(204, 'allow')", "(503, 'challenge')", "(503, 'allow')"} not less than or equal to {"(204, 'allow')", "(204, 'challenge')"} : a user of this app
+
+----------------------------------------------------------------------
+Ran 2 tests in 89.970s
+
+FAILED (failures=2)
+    result: {"kind": "robot", "attacker tried": 800, "attacker started": 523, "full after seconds": 30, "most memory MB": 15.9, "most before a login MB": 0.0, "honest": {"logged in": 7, "couldn't log in": 20, "couldn't start": 1}, "honest, first try": 6, "honest, details": {"('challenge', 204, 'challenge', 503)": 1, "('challenge', 503, 'challenge', 503)": 17, "('challenge', 503, 'challenge', 204)": 2, "503": 1}, "a user of this app": {"(204, 'allow')": 8, "(503, 'challenge')": 11, "(503, 'allow')": 1}, "a user of another app": {"(204, 'allow')": 11, "(503, 'challenge')": 11}, "their seconds, median and slowest": [[0.09, 6.36], [0.21, 2.96]]}

@@ -63,7 +63,7 @@ Each entry below counts as one hole. Not counted: the takeover, which combines t
 | PRIV-32 | Pardoned, then banned by your own retries | closed | `test_priv29_31_32_a2_auditor` | The block stays as the engine set it |
 | PRIV-7 | One slow database read holds up everyone | closed | `test_priv03_priv07…`, `test_part_down` | Slowest of 20 others 0.01 seconds, also with 20 questions waiting |
 | PRIV-25 | One big batch holds up everyone | closed | `test_priv22_25_30_size` | `/health` 0.05 seconds at most |
-| PRIV-22 | Long texts fill Redis, and bans stop working | **harder** | `test_priv22_25_30_size`, `test_part_down` | One account can't, and a full Redis lets nobody in. Many accounts can still fill it, and then owners aren't allowed either |
+| PRIV-22 | Long texts fill Redis, and bans stop working | **harder** | `test_priv22_25_30_size`, `test_part_down` | One account can't, a stranger without one can't since issue 70 (`test_flood_before_login`), and a full Redis lets nobody in. Many accounts can still fill it, and then owners aren't allowed either |
 | PRIV-30 | Big records stop the dashboard | closed | `test_priv22_25_30_size`, `test_priv30_auditor_big_records` | The engine refuses such records, so none reached it: 0.01 seconds, 98 of 384 MB. The auditor leaves them to a person |
 | PRIV-26 | A banned user has no speed limit | closed | `test_priv20_to_priv28` | 59 of 60 calls refused |
 | PRIV-6 | Typed text in the engine's log | closed | `test_priv06_typed_text_in_log` | Nothing found |
@@ -529,6 +529,9 @@ Somebody who runs their own code as the engine can name any app ([threat model](
 - **Files**: `test_part_down.py`, `results/after-issue-25/before/` (the last test then counted all keys in Redis, not sessions)
 - **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. Redis full, stopped or frozen: CHALLENGE, and 503 for the batch. Postgres stopped or frozen: 503. The first question waits 1.0 to 2.5 seconds, the next ones are answered at once. When the part is back, the owner gets ALLOW without a restart.
   - Issue 21, PR 34, commit `8d48b77`: only the app can start a session, so a stranger can't. An unused session takes 768 bytes of Redis, one with 500 keystrokes 11 KB (3,000 and 150 sessions measured). How many the app starts isn't limited.
+  - Issue 70, commit `c08209f`, `results/after-issue-70/`: sessions before a login have a part of their own in each app. **Before**, on `f6426d5`: 20 a second filled 96 MB in 170 seconds; 60 of 198 honest visitors couldn't log in, and users of both apps got 503s. **After**: 18.6 MB, all 198 logged in, nobody got a 503.
+    At 100 tries a second and 16 MB, 1 of 48 couldn't start, because of the app's limit of 20 a second. Visitors who read for 25 seconds first, at 16 MB: 3 of 23 lost their session and got no new one. **Not closed** (P-150): sessions that got themselves blocked never end early. With the longest device names they filled an app's 16 MB in 230 seconds on `527f6ba` (the reviewer's run: 116 of 318 honest visitors didn't get in), and in about 800 on `18111d0`, where such a name is kept as a fingerprint (`names-96mb.txt`: 265 of 828). In a part of 0.7 MB they left 35 of 48 honest visitors
+    outside, and 46 of 48 when the attacker skipped batches. Users who were logged in went on.
 
 ### PRIV-30: big records stop the dashboard
 - **What we did**: stored 25 records with 1, 4 and 6 MB of details and refreshed the feed once.

@@ -19,6 +19,15 @@ Entry format:
 
 ## Open
 
+## P-150: Blocked sessions can keep new visitors of one app out
+- **Status**: Open. It gets its own issue.
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75.
+- **What we saw**: with 96 MB and three apps, an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it takes about 800 seconds ([both runs](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Cause**: a session with a block never ends to make room (issue 70 asks for that), and a stranger can get one blocked with one batch. One tiny batch in 30 minutes keeps it.
+- **Not affected**: users who are logged in, and other apps.
+- **Looked at**: a smaller blocked session. Its behaviour is dropped at the block already. 1.3 to 1.4 KB are left; the smallest form that still gives the same answers, also after a lift, takes about 0.9 KB (calculated from the size of one such name and 400 bytes for the lists). So the flood would take about half as long again, no more.
+- **Possible**: let a blocked session without a user end too, because the block itself is in Postgres and whoever is blocked can start a new session anyway. That changes a rule of issue 70, so it is the developer's choice. And a limit by address in the app (#56).
+
 ## P-148: Two engine tests failed while four other suites ran
 - **Status**: Open. The cause is not proven.
 - **Found**: 2026-12-29, by the agent of issue 74: `test_a_key_is_changed_under_steady_use` and `test_an_app_whose_requests_all_wait_does_not_stop_the_other` in `engine/tests/test_apps.py` failed once, during a run of the whole suite beside the suites of the auditor, its measuring tool, the method and the dashboard.
@@ -31,6 +40,12 @@ Entry format:
 - **What we saw**: in Chromium, `/invitation` with a wrong link didn't show "This link doesn't work" within 20 seconds. The other 24 of 25 tests passed.
 - **Cause**: not known. The page asks the server once, and any answer that isn't a yes shows that text. So its script didn't run, or the request got no answer. The test keeps no picture of the page, so it can't tell which.
 - **Next**: when it comes back, keep what the page showed and the failed requests before changing anything.
+
+## P-143: Large batches of a visitor keep the engine's processor busy
+- **Status**: Open. It isn't new with issue 70, and it isn't solved there.
+- **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
+- **Cause**: the engine is one process. Working out the features of such a batch takes tens of milliseconds, and an app may send 300 batches a second.
+- **Possible**: count the events instead of the batches for the app's limit, or more than one process. The app itself can limit visitors by address (#56).
 
 
 ## P-097: The auditor's cases no longer look like what the engine writes
@@ -139,9 +154,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one. But an app that uses `/v1` starts one for each visitor before the login, where the limit of 20 per user doesn't hold, so a stranger can: about 3,800 sessions with 3 batches each fill the 96 MB, in a little over 3 minutes at the default 20 new sessions a second (calculated from 40 sessions, by the reviewer of PR 64). It gets its own issue.
-  Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
-  Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
+- **PRIV-22, what was left**: very many small sessions could fill Redis. Without an account that is **fixed in issue 70** (P-142). Many accounts together can still fill it: a user has at most 20 sessions (issue 25), and the app limits its logins (M2b). A full Redis allows nobody.
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
@@ -340,6 +353,25 @@ Entry format:
 - **Cause**: the agent committed everything (`git add -A`) while the type check ran beside it. mypy keeps its cache out of git with a file of its own in that folder, but writes that file last. Our `.gitignore` didn't name the cache.
 - **Fix**: agent, issue 74. A new commit removes the files, and `.gitignore` names `.mypy_cache/`. They stay in the history, because our guard lets no session rewrite commits.
 - **Lesson**: look at `git status` right before each commit, and add files by name while other programs run.
+
+## P-144: A proof that was sent again cleared strikes that came after it
+- **Status**: Fixed in issue 68 (verified by `engine/tests/v1/test_older_strikes.py`; 26 of its first 34 tests failed before the change, the other 8 show what had to stay as it was).
+- **Found**: 2026-12-28, by the agent of issue 54; the reviewer of PR 64 measured it: 5 gaps in the batch numbers after the first try gave 2.5 strikes, and the repeat set them to 0, once.
+- **What it was worth**: little. It takes a real second proof, a first report that failed, and an app that repeats late. A new proof at that moment does the same.
+- **Cause**: the repeat knew how old the proof was, and used that for its age only. The strikes were one number, without a sign of when they came.
+- **Fix**: the session counts all strikes it ever got, the note of the first try holds that count, and the repeat keeps the difference. The strictness of the device had the same mistake, also for strikes of other sessions, and follows the same rule (D-136).
+- **Found while building it**: a BLOCK whose record can't be saved is taken back, with its count. A report that came in that moment has noted a higher count than the session has later, and the difference was below zero: a credit of up to 2 strikes. It can't go below zero now
+  (`test_a_block_that_was_taken_back_gives_no_credit`, failed first). In that moment up to 2 newer strikes can still be cleared.
+- **Lesson**: a count that "only grows" doesn't when a change can be undone. Look for what takes it back.
+
+## P-142: A stranger without an account could fill Redis for every app
+- **Status**: Fixed in issue 70 (verified by `engine/tests/v1/test_room_before_login.py` and the flood below). The rest of PRIV-22, for whoever has no account.
+- **Found**: 2026-12-28, by the reviewer of PR 64, calculated. Measured 2026-12-29 by the agent of issue 70.
+- **What we saw**: an app starts a session for each visitor before the login. At the app's limit of 20 a second, 2,933 sessions with one batch each filled the 96 MB in 170 seconds. Then users who were logged in got a 503, also in another app: 33 of 82 batches.
+- **Cause**: a session without a user counts for no user's limit, and all apps share one memory.
+- **Fix**: a part of the memory for each app's sessions before a login (D-133). When it is full, the one that would end first ends. Sessions are also stored smaller.
+- **How we know it's fixed**: the same flood fills 18.6 MB, all 198 honest visitors log in (138 before), and no batch of either user is refused. Not closed: a flood of blocked sessions can take an app's whole part, and then its new visitors wait ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: one of my own runs of all tests and a flood used the same Redis at the same time, and each spoiled the other. Both were thrown away and run again, one after the other. Whatever empties a store needs one of its own.
 
 ## P-139: A test of the test keys can fail when an earlier test's counters run out
 - **Status**: Open. The test is from issue 52, and issue 55 didn't change it.

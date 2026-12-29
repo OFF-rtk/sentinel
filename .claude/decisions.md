@@ -93,6 +93,8 @@ developer), **Open** (not decided).
 | D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 | D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
+| D-133 | Each app has a fixed part of the memory for sessions before a login; who was quiet longest ends first | Proposed |
+| D-136 | A proof that is sent again ends only strikes from before its first try; the session counts all it ever got | Proposed |
 | D-137 | An end for unused invitations, and one line about allowed actions that nobody reviewed | Proposed |
 
 ---
@@ -665,7 +667,7 @@ developer), **Open** (not decided).
   would not notice its mistake).
 - **Limits**: a banned user's questions count too, 10 a second per session. *Rejected*: a limit on new sessions. Counted per user, a thief
   could use up the owner's; counted per device, a thief names another device. Issue 22 limits what a blocked session records.
-  So an app that starts very many sessions can still fill Redis (the rest of PRIV-22).
+  So an app that starts very many sessions can still fill Redis (the rest of PRIV-22; closed for sessions before a login by D-133).
 - **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
 - **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
   opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.
@@ -1018,7 +1020,7 @@ developer), **Open** (not decided).
   | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
   | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
   | 404, the session has ended | Not needed | 404 |
-  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue) | **No** | **It counts as new** |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue). Since D-133 only sessions with a user can | **No** | **It counts as new** |
   | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
   | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
   | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |
@@ -1157,6 +1159,34 @@ developer), **Open** (not decided).
   *Known limit*: an injected style could hide the form and show other text, and an injected `<meta http-equiv="refresh">` leads the page to another address; no part of the rule stops that. The reviewer of PR 73 tried both in Firefox and Chromium, by changing the server's answer. No way to put HTML into a page is known today.
 - **D-131, a test with real browsers on every pull request**, with Playwright, a new development dependency that isn't in the image. *Why*: only a browser shows what a library asks for, and whether the rule breaks a page. *Rejected*: searching the code for addresses (it doesn't see libraries); only trying it by hand (issues 60 and 61 add pages next).
   *Cost*: the check "Dashboard" also downloads two browsers and builds the dashboard. On GitHub it took 2:51 on `9989aac` instead of 1:45 on `0c48760`; its limit is 15 minutes.
+
+## D-133: Each app has a fixed part of the memory for sessions before a login
+- **Proposed**: agent, 2026-12-29, issue 70. **Status**: Proposed; accepted by merging its PR. Closes PRIV-22 for whoever has no account. [How it works, with the numbers](../engine/docs/storage.md#sessions-before-a-login).
+- **Half of Redis, the same for each app.** *Assumption*: half, so that sessions with a user keep the other half; nobody has measured real traffic. It is one line (`PART_BEFORE_LOGIN`). *Rejected*: a part that another app may borrow while it is unused (its owner would
+  feel the other's flood in the moment it needs it); a number of sessions instead of bytes (one takes 1 KB or 9, so the number would have to fit the largest and refuse nine times too early); a setting for each app (nobody could say what to put there).
+- **When it is full, who would end first ends now**, and the app starts a new session for that browser. *Rejected*: refusing new sessions, as the first idea was: a flood would then lock every honest visitor out until it ends; a shorter life for all sessions before a login
+  (somebody who reads for ten minutes would lose theirs also on a quiet day, and in a flood this order does the same only when room is needed); ending the largest first (somebody who types and moves the mouse is as large as an attacker).
+- **A user, a block, a strike that still counts and an unsettled report hold their session.** *Assumption*: a strike holds for the 10 seconds per half in which it fades at a question. *Why not until the end*: a stranger can give a session strikes by leaving out numbers, and would
+  fill the part with sessions that may not end.
+- **When only such sessions are left, new visitors hear `too_many`.** Not `not_kept`: nothing is broken, the app's visitors use all it has.
+- **Less for each session**: only what differs from a new one, and the behaviour packed. The one with the most behaviour of one cheap batch takes 9 KB instead of 36. Nothing of it is lost, so no decision changes. Of a session that is blocked, or has more than 3 strikes, only what was found in the behaviour stays: its next question is a BLOCK anyway.
+  *Rejected*: keeping fewer events or windows of everybody (it would change decisions, and nobody has measured how).
+- **Redis counts in one script**, with its own `MEMORY USAGE`. *Rejected*: counting in the engine (two requests at once could both take the last room, and the sizes would be guesses). *Assumption*: a hosted Redis allows both; without them a session before a login gets a 503.
+- **After the review of PR 75**: a refused request ends nobody, at most 200 sessions end in one call, and a long device name is kept as its fingerprint. *Rejected for the name*: refusing it (an app with long cookies would stop working), and storing it without escapes (still 1 KB).
+- **Still open** (P-150): sessions that are blocked can fill an app's part, because they may not end.
+- **Not solved here**: 20 new sessions a second is still the app's limit (D-085, open). A flood above it takes places from honest visitors, and from users for whom the app starts a new session. Only the app sees addresses, so only it can tell them apart: the ready-made code (#56) does.
+
+## D-136: A proof that is sent again ends only older strikes
+- **Proposed**: agent, 2026-12-29, issue 68. **Status**: Proposed; accepted by merging its PR. It adds to D-099: the note of a report's first try is used for strikes too.
+- **The session counts all strikes it ever got, and the note holds that count.** The difference is what came in between, and that stays. *Why a count and not times*: strikes fade together, as one number, so a list of them with times would need a rule for which one fades first and could grow without end.
+  *Assumption*: the oldest fade first, so a repeat never ends a newer one because an older one is gone.
+- **For the device each session's part has the time of its last strike.** Parts from before the first try end, later ones stay whole. *Assumption*: whole, so a session with strikes on both sides keeps its device strict for the older ones too, 20 seconds per strike. It only asks for a proof.
+  *Rejected*: leaving the device's strictness as it was on a repeat, because an honest report that is repeated in time would then no longer end it.
+- **A first report still ends everything until it has the session's lock**, also a strike of a batch that was just being worked on. Only a repeat compares, and a report without room for a note (next point).
+- **No room for a note**: the entry that says so counts for strikes as it does for a lift. So once more than 20 reports of a session were unsettled at the same time, a new code ends only the strikes from before that moment, for as long as the session lasts, also when all of them are settled by then. Newer strikes can then add up to a BLOCK (measured by the reviewer of PR 77).
+  *Rejected*: dropping that entry once no note is left. The reports without room have no note, so the engine can't know that they are settled, and one of them could bring an old proof back after a lift.
+- **What stays as it was**: a late repeat still ends the mode CHALLENGE and a jump of the cursor that came after its first try. The issue is about strikes, and neither can block.
+- **Not known**: a first try that the engine never heard of (the rows in bold in D-099's table), and the older address, where a proof has no number.
 
 ## D-137: Two ends that only show when the lines meet
 - **Proposed**: agent, 2026-12-29, issue 74. **Status**: Proposed; accepted by merging its PR.

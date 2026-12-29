@@ -93,6 +93,7 @@ A part that is stopped, hangs, refuses writes or fails once is never a way in (D
 
 | What fails | `/evaluate` | A batch, a new session, a proof |
 |---|---|---|
+| The app's part of Redis for sessions before a login is full, and none of them may end ([storage.md](storage.md#sessions-before-a-login)) | An answer as always | 429 for a new session or a batch before a login. Nothing changes for a session with a user |
 | Any call to Redis | CHALLENGE, risk 0.5, sign `storage_unreachable`, recorded. BLOCK if this session is blocked: blocks are in Postgres | 503, nothing was kept |
 | Reading a device or a model in Postgres, while the record can be saved | The same CHALLENGE | 503 |
 | A stored model is damaged | The same CHALLENGE with the sign `damaged_model`, until the app reports a proof | 503 for typing. A proof replaces the model |
