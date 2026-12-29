@@ -100,6 +100,22 @@ def test_a_record_whose_case_is_missing_a_part_goes_too(owner, app):
     assert left(owner, app[0]) == {}
 
 
+def test_a_link_goes_90_days_after_its_end(owner):
+    """An invitation that nobody used (issue 59). The person stays in the list, and the admin can make a new link."""
+    tag = secrets.token_hex(4)
+    people = {name: f"{name}-{tag}@example.com" for name in ("open", "ended", "old")}
+    for name, ends in (("open", "+ 1"), ("ended", "- 89"), ("old", "- 91")):
+        owner.execute("INSERT INTO dashboard.users (email, role) VALUES (%s, 'analyst')", (people[name],))
+        owner.execute(f"INSERT INTO dashboard.invitations SELECT id, sha256(email::bytea), now() {ends} * interval '1 day' FROM dashboard.users WHERE email = %s", (people[name],))
+    try:
+        work(owner)
+        found = dict(owner.execute("SELECT u.email, i.user_id IS NOT NULL FROM dashboard.users u LEFT JOIN dashboard.invitations i ON i.user_id = u.id WHERE u.email = ANY(%s)",
+                                   (list(people.values()),)).fetchall())
+        assert found == {people["open"]: True, people["ended"]: True, people["old"]: False}
+    finally:
+        owner.execute("DELETE FROM dashboard.users WHERE email = ANY(%s)", (list(people.values()),))
+
+
 # --- Who runs it ---------------------------------------------------------------------------------
 
 def test_only_one_runs_at_a_time(database, owner, app):

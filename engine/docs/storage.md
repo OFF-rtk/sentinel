@@ -162,7 +162,7 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 `auditor.reviews`.
 
 ### How data ends
-Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), and `persistence/deletion.py` calls them.
+Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`; `0023_invitations_end.sql` adds the invitations), and `persistence/deletion.py` calls them.
 
 **Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
 stops no other and takes nothing back from it. Several engines may run: they take turns, one round at a time. A deletion waits for the round that runs;
@@ -173,6 +173,7 @@ the other parts try again a moment later. When an engine freezes in a round, Pos
 | A record, with its block, review, steps, verdict, lift and looks | 90 days after it was made, all in one transaction |
 | Reports of an app | After 90 days |
 | Models and proven devices | 90 days after the user's last visit: their last record, proof or learning, whichever is newest |
+| An invitation to the dashboard that nobody used | 90 days after its link stopped working. The person stays in the list until an admin removes them |
 | A record that waits for its review | After 24 hours, or when more than 300 of one kind and user wait ([how](../../auditor/api/README.md#too-many-records-of-one-user)) |
 
 **When an app deletes a user** ([what it hears](../../docs/api/README.md#deleting-a-user)):
@@ -180,6 +181,8 @@ the other parts try again a moment later. When an engine freezes in a round, Pos
 2. **Right after**, by the same job: records lose the person. `engine.without_person()` names what *stays*, so whatever is added to a record later goes too. Reviews, steps, verdicts, lifts and reports lose their texts and the name. Only the warning that [nobody looked](../../auditor/api/README.md#too-many-records-of-one-user) stays: it names nobody.
 3. **What was on its way**: a request or a review may still write the name after the deletion. What came in the first minute after it counts as part of it, and the job looks again until nothing is left.
 4. **A block** keeps the name and the device until it has ended, because it needs both to stop its session. So the last trace goes within about 2 hours: the block's hour, and the next run of the job.
+
+**A typed sentence** is only in the session, so it goes with it. The record keeps that one was typed (`typed_sentence`, yes or no), which names nobody.
 
 **A new table or a new kind of key** has to be added there. `tests/v1/test_deletion.py` fails for one that nobody thought about.
 

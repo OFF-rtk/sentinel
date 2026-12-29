@@ -724,7 +724,7 @@
             }
           },
           "404": {
-            "description": "no_session",
+            "description": "no_session or no_sentence",
             "content": {
               "application/json": {
                 "schema": {

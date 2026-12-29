@@ -219,7 +219,7 @@ test("an address that can't be stored is no case", async () => {
 });
 
 test("no data route asks the database without saying for whom", () => {
-  for (const file of ["route.ts", "[id]/route.ts", "[id]/verdict/route.ts", "[id]/lift/route.ts"]) {
+  for (const file of ["route.ts", "[id]/route.ts", "[id]/verdict/route.ts", "[id]/lift/route.ts", "../unreviewed/route.ts"]) {
     expect(readFileSync(path.join(import.meta.dirname, "../app/api/logs", file), "utf8"), file).not.toContain("pool");
   }
 });

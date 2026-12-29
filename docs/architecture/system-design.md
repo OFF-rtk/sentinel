@@ -212,7 +212,7 @@ server SDK for their language, they use the documented web requests.
 | Postgres `engine` | Apps, keys (only a hash), settings, profiles, models, bans, audit records | Engine. Dashboard reads audit records | 90 days for records and unused profiles |
 | Postgres `engine`, behaviour (M4) | Timing features per session, to find copies of earlier sessions and build profiles. No characters | Engine only | 30 days |
 | Postgres `auditor` | Cases, verdicts, review steps, policies | Auditor. Dashboard reads | 90 days |
-| Postgres `dashboard` | Analysts, their apps, open invitations (only a hash), what they looked at | Dashboard. It can't add a person or give an app itself: functions do, for an admin who is logged in | While they have access; what they did stays with its record |
+| Postgres `dashboard` | Analysts, their apps, open invitations (only a hash), what they looked at | Dashboard. It can't add a person or give an app itself: functions do, for an admin who is logged in | While they have access; what they did stays with its record. An invitation that nobody used: 90 days after its end (D-137) |
 | Postgres mailbox (M2a) | Cases waiting for review | Engine adds, auditor takes | Until reviewed, at most 24 hours, and at most 300 of one user (D-122) |
 | A separate database per app | The payouts app's users, entries, payout methods | That app only | The app's choice |
 | Files outside git | Consented recordings | The developer's laptop, encrypted (assumption). One encrypted copy elsewhere may exist | Until the project ends, or withdrawal |

@@ -125,7 +125,7 @@ flowchart LR
 
 ### 4. People (issue 59)
 **PEOPLE** in the header, only for the admin:
-- **Invite an analyst**: their email and their apps. No email is sent. The page shows a link once, and the admin passes it on. The link works once, for 3 days; the person chooses a password there. The database has only the link's hash.
+- **Invite an analyst**: their email and their apps. No email is sent. The page shows a link once, and the admin passes it on. The link works once, for 3 days; the person chooses a password there. The database has only the link's hash, and drops it 90 days after the link has ended.
 - **Their apps**: a box per app. It counts at the person's next click, and within about 2 seconds on a page that is open.
 - **Remove**: they are logged out at once. Their looks, verdicts and lifts stay, with their email.
 - **Not here**: an admin is added with a command (below) and can't be removed here, so nobody locks everybody out by mistake. Somebody who forgot their password gets a new one with the command, or is removed and invited again.
@@ -137,6 +137,9 @@ flowchart LR
 | **Tech** | Polling: the page asks `/api/logs` every 2 seconds |
 | **Function** | Summaries of the newest 25 audit records, or of 25 that wait for a person, blocks first. |
 | **UX** | New logs appear in the stack; clicking one opens its investigation. |
+
+**Above the feed, one line when allowed actions were never reviewed** (issue 74): how many of the last 7 days the auditor didn't get to [within 24 hours](../api/README.md#too-many-records-of-one-user), though the engine saw nothing strange. An analyst's line counts only their apps. The page
+asks `/api/unreviewed` once a minute. Records of a flood are not in the number, because they are a case of their own. The line says how many, not which: there is no list of them yet. With 1,000,000 made-up reviews, 130,000 of them of these 7 days and never reviewed, one count took about 1 second.
 
 ## Core Features
 
@@ -223,6 +226,7 @@ dashboard/
 │   ├── api/people/           # People: list, invite, new link, apps, remove
 │   ├── api/auth/             # Sign in, sign out
 │   ├── api/logs/             # The data: feed, and one investigation
+│   ├── api/unreviewed/       # How many allowed actions were never reviewed
 │   ├── api/apps/             # Apps: list, add, keys, limits, settings
 │   └── layout.tsx            # Root layout with fonts
 ├── components/               # Globe, feed, investigation graph, "Access denied"
@@ -239,7 +243,7 @@ dashboard/
 │   ├── text.ts               # Any value as a text that can be shown
 │   ├── database.ts           # Postgres (server only)
 │   ├── authClient.ts         # Login calls from the browser
-│   └── usePolling.ts         # Asks for new data every 2 seconds
+│   └── usePolling.ts         # Asks for new data every 2 seconds, or less often
 ├── scripts/set-password.mjs  # Makes a new password for an analyst
 ├── tests/                    # Login and data routes, on the local stack. browser/: the built pages in Firefox and Chromium
 ├── proxy.ts                  # Sends visitors without a session to the login page, and gives each page its number

@@ -93,6 +93,7 @@ developer), **Open** (not decided).
 | D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 | D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
+| D-137 | An end for unused invitations, and one line about allowed actions that nobody reviewed | Proposed |
 
 ---
 
@@ -1156,3 +1157,10 @@ developer), **Open** (not decided).
   *Known limit*: an injected style could hide the form and show other text, and an injected `<meta http-equiv="refresh">` leads the page to another address; no part of the rule stops that. The reviewer of PR 73 tried both in Firefox and Chromium, by changing the server's answer. No way to put HTML into a page is known today.
 - **D-131, a test with real browsers on every pull request**, with Playwright, a new development dependency that isn't in the image. *Why*: only a browser shows what a library asks for, and whether the rule breaks a page. *Rejected*: searching the code for addresses (it doesn't see libraries); only trying it by hand (issues 60 and 61 add pages next).
   *Cost*: the check "Dashboard" also downloads two browsers and builds the dashboard. On GitHub it took 2:51 on `9989aac` instead of 1:45 on `0c48760`; its limit is 15 minutes.
+
+## D-137: Two ends that only show when the lines meet
+- **Proposed**: agent, 2026-12-29, issue 74. **Status**: Proposed; accepted by merging its PR.
+- **An invitation that nobody used goes 90 days after its link has ended**, by the hourly job of D-121. *Assumption*: 90 days, the time for everything else (D-036). Until then the list says "the link has ended", afterwards "has no password and no link"; both offer a new one. The person stays in the list, because an admin put
+  them there. *Rejected*: removing the row at the end of the link (the admin would no longer see that there was one); removing the person too.
+- **The overview says how many allowed actions of the last 7 days were never reviewed**, asked for in the review of PR 72: after a day without the auditor nobody was told. An analyst's number counts only their apps (D-127). *Assumptions*: 7 days, so that the line goes away again, and once a minute. *Rejected*: counting the records of a flood too
+  (they are a case that waits for a person); a list of them, which is more than the line that was asked for; an index of its own (measured with 1,000,000 made-up reviews, it made the count no faster).

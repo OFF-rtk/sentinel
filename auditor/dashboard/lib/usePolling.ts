@@ -7,8 +7,9 @@ const PAUSE = 2000; // milliseconds between an answer and the next question
 
 /** Asks our own server for `url` again and again while the page is open. Logged out: goes to the login page.
  *  `onMissing`: there is no such thing, or it was taken away from whoever looks. The page has to drop what it showed.
+ *  `pause`: for what changes slowly.
  *  Returns a function that asks at once, for after a change. */
-export function usePolling<T>(url: string, onData: (data: T) => void, onMissing?: () => void) {
+export function usePolling<T>(url: string, onData: (data: T) => void, onMissing?: () => void, pause = PAUSE) {
   const router = useRouter();
   const [round, askNow] = useReducer((n: number) => n + 1, 0);
   const deliver = useEffectEvent(onData);
@@ -28,7 +29,7 @@ export function usePolling<T>(url: string, onData: (data: T) => void, onMissing?
       } catch {
         // The server is away for a moment, or the page was closed.
       }
-      if (!stop.signal.aborted) timer = setTimeout(ask, PAUSE);
+      if (!stop.signal.aborted) timer = setTimeout(ask, pause);
     };
     ask();
 
@@ -36,6 +37,6 @@ export function usePolling<T>(url: string, onData: (data: T) => void, onMissing?
       stop.abort();
       clearTimeout(timer);
     };
-  }, [url, router, round]);
+  }, [url, router, round, pause]);
   return askNow;
 }

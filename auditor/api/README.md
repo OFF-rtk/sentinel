@@ -150,10 +150,10 @@ Those over the limit wait in the queue, until there are [too many](#too-many-rec
 - **The rest becomes one case for a person**, with the number of records: "2,700 records of this user could not be reviewed in time ... none was cleared". When they were allowed the case says that. Each of the others says `NOT_REVIEWED` and names that case. More of the same in the
   next hour adds to it, unless a person has judged it.
 - **After 24 hours** without a review a record goes to a person by itself; more than 5 of one user are one case. Only what the engine allowed without any sign becomes `NOT_REVIEWED` without a case: every ordinary request waits here too, and after a day without the auditor
-  nobody could find an attack between them. **So that is what an outage of a day costs**: an allowed action that a policy names, but that had no sign, is then marked and not shown to anybody.
+  nobody could find an attack between them. **So that is what an outage of a day costs**: an allowed action that a policy names, but that had no sign, is then marked and not shown to anybody. The dashboard says [how many there were](../dashboard/README.md#5-log-feed) in the last 7 days.
 
 **What a real attack hidden in such a flood looks like to the analyst**:
-- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place (`attacks/security/test_flood.py`). When the failed logins were in the victim's name it is reviewed after at most 5 of them a minute. When they were in many other names it waits behind all of those, at worst for the 24 hours: then a person gets it if it had a sign, and nobody is told if it had none.
+- *It was let in*, say a withdrawal after a stolen code, behind hundreds of failed logins: it keeps its place (`attacks/security/test_flood.py`). When the failed logins were in the victim's name it is reviewed after at most 5 of them a minute. When they were in many other names it waits behind all of those, at worst for the 24 hours: then a person gets it if it had a sign. If it had none it is only one of the number on the dashboard.
 - *It was refused like the flood*: with a higher risk it is among the 300. Otherwise it can be one of the rest: marked "NOT REVIEWED", with the engine's own answer, kept for its 90 days. The analyst sees one case that says how many there were and that an attack can hide among them.
 - *The thief is inside and floods with allowed actions*: over 300 of them are one case that says so. The withdrawal can be one of its records.
 

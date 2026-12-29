@@ -388,10 +388,10 @@ Entry format:
 - **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
 
 ## P-133: A dashboard test depends on which test file runs first
-- **Status**: Fixed in issue 59, seen when the lines were joined (issue 74): `feed.test.ts` empties the tables before it starts.
+- **Status**: Fixed in issue 58, seen when the lines were joined (issue 74): `feed.test.ts` empties the tables before it starts.
 - **Found**: 2026-12-29, by the agent of issue 55: `the feed is the newest 25 records` in `auditor/dashboard/tests/feed.test.ts` failed in 2 of 5 runs of all tests, and never in 3 runs beside `records.test.ts` only.
 - **Cause**: it expects its own records to be the newest. All files share one database, `verdict.test.ts` and `apps.test.ts` add newer records, and vitest runs the files in an order that it changes from run to run.
-- **Fix**: agent, issue 59. It empties the tables first, as `records.test.ts` does.
+- **Fix**: agent, issue 58 (`96cbabb`). It empties the tables first, as `records.test.ts` does.
 
 ## P-132: An end for waiting records would have buried the analysts
 - **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).

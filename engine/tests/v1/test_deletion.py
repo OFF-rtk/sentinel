@@ -21,7 +21,8 @@ from main import state
 from persistence.apps import App, serving
 from persistence.connection import KINDS, name_of
 from persistence.deletion import PARTS
-from tests.v1.helpers import BROWSER, Shop, Visit, action, at, word
+from tests.v1.helpers import BROWSER, SETTINGS, Shop, Visit, action, at, word
+from tests.v1.test_sentence import challenged, keys_for, passes, submit
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 
@@ -32,8 +33,8 @@ WITHOUT_THE_USER = {  # what is left of a deleted user there has another name (d
 GONE = {"engine.user_context", "engine.user_behavior_models", "engine.user_behavior_models_before_proof"}
 NOBODY = {  # no user of an app is in them
     "engine.apps", "engine.app_keys", "engine.app_settings", "auditor.documents", "public.schema_migrations", "dashboard.looks",
-    "dashboard.users", "dashboard.sessions", "dashboard.accounts", "dashboard.verifications",
-    "dashboard.app_changes"}  # comes with issue 58: which admin changed an app
+    "dashboard.users", "dashboard.sessions", "dashboard.accounts", "dashboard.verifications", "dashboard.app_analysts", "dashboard.invitations",
+    "dashboard.app_changes"}  # these six are about analysts and admins
 
 
 def tables(owner):
@@ -162,6 +163,22 @@ def test_a_record_stays_without_the_person(shop, owner, person):
     assert owner.execute("SELECT output ->> 'verdict' FROM auditor.agent_traces WHERE event_id = %s", (person.event,)).fetchone() == ("ALLOW",)
     assert owner.execute("SELECT verdict, analyst FROM dashboard.verdicts WHERE event_id = %s", (person.event,)).fetchone() == ("ALLOW", "ana@example.com")
     assert owner.execute("SELECT outcome FROM engine.outcomes WHERE user_id = %s AND reference = %s", (new, person.event)).fetchone() == ("fraud_confirmed",)
+
+
+def test_a_typed_sentence_ends_with_its_user(shop, owner):
+    """The open sentence and its tries are in the session. A record says only that one was typed, and that names nobody."""
+    harmless = {**action("relaxed", "go_on", ("code", "email")), "sentence": True}
+    shop.use({"actions": {**SETTINGS["actions"], "language": harmless}})
+    user = f"u-{secrets.token_hex(4)}"
+    visit, sentence = challenged(shop, user=user)
+    passes(visit, sentence, user)
+    event = visit.answer("language", user=user)["reference"]
+    assert in_redis(sentence, user, visit.id)
+    assert delete(shop, user).status_code == 204
+    work(owner)
+    assert not {k for k in in_redis(sentence, user, visit.id) if state.repo.client.ttl(k) > 10} and in_postgres(owner, user) == {"engine.deletions"}
+    assert word(submit(visit, keys_for(sentence), user)) == (404, "no_session")
+    assert owner.execute("SELECT typed_sentence FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall() == [(True,)]
 
 
 def test_the_name_of_a_deleted_user_is_random(shop, owner):

@@ -26,5 +26,25 @@ No conflict was in code. All were text or lists that both sides had extended at 
 | `specs/004-platform/spec.md` | Analysts are built; the answers of 2026-12-28 | Both |
 
 ## Stage 2: the rest of M2a
-- [ ] T007 Merge 55, 70, 68, 60 and 61, and the "Also" part of the issue
-- [ ] T008 The whole attack study, the user story in Firefox and Chromium, the PR
+- [x] T007 Merge `55-data-has-an-end` (PR 72, `d80b43b`), compared by the same script
+- [x] T008 Its list of places that hold a person has `dashboard.app_analysts` and `dashboard.invitations`; a deleted user's typed sentence is gone with the session (`engine/tests/v1/test_deletion.py`)
+- [x] T009 An end for invitations: `0023_invitations_end.sql`, `engine/tests/stack/test_old_data.py`
+- [x] T010 The line about allowed actions that nobody reviewed: `auditor/dashboard/tests/feed.test.ts` (with the real job), `overview.test.tsx`
+- [x] T011 Redis names: the typed sentence has none of its own, it is in the session, and its tries use the counters of a page's batches. Nothing to add to `KINDS`
+- [ ] T012 The suites after 55
+- [ ] T013 Merge 70, 68, 60, 76 and 61
+- [ ] T014 The whole attack study, the user story in Firefox and Chromium, the PR
+
+### How each conflict with 55 was solved
+| File | Sides | Solved |
+|---|---|---|
+| `engine/core/orchestrator.py` | 57 added the typed sentence right above `_looks_strange_to_identity`; 55 gave that function the models that were read once | Both: the sentence's two functions, and 55's `models` |
+| `engine/v1/routes.py` | An import: `SentenceResult`, `TypedSentence`; `User` | All three |
+| `engine/v1/trial.py` | What a test key answers: a sentence; a deletion | Both |
+| `engine/tests/stack/test_app_rules.py` | A new column on each side: `typed_sentence`; a model's `signature` | Both |
+| `engine/tests/test_update.py` | What came after version 1: `typed_sentence`; what 55 adds | Both lists |
+| `engine/tests/v1/test_written_contract.py` | The addresses: `/sentence`; `/v1/users/{user}` | Six addresses, and 55's check of every method |
+| `docs/api/openapi.v1.json` | No conflict, but the merged text wasn't what the engine says: the new address's 404 lacked `no_sentence` | Made again with `python -m v1.saved_copy` |
+| `docs/api/README.md`, `docs/api/errors.md` | A sentence, an outage; deleting, `%2F` in a name | Both. "Five addresses" is six |
+| `docs/architecture/system-design.md` | The dashboard's row; the mailbox's row | One from each |
+| `.claude/decisions.md`, `docs/journal/problems.md`, `engine/tests/README.md` | Entries on both sides | All kept, in order. P-107 is fixed by 55. P-133, open in 55, was already fixed by 58: `feed.test.ts` empties the tables first |

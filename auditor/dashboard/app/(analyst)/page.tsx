@@ -26,6 +26,7 @@ export default function Home() {
   const router = useRouter();
   const isAdmin = useIsAdmin();
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [never, setNever] = useState(0); // allowed actions that ended without a review
   const [waiting, setWaiting] = useState(false); // only the cases that wait for a person
 
   const handleSignOut = async () => {
@@ -38,6 +39,7 @@ export default function Home() {
   usePolling<LogEntry[]>(waiting ? "/api/logs?waiting=1" : "/api/logs", (newest) => {
     setLogs((shown) => same(shown, newest) ? shown : newest);
   }, () => setLogs([]));
+  usePolling<{ count: number }>("/api/unreviewed", ({ count }) => setNever(count), () => setNever(0), 60_000); // the job that ends them runs once an hour
 
   const activeThreats = logs.filter(l => number(l.payload.sentinel_analysis?.risk_score) > 0.5).length;
 
@@ -75,6 +77,11 @@ export default function Home() {
         </div>
       </header>
 
+      {never > 0 && (
+        <p className="px-4 py-2 border-b border-amber-900/40 bg-zinc-950 text-xs text-amber-400 flex-shrink-0">
+          {never.toLocaleString("en")} allowed {never === 1 ? "action" : "actions"} of the last 7 days {never === 1 ? "was" : "were"} never reviewed: the auditor had no time for {never === 1 ? "it" : "them"} within 24 hours.
+        </p>
+      )}
 
       <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-0 relative min-h-0">
 
