@@ -216,6 +216,38 @@ def test_a_refused_batch_is_not_a_missing_one(shop, share):
     assert not visit.state().get("strikes")
 
 
+def test_a_refused_request_ends_nobody(shop, share):
+    """Else a flood of blocked sessions would also cost those who got in, for nothing."""
+    blocked = [Visit(shop).like_a_robot() for _ in range(6)]
+    assert {v.decision("login") for v in blocked} == {"block"}
+    small = [Visit(shop) for _ in range(5)]
+    state.repo.client.delete(*state.repo.client.keys(f"{shop.name}:EVAL_DEDUP:*"))
+    for name in state.repo.client.zrange(f"{shop.name}:OPEN_ENDS", 0, -1):
+        if ":" in name:
+            state.repo.client.zadd(f"{shop.name}:OPEN_ENDS", {name: 1})  # answers that are gone
+    Visit(shop)  # counts them out
+    share(counted(shop))
+    assert word(small[0].send(keys_of(typing(150)), pointer_of(moves(300)))) == (429, "too_many")
+    assert there(*blocked, *small) == [True] * 11
+
+
+def test_many_sessions_end_in_steps(shop, share, monkeypatch):
+    """Redis answers nobody while a script runs. A new app makes the parts of the others smaller at once."""
+    old = [Visit(shop) for _ in range(45)]
+    client, left, call = state.repo.client, [], state.repo.client.eval
+    monkeypatch.setattr("persistence.before_login.END_AT_ONCE", 10, raising=False)
+
+    def watched(*args):
+        answer = call(*args)
+        left.append(client.zcard(f"{shop.name}:OPEN_ENDS"))
+        return answer
+    monkeypatch.setattr(client, "eval", watched)
+    share(6 * KB)
+    new = Visit(shop)
+    assert there(new) == [True] and there(old[0]) == [False] and counted(shop) <= 6 * KB
+    assert max(a - b for a, b in zip([45, *left], left)) == 10
+
+
 # --- Less for each session, and the same answers --------------------------------------------------
 
 def test_a_session_before_its_login_takes_little(shop):
@@ -226,6 +258,19 @@ def test_a_session_before_its_login_takes_little(shop):
     with serving(App(shop.name)):
         kept = state.repo.get_mouse_state(visit.id), state.repo.get_keyboard_state(visit.id)
     assert len(kept[0].pending_events) == 300 and kept[1].processor["keystroke_count"] == 150
+
+
+@pytest.mark.parametrize("name", ["\U0001F600" * 256, "d" * 256], ids=["emoji", "letters"])
+def test_a_long_device_name_takes_no_more_room(shop, name):
+    """An app that passes on a cookie without a look lets a stranger choose it."""
+    Visit(shop, device="d-7f3a")
+    usual = counted(shop)
+    visit = Visit(shop, device=name)
+    assert counted(shop) - usual < usual + 200
+    assert word(shop.post("/v1/decisions", visit.question("login") | {"client": visit.question("login")["client"] | {"device": name[:-1]}})) == (403, "other_device")
+    visit.like_a_person().prove().log_in()
+    later = Visit(shop, device=name).like_a_person()
+    assert "unknown_device" not in later.answer("login")["reasons"]  # the same device
 
 
 def test_a_blocked_session_keeps_only_what_was_found(shop):
