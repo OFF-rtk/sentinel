@@ -15,5 +15,5 @@
 - [x] T007 Each part of a device's strictness knows when it was made: `session_repository.py`
 
 ## Phase 3: Checks
-- [ ] T008 The whole engine suite in one run, mypy, ruff, the attack files about lifts, proofs and blocks
+- [x] T008 The whole engine suite in one run, mypy, ruff, the attack files about lifts, proofs and blocks
 - [x] T009 Docs and records
