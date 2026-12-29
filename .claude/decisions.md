@@ -99,6 +99,8 @@ developer), **Open** (not decided).
 | D-140, D-141 | How to connect: a page from a copy of the docs, open to everybody; its console asks only what a real key can't | Proposed |
 | D-145, D-146 | Whose record is reviewed next, and how many reviews by the AI an app gets | Proposed |
 | D-150 to D-152 | The landing page: at `/welcome` beside the analysts' start page, its numbers from one table in the attack study, and a new look that the redesign can follow | Proposed |
+| D-155 | Blocked sessions without a user end first when an app's part of the memory is full | Proposed |
+| D-156 | Every hole that stays open has an issue and a target date | Accepted; the dates are the coordinator's |
 
 ---
 
@@ -1254,3 +1256,9 @@ developer), **Open** (not decided).
 - **The case page says what happens when the session has ended meanwhile**, not whether it has. *Rejected*: a login for Redis in the dashboard (D-099), and a new column that the engine fills (a migration for one sentence).
 - **A question in a blocked session that has ended counts for no user's limit.** Before a login anybody can name any user, and the ended session can't say anymore whether it had one.
 - *Rejected*: a smaller blocked session (P-150: the flood would take half as long again, no more).
+
+## D-156: Every hole that stays open has an issue and a target date
+- **Decided**: the developer asked for it on 2026-12-29. The dates and which hole goes where are the coordinator's, from the plan's order. **Status**: Accepted; the dates are targets, not promises. If a milestone moves, its issue says why the date moved.
+- **What it means**: what someone could fix is #83 to #97, listed with the days in the [threat model](../engine/docs/threat-model.md#what-stays-with-a-date). What no code of ours can remove, or what was chosen, is marked there as *a limit* and has no issue.
+- *Why*: "still open" without a day says nothing about whether anybody will do it.
+- *Rejected*: one date for all (what strangers can do matters before Sentinel is public, and what changes detection needs M3's numbers first, D-024); an issue for a limit (nobody could ever close it).

@@ -76,7 +76,7 @@ In the A-2 test the five harmless records now get a review too, 6 model calls in
 
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), rare honest mouse lines that still count as a robot's (P-091), a mouse stroke over two batches (P-084), and many accounts that together fill Redis (PRIV-22).
+**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072: #88, by 2027-02-19), rare honest mouse lines that still count as a robot's (P-091: #87, by 2027-02-19), a mouse stroke over two batches (P-084: #87), and many accounts that together fill Redis (PRIV-22: #84, by 2027-01-15). Of the others in the table: PRIV-16 is #85, by 2027-01-15; P-012 is #89 and impossible travel in small steps (PRIV-2) is #90, both by 2027-02-19. The dates are targets (D-156); [the threat model](../../engine/docs/threat-model.md#what-stays-with-a-date) lists every one.
 Starting sessions without a limit per second is closed by issue 44: 20 a second for each app. Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Numbers on the landing page

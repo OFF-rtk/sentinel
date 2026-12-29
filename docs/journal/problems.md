@@ -40,7 +40,7 @@ Entry format:
 - **Next**: when it comes back, keep what the page showed and the failed requests before changing anything.
 
 ## P-143: Large batches of a visitor keep the engine's processor busy
-- **Status**: Open. It isn't new with issue 70, and it isn't solved there.
+- **Status**: Open: #86, fix by 2027-01-15 (D-156). It isn't new with issue 70, and it isn't solved there.
 - **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
 - **Cause**: the engine is one process. Working out the features of such a batch takes tens of milliseconds, and an app may send 300 batches a second.
 - **Possible**: count the events instead of the batches for the app's limit, or more than one process. The app itself can limit visitors by address (#56).
@@ -58,7 +58,7 @@ Entry format:
 - **Lesson**: cases that copy a format by hand need a check against what the real program writes.
 
 ## P-091: Other honest lines still count as a robot's
-- **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
+- **Status**: Open for the lines under "still a BLOCK": #87, fix by 2027-02-19, measured in M3 by 2027-01-29 (D-156). Two parts are fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
 - **Fixed, a hand that leaves the edge of the screen by up to 3 pixels**: with 1 or 2 of 40 points 1 to 3 pixels off, or 4 points 1 pixel off, it was 10 of 10 BLOCK. Now 0 of 10.
 - **Fixed, a loop that ends exactly on the pixel it began on**: 10 of 10 BLOCK, however shaky; now 0 of 10. The code measures the distance from the line between the first and the last
@@ -78,7 +78,7 @@ Entry format:
 - **Lesson**: an average hides one point. And a special case that returns 0 must say what 0 means to the one who reads it: here it meant "robot".
 
 ## P-084: A mouse stroke that runs over two batches loses its start
-- **Status**: Open, for M3, because it changes what the mouse rules see.
+- **Status**: Open: #87, fix by 2027-02-19, measured in M3 by 2027-01-29 (D-156), because it changes what the mouse rules see.
 - **Found**: 2026-12-28, by the agent of issue 25, reading `engine/core/orchestrator.py:329`. Not shown by a test.
 - **What we saw**: the events of a stroke that isn't finished are kept for the next batch, but the next batch overwrites them with its own.
   So the stroke is judged without its first part. `v2.1` did the same.
@@ -110,7 +110,7 @@ Entry format:
 - **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
 
 ## P-072: At the owner's own device, a stranger can still teach a young model
-- **Status**: Open. M3 measures how much typing a model needs; M4 can change the rule.
+- **Status**: Open: #88, fix by 2027-02-19 (D-156). M3 measures by 2027-01-29 how much typing a model needs; M4 can change the rule.
 - **Found**: 2026-12-28, by the agent of issue 23, in the printed lines of an attack test that passes (`attacks/security/results/after-issue-23/test_real_recording.txt`).
 - **What we saw**: the owner's model had 80 windows. A made-up stranger on the same, proven device got ALLOW, and 10 more sessions of their typing were learned: 80 → 327
   windows. Before issue 23 it was 80 → 320, but the stranger's first question got a CHALLENGE.
@@ -152,7 +152,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what was left**: very many small sessions could fill Redis. Without an account that is **fixed in issue 70** (P-142). Many accounts together can still fill it: a user has at most 20 sessions (issue 25), and the app limits its logins (M2b). A full Redis allows nobody.
+- **PRIV-22, what was left**: very many small sessions could fill Redis. Without an account that is **fixed in issue 70** (P-142). Many accounts together can still fill it: a user has at most 20 sessions (issue 25), and the app limits its logins (M2b). A full Redis allows nobody. **Open**: #84, fix by 2027-01-15 (D-156).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
@@ -160,7 +160,7 @@ Entry format:
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
 - **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
-  limits: PRIV-16 is only harder, and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
+  limits: PRIV-16 is only harder (#85, fix by 2027-01-15, D-156), and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
@@ -197,7 +197,7 @@ Entry format:
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
 - **Status**: Open, for M1, except those marked as fixed, PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
 - **PRIV-1**: fixed, see below.
-- **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. **Fixed in issue 23** (`ea050d1`): it is saved after an ALLOW,
+- **PRIV-2 (partly shown, medium; easy to avoid with many small steps: #90, fix by 2027-02-19, D-156)**: "impossible travel" can't trigger, because nothing saves the last location. **Fixed in issue 23** (`ea050d1`): it is saved after an ALLOW,
   for each device. It works only with the optional location file.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
   as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
@@ -246,7 +246,7 @@ Entry format:
   16 of 20 answers were BLOCK; now all 20 are CHALLENGE. Planned: the ablation in the harness shows which signals do anything (D-014).
 
 ## P-012: Anyone can forge the telemetry
-- **Status**: Made harder in issues 21 and 22, not solved. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
+- **Status**: Made harder in issues 21 and 22, not solved: #89, by 2027-02-19 (D-156). It can't be closed completely, because the browser makes the events. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
   allowed for 10 of 10 new users, and a new session ID cleared the strikes. Not a detection rate: one script, new users only.
 - **What we saw**: the browser builds the keystroke and mouse events and the server trusts them. An attacker can post
   human-looking events straight to `/stream/*` with no browser, then call the gated action, and can pick a new
@@ -269,14 +269,14 @@ Entry format:
   output; an injection test suite with a pass rate before and after (D-012). The AI's own part is M1b (D-054).
 
 ## P-009: Pending and deactivated users keep API access
-- **Status**: Open. From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: the backend never checks account status after login, and deactivating a user doesn't end their
   sessions. The behavioural step-up is enforced only in the browser.
 - **Fix**: planned in the new demo app: one server-side guard for status and step-up. A user who is
   pending or deactivated can do nothing, from the next request on. This gets a test from the first day.
 
 ## P-008: A payment can be approved twice, and balances can go negative
-- **Status**: Open. From the audit; re-checked 2026-12-27 by reading. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; re-checked 2026-12-27 by reading. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: `legacy/vault-treasury/backend/src/payments/payments.service.ts` `approve()` (`:271`) reads the balance,
   works out the new value in code (`:407`) and writes it back (`:410`) in separate steps, with no lock or balance
   check. Two approvals at the same moment can both succeed.
@@ -285,14 +285,14 @@ Entry format:
   balance can't go below zero: a test from the first day.
 
 ## P-007: All users may share one database login
-- **Status**: Open. From the audit; partly re-checked 2026-12-27; never run, so not confirmed. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; partly re-checked 2026-12-27; never run, so not confirmed. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: `legacy/vault-treasury/backend/src/database/supabase.service.ts:20-23` creates one primary client, and
   its comment says "auth context gets set by signInWithPassword() on login". `auth.service.ts:30` signs in on a
   client. If that is the shared client, queries after a login run as whoever logged in last.
 - **Fix**: planned in the new demo app: a database client per request, carrying the caller's own token.
 
 ## P-006: The host app has bigger holes than the ones Sentinel closes
-- **Status**: Open. The audit's headline finding.
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). The audit's headline finding.
 - **What we saw**: P-007 to P-011 together: the treasury app could be attacked without beating Sentinel at all.
   Real payment systems also rely on dual approval, phishing-resistant MFA and binding the approval to the exact
   amount and payee, and the demo had none of these.
