@@ -49,6 +49,9 @@ class Trial(Checks):
         self._mine(session)
         return SentenceResult(passed=was_typed(SENTENCES[0], [(t.character, t.at) for t in typed.typed]), tries_left=TRIES - 1)
 
+    def forget(self, user: str) -> None:
+        """There is nobody to forget."""
+
     @staticmethod
     def _mine(session: str) -> None:
         if not session.startswith(SESSION):

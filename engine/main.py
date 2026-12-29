@@ -27,6 +27,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.orchestrator import (
@@ -50,6 +51,8 @@ from persistence.apps import App, current_app, serving
 from persistence.audit_logger import AuditLogger, Block, RecordError
 from persistence.reports import Reports
 from persistence.database import get_database
+from persistence.deletion import Cleaner
+from persistence.errors import said
 from persistence.model_store import DamagedModel
 from v1 import errors as v1
 from v1.errors import Refusal
@@ -74,6 +77,7 @@ class AppState:
     repo: SessionRepository
     audit_logger: AuditLogger
     reports: Reports
+    cleaner: Cleaner
     keys: AppKeys
     places: "defaultdict[str, asyncio.Semaphore]"  # of each app, see AppPlaces
     test_places: asyncio.Semaphore  # of all test keys together
@@ -87,6 +91,16 @@ AT_ONCE = 30
 TESTS_AT_ONCE = 3
 
 
+def only_the_address(line: logging.LogRecord) -> bool:
+    """uvicorn logs the path of each request. A path can name a user (DELETE /v1/users/...) or a session, so the log gets the address as it is written here."""
+    if isinstance(line.args, tuple) and len(line.args) == 5:
+        client, method, path, *rest = line.args
+        asked = str(path).partition("?")[0]
+        known = (route.path for route in [*router.routes, *app.routes] if isinstance(route, Route) and route.path_regex.match(asked))
+        line.args = (client, method, next(known, "(no such address)"), *rest)
+    return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
@@ -98,12 +112,16 @@ async def lifespan(app: FastAPI):
     state.repo = SessionRepository()
     state.audit_logger = AuditLogger()
     state.reports = Reports()
+    state.cleaner = Cleaner()
     state.orchestrator = SentinelOrchestrator(repo=state.repo, records=state.audit_logger)
+    logging.getLogger("uvicorn.access").addFilter(only_the_address)
+    state.cleaner.start()
     logger.info("Sentinel Orchestrator ready")
     
     yield
     
     # Shutdown
+    state.cleaner.stop()
     logger.info("Shutting down Sentinel Orchestrator API...")
 
 
@@ -252,14 +270,16 @@ class AppKeyCheck:
         try:
             caller = await self.app_of(scope)
         except psycopg.Error as e:
-            logger.error(f"The app keys can't be read: {e}")
+            logger.error(f"The app keys can't be read: {said(e)}")
             refusal = refuse(scope, "keys_away", status.HTTP_503_SERVICE_UNAVAILABLE, "The app key can't be checked now")
             return await refusal(scope, receive, send)
         if caller is None:
             refusal = refuse(scope, "key_needed", status.HTTP_401_UNAUTHORIZED, "A valid app key is needed", {"WWW-Authenticate": "Bearer"})
             return await refusal(scope, receive, send)
         scope["sentinel.app"] = caller  # for v1/routes.py
-        if v1.is_v1(scope["path"]) and scope["path"].endswith("/"):  # else the library redirects, behind a proxy to http://, and the key goes along
+        # A user's name in DELETE /v1/users/... may end with a "/" too, which is sent as %2F
+        a_name = scope["path"].startswith("/v1/users/") and not (scope.get("raw_path") or b"/").endswith(b"/")
+        if v1.is_v1(scope["path"]) and scope["path"].endswith("/") and not a_name:  # else the library redirects, behind a proxy to http://, and the key goes along
             return await refuse(scope, "no_such_address", status.HTTP_404_NOT_FOUND, "Not Found")(scope, receive, send)
         if caller.test:  # no app is served, so nothing of a test can be read from the storage or written to it (v1/trial.py)
             if not v1.is_v1(scope["path"]):
@@ -325,7 +345,7 @@ def open_session(user_id: Optional[str], device_id: Optional[str]) -> str:
         else:
             state.repo.start_session(session_id, user_id, device_id)
     except RedisError as e:
-        logger.error(f"Session start failed: {e}")
+        logger.error(f"Session start failed: {said(e)}")
         raise STORAGE_AWAY
     return session_id
 
@@ -350,7 +370,7 @@ def prove_session(session_id: Id, payload: ProofPayload):
     except SessionIsBlocked:  # it ended, its block didn't
         raise ALREADY_BLOCKED
     except (RedisError, RecordError, psycopg.Error) as e:
-        logger.error(f"A proof could not be saved: {e}")
+        logger.error(f"A proof could not be saved: {said(e)}")
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The proof could not be saved. Send it again")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -424,7 +444,7 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
         if not within_limit:
             state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
     except (RedisError, RecordError) as e:
-        logger.error(f"Session could not be read: {e}")
+        logger.error(f"Session could not be read: {said(e)}")
         raise STORAGE_AWAY
     
     if not within_limit:
@@ -435,7 +455,7 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
 
 
 def not_kept(payload: KeyboardStreamPayload | MouseStreamPayload, error: Exception) -> HTTPException:
-    logger.error(f"Batch not kept: {error}")
+    logger.error(f"Batch not kept: {said(error)}")
     if isinstance(error, SessionEnded):
         check_stream(payload)  # says it as for every session that has ended, also when it is blocked
     return STORAGE_AWAY
@@ -467,7 +487,7 @@ def stream_keyboard(payload: KeyboardStreamPayload):
     except (RedisError, RecordError, psycopg.Error) as e:
         raise not_kept(payload, e)
     except Exception as e:
-        logger.error(f"Keyboard stream error: {e}")
+        logger.error(f"Keyboard stream error: {said(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal error processing keyboard stream"
@@ -498,7 +518,7 @@ def stream_mouse(payload: MouseStreamPayload):
     except (RedisError, RecordError, psycopg.Error) as e:
         raise not_kept(payload, e)
     except Exception as e:
-        logger.error(f"Mouse stream error: {e}")
+        logger.error(f"Mouse stream error: {said(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal error processing mouse stream"
@@ -526,14 +546,14 @@ def evaluate(payload: EvaluatePayload):
     try:
         return answer(payload)
     except RecordError as e:
-        logger.error(f"No answer, because the records can't be reached: {e}")
+        logger.error(f"No answer, because the records can't be reached: {said(e)}")
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The answer could not be recorded, so there is none")
     except AnotherQuestionError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Evaluate error: {e}")
+        logger.error(f"Evaluate error: {said(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal error during evaluation"
@@ -545,7 +565,7 @@ def answer(payload: EvaluatePayload) -> EvaluateResponse:
     try:
         return judge(payload)
     except (RedisError, psycopg.Error) as e:  # nothing is recorded yet
-        logger.error(f"Not sure, because something can't be read or saved: {e}")
+        logger.error(f"Not sure, because something can't be read or saved: {said(e)}")
         sign = "damaged_model" if isinstance(e, DamagedModel) else "storage_unreachable"
     block = state.audit_logger.find_block(payload.session_id, payload.request_context.user_id, device_of(payload))
     if block and block.stops:

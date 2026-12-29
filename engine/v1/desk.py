@@ -232,6 +232,13 @@ class Desk(Checks):
             raise
         repo.end_unused(session_id, user_id)
 
+    def forget(self, user: str) -> None:
+        """The app deletes a user (FR-014). Whether Sentinel knew them makes no difference. After an error it can be sent again."""
+        if not main.state.repo.app_may_report():
+            raise Refusal("too_many")
+        main.state.cleaner.forget(user)
+        main.state.repo.forget_user(user)
+
     @staticmethod
     def _came_before(outcome: Outcome) -> bool:
         earlier = main.state.reports.find(outcome.report)

@@ -120,7 +120,7 @@ class NavigatorContextProcessor:
                 "country": response.country.iso_code or "XX",
             }
         except Exception as e:
-            logger.debug(f"GeoIP lookup failed for {ip_address}: {e}")
+            logger.debug(f"GeoIP lookup failed: {type(e).__name__}")
             return {
                 "coords": None,
                 "city": "Unknown",

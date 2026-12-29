@@ -21,6 +21,7 @@ import psycopg
 from core.version import ENGINE_VERSION
 
 from .database import get_database
+from .errors import OurOwn, said
 from .location_file import open_location_file
 
 logger = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ INSERT_BLOCKED_TRY = """
 """
 
 
-class RecordError(Exception):
+class RecordError(OurOwn):
     """The records can't be read or written. Then no answer may be given: 503 (FR-013)."""
 
 
@@ -164,7 +165,7 @@ class AuditLogger:
         try:
             return self.db.execute(sql, params)
         except psycopg.Error as e:
-            raise RecordError(str(e)) from e
+            raise RecordError(said(e)) from e
 
     @staticmethod
     def _now() -> datetime:
@@ -203,7 +204,7 @@ class AuditLogger:
                 "lng": lng,
             }
         except Exception as e:
-            logger.debug(f"GeoIP lookup failed for {ip_address}: {e}")
+            logger.debug(f"GeoIP lookup failed: {type(e).__name__}")
             return {"country": "unknown", "city": "unknown", "lat": None, "lng": None}
 
     # ------------------------------------------------------------------

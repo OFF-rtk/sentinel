@@ -94,6 +94,9 @@ export default function LogFeed({ logs, waiting, onWaiting }:
                                 {log.review?.outcome === "WAITS_FOR_PERSON" && !log.judged && (
                                     <div className="mb-2 text-[9px] font-bold text-amber-400">WAITS FOR A PERSON</div>
                                 )}
+                                {log.review?.outcome === "NOT_REVIEWED" && !log.judged && (
+                                    <div className="mb-2 text-[9px] font-bold text-zinc-400">NOT REVIEWED</div>
+                                )}
 
                                 {/* Row 4: User & Score */}
                                 <div className="flex justify-between items-center text-[10px] text-zinc-500 border-t border-zinc-800/50 pt-1.5 mt-1">

@@ -27,8 +27,8 @@ from main import app, state
 from persistence.database import Database
 from persistence.model_store import ModelType
 from tests.replay.sessions import keyboard_recording
-from tests.test_app_keys import KEY
-from tests.test_bad_input import empty_redis, new_id, typing  # noqa: F401 (empty_redis runs by itself)
+from tests.test_app_keys import KEY, batch
+from tests.test_bad_input import empty_redis, moves, new_id, typing  # noqa: F401 (empty_redis runs by itself)
 from tests.test_blocks import App, records
 from tests.test_proof import learned, no_rate_limit, prove  # noqa: F401 (no_rate_limit runs by itself)
 
@@ -129,6 +129,7 @@ APP_TABLES = ("engine.user_context", "engine.user_behavior_models", "engine.user
 
 
 SINCE_V1 = ("settings_number", "typing_model_version", "typed_sentence")  # beside each record (issues 52 and 57)
+SINCE_DELETION = ("signature", "quiet", "weight", "stands_for")  # of a model, a waiting record, a case (issue 55)
 
 
 def content(conn, without=()):
@@ -153,7 +154,7 @@ def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
         before = content(conn)
         assert [len(before[t]) for t in APP_TABLES] == [1, 2, 0, 3, 1, 1, 1, 1], "the file doesn't hold what it should"
         assert migrate(old, {}, first_key=key)
-        assert content(conn, without=("app", "lifted_at", *SINCE_V1)) == before  # nothing is lost or changed
+        assert content(conn, without=("app", "lifted_at", *SINCE_V1, *SINCE_DELETION)) == before  # nothing is lost or changed
         assert conn.execute("SELECT DISTINCT settings_number, typing_model_version, typed_sentence FROM engine.audit_logs").fetchall() == [(None, None, False)]
         for table in APP_TABLES:
             assert conn.execute(f"SELECT DISTINCT app FROM {table}").fetchall() == ([("first",)] if before[table] else []), table
@@ -164,11 +165,16 @@ def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
         assert migrate(old, {}, first_key=key) == []  # a second time: nothing happens
         assert (content(conn), conn.execute(keys).fetchall()) == (after, kept)
 
-        # And the engine goes on with it: the owner's device is known and the model learns on, the blocked session stays blocked
-        count = learned("old_owner")
-        assert min(count) > 0
-        assert App(client, "old_owner").like_a_person(seed=2).decision() == "ALLOW"
-        assert learned("old_owner") > count
+        # And the engine goes on with it: the owner's device is known, the blocked session stays blocked. The models have no signature, so
+        # they are not opened (issue 55, D-087): the owner is asked for one proof, and learning starts again
+        assert min(learned("old_owner")) > 0
+        session = App(client, "old_owner").send("mouse", moves())
+        assert client.post("/stream/keyboard", json=batch(session.id, "old_owner", typing(60), 9)).status_code == 503
+        assert session.decision() == "CHALLENGE" and min(learned("old_owner")) > 0
+        assert prove(session).status_code == 204 and learned("old_owner") == (0, 0)
+        for seed in (2, 3):  # the second time without another proof
+            assert App(client, "old_owner").like_a_person(seed=seed).decision() == "ALLOW"
+        assert min(learned("old_owner")) > 0
         assert App(client, "old_stranger").like_a_person().decision() == "CHALLENGE"
         robot = App(client, "old_robot")
         [robot.id] = conn.execute("SELECT session_id FROM engine.blocks").fetchone()

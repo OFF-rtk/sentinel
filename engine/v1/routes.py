@@ -14,11 +14,12 @@ from starlette.exceptions import HTTPException  # FastAPI's own is a kind of it.
 
 from core.orchestrator import AnotherQuestionError, ReplayAttackError
 from persistence.audit_logger import RecordError
+from persistence.errors import said, where
 from persistence.session_repository import SessionEnded
 
 from .desk import Desk
 from .errors import Refusal
-from .forms import Answer, Batch, ErrorAnswer, NewSession, Outcome, Question, SentenceResult, Session, SessionStarted, TypedSentence
+from .forms import Answer, Batch, ErrorAnswer, NewSession, Outcome, Question, SentenceResult, Session, SessionStarted, TypedSentence, User
 from .trial import Trial
 
 logger = logging.getLogger(__name__)
@@ -42,10 +43,10 @@ class Address(APIRoute):
             except AnotherQuestionError:
                 raise Refusal("question_used")
             except (RedisError, RecordError, psycopg.Error) as e:
-                logger.error(f"{self.path} not kept: {type(e).__name__}: {e}")
+                logger.error(f"{self.path} not kept: {said(e)}")
                 raise Refusal("not_kept")
             except Exception as e:
-                logger.exception(f"{self.path} failed: {type(e).__name__}")
+                logger.error(f"{self.path} failed: {type(e).__name__}\n{where(e)}")
                 raise Refusal("internal")
         return handle_errors
 
@@ -103,3 +104,9 @@ def type_sentence(session: Annotated[Session, Path()], typed: TypedSentence, des
 def report(outcome: Outcome, desk: Server) -> None:
     """What the app knows afterwards."""
     desk.report(outcome)
+
+
+@router.delete("/users/{user:path}", status_code=204, response_class=Response, operation_id="delete_user")
+def delete(user: Annotated[User, Path()], desk: Server) -> None:
+    """Sentinel forgets this user. Their records stay for their time without the person, and a block runs to its end."""
+    desk.forget(user)

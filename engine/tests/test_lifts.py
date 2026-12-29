@@ -493,8 +493,8 @@ def busy(monkeypatch, _):
     monkeypatch.setattr(state.repo, "locked", locked)
 
 
-FAILS_EARLY = pytest.mark.parametrize("how, number", [*((fail_at_call, n) for n in range(1, 6)), (busy, 0)],
-                                      ids=[*(f"Postgres call {n}" for n in range(1, 6)), "the session is busy"])
+FAILS_EARLY = pytest.mark.parametrize("how, number", [*((fail_at_call, n) for n in range(1, 5)), (busy, 0)],  # a proof makes 4 calls since issue 55
+                                      ids=[*(f"Postgres call {n}" for n in range(1, 5)), "the session is busy"])
 
 
 def blocked_and_lifted(shop, visit, lift, first=lambda: None):

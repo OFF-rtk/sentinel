@@ -23,7 +23,7 @@ Or in the dashboard, under **APPS**.
 - **How long to wait for an answer**: the [ready-made code](../../sdk/README.md) gives one request half a second and all of it 0.9 seconds; then the action's rule counts. That is chosen, not measured with real apps. On our laptop the middle one of 640 questions took 11.0 ms (`f508bc4`, asked at the old address `/evaluate`: [how it was measured](../../engine/docs/storage.md)); when a part of
   Sentinel hangs, each step gives up after 1 to 2.5 seconds, and some answers need several steps. An answer that comes after you stopped waiting is kept: ask again with the same `question`.
 
-## Five addresses
+## Six addresses
 | | When | Answer |
 |---|---|---|
 | `POST /v1/sessions` | Somebody opens your page, or has logged in | 201 with the session |
@@ -31,6 +31,7 @@ Or in the dashboard, under **APPS**.
 | `POST /v1/decisions` | Before an action happens | 200 with the decision |
 | `POST /v1/sessions/{session}/sentence` | They typed [a sentence](#a-sentence-instead-of-a-code) instead of a code | 200 with right or wrong |
 | `POST /v1/outcomes` | You know more: the login worked, the code was right, it was fraud | 204 |
+| `DELETE /v1/users/{user}` | You delete a user, or they ask you to | 204 |
 
 Every request carries your key, `Authorization: Bearer <key>`, and JSON. A field that isn't in this contract is refused.
 
@@ -175,6 +176,24 @@ POST /v1/sessions/{session}/sentence
 - Each challenge shows a new sentence, and only the last one of a session counts. After 5 wrong tries it is over.
 - Sentinel compares the characters and forgets them. It keeps the number of the sentence and whether it was right. The sentences are in English.
 - With a test key it is always the same sentence, and the next answer is still the one you ask for.
+
+## Deleting a user
+```
+DELETE /v1/users/u-1001
+```
+Your own name for the user, written for an address: `a/b` is `a%2Fb`. No body. 204, also for somebody Sentinel never saw. After an error or no answer send it again, until the 204.
+
+| | |
+|---|---|
+| Gone with the 204 | What was learned about their typing, their devices, their sessions |
+| Soon after | Their name in every record, and with it address, place, device, browser, `details`, your own numbers of reports, and every text of a review of theirs |
+| Stays, up to 90 days | The records themselves under a random name: which action, when, what Sentinel answered and why. So nobody can wipe the trace of a theft by deleting the account |
+| A block | Runs to its end, at most an hour. Then it loses the name too |
+
+- **They are logged in right now?** Their session has ended for Sentinel: the next request gets `no_session`. Log them out too.
+- **Delete them on your side first.** Whoever still sends requests for them makes them known again. What arrives in the first minute after the deletion is removed as well; so the same name can be used again after a minute.
+- **Not found: their name in what belongs to another user**, such as another user's `details`, or an analyst's verdict on somebody else. It goes with that record, after 90 days at most. So don't put names of other people into `details`.
+- Your own copies, such as the `reference` beside an order, are yours to delete.
 
 ## Try it with a test key
 A test key gives the answer you ask for, so that you can build all three screens. It works on `/v1` only, keeps nothing, and never touches real data.

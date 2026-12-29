@@ -208,7 +208,7 @@ def test_everything_that_is_kept_names_its_app(two, owner):
     for caller in two:
         rows = rows_of(owner, caller.name)
         empty = {t for t, n in rows.items() if not n}
-        assert empty == {"engine.user_behavior_models_before_proof", "auditor.reviews", "auditor.agent_traces"}, rows
+        assert empty == {"engine.user_behavior_models_before_proof", "engine.deletions", "auditor.reviews", "auditor.agent_traces"}, rows
 
 
 def test_what_is_kept_for_a_device_can_be_found_by_its_user(two):

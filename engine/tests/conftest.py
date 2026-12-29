@@ -133,6 +133,8 @@ def local_stack(database):
     os.environ["DATABASE_URL"] = database["engine"]
     os.environ["REDIS_URL"] = with_database(local_address("REDIS_URL"), "15")
     redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
+    from persistence.deletion import Cleaner
+    Cleaner.FIRST_AFTER = 3600.0  # it would work in the middle of a test. test_old_data.py is about it
 
 
 # =============================================================================

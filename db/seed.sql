@@ -1,4 +1,5 @@
 -- Example data for a laptop, never for a real deployment. Running it again changes nothing.
+-- The examples are from yesterday: the hourly job removes records after 90 days, these too, and the next start adds them again.
 -- Everything is invented: names start with "demo", and the addresses are from the ranges kept for documentation.
 
 INSERT INTO engine.user_context (app, user_id, known_devices, proven_devices, last_ip, last_geo_data)
@@ -28,11 +29,11 @@ SELECT
         'security_enforcement', jsonb_build_object(
             'mfa_status', 'verified', 'policy_applied', 'POLICY_SENTINEL_ML'))
 FROM (VALUES
-    ('evt_demo_1', timestamptz '2026-01-05 09:00+00', 'demo_seller', 'demo_laptop', '203.0.113.10', 'GB', 'London',
+    ('evt_demo_1', now() - interval '1 day', 'demo_seller', 'demo_laptop', '203.0.113.10', 'GB', 'London',
      51.5, -0.1, 'login', 0.08, 'ALLOW', '{}'::text[]),
-    ('evt_demo_2', timestamptz '2026-01-05 09:04+00', 'demo_seller', 'demo_phone', '203.0.113.10', 'GB', 'London',
+    ('evt_demo_2', now() - interval '1 day' + interval '4 minutes', 'demo_seller', 'demo_phone', '203.0.113.10', 'GB', 'London',
      51.5, -0.1, 'change_payout_method', 0.55, 'CHALLENGE', '{}'::text[]),
-    ('evt_demo_3', timestamptz '2026-01-05 09:06+00', 'demo_bot', 'demo_script', '198.51.100.7', 'US', 'Chicago',
+    ('evt_demo_3', now() - interval '1 day' + interval '6 minutes', 'demo_bot', 'demo_script', '198.51.100.7', 'US', 'Chicago',
      41.9, -87.6, 'withdraw', 1.0, 'BLOCK', '{unknown_user_agent,mouse_teleportation_1.00}'::text[])
 ) AS example (event_id, at, user_id, device, ip, country, city, lat, lng, action, risk, decision, signs)
 ON CONFLICT DO NOTHING;

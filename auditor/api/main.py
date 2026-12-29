@@ -157,7 +157,7 @@ def review_new_records(stop: threading.Event) -> None:
             if not review_next_record():
                 stop.wait(PAUSE_WHEN_EMPTY)
         except Exception as e:
-            print(f" REVIEWS: {type(e).__name__}: {e}")
+            print(f" REVIEWS: {type(e).__name__}")
             stop.wait(PAUSE_AFTER_ERROR)
 
 

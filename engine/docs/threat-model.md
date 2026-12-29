@@ -140,7 +140,17 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: finding out which accounts exist, or what to change to be let in.
 *   **What the code does** (`/v1`): a login with a name that the app doesn't know gets the same form of answer as a real one on a new device. Reasons and errors are fixed words and never repeat what was sent.
 *   **What the app has to do**: not show the reasons, and take as long for an unknown name as for a real one.
-*   **What stays**: a real name whose device is known, or strict, gets another answer; that takes the owner's device number. Anybody can cause logins with invented names: 5 of an app's are reviewed per minute, the rest wait (P-107).
+*   **What stays**: a real name whose device is known, or strict, gets another answer; that takes the owner's device number. Anybody can cause logins with invented names: 5 of an app's are reviewed per minute. Of the rest at most 300 wait, and the others become one case for a person ([what an attack hidden there looks like](../../auditor/api/README.md#too-many-records-of-one-user)).
+
+### 11. A model written into the database
+*   **Attack**: somebody who can write to `engine.user_behavior_models` puts a pickled object there that runs their code in the engine, or gives a user another one's typing.
+*   **What the code does**: the engine opens only what it signed itself, for this app and this user (D-087). Anything else is a damaged model: its user is asked for a proof.
+*   **What stays**: an older model of the same user, put back with its signature, is opened. It is one that this user taught. And whoever has the engine's environment has the key.
+
+### 12. Deleting an account to wipe the trace
+*   **Attack**: a thief who took over an account lets the app delete it.
+*   **What the code does**: the records stay 90 days without the person, with the answer and the reasons, and a block runs to its end.
+*   **What stays**: nobody can say any more *whose* account it was, except the app with the `reference` it kept. The devices are gone too, so a new account of that name is asked for a proof.
 
 ## Enforcement Pipeline
 

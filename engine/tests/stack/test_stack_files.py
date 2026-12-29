@@ -49,6 +49,12 @@ def test_only_the_step_that_builds_the_database_gets_the_app_key(stack):
     assert "SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?" in text
 
 
+def test_only_the_engine_gets_the_key_that_signs_models(stack):
+    """Whoever else has it could write a model that the engine opens (D-087). Without it the stack doesn't start."""
+    assert [name for name, s in stack["services"].items() if "MODEL_SIGNING_KEY" in s.get("environment", {})] == ["engine"]
+    assert "MODEL_SIGNING_KEY: ${MODEL_SIGNING_KEY:?" in (REPO / "compose.yaml").read_text()
+
+
 def test_ports_are_open_on_this_computer_only(stack):
     ports = [p for s in stack["services"].values() for p in s.get("ports", [])]
     assert ports
@@ -102,6 +108,8 @@ def test_create_env(tmp_path):
     assert all(len(p) >= 32 and p.isalnum() for p in passwords)
     [key] = re.findall(r"^SENTINEL_APP_KEY=(.*)$", text, re.M)
     assert len(key) >= 32 and key.isalnum() and key not in passwords
+    [signs] = re.findall(r"^MODEL_SIGNING_KEY=(.*)$", text, re.M)
+    assert len(signs) >= 32 and signs.isalnum() and signs not in [*passwords, key]
     assert made.stat().st_mode & 0o777 == 0o600
 
     assert run().returncode != 0

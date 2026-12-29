@@ -90,6 +90,7 @@ developer), **Open** (not decided).
 | D-107 to D-109 | The typed sentence: only for what the app marks and never the login, no proof of anything later, compared and forgotten | Proposed |
 | D-112 | After an outage, others wait up to 0.25 seconds for the one request that tries | Proposed |
 | D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
+| D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 | D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
 
@@ -1114,6 +1115,23 @@ developer), **Open** (not decided).
 - **Settings are saved only on top of those they were made from.** *Why*: they are saved whole, so the second of two people would undo what the first one saved. The command doesn't check this: it loads a file that somebody keeps.
 - **D-117, triggers write down who changed what**, not the functions of the screens, so a change by the command stands there too, without a name. *Rejected*: only the screens' own changes, because then the last note could say 50 while the limit is 70; asking for a reason (the issue asks for who and when).
 - *Changes if* the developer decides otherwise on D-085: `lib/apps.ts` asks the engine's closed port instead, and the seven functions move behind it. The pages stay.
+
+## D-119 to D-123, D-128: Data has an end
+- **Proposed**: agent, 2026-12-29, issue 55. **Status**: Proposed; accepted by merging its PR. They carry out D-087 and D-089. What the plan leaves open is marked *assumption*.
+- **D-119, how a user is deleted**: `DELETE /v1/users/{user}` with the app's key, as the plan says. Models, devices and live data are gone before the 204; the records follow in the background, because one user can have more of them than fit in the 2 seconds of a statement.
+  *Assumption*: what is written in the first minute after a deletion belongs to it, because a request or a lesson may have been on its way. *Rejected*: a lock that every write has to take (each request would pay for something that hardly ever happens); an answer only after
+  everything is done (the app would time out).
+- **D-120, what stays of a record is a list of what stays**, not of what goes, so a field that is added later is removed by itself. *Assumption*: the session's random number stays, because it names nobody and keeps the records of one session together. *Rejected*: a name made from the old
+  one with a hash (whoever has a list of users can try them all).
+- **D-121, the hourly job** runs in the engine and calls one database function for three parts, 500 rows at a time, each round a transaction of its own (review of PR 72: strangers who fill the queue must not stop a deletion). Several engines take turns by round, and a deletion waits for its turn. *Rejected*: a lock for each part (a deletion and the 90-day removal change the same rows in
+  another order, so side by side they could block each other). The engine's login may call it, and still can't read or change a record. *Assumptions*: the last visit is the newest record, proof or lesson; the first run is a minute after a start.
+  *Rejected*: the right to delete records for the engine's login; one large statement.
+- **D-122, an end for waiting records, not one review for many** (P-107). Of one user 300 blocks, 300 challenges and 300 allowed actions wait at most, those with the highest risk. **What was refused never pushes out what was let in** (review of PR 72). The rest becomes one case for a person and `NOT_REVIEWED`. *Why it is safer*: one review of many would be the AI's word about records it never saw, and one harmless
+  example could clear an attack. *Assumptions*: 300, an hour of reviews; 24 hours, and more than 5 of one user are then one case; the AI's 5 reviews a minute count for each of the three, so one user can cost 15 a minute instead of 10, else a flood that goes on would delay the
+  withdrawal behind it by a day. *Rejected*: deleting what is over the limit (nobody would know); a higher limit of reviews (each costs a call to the model); one case for each record; a list of the actions that move money (the policies' names are in the auditor's code, and an app has its own).
+- **D-123, the key that signs models** is `MODEL_SIGNING_KEY`, made by `scripts/create-env.sh`, and only the engine gets it. Without it the engine doesn't start, so it can't be forgotten. Models from before have no signature and count as damaged: each of their users gives one proof and
+  learning starts again. *Rejected*: signing what is there once (whoever put a model there before the update would get it signed).
+- **D-128, a list of what holds a user**: every table and every kind of Redis key is in one, and a test fails for a new one. The code refuses a kind of key that isn't in it. The logs name nobody.
 
 ## D-124 to D-127: Each app's own analysts, as built
 - **Proposed**: agent, 2026-12-29, issue 59. **Status**: Proposed. That analysts are built in M2a is the developer's word (D-083, 2026-12-28). They carry out D-037 (Accepted) and D-082.
