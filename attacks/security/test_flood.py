@@ -31,7 +31,73 @@ def take_the_money(key, victim):
     return code, thief.ask("withdraw", victim)
 
 
+def a_minute_later():
+    sql("UPDATE auditor.review_queue SET created_at = created_at - interval '61 seconds', not_before = not_before - interval '61 seconds'")
+    for table in ("auditor.reviews", "auditor.agent_traces"):
+        sql(f"UPDATE {table} SET created_at = created_at - interval '61 seconds' WHERE created_at > now() - interval '1 hour'")
+
+
+def reviewed(app, events):
+    """How many of these have a result, and the place of each."""
+    order = sql(f"SELECT event_id FROM auditor.reviews WHERE app = '{app}' ORDER BY id").splitlines()
+    return [order.index(e) + 1 if e in order else None for e in events]
+
+
+def newest(app, user):
+    return sql(f"SELECT event_id FROM engine.audit_logs WHERE app = '{app}' AND payload #>> '{{actor,user_id}}' = '{user}' ORDER BY id DESC LIMIT 1").strip()
+
+
 class Flood(unittest.TestCase):
+    def test_a_thief_hides_the_withdrawal_behind_small_actions_of_their_own(self):
+        """Review of PR 80: 6 allowed actions a minute with a higher risk kept the withdrawal waiting without end."""
+        app, key = ready_app()
+        sql("DELETE FROM auditor.review_queue")
+        victim = new_id("victim")
+
+        def small():
+            click = {"x": 300, "y": 300, "event_type": "CLICK", "timestamp": time.time() * 1000}
+            return Visit(key, victim, device="thiefs").send([], [click]).ask("change language", victim)
+        code, withdrawal = take_the_money(key, victim)
+        event = newest(app, victim)
+        self.assertEqual(withdrawal, "allow", "setup")
+        waiting = "UPDATE auditor.review_queue SET not_before = now() + interval '{}' WHERE event_id = '" + event + "'"
+        sql(waiting.format("10 minutes"))  # a small one was reviewed before the withdrawal came
+        actions = [small()]
+        review_queue(victim, [["", "ALLOW"]])
+        sql(waiting.format("0"))
+        for minute in range(3):
+            actions += [small() for _ in range(6)]
+            review_queue(victim, [["", "ALLOW"]])
+            if reviewed(app, [event]) != [None]:
+                break
+            a_minute_later()
+        show("the withdrawal, the small actions", [withdrawal, sorted(set(actions)), len(actions)])
+        show("the withdrawal was review number", reviewed(app, [event])[0])
+        self.assertEqual(reviewed(app, [event]), [2])
+
+    def test_who_waits_longest_is_not_hidden_by_names_that_come_back(self):
+        """Review of PR 80: 215 reviews came before the oldest record. Here with failed logins, which are challenged: 15 names that had a review, and 30 new ones."""
+        app, key = ready_app()
+        sql("DELETE FROM auditor.review_queue")
+        stranger = Visit(key, device="strange")
+        others, victim = [new_id(f"name{n}") for n in range(15)], new_id("victim")
+        for user in [*others, victim]:
+            stranger.ask("login", user)
+        a_code_is_too_late = "UPDATE auditor.review_queue SET created_at = created_at - interval '11 minutes', not_before = not_before - interval '11 minutes'"
+        sql(a_code_is_too_late)
+        review_queue(victim, [["", "ALLOW"]])
+        a_minute_later()
+        before = int(sql(f"SELECT count(*) FROM auditor.reviews WHERE app = '{app}'"))
+        stranger.ask("login", victim)
+        oldest = newest(app, victim)
+        for user in [*others, *(new_id(f"new{n}") for n in range(30))]:
+            stranger.ask("login", user)
+        sql(a_code_is_too_late)
+        review_queue(victim, [["", "ALLOW"]])
+        place = reviewed(app, [oldest])[0]
+        show("reviews before the flood, and before the oldest record after it", [before, None if place is None else place - 1 - before])
+        self.assertEqual((before, place), (16, 17))
+
     def test_a_withdrawal_behind_failed_logins_of_40_other_names(self):
         """Before issue 76 the AI reviewed 200 of them first, and more when that took longer than a minute."""
         app, key = ready_app()
