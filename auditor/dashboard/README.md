@@ -151,7 +151,7 @@ flowchart LR
 - **The console** sends one question with a test key, and shows the answer and the same question as a command for a terminal, with `$SENTINEL_KEY` where the key goes.
 
 **What keeps the console harmless** (`lib/console.ts`, D-141):
-1. The page and then the server refuse a key that doesn't look like a test key. The server sends it nowhere.
+1. The page and then the server refuse a key that doesn't look like a test key. Neither sends it on, and the page empties the field, because it may be a real one.
 2. The server sends only questions with a `test_answer`. The engine, which alone knows whether a key is for tests, refuses that from a real key before it judges anything. So nothing real can be asked, whatever a key looks like.
 3. It reaches one address, `POST /v1/decisions`, and follows no redirect.
 4. Until a key has worked once, everybody shares 10 tries in 10 seconds. A key that worked has 20 of its own. *Limit*: strangers can use up the shared ones, and then a new key has to wait.
