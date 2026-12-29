@@ -8,3 +8,7 @@ extend-exclude = ["legacy"] # frozen
 # Mistakes, not style: unused or undefined names, broken comparisons, bare excepts, syntax errors.
 select = ["F", "E4", "E7", "E9"]
 ignore = ["E731"] # a short function written as a lambda is fine
+
+[lint.per-file-ignores]
+# The attack study is kept as it was run: every test starts with `from common import *`.
+"attacks/security/*" = ["F401", "F403", "F405", "E401", "E741"]

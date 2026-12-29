@@ -43,7 +43,10 @@ milestone brings what). They describe the goal; the engine and auditor docs desc
 - The weights, limits and times in `engine/core/orchestrator.py` (lines 51–99) are set by hand, none backed by data.
 - Integration tests need only the local stack (`compose.yaml`). Every PR runs them, lint and type checks, for the engine, the auditor and the dashboard (`.github/workflows/checks.yml`, D-050, D-051).
 - The fixes for BUG-002 and BUG-003 (`engine/bugs.md`) are in the code (`engine/core/orchestrator.py:821`, `:873`). Neither is proven to work by a test or number (P-003).
-- Details held back until fixed (D-026).
+- The old demo app's browser code skips password, tel and number fields but sends the real keys typed everywhere else
+  (`legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx:18`, `:126`, P-004).
+- The open security holes are in `docs/journal/problems.md`; those that were attacked have a test, in `attacks/security/RESULT.md`. M1 closes them
+  (`specs/002-security-fixes/plan.md`).
 - The 63 MB GeoLite2 location database is not in this repo: MaxMind's licence limits redistributing it (P-005). The engine runs without it (`engine/assets/README.md`).
 
 ## Rules every change must keep

@@ -1,0 +1,14 @@
+# takeover-unknown-device.mp4
+- **Holes**: PRIV-20 (a missing device ID isn't a warning sign) and PRIV-35 (typing hardly counts when you ask at once).
+- **Length**: 39 seconds, 1280 x 720, no sound.
+- **Commit**: `026b149`, on an isolated copy on one laptop.
+- **Real on screen**: two real Firefox windows (new profile) on a separate virtual desktop. The page sends the mouse and key events it gets to the engine, in the format and 300 ms rhythm of the old app, and shows the answers and risk numbers the engine returns.
+- **Built only for the video**: the shop page, the balance and the withdrawal (no money or payment exists), and the captions. A script moves the mouse and types, through the desktop's normal input. Both windows run on one computer; each has its own session and device ID. The page calls the engine directly, without an app's backend or a login in between.
+- **Prepared before**: the owner's typing model was taught with the developer's own typing recording; the owner's device is known.
+- **"Leave out the device ID"** and **"New session"** are buttons for the video. An attacker would do the same by changing what their browser sends.
+- **"Open 15 pages"** sends 15 real questions to the engine; no pages open.
+- **Repeated without the browser**: 10 of 10 accounts, 10 different generated strangers. All 10 accounts were taught from the same recording, so this is not a success rate for real people.
+- **First take**: the engine answered EXTRA CHECK (risk 0.80), because a click on the checkbox's label counts as a robot click (P-013). In this take the script clicks the box itself.
+- **Don't claim**: that knowing the user ID is enough in a real app (see PRIV-8's note), or that a typing check would have stopped it.
+- **Make it again**: in attacks/security, with the test copy running: python3 -B recording/record.py takeover <output.mp4> (README.md, "How the videos were made")
+- The script doesn't save a video whose outcome doesn't match its captions. After the fix, change the last captions and that check.

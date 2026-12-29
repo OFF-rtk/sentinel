@@ -31,7 +31,7 @@ developer), **Open** (not decided).
 | D-023 | Sessions: a coordinator, one developer session per issue, a reviewer session, a posts session | Accepted |
 | D-024 | Measure on the real app: security fixes, then the payouts app and DraftKings attack, then the baseline; `v2.1` kept for comparison | Accepted |
 | D-025 | Show each security hole with a failing test on `v2.1`, after M0 and before the M1 fixes | Accepted |
-| D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Accepted |
+| D-026 | Details of unfixed holes, and `how-i-work.md`, stay out of the public repo for now | Partly superseded by D-053 |
 | D-027 | At most 5% of genuine users challenged and 0.5% blocked | Accepted |
 | D-028 | Method tooling: the `sentinel-sdlc` plugin, a guard that only covers this repo, and a board without automation | Accepted |
 | D-029 | How the local stack and its database are set up | Accepted |
@@ -53,7 +53,16 @@ developer), **Open** (not decided).
 | D-046 | The dashboard's own login (Better Auth) and a live feed that asks every 2 seconds | Accepted |
 | D-050 | What the checks on every pull request are | Accepted |
 | D-051 | The checks for the auditor and the dashboard | Accepted |
-| D-052 | The engine's version number is 2.1.0, written once | Proposed |
+| D-052 | The engine's version number is 2.1.0, written once | Accepted |
+| D-053 | Unfixed holes may be named in the public repo | Accepted |
+| D-054 | M1, then M1b (the auditor's AI), M2a, M2b, a first public version, then the security post | Accepted |
+| D-055 | Only the app's backend calls the engine, with a key, and it starts every session | Accepted |
+| D-056 | A device is known only after the app's own proof | Accepted |
+| D-057 | Blocks are kept per session in Postgres, saved with their record | Accepted |
+| D-058 | One sign that a genuine person can cause asks for proof, it never blocks | Accepted |
+| D-059 | Not sure means CHALLENGE; no record means no answer | Accepted |
+| D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
+| D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 
 ---
 
@@ -112,7 +121,7 @@ developer), **Open** (not decided).
   the audit log format), so the demo, the bots and the dashboard keep working while the insides change:
   - sentinel-core's decision logic and learning (`core/orchestrator.py`, fusion, online learning): rework.
   - sentinel-core's shell (API, schemas, feature processors, physics model, storage): improve.
-  - the auditor's agent pipeline: rework. Details held back until fixed (D-026).
+  - the auditor's agent pipeline: rework (it is small, and its flaw is architectural: the LLM can lift bans).
   - the auditor's dashboard, webhook and tracing: improve.
   Each rework lands only after its baseline is measured.
 - **Changed later**: D-031 adds a second, published contract for connecting apps from M2, and the `/stream/*` and
@@ -147,24 +156,28 @@ developer), **Open** (not decided).
 ## D-012: Production grade
 - **Decided**: developer, 2026-12-27 ("make this production level… I want it to be able to do what it sets out to
   do"). **Status**: Accepted.
-- **Decision**: a claim is made only when Sentinel does it, measured.
-  Concretely, "production grade" means:
+- **Decision**: a claim is made only when Sentinel does it, measured; and the app around Sentinel must not have holes
+  bigger than the ones Sentinel closes. Concretely, "production grade" means:
   1. **Claims match evidence**: every README and case-study claim is backed by a result from the harness (D-011).
-  2. Details held back until fixed (D-026).
-  3. Details held back until fixed (D-026).
-  4. Details held back until fixed (D-026).
+  2. **The host app is secure on its own**: each request runs as its own user, money moves atomically with balance
+     checks, account status and step-up are enforced on the server, dual control on large payouts.
+  3. **Sentinel is secure itself**: service-to-service authentication, no anonymous access to ban or train,
+     atomic session state, models versioned and rollback-able, learning only from verified samples.
+  4. **The AI has least privilege**: the auditor can confirm, escalate or recommend; only a human lifts a ban;
+     structured, validated output; tested against prompt injection.
   5. **Privacy**: timing and key categories only, never the characters typed; data expires; a profile can be deleted.
      One exception, for Sentinel's own challenge sentence: D-042.
   6. **Runs like production**: an explicit fail-open or fail-closed rule per action, timeouts and retries, logs and
      traces across services, latency proven by a load test, CI with tests and the eval gate, reproducible deploys.
-- **Why**: Sentinel should do what it sets out to do.
+- **Why**: the 2026-12-16 audit found that the integration around Sentinel had bigger holes than anything Sentinel
+  stops (P-006 to P-012).
 
 ## D-013: The audit's findings are the bug list
 - **Decided**: developer, 2026-12-27. **Status**: Accepted.
 - **Decision**: the 2026-12-16 audit (31 defects plus 8 doc/code mismatches) is
   imported into `docs/journal/problems.md`. Each finding is re-checked against the code before it becomes an issue.
-- **Resolved 2026-12-27**: the full audit was recovered. It is not in this public repo yet (D-026).
-  Every finding is tracked; the public part of the table is at the end of `docs/journal/problems.md`.
+- **Resolved 2026-12-27**: the full audit was recovered. The document itself is not in this repo;
+  its findings are tracked in the table at the end of `docs/journal/problems.md`.
 
 ## D-014: Earlier planning decisions carried forward
 - **Decided**: developer, 2026-12-16 and 2026-12-17, in the session that planned a Sentinel v2. **Status**: Accepted,
@@ -191,7 +204,7 @@ developer), **Open** (not decided).
 - **Also carried forward from the v2 log**, to re-confirm when the system spec is rewritten in M0:
   - Sentinel is a multi-tenant platform; the demo app is tenant #1 (v2 D-002).
   - Threat scope: five attacker levels in, three threats out (v2 D-004).
-  - Engine decides, AI recommends, only humans lift bans (v2 D-005).
+  - Engine decides, AI recommends, only humans lift bans (v2 D-005; same as D-012 point 4).
   - Three paths separated by latency: decision, telemetry, review (v2 D-006).
   - The app's backend creates every Sentinel session (v2 D-007).
   - Review is a deterministic policy engine plus an LLM explainer (v2 D-008).
@@ -220,8 +233,8 @@ developer), **Open** (not decided).
   (which actions are sensitive, how strict each one is) and its own data, kept apart from every other app's. It
   integrates through a browser SDK and a server SDK. The payouts dashboard (D-003) is the first tenant; a second tiny
   page proves a different app can connect too.
-- **Rejected**: a detector built only for one demo app (that is what vault-treasury was: tangled into the app).
-  Details held back until fixed (D-026).
+- **Rejected**: a detector built only for one demo app (that is what vault-treasury was: tangled into the app, with
+  shared keys and shared data).
 - **Why**: a clean integration contract, tenant isolation and per-app settings are what make it a real product, and
   they are exactly the questions interviewers and founders ask.
 
@@ -329,10 +342,12 @@ developer), **Open** (not decided).
   results are recorded next to the test results. Agents write the tests and the fixes, not the scripts.
 - **If a test passes on `v2.1`**: the finding may be wrong, and that is recorded too.
 - **Not pushed until fixed**: the repo is public, so the failing tests stay local until their fix is ready.
+  *Changed by D-053 and D-061*: the tests and their results are public, in `attacks/security/`.
 - **Limit**: these are tests, not attack tools. Exploits are not written here.
 
 ## D-026: What stays local for now
-- **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: Accepted.
+- **Decided**: developer, 2026-12-27 (approved with the M0 plan). **Status**: superseded by D-053 for unfixed holes; still
+  Accepted for `how-i-work.md`.
 - **Decision**: the audit, P-007 to P-013, post 002 and any other text describing an unfixed hole stay out of the
   public repo for now; such text is replaced by "Details held back until fixed (D-026)".
   It returns when it is fixed or no longer applies. `how-i-work.md` stays local until the developer confirms it.
@@ -512,7 +527,7 @@ developer), **Open** (not decided).
   type-checked.
 
 ## D-052: The engine's version number
-- **Proposed**: agent, 2026-12-27 (issue 6). **Status**: Proposed, until the developer merges the PR.
+- **Proposed**: agent, 2026-12-27 (issue 6). **Status**: Accepted, by merging PR 17 (2026-12-27).
 - **Decision**: the number is **2.1.0**, written once in `engine/core/version.py`. `/health`, the API description, the
   navigator and the audit record read it from there. A test compares them, and the docs that name a version.
 - **Agent assumption**: 2.1.0, because the audit record, `docs/api.md` and the roadmap already said so, the import is
@@ -520,3 +535,55 @@ developer), **Open** (not decided).
 - **Rejected**: 2.0.0, which `/health` said (it would change the audit record, a frozen format); 2.2.0 for M0 (nothing in
   the decisions changed); taking the number from the git tag (the container has no git history).
 - **Why**: the engine gave three numbers: 2.0.0, 2.1.0 and "v3.1" in the orchestrator's log.
+
+## D-053: Unfixed holes may be named in the public repo
+- **Decided**: developer, 2026-12-27, in chat: "we don't mind that the holes are listed publically leave them public they will be
+  fixed someday then we will update the documentation". **Status**: Accepted. Supersedes D-026 for unfixed holes.
+- **Decision**: specs, plans, issues, PRs and records may describe holes that are still open, with their numbers. The
+  documentation is updated when a hole is fixed.
+- **Unchanged**: secrets, passwords that may still work, personal data and notes about the developer stay out. `how-i-work.md` stays
+  local (D-026).
+- **Rejected**: neutral texts until the fix (D-026). Issues and specs then can't say what they are about.
+- **Cost**: a stranger can read about a hole before it is fixed. Whether the old demo app is still online was not checked.
+
+## D-054: The order up to the security post
+- **Decided**: developer, 2026-12-27, in chat. **Status**: Accepted. Amends D-024 and D-041.
+- **Decision**: M1 security fixes → M1b the auditor's AI → M2a → M2b → a first public version anyone can visit → the portfolio with all
+  fixes, the new system design and a new recorded demo → the security post. M3 to M5 follow. Every confirmed hole is fixed before the post.
+- **Changes**: hosting basics move forward from M5; the load test and full monitoring stay there. The auditor's baseline (D-024, point 5) is
+  taken at the start of M1b, before its AI changes. The attack tests for M1 were written and run by an agent session at the
+  developer's request (changes D-025); the holes of the old demo app became requirements for the payouts app and were not tested.
+- **Added** by the developer, 2026-12-27: a step that redesigns the public pages, such as the auditor's dashboard, with the design skills
+  installed on the developer's computer. *Placement proposed by the agent, not confirmed yet*: after M2b and before the first public
+  version, for the dashboard (login, live feed, case page) and the payouts app together. M1, M2a and M2b still change what these pages
+  show. It changes the look and the words, not what the pages may do, and gets its own plan.
+- **Rejected**: posting first with three holes fixed.
+
+## D-055 to D-060: How M1 fixes the holes
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/002-security-fixes/plan.md`. **Decided**:
+  developer, 2026-12-27, by approving the plan. **Status**: Accepted.
+- **D-055**: *Rejected*: browsers calling the engine with signed batches (a signature shows where events come from, not that a person made
+  them; it comes with the browser package in M2a if needed); a login service in front (one more thing to run).
+- **D-056**: *Rejected*: trust earned by using the account (that is the takeover); Sentinel's typing challenge (a stranger can type too); the
+  field `mfa_status` (it says how someone logged in, not that they just proved themselves); trusting a new account's first device.
+  *Cost*: one extra proof per new device.
+- **D-057**: *Rejected*: Redis (a block and its record could then be saved one without the other); a ban on the account (D-033).
+- **D-058**: covers clicks without movement, mouse jumps and impossible travel (a VPN). *Rejected*: dropping these signs, because bots cause
+  them too. *Cost*: a simple bot is challenged first and blocked only when several signs agree.
+- **D-059**: refines D-034 for the engine itself. *Rejected*: ALLOW on errors (today's behaviour in places); BLOCK on errors (locks everyone
+  out when a part is down).
+- **D-060**: *Rejected*: the AI confirming blocks but not lifting them (a wrong answer still locks someone out); asking the AI several times
+  (it can be wrong several times).
+
+## D-061: The attack study is kept in the public repo
+- **Decided**: developer, 2026-12-27, in chat: every step, script and seeder the attack session used "must be committed or recorded somewhere on
+  the repo with their setup and results in a README.md and a RESULT.md so that we don't lose this valuable research point on the project that
+  can be shown publically". **Status**: Accepted.
+- **Decision**: it lives in `attacks/security/`. Each fix adds its result after the fix to `RESULT.md`.
+- **Recordings**: the tests use `engine/tests/assets/human_keyboard_recording.csv`, the developer's own, public since the import; they decided
+  on 2026-12-27 that it may stay (PRIV-13). New recordings, and those of volunteers, stay out (D-036).
+- **Corrected 2026-12-27**: this entry first said that the recording stays on the laptop. It was on `main` already.
+- **How a fix shows** (agent, 2026-12-27): the tests fail while a hole is open, and `expected-failures.txt` lists which. A fix removes its
+  lines. *Rejected*: marking them "expected to fail" in the code, as the plan first said, because the saved results then no longer look
+  like what a reader sees.
+- **Rejected**: only a summary (nobody could repeat it); a private folder (it can be lost, and can't be shown).

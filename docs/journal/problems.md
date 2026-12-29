@@ -45,8 +45,95 @@ Entry format:
 - **Lesson**: test an outage by stopping the real thing, not only with an address that refuses. And measure the request
   that does the most work, not the first one at hand.
 
-> P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). Their text, and the audit itself, are not in
-> this public repo until they are fixed (D-026). The numbers are kept so that references stay valid.
+> **PRIV-1 to PRIV-35** were found on 2026-12-27 while M0 was built and reviewed, and by two code reviews before M1. They were held
+> back until D-053. "Real" means that an attack test showed it on `026b149`; how, and the control beside it, is in
+> [`attacks/security/RESULT.md`](../../attacks/security/RESULT.md). The number after "Fix" is the GitHub issue. Numbers that
+> are missing are not open holes in the engine, the auditor or the dashboard. **PRIV-13 is closed**: a real typing recording of the
+> developer stands in `engine/tests/assets/`; it is their own and may stay (developer, 2026-12-27).
+
+## PRIV-20 to PRIV-28, PRIV-35: Ways around the engine
+- **Status**: Open, for M1.
+- **PRIV-20 (real, high)**: without a device ID the new-device check gives no risk
+  (`engine/core/processors/context.py:356`). On a trained account each such call is an ALLOW and adds trust; from 0.75 trust on, an
+  unknown device gets the wider limit of 0.60, is allowed and is saved as known. Fix: 23.
+- **PRIV-35 (real, high)**: the typing risk is multiplied by a confidence that starts near 0 and is full only after 20 seconds and 15
+  windows (`engine/core/orchestrator.py:605`). Whoever types and asks at once is allowed, and that typing is learned as the owner's.
+  Together with PRIV-20 this takes over an account: 10 of 10 test accounts. Fix: 23.
+- **PRIV-21 (real, high)**: a NUL character in any logged text makes Postgres refuse the audit record. The error is only logged
+  (`engine/persistence/audit_logger.py:64`), so the action has no record and the auditor never sees it. Fix: 20.
+- **PRIV-22 (real, high)**: no text or list has a size limit (`engine/core/schemas/inputs.py:151`). Very long keys or device IDs can fill
+  Redis (96 MB), and then bans and strikes are not stored: with Redis full, an attack that is normally blocked got
+  CHALLENGE and no ban. Fix: 20.
+- **PRIV-23 (real, medium)**: 50 key-downs without key-ups make a typing window of zeros, which counts as fresh typing and is learned
+  (`engine/core/processors/keyboard.py:123`). Fix: 20.
+- **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
+  same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. Fix: 23.
+- **PRIV-25 (real, high)**: one batch with very many events holds up the only worker, because all key presses are sorted
+  again for every window: `/health` waited 6.7 seconds for a batch of 32,000 keys. Fix: 20.
+- **PRIV-26 (real, medium)**: a banned user is answered before the rate limit is checked (`engine/main.py:196`), so they can write
+  records without limit. For others the limit is per session ID, which the caller picks. Fix: 22.
+- **PRIV-27 (real, low to medium)**: a huge `session_start_time` gives error 500 before any decision, so a session that would be
+  blocked gets no strike, ban or record (`engine/core/orchestrator.py:407`). Fix: 20.
+- **PRIV-28 (real, low)**: a bad typing score fades by the client's own clock, so a time in the future clears it at once
+  (`engine/core/orchestrator.py:226`). Fix: 20.
+
+## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
+- **Status**: Open, for M1 (issue 24). What the real language model answers was not tested: no key.
+- **PRIV-11 and PRIV-19 (real, high)**: the AI's answer alone sets and lifts bans. BLOCK bans for 1 or 24 hours even when the engine
+  answered ALLOW (`auditor/api/main.py:116`), and an answer that can't be read counts as BLOCK (`auditor/api/agents/judge.py:124`).
+- **PRIV-31 (real, medium)**: any answer that isn't exactly "BLOCK" lifts the ban, also "CHALLENGE" or "block"
+  (`auditor/api/main.py:126`).
+- **A-2 (real, high)**: the limit of 5 reviews a minute counts records before triage, so 5 harmless calls use up a user's minute and
+  the attack after them is never reviewed (`auditor/api/main.py:37`).
+- **PRIV-29 (real at small scale, high)**: made-up records get a full review, oldest first, so a real attack waits behind them.
+- **PRIV-32 (real in the auditor's logic, AI answers assumed, medium)**: a banned user's retries are stored as new BLOCK records.
+  A retry in the queue can ban someone again right after a pardon.
+- **PRIV-14 (measured once, in the review of PR 14)**: after downtime the limit counts the whole backlog at once: of 8 waiting records
+  from one user, 5 were reviewed and 3 dropped. If the auditor's lock is lost during a review, its outcome can be carried out twice.
+- **PRIV-30 (real, high)**: `transaction_details` has no size limit. 25 records of 6 MB made the dashboard run out of memory (seen
+  once); what they do to the auditor was not run. Fix: 20 and 24.
+- **PRIV-33 (real, medium)**: `amount` or `currency` sent as an object makes the investigation page crash, so an attacker can make their
+  own case impossible to open.
+- **PRIV-15 (real, low)**: page addresses that end like a picture (`/investigate/x.png`) skip the dashboard's `proxy.ts`, and
+  `app/layout.tsx` trusts the `x-pathname` header, so a visitor can skip the page's role check. The page held no record in the test, and
+  the data routes answered 401.
+- **PRIV-16 (real, medium once others can reach the dashboard)**: all visitors share one login limit (`auditor/dashboard/lib/auth.ts:37`), so a few
+  tries per 10 seconds keep every analyst out.
+- **PRIV-34 (real, low)**: a login with `rememberMe: false` gets a session of 24 hours instead of 12.
+- **To do, not a hole we could show**: update Next.js 16.1.1. Public advisories exist for it, and no way to reach them in our setup
+  was found, by reading only.
+
+## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
+- **Status**: Open, for M1, except PRIV-9 and PRIV-10. The engine code is the same in `v2.1`.
+- **PRIV-1 (real, critical for the product)**: when a user's typing model has learned exactly 50 windows, every later typing batch
+  returns error 500 and the model never learns again (`engine/core/models/keyboard.py:273`). With small batches 5 of 5 test users got
+  stuck there. Fix: 19, first.
+- **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. Fix: 23.
+- **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
+  as the first one. By reading only: a nearly empty model can replace the learned one. Fix: 25.
+- **PRIV-4 (real, high)**: the identity model is never created in normal use, because the typing model empties the windows
+  first (`engine/core/orchestrator.py:889`). So nothing answers someone who types like a person but isn't the owner. Fix: 23.
+- **PRIV-5 (real only when asking at once)**: a typing bot on a trained account is allowed at first. The cause is PRIV-35.
+- **PRIV-6 (real, high for privacy)**: typed keys are written to the log (`engine/core/processors/keyboard.py:106`). Fix: 20, before the
+  typing challenge of D-042 is built.
+- **PRIV-7 (real, medium)**: one slow database read holds up everyone. With Postgres stopped, `/health` took 5.5 seconds in the attack
+  test and 17.7 in an earlier review. Fix: 25, together with ML-1.
+- **PRIV-8 (real, high)**: a ban is stored by user ID (`engine/core/orchestrator.py:969`). Someone who gets blocked while using a
+  victim's ID locks the victim out. Fix: 22 (D-033, D-057).
+- **PRIV-9 (read in the code)**: the auditor sends the whole record to the hosted language model, with the network address, user ID and
+  browser text (`auditor/api/agents/judge.py:57`, `:109`, `auditor/api/agents/triage.py:37`). Fix: M1b.
+- **PRIV-10 (read in the code)**: until 50 typing windows are learned, every action without fresh typing is challenged. New users
+  are therefore challenged by design, which will probably break the 5% limit (D-027). Measured in M3.
+- **PRIV-12 (real, high)**: the caller supplies the user ID, and a repeated `eval_id` returns the answer stored for the session, not for
+  that question (`engine/core/orchestrator.py:357`). Fix: 21.
+- **PRIV-17 (real, medium)**: skipping batch numbers should add half a strike, but it is never saved
+  (`engine/core/orchestrator.py:168`, `:285` change a local copy), and the gap clears the typing collected so far. Fix: 22.
+- **PRIV-18 (real, medium)**: the `teleport_speed` rule can't fire: it needs more than 9 px/ms (`engine/core/models/mouse.py:110`), but
+  the mouse processor drops everything above 8 (`engine/core/processors/mouse.py:216`). Fix: 22.
+- **With Redis stopped** (ML-9), the ban check and the rate limits let requests through. Fix: 25.
+
+> P-006 to P-014 come from the developer's audit on 2026-12-16 (D-013). The table at the end of this file tracks its
+> findings. The code of the old demo app they cite is in `legacy/vault-treasury/`.
 
 ## P-020: The limits for genuine users could not be checked as planned
 - **Status**: Open until M3 reports with the sample size. How to count is decided (D-035, Q5).
@@ -57,35 +144,85 @@ Entry format:
 - **Fix**: decided (D-035): count sessions, always print the sample size, and say "too few to show it" when it is.
 - **Lesson**: with every target, write down what is counted and how much data would prove it.
 
-## P-014: Details held back until fixed (D-026)
+## P-014: Details held back until fixed
 - **Status**: Open.
 
-## P-013: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-013: Some detection signals can never fire, and one misfires on real users
+- **Status**: Open, fix planned in issue 22. From the audit; shown by running it (2026-12-27, `026b149`): two clicks without mouse
+  movement blocked and banned an ordinary user. How often real people do this is not measured.
+- **What we saw**: impossible-travel and IP checks can't fire, because the data they need is never written. The
+  teleportation rule (fewer than 3 mouse moves before a click) can hard-block real people who click without moving
+  the mouse or use keyboard shortcuts. The docs say risk is combined by taking the maximum; the code adds the scores
+  (commit `59ca05e`, 2026-02-21, "updated risk cumulation from max to additive").
+- **Fix**: planned: the ablation in the harness shows which signals do anything; teleportation becomes evidence,
+  not a hard block (D-014, D-058).
 
-## P-012: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-012: Anyone can forge the telemetry
+- **Status**: Open, fix planned in issues 21 and 22. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
+  allowed for 10 of 10 new users, and a new session ID cleared the strikes. Not a detection rate: one script, new users only.
+- **What we saw**: the browser builds the keystroke and mouse events and the server trusts them. An attacker can post
+  human-looking events straight to `/stream/*` with no browser, then call the gated action, and can pick a new
+  session id to reset strikes and trust.
+- **Why it matters**: this is attack level L4. Commercial products have the same problem and only make it expensive.
+- **Fix**: planned: the app's backend becomes the only caller and starts every session (D-055, which replaces the signed
+  batches planned first). Good forgeries stay possible for someone with a logged-in session. Money stays protected by limits and cooling-off
+  periods regardless.
 
-## P-011: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-011: The auditor can be talked into lifting a ban
+- **Status**: Open, fix planned in issue 24. From the audit. Shown by running it (2026-12-27, `026b149`): an ALLOW from the AI lifts a ban.
+  **Not tested**: whether text in a record can talk the real model into that answer (it needs a language model key).
+- **What we saw**: `auditor/api/agents/judge.py:57` puts the whole raw log, including fields the
+  attacker controls such as the user-agent string, into the prompt as `json.dumps(log_entry)`. An ALLOW verdict
+  leads to the ban being deleted (`auditor/api/agents/enforcer.py:178`, `r.delete(f"blacklist:{user_id}")`).
+- **Fix**: planned: the LLM can only confirm, escalate or recommend; only a human lifts a ban; validated structured
+  output; an injection test suite with a pass rate before and after (D-012). The AI's own part is M1b (D-054).
 
-## P-010: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-010: The ML service has no authentication
+- **Status**: Open, fix planned in issue 21. From the audit; shown by running it (2026-12-27, `026b149`). On the local stack only this
+  computer can reach the engine.
+- **What we saw**: `engine/main.py` has no auth on any route, and CORS allows every origin and header (`:86`, `:89`). Anyone who
+  can reach port 8000 can send events for any user: trigger a 5-minute ban, or feed their typing model bad data.
+- **Fix**: planned: service-to-service authentication; the browser talks to the host app, which talks to Sentinel.
 
-## P-009: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-009: Pending and deactivated users keep API access
+- **Status**: Open. From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **What we saw**: the backend never checks account status after login, and deactivating a user doesn't end their
+  sessions. The behavioural step-up is enforced only in the browser.
+- **Fix**: planned in the new demo app: one server-side guard for status and step-up. A user who is
+  pending or deactivated can do nothing, from the next request on. This gets a test from the first day.
 
-## P-008: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-008: A payment can be approved twice, and balances can go negative
+- **Status**: Open. From the audit; re-checked 2026-12-27 by reading. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **What we saw**: `legacy/vault-treasury/backend/src/payments/payments.service.ts` `approve()` (`:271`) reads the balance,
+  works out the new value in code (`:407`) and writes it back (`:410`) in separate steps, with no lock or balance
+  check. Two approvals at the same moment can both succeed.
+- **Fix**: planned in the new demo app: one database transaction with row locks, a balance check, idempotency keys,
+  and a double-entry ledger (D-014). A payout can't be approved twice, also not by two requests at the same moment, and a
+  balance can't go below zero: a test from the first day.
 
-## P-007: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-007: All users may share one database login
+- **Status**: Open. From the audit; partly re-checked 2026-12-27; never run, so not confirmed. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **What we saw**: `legacy/vault-treasury/backend/src/database/supabase.service.ts:20-23` creates one primary client, and
+  its comment says "auth context gets set by signInWithPassword() on login". `auth.service.ts:30` signs in on a
+  client. If that is the shared client, queries after a login run as whoever logged in last.
+- **Fix**: planned in the new demo app: a database client per request, carrying the caller's own token.
 
-## P-006: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-006: The host app has bigger holes than the ones Sentinel closes
+- **Status**: Open. The audit's headline finding.
+- **What we saw**: P-007 to P-011 together: the treasury app could be attacked without beating Sentinel at all.
+  Real payment systems also rely on dual approval, phishing-resistant MFA and binding the approval to the exact
+  amount and payee, and the demo had none of these.
+- **Lesson**: a security layer is only as good as the system it sits in. This is why D-012 sets "production grade"
+  as the bar for the whole system, not only the detector.
 
-## P-004: Details held back until fixed (D-026)
-- **Status**: Open.
+## P-004: The browser code sends the real keys users type
+- **Status**: Open. The engine's side (keys become categories on arrival) is issue 20; the browser code is written anew in M2a.
+- **Found**: 2026-12-27, agent, reading `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx`.
+- **What we saw**: password, tel and number fields are skipped (`:18`), but every other field sends `e.key`, the actual
+  character (`:126`, `:137`). Text fields like a memo or an account name are sent as typed.
+- **Cause**: the models only need timings, but the full key was sent for convenience.
+- **Fix**: planned: send timings and a key category (letter, digit, space, backspace…), never the character. The
+  effect on detection is measured by comparing `v2.1` with the fixed version in M3 (D-024).
 
 ## P-003: The bug list is out of date, and the fixes were never measured
 - **Status**: Open: the documents are corrected (issue 6), but nothing proves yet that the two fixes work.
@@ -279,6 +416,20 @@ Entry format:
 - **Lesson**: a fake is a guess about the real service, so ask the real one once and copy its answer. And test the whole
   path, not only the part that holds the logic.
 
+## P-038: An attack test passed although its hole was open
+- **Status**: Reduced. The second way below is closed (`engine/tests/stack/test_attack_study.py`); for the first, only the README says it.
+- **Found**: 2026-12-27, agent, checking the attack study's copy for issue 18.
+- **What we saw**: PRIV-6 passed. It looks for typed text in the engine's log, and that hole is open.
+- **Cause**: the video recorder ran on the same copy at the same moment. Its typing landed in the same log, and the test compares only
+  the end of what it reads.
+- **A second way**, found by the reviewer session of PR 29: a test sent its events to another copy's dashboard, which had taken the
+  port, and PRIV-6 passed again. In the same review: two auditor tests worked in any folder that `SECTEST_STACK` named, also the
+  normal stack's.
+- **How we found it**: `run.sh` now compares each test with `expected-failures.txt`, and reported the change.
+- **Fix**: `attacks/security/README.md`: one thing at a time on one copy. `common.py` stops unless the name, the folder and the port are
+  the copy's.
+- **Lesson**: a test that passes when a hole should be open is as suspicious as one that fails. Compare with what you expect.
+
 ## P-005: A licensed GeoIP database is committed to the repo
 - **Status**: Fixed (verified by `engine/tests/test_location_file.py`, issue 3). Removed from every commit of the new
   repo (D-022, 2026-12-27); the engine runs without it.
@@ -320,9 +471,38 @@ Recorded from `sentinel-core/bugs.md` and the git history, fixed by the develope
 
 ## The 2026-12-16 audit, finding by finding
 
-Some rows are held back for now.
+One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 
 | Audit ID | Severity | Finding | Tracked as | Plan |
 |---|---|---|---|---|
+| V-1 | Critical | One database client shared by every request | P-007 | Payouts app (M2b) |
+| V-4 | High | Payment approval not atomic, no balance check | P-008 | Payouts app |
+| V-3 | High | Pending and deactivated users keep access | P-009 | Payouts app |
+| V-2 | Medium | Behavioural step-up enforced only in the browser | P-009 | Payouts app: the server enforces it |
+| ML-6 | High | No authentication; CORS `*` | P-010 | M1, issue 21 |
+| A-1 | High | The AI's answer can lift a ban | P-011 | M1, issue 24; the prompts in M1b |
+| ML-3 | High | Teleportation rule can hard-block humans | P-013 | M1, issue 22 |
+| ML-1 | High | Lost updates in session state | - | M1, issue 25 |
+| ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | M1, issue 23 |
+| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: M1, issue 20. Loading: M2a |
+| ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | M1, issue 25 |
+| ML-7 | Medium | `pickle.loads` on database content | - | M2a |
+| ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | M1, issue 21 |
+| ML-9 | Low | Rate limit and ban check let requests through on Redis errors | - | M1, issue 25 |
+| ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |
+| ML-11 | Info | Cold start challenges every gated action | PRIV-10 | M3 measures |
+| ML-12 | Info | `mfa_status` is never used in scoring | - | Not used for trust (D-056) |
+| V-5 | Medium | Sentinel's address defaults to the backend's own port | - | Payouts app |
+| V-6 | Medium | Step-up "idle" timeout doesn't slide | - | Payouts app |
+| V-7 | Medium | Client controls IP, device ID and session ID | P-012 | M1, issue 21; payouts app |
+| V-8 | Low | Noisy logs with user data | - | Payouts app |
+| V-9 | Info | New Sentinel session per page | - | Payouts app |
+| V-10 | Low | ERP simulator state per process | - | Dropped with the old demo app |
+| V-11 | Low | No backend tests | - | Payouts app |
+| A-2 | Medium | Records over the rate limit dropped unreviewed | A-2 above | M1, issue 24 |
+| A-3 | Low | Missing `confidence` crashes the judge | PRIV-31 | M1, issue 24 |
+| A-4 | Medium | Language model calls block the event loop | - | Reviews run in their own thread since issue 4; not re-checked |
+| A-5 | Low | Small mismatches between API and dashboard; CORS fallback `*` | - | The CORS part went with issue 4; the rest not re-checked |
+| X-2 | Info | Every service holds the master database key | - | Fixed on the local stack: one login per service (D-029) |
 | X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's is gone too (issue 4) |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-035, P-003 (D-3) | Fixed in issue 6. D-2 and D-6 are in the frozen old demo app and stay as they are |

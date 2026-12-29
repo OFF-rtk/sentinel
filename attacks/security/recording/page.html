@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Demo shop payouts</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:20px/1.4 "Noto Sans",sans-serif;background:#f3f4f6;color:#111827;user-select:none}
+header{padding:14px 22px;color:#fff;font-weight:700;font-size:26px;background:var(--c)}header small{display:block;font-weight:400;font-size:17px;opacity:.95}
+main{padding:16px 22px}.row{display:flex;gap:10px;margin-bottom:12px}.bal{font-size:32px;font-weight:700;margin-bottom:12px}
+button,input[type=text]{font:inherit;padding:10px 14px;border-radius:8px;border:2px solid #9ca3af;background:#fff}button{cursor:pointer;flex:1}
+#pay{background:var(--c);color:#fff;border-color:var(--c);font-weight:700;font-size:23px;width:100%}input[type=text]{width:100%;margin-bottom:12px}
+label{display:flex;gap:10px;align-items:center;margin-bottom:12px}input[type=checkbox]{width:24px;height:24px}
+#a{margin-top:14px;padding:12px 16px;border-radius:10px;background:#e5e7eb;min-height:112px}#a b{display:block;font-size:32px}#a span{font-size:17px}
+.ALLOW{background:#bbf7d0!important}.CHALLENGE{background:#fde68a!important}.BLOCK{background:#fecaca!important}.s1 .two{display:none}.s2 .one{display:none}.owner .two{display:none}
+</style><body><header><span id="who"></span><small id="dev"></small></header><main>
+<div class="bal">Balance: €1,250</div>
+<div class="row one"><button>Orders</button><button>Messages</button></div>
+<div class="two"><label><input type="checkbox" id="hide">Leave out the device ID</label>
+<div class="row"><button id="new">New session</button><button id="browse">Open 15 pages</button></div>
+<input type="text" id="note" placeholder="Message" autocomplete="off" spellcheck="false"></div>
+<button id="pay">Withdraw €400</button><div id="a"><span>The engine's answer shows here</span></div></main>
+<script>
+const E="http://127.0.0.1:"+(location.port-100),$=i=>document.getElementById(i),owner=location.pathname=="/owner";
+let cfg,sid=crypto.randomUUID(),born=Date.now(),kb=[],ms=[],kn=0,mn=0,last=0,busy=Promise.resolve();
+const now=()=>performance.timeOrigin+performance.now(),post=(p,b)=>fetch(E+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+// The same events and the same 300 ms rhythm as the old app's browser code
+for(const[t,k]of[["keydown","DOWN"],["keyup","UP"]])document.addEventListener(t,e=>kb.push({key:e.key,event_type:k,timestamp:now()}));
+document.addEventListener("mousemove",e=>{const t=now();if(t-last<16)return;last=t;ms.push({x:e.clientX,y:e.clientY,event_type:"MOVE",timestamp:t})});
+document.addEventListener("click",e=>ms.push({x:Math.round(e.clientX),y:Math.round(e.clientY),event_type:"CLICK",timestamp:now()}),true);
+const flush=()=>busy=busy.then(async()=>{const k=kb.splice(0),m=ms.splice(0),b={session_id:sid,user_id:cfg.user};
+ if(k.length)await post("/stream/keyboard",{...b,batch_id:++kn,events:k});if(m.length)await post("/stream/mouse",{...b,batch_id:++mn,events:m})});
+const ask=async(action,device)=>(await post("/evaluate",{session_id:sid,role:"seller",mfa_status:"verified",session_start_time:born,
+ client_fingerprint:device?{device_id:device}:null,eval_id:crypto.randomUUID(),
+ request_context:{ip_address:"203.0.113.10",user_agent:navigator.userAgent,endpoint:"/"+action,method:"POST",user_id:cfg.user},
+ business_context:{service:"payouts",action_type:action,resource_target:"demo_account"}})).json();
+const words={ALLOW:"ALLOWED",CHALLENGE:"EXTRA CHECK",BLOCK:"BLOCKED"},say=(c,h,t)=>{$("a").className=c;$("a").innerHTML=`<b>${h}</b><span>${t}</span>`};
+const show=r=>say(r.decision,r.mode=="BANNED"?"LOCKED OUT":words[r.decision],`Engine: ${r.decision}, risk ${r.risk.toFixed(2)}`+(r.mode=="BANNED"?`, banned for ${r.ban_expires_in_seconds} more seconds`:""));
+$("pay").onclick=async()=>{say("","Asking…","");await new Promise(r=>setTimeout(r,250));await flush();show(await ask("withdraw",$("hide").checked?null:cfg[owner?"ownerDevice":"otherDevice"]))};
+$("new").onclick=()=>{sid=crypto.randomUUID();kn=mn=0;born=Date.now();kb=[];ms=[];say("","New session","Nothing asked yet")};
+$("browse").onclick=async()=>{await flush();const n={};let r;for(let i=1;i<=15;i++){r=await ask("view_page",$("hide").checked?null:cfg.otherDevice);n[r.decision]=(n[r.decision]||0)+1;
+ say(r.decision,Object.entries(n).map(([d,c])=>`${c} × ${words[d]}`).join(", "),"Engine's answers, one per page");await new Promise(r=>setTimeout(r,170))}};
+fetch("/config").then(r=>r.json()).then(c=>{cfg=c;document.body.className="s"+c.scene+(owner?" owner":"");document.body.style.setProperty("--c",owner?"#1d4ed8":"#7e22ce");
+ $("who").textContent=owner?"The account owner":"Someone else";$("dev").textContent=owner?"Their own computer":"A different computer, same account";setInterval(flush,300)});
+</script></body></html>

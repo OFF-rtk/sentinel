@@ -44,5 +44,5 @@ Part of #<!-- issue number. Not "Closes": the developer closes the issue after c
 ## Questions you should be able to answer about this change
 <!-- 2–4 interview-style questions with short answers, for the developer's practice. -->
 
-<!-- This repo is public. Before pushing: no secrets, emails, account names or private paths, and nothing that
-     describes an unfixed security hole (D-026), here or in the diff. -->
+<!-- This repo is public. Before pushing: no secrets, passwords that may still work, emails, account names or
+     private paths, here or in the diff. An open hole may be named (D-053). -->

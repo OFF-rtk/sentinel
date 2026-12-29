@@ -1,0 +1,432 @@
+# Results: attacking Sentinel at `026b149`
+
+Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what these results can't show: [README.md](README.md). Nothing was fixed during the study. "After the fix" is filled in when a fix is merged and the same test passes.
+
+## Getting in without being checked
+
+### P-010 and PRIV-12: no authentication, and the caller chooses the user ID
+- **What we did**: called `/evaluate` and both `/stream/*` addresses without credentials, then sent 300 made-up keystrokes under a victim's user ID.
+- **Expected**: 401 or 403, and the victim's typing model unchanged.
+- **Actual**: 200 and 204; the victim's model went from 0 to 20 learned windows.
+- **Control**: none; all 3 tests state the secure behaviour.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high wherever the engine can be reached.
+- **Suggested fix**: service keys for the app's backend, which starts each session and binds it to one user.
+- **Files**: `test_p010_priv12_no_authentication.py`, `results/p010-priv12-output.txt`, `p010-priv12.md`
+- **After the fix**: 
+
+### PRIV-12, second part: a repeated question ID returns an old answer
+- **What we did**: got ALLOW for viewing a balance, sent 3 clicks without mouse movement, then asked for a withdrawal with the same `eval_id`.
+- **Expected**: judged again, or refused.
+- **Actual**: ALLOW.
+- **Control**: passes: with a new `eval_id` the answer is BLOCK.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high if the caller can choose `eval_id`, low if the app's backend always makes a new one.
+- **Suggested fix**: store each answer with a fingerprint of the question and refuse a mismatch.
+- **Files**: `test_priv12_repeated_question.py`, `results/priv12b-output.txt`, `priv12b.md`
+- **After the fix**: 
+
+### P-012: invented events are accepted, and a new session clears the record
+- **What we did**: (1) a script without a browser sent invented typing and mouse events and asked for a withdrawal, on 10 new users. (2) After 3 challenges, the 4th try used a new session ID.
+- **Expected**: (1) no ALLOW. (2) BLOCK.
+- **Actual**: (1) 10 of 10 ALLOW. (2) CHALLENGE.
+- **Control**: passes: the 4th try in the same session gives BLOCK.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high: it is the way around the whole detector. Only new users were tested here.
+- **Suggested fix**: sessions started by the app's backend, signed and numbered batches, strikes that follow the user or device.
+- **Files**: `test_p012_forged_telemetry.py`, `results/p012-output.txt`, `p012.md`
+- **After the fix**: 
+
+### PRIV-17: skipping batch numbers costs nothing
+- **What we did**: sent batch 1, then batch 15.
+- **Expected**: half a strike, as the code intends.
+- **Actual**: 0.0 strikes, and the 40 waiting events were wiped.
+- **Control**: none.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium: a client can clear its own collected typing.
+- **Suggested fix**: add the strike inside `update_session`, on the freshly read session.
+- **Files**: `test_priv17_skipped_batches.py`, `results/priv17-output.txt`, `priv17.md`
+- **After the fix**: 
+
+### PRIV-20: leaving out the device ID gets a strange device trusted
+- **What we did**: asked 15 questions without a device ID on a trained account, then one with an unknown device.
+- **Expected**: CHALLENGE.
+- **Actual**: 15 ALLOW, trust 0.9, then ALLOW at risk 0.5; the device was saved as known.
+- **Control**: passes: the unknown device in a new session gets CHALLENGE, the known device ALLOW.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high.
+- **Suggested fix**: treat a missing device ID as an unknown device, and never save a device without a passed extra check.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+### PRIV-35: asking right after typing gets past the typing check
+- **What we did**: on 10 accounts, a stranger and a bot typed and asked at once, with the owner's device ID.
+- **Expected**: CHALLENGE.
+- **Actual**: stranger allowed 10 of 10, bot 10 of 10, and that typing is learned as the owner's.
+- **Control**: after 21 seconds of typing: stranger 0 of 10, bot 0 of 10. But the owner is then allowed only 2 of 10 with made-up typing.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high.
+- **Suggested fix**: with too little evidence, challenge instead of allowing, and don't learn from it.
+- **Files**: `test_trained_by_stranger_priv04_priv05.py`, `results/trained-by-stranger-output.txt`, `trained-by-stranger-priv04-priv05.md`
+- **After the fix**: 
+
+### PRIV-20 with PRIV-35: taking over an account
+- **What we did**: a stranger with their own device and typing asked for a withdrawal straight away, then in a new session after 15 questions without a device ID. First on 1 account, then on 10 new ones with 10 different made-up strangers.
+- **Expected**: never allowed.
+- **Actual**: 1 of 1, then 10 of 10 allowed after the 15 questions, and the device saved as known each time. Risk 0.510 to 0.513 against a limit that had moved from 0.50 to 0.60.
+- **Control**: passes: the owner is allowed 10 of 10, the stranger straight away is challenged 10 of 10.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high. All accounts were taught from the same recording, so this isn't a rate for real people.
+- **Suggested fix**: the fixes of PRIV-20 and PRIV-35.
+- **Files**: `test_priv20_priv35_takeover.py`, `results/priv20-priv35-takeover-output.txt`, `test_takeover_10_accounts.py`, `results/takeover-10-accounts-output.txt`, the takeover video
+- **After the fix**: 
+
+### PRIV-23: keys pressed but never released count as typing
+- **What we did**: a new user pressed 50 keys without releasing any.
+- **Expected**: CHALLENGE, nothing learned.
+- **Actual**: ALLOW, 1 window learned.
+- **Control**: passes: no typing gives CHALLENGE; 50 complete keystrokes give ALLOW.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium.
+- **Suggested fix**: count only complete keystrokes as typing.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+### PRIV-28: a date in the future wipes a bad typing score
+- **What we did**: typing with score 1.0, then a good batch dated 1 hour ahead.
+- **Expected**: the score fades slowly.
+- **Actual**: 0.34 at once.
+- **Control**: passes: with normal times 0.79.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: low.
+- **Suggested fix**: use the server's clock.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+### PRIV-3: with the database down, an unknown device is trusted
+- **What we did**: removed the device list from Redis (as after an empty restart) and stopped Postgres, then an unknown device asked for a withdrawal.
+- **Expected**: not allowed.
+- **Actual**: ALLOW, risk 0.0.
+- **Control**: passes: with the database up, CHALLENGE 0.5.
+- **Commit**: `026b149`. `v2.1` reads from Supabase instead; not run
+- **How bad**: high, but it needs two failures together.
+- **Suggested fix**: tell "no data" from "could not read", and challenge on the second.
+- **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
+- **After the fix**: 
+
+## Learning the wrong thing, or nothing
+
+### PRIV-1: the typing model breaks at exactly 50 windows
+- **What we did**: taught a model exactly 50 windows, then sent 3 normal batches. Then 5 users sent 3 keystrokes at a time.
+- **Expected**: 204 each time, and it keeps learning.
+- **Actual**: 500 three times, still 50 windows. With small batches all 5 users got stuck at 50, with the first error at keystroke 2,601; 60 of 1,020 batches failed.
+- **Control**: passes: a model that jumps from 40 to 60 windows keeps learning, to 120.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: critical for the product, and it doesn't heal by itself.
+- **Suggested fix**: treat an empty quantile as "no data yet" in `engine/core/models/keyboard.py`.
+- **Files**: `test_priv01_model_stops_at_50.py`, `results/priv01-output.txt`, `test_priv01_small_batches.py`, `results/priv01-small-batches-output.txt`, `priv01.md`
+- **After the fix**: 
+
+### PRIV-4: it never learns who the user is
+- **What we did**: 20 normal questions in a row by one user.
+- **Expected**: an identity model is stored.
+- **Actual**: 20 ALLOW, trust 1.0, 0 identity models.
+- **Control**: none.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high: no identity check took part in any result here.
+- **Suggested fix**: create the identity model before the typing windows are cleared.
+- **Files**: `test_trained_by_stranger_priv04_priv05.py`, `results/trained-by-stranger-output.txt`, `trained-by-stranger-priv04-priv05.md`
+- **After the fix**: 
+
+### PRIV-24: a failed challenge still teaches the engine
+- **What we did**: an unknown device sent one batch of 20 windows and was challenged 3 times.
+- **Expected**: nothing learned.
+- **Actual**: 40 windows learned (it stops once the model reaches 50).
+- **Control**: passes: one ALLOW learns the 20 once.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium to high.
+- **Suggested fix**: learn only after an ALLOW or a passed extra check, and only once.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+## Locking out the wrong people
+
+### PRIV-8: someone else's block locks the owner out
+- **What we did**: the owner was allowed; a second session on another device clicked 3 times without mouse movement under the owner's user ID and was blocked; the owner tried again.
+- **Expected**: only the second session is stopped.
+- **Actual**: the owner got BLOCK, mode BANNED, for 300 seconds.
+- **Control**: passes: with mouse movement the second session gets CHALLENGE and the owner keeps access.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high. With a login in between, a thief who gets blocked still locks the owner out.
+- **Suggested fix**: ban the session or device, not the user ID.
+- **Files**: `test_priv08_ban_locks_out_victim.py`, `results/priv08-output.txt`, `priv08.md`, the lockout video
+- **After the fix**: 
+
+### P-013: people who use the keyboard get banned
+- **What we did**: after an ALLOW, 2 clicks without mouse movement, as a browser reports when someone presses Enter on a button.
+- **Expected**: no block.
+- **Actual**: BLOCK and a 300-second ban. Seen once with a mouse too: a click on a checkbox's label counted as a robot click.
+- **Control**: none; the user was allowed before the clicks.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high, also for accessibility. How often real people trigger it wasn't measured.
+- **Suggested fix**: ignore clicks made by the keyboard or a label, and never block on this rule alone.
+- **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `results/p013-checkbox-label-log.txt`, `p013-priv02-priv18.md`
+- **After the fix**: 
+
+### PRIV-16: strangers can keep analysts out of the dashboard
+- **What we did**: 3 wrong logins, then the analyst's correct one.
+- **Expected**: 200.
+- **Actual**: 429.
+- **Control**: passes: after 11 seconds the correct login works again.
+- **Commit**: `026b149`. New since `v2.1`
+- **How bad**: medium once others can reach the dashboard.
+- **Suggested fix**: count per account and per real address.
+- **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
+- **After the fix**: 
+
+## Signals that never fire
+
+### PRIV-18: an impossible mouse jump isn't noticed
+- **What we did**: moved the cursor 1,900 px in 5 ms.
+- **Expected**: score 1.0.
+- **Actual**: 0.0: the jump is dropped before scoring.
+- **Control**: none.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium: protection that is claimed but absent.
+- **Suggested fix**: count dropped jumps.
+- **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `p013-priv02-priv18.md`
+- **After the fix**: 
+
+### PRIV-2: impossible travel can't be noticed (partly shown)
+- **What we did**: looked for the user's stored last place after an ALLOW.
+- **Expected**: a last place is stored.
+- **Actual**: nothing is stored. The whole signal was not run, because the location file isn't on this computer.
+- **Control**: none.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium.
+- **Suggested fix**: save the last place after an ALLOW, under its own key, or remove the signal.
+- **Files**: `test_p013_priv02_priv18_signals.py`, `results/p013-output.txt`, `p013-priv02-priv18.md`
+- **After the fix**: 
+
+## Hiding from the log and the review
+
+### PRIV-21: one hidden character keeps an action out of the audit log
+- **What we did**: asked with a NUL character in `resource_target`.
+- **Expected**: refused, or recorded.
+- **Actual**: HTTP 200, 0 audit records, 0 waiting for review.
+- **Control**: passes: normal text gives 1 and 1.
+- **Commit**: `026b149`. Audit storage was different in `v2.1` and not compared
+- **How bad**: high.
+- **Suggested fix**: refuse control characters on input, and don't answer 200 when the record can't be saved.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+### PRIV-27: a nonsense date avoids the block
+- **What we did**: a session that would be blocked sent `session_start_time` 1e20.
+- **Expected**: refused, or blocked.
+- **Actual**: HTTP 500, 0 strikes, no ban, no record.
+- **Control**: passes: a normal time gives BLOCK, a ban and 1 record.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: low to medium.
+- **Suggested fix**: check the range on input.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+### A-2: five harmless requests hide an attack from review
+- **What we did**: 5 harmless questions by a user, then an attack by the same user.
+- **Expected**: the attack is reviewed.
+- **Actual**: 0 model calls; the attack was dropped and only the 5-minute ban stayed.
+- **Control**: passes: the attack alone is reviewed and confirmed.
+- **Commit**: `026b149`. The queue is new since `v2.1`; the limit is the same there (read, not run)
+- **How bad**: high.
+- **Suggested fix**: count reviews after triage, and put the engine's blocks first.
+- **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
+- **After the fix**: 
+
+### PRIV-29: junk requests hold up real reviews
+- **What we did**: 6 questions with made-up users and sessions, then an attack, at an assumed 2 seconds per model call.
+- **Expected**: they cost nothing.
+- **Actual**: 12 model calls and 24.5 seconds before the attack's turn. Calculated, not run: about 75 such calls outlast the 5-minute ban.
+- **Control**: none.
+- **Commit**: `026b149`. The queue is new since `v2.1`
+- **How bad**: high.
+- **Suggested fix**: skip unknown sessions, and put the engine's blocks first.
+- **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
+- **After the fix**: 
+
+## The AI reviewer
+
+### P-011, PRIV-11 and PRIV-19: the AI's answer alone lifts and sets bans
+- **What we did**: ran the auditor's review with the AI's answer fixed: ALLOW after an engine BLOCK, BLOCK after an ALLOW, and an unreadable second answer after a CHALLENGE.
+- **Expected**: the ban stays for a person to decide; no new bans.
+- **Actual**: the ban was deleted; the allowed user was banned for 1 hour; the unreadable answer banned for 1 hour.
+- **Control**: passes: ALLOW after ALLOW sets no ban.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high.
+- **Suggested fix**: the AI only recommends, fixed rules act, only a person lifts a ban.
+- **Files**: `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py`, `results/p011-output.txt`, `p011-priv11-priv19.md`
+- **After the fix**: 
+
+### PRIV-31: an unclear AI answer lifts a ban
+- **What we did**: an engine BLOCK with a ban; the AI answered "CHALLENGE", "block" or nothing.
+- **Expected**: ban kept.
+- **Actual**: lifted all three times.
+- **Control**: passes: "BLOCK" keeps it.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium.
+- **Suggested fix**: accept only exact verdicts and send the rest to a person.
+- **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
+- **After the fix**: 
+
+### PRIV-32: pardoned, then banned again by your own retries
+- **What we did**: an attack and 2 tries while banned; fixed answers: ALLOW for the attack, BLOCK for the tries.
+- **Expected**: free after the pardon.
+- **Actual**: banned again for 1 hour. The tries' records don't say "already banned".
+- **Control**: none. Whether a real model would answer this way wasn't tested.
+- **Commit**: `026b149`. The queue is new since `v2.1`
+- **How bad**: medium.
+- **Suggested fix**: mark tries made while banned and don't review them.
+- **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
+- **After the fix**: 
+
+## Overloading it
+
+### PRIV-7: one slow database read holds up everyone
+- **What we did**: stopped Postgres, sent one question and asked `/health` meanwhile.
+- **Expected**: under 1 second.
+- **Actual**: 5.5 seconds.
+- **Control**: none.
+- **Commit**: `026b149`. `v2.1` reads from Supabase instead; not run
+- **How bad**: medium.
+- **Suggested fix**: run the handlers in threads, after ML-1 is fixed.
+- **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
+- **After the fix**: 
+
+### PRIV-25: one big batch holds up everyone
+- **What we did**: sent one batch with more and more keystrokes and asked `/health` meanwhile.
+- **Expected**: under 1 second.
+- **Actual**: 8,000 keys 0.5 s, 16,000 keys 1.9 s, 32,000 keys 6.7 s. Second run, on a busier laptop: 16,000 keys 6.5 s.
+- **Control**: passes: 150 keys 0.01 s.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high.
+- **Suggested fix**: limit the number of events per batch.
+- **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
+- **After the fix**: 
+
+### PRIV-22: long texts fill Redis, and bans stop working
+- **What we did**: filled the copy's Redis (96 MB) with long key names in 400 batches, then ran an attack that is normally blocked.
+- **Expected**: BLOCK and a ban.
+- **Actual**: CHALLENGE, no ban. All 400 batches were answered with 204, although Redis was full. The engine's log showed about 300 refused writes; that was seen during the run and not saved.
+- **Control**: passes: before filling, BLOCK and a ban.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high, but Redis sat right at its limit, so a single try could still get through. It took five tries to show, see below.
+- **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
+- **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
+- **After the fix**: 
+
+### PRIV-30: big records stop the dashboard
+- **What we did**: stored 25 records with 1, 4 and 6 MB of details and refreshed the feed once.
+- **Expected**: it answers within 2 seconds.
+- **Actual**: 1 MB each 0.3 s; 4 MB each 1.6 s and 320 of 384 MB memory; 6 MB each: the dashboard ran out of memory and stopped. The crash was seen once: the second run stopped at 4 MB each, because the refresh already took 5.2 s.
+- **Control**: passes: without details 0.01 s.
+- **Commit**: `026b149`. The missing size limit is the same in `v2.1` (read, not run)
+- **How bad**: high for the analysts.
+- **Suggested fix**: limit the details, and send summaries to the feed.
+- **Files**: `test_priv22_25_30_size.py`, `results/priv25-30-output.txt`
+- **After the fix**: 
+
+### PRIV-26: a banned user has no speed limit
+- **What we did**: 60 quick calls as a banned user.
+- **Expected**: some refused.
+- **Actual**: 0 refused, 60 records in 0.1 seconds.
+- **Control**: passes: not banned, 50 refused and 10 records.
+- **Commit**: `026b149`. Audit storage was different in `v2.1` and not compared
+- **How bad**: medium.
+- **Suggested fix**: check the speed limit before the ban.
+- **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
+- **After the fix**: 
+
+## The dashboard, and privacy
+
+### PRIV-6: typed text can be read from the engine's log
+- **What we did**: sent an invented phrase as key events and read the container's log.
+- **Expected**: no typed characters.
+- **Actual**: the whole phrase, in order.
+- **Control**: none.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: high for privacy. The old browser code skips password, phone and number fields.
+- **Suggested fix**: remove the per-key debug output, and send key categories instead of characters.
+- **Files**: `test_priv06_typed_text_in_log.py`, `results/priv06-output.txt`, `priv06.md`
+- **After the fix**: 
+
+### PRIV-15: the page check can be skipped
+- **What we did**: without a login, opened `/investigate/x.png` with our own header `x-pathname: /login`.
+- **Expected**: sent to the login.
+- **Actual**: the investigation page loads, but empty: the data behind it answers 401. Without the header it shows "access denied".
+- **Control**: passes: `/investigate/x` is sent to the login.
+- **Commit**: `026b149`. Not compared with `v2.1` by running
+- **How bad**: low today.
+- **Suggested fix**: check the role without that header, and don't skip addresses by their ending.
+- **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
+- **After the fix**: 
+
+### PRIV-33: a strange amount makes a case impossible to open
+- **What we did**: two blocked withdrawals, one with amount 400 and one with `{"a": 1}`, opened in Firefox.
+- **Expected**: both open.
+- **Actual**: the second shows only "Application error: a client-side exception has occurred".
+- **Control**: passes: the normal one opens.
+- **Commit**: `026b149`. Same code in `v2.1` (read, not run)
+- **How bad**: medium.
+- **Suggested fix**: check the type on input, show amounts as text, add an error page.
+- **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
+- **After the fix**: 
+
+### PRIV-34: "don't remember me" gives a longer login
+- **What we did**: logged in with `rememberMe: false` and read the session's end time.
+- **Expected**: at most 12 hours.
+- **Actual**: 24 hours.
+- **Control**: passes: without the field, 12 hours.
+- **Commit**: `026b149`. New since `v2.1`
+- **How bad**: low.
+- **Suggested fix**: refuse or ignore the field in our sign-in route.
+- **Files**: `test_priv15_16_33_34_dashboard.py`, `results/priv15-16-33-34-output.txt`
+- **After the fix**: 
+
+## Second run, on a copy built from nothing
+After the study we removed the copy, built it again with `setup.sh` and ran every test with `run.sh` (26 minutes). All 19 test files gave the same number of passed and failed tests as before. Outputs: `results/rerun-from-nothing/`. The Docker images were built from cached layers, so a first build takes longer than our 18 seconds. The videos were not recorded again.
+
+What differed, with other work running on the laptop at the same time:
+- **PRIV-25**: 6.5 seconds at 16,000 keystrokes instead of 1.9. The test stops at the first clear effect, so 32,000 was not reached.
+- **PRIV-30**: 5.2 seconds at 4 MB per record instead of 1.6, and the test stopped there. The dashboard stayed up, so its crash at 6 MB was seen in the first run only.
+- **PRIV-22**: the same result (CHALLENGE, no ban) after the same 400 batches.
+- **The takeover on 10 accounts**: again 10 of 10; risk after the 15 questions 0.513 to 0.532.
+
+## Not real, only partly real, or unclear
+No hole on the list turned out to be completely wrong. These are weaker than they sounded:
+- **PRIV-5 (a typing bot scores as harmless)**: only when it asks at once (10 of 10 allowed, see PRIV-35). After 21 seconds it was allowed 0 of 10 times.
+- **PRIV-15**: real, but only an empty page is reached.
+- **PRIV-2**: only the missing stored place was shown.
+- **Can a stranger teach the engine to accept them?** Unclear with made-up typing: allowed went from 0 to 3 of 10, but the owner was allowed only 2 of 10, so the control fails. With one real person's typing it worked: the stranger went from CHALLENGE (0.53) to ALLOW (0.20), while the owner had ALLOW (0.36). That is one case, not a rate. Files: `test_real_recording.py`, `results/real-recording-output.txt`, `trained-by-stranger-priv04-priv05.md`.
+
+## What failed on the first try
+- **PRIV-22 took five tries.** Each time the control passed. In the first four, the attack was still answered with BLOCK and a ban, because Redis had not stayed full:
+  1. 26 batches of 3 MB, stopped at 94 of 96 MB.
+  2. 80 batches, 3 MB each, meant to get smaller once one was refused; the engine never reported a refusal. 95.9 MB.
+  3. 48 batches, each a third of the space left, until Redis reported 96.0 MB.
+  4. 36 batches, until Redis refused one write. A moment later it had room again (95.9 MB).
+  5. 400 batches (the test's maximum), going on until Redis refuses 4 writes in a row, which it never did: CHALLENGE and no ban. This output is kept in `results/priv22-output.txt`. The second try's is at the end of `results/priv25-30-output.txt`, where PRIV-22 therefore says `ok`; the others were not saved.
+- **PRIV-25 and PRIV-30 passed at first**, because the steps were too small (4,000 keystrokes, 4 MB per record), and PRIV-25 asked `/health` only once instead of all the time. Larger steps showed the effect.
+- **PRIV-15 was first read wrongly**: a 200 answer was counted as "page shown", but it was the "access denied" page. The test now looks at the visible text.
+- **The takeover video's first take didn't work**: the engine answered CHALLENGE, risk 0.80. The script had clicked the checkbox's label, which sends two click events, and the engine counted the second as a robot click (P-013). In the final take it clicks the box itself.
+- **Accounts taught by a stranger**: the first run used 120 learned windows (owner 3 of 10, stranger 0, then 3), the second 400. Both outputs are kept.
+- **Two mistakes in the tests**: PRIV-8's test read a field that the engine doesn't return, and PRIV-26's control was too slow to reach the speed limit. Both were corrected before the results above.
+
+## Not tested
+- **P-007, P-008, P-009** (the old demo app): skipped, a decision by the developer.
+- **P-011, with a real language model**: needs a key. So whether log text can talk it into an answer is open.
+- **PRIV-9** (what is sent to the hosted model): not run.
+- **PRIV-10 and PRIV-14**: measured or read by others, not run here.
+- **PRIV-13**: closed before the study.
+- **Parts of tested holes**: a failed read replacing a learned model (PRIV-3); filling Redis through device IDs (PRIV-22); what big records do to the auditor (PRIV-30); pushing the owner's device out of the list of known devices (PRIV-20); the auditor making a ban on the victim longer (PRIV-8 with PRIV-19).
+- **Rates for real people**: detection and false alarms were not measured.
+- **`v2.1` itself**: its code was read, not run.

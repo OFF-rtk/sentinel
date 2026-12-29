@@ -111,7 +111,7 @@ The skills say how; this file says what, and wins when they differ. Tests: `test
 |---|---|
 | `/sentinel-sdlc:milestone`, `plan`, `sync` | The coordinator's: steps 1 to 4, steps 5 and 6, and reading GitHub to start or brief sessions |
 | `/sentinel-sdlc:start`, `run`, `ask`, `fix` | A developer session's: take the issue, steps 7 to 9, questions, step 10 |
-| `/sentinel-sdlc:review` | The reviewer session's. A privacy finding or unfixed hole goes to the coordinator, never on GitHub |
+| `/sentinel-sdlc:review` | The reviewer session's. A privacy finding goes to the coordinator, never on GitHub; an open hole may be named (D-053) |
 | `/sentinel-sdlc:verify` | The developer's check after the merge |
 | `core/` | The constitution (the rules no change may break) and the templates |
 | `scripts/guard.py` | Runs before every shell command of a Claude Code session. Blocks merging, approving, pushing to `main`, force-pushing, rewriting history, settings, changing who is signed in to `gh`, and commits or GitHub writes as anyone but the bot. Work in another project's folder is left alone |

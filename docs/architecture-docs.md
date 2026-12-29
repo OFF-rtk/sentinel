@@ -50,6 +50,8 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | Doc | Describes | Update when |
 |---|---|---|
 | `attacks/README.md` | The bots and how to run them | A bot or attack level is added or changed |
+| `attacks/security/README.md` | The attack study: setup of the test copy, every script and its command, the limits | A test, a port, a container name or an address it uses changes |
+| `attacks/security/RESULT.md` | Every hole: what was done, expected and found, and its fix | A hole is found, or a fix is merged: add the result after the fix, its commit and its PR |
 
 ## Legacy (`legacy/vault-treasury/`)
 

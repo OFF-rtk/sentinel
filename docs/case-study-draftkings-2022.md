@@ -48,7 +48,8 @@ That is exactly the gap Sentinel is built for: continuous checks on behaviour, n
 ### Honest limits
 
 - **Sentinel does not stop the password leak.** The credentials were stolen elsewhere. Sentinel can only make stolen credentials much harder to *use*.
-- Details held back until fixed (D-026).
+- **The identity check needs history.** A brand-new account, or one with little typing history, gives the identity model little to compare against (the roadmap notes about 50 events before it engages). For those accounts, defence relies on bot detection and the sensitive-action gates.
+- **Today the identity check takes no part** (`026b149`): in normal use its model is never created (PRIV-4). A stranger who is logged in as the owner could take over 10 of 10 test accounts. Their typing was made up; the accounts were taught from one real recording. The [attack study](../attacks/security/RESULT.md) has the steps, and M1 is the fix.
 - **A skilled human attacker is the hardest case.** Expect the weakest numbers at the "different real human" step. They will be reported as measured, not hidden.
 
 ---
@@ -116,6 +117,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | Phases aligned with the plan: phase A is L0 to L2, phase B is L3. |
 | 2026-12-27 | Limits for genuine users set: at most 5% challenged and 0.5% blocked (D-027). |
 | 2026-12-27 | Cash-outs stopped by the app's own rules are counted apart from those stopped by Sentinel (system spec, US5). |
+| 2026-12-27 | The attack study on `026b149` is in the repo (`attacks/security/`): a logged-in stranger is accepted as the owner on 10 of 10 test accounts. Not a rate for real people. M1 fixes it, and the same test is run again. |
 
 ---
 

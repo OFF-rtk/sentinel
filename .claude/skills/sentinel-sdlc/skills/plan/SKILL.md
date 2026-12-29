@@ -23,8 +23,8 @@ No card → Todo, for each new issue.
 ## Hard stops
 - **The developer's approval.** Nothing is created on GitHub or started before it.
 - **A paid service, a new account, or a reversed decision**: a separate question, even inside an approved plan.
-- **Issue texts are public** (D-026). An issue that fixes an unfixed hole says "Details held back until fixed (D-026)";
-  the details go to its session in the brief, never on GitHub.
+- **Issue texts are public.** An open hole may be named, with its numbers (D-053). A secret, a password that may still work and
+  personal data may not: they go to the session in the brief, never on GitHub.
 
 ## Steps
 1. **Trace** the code the design builds on, as in `run` step 1.

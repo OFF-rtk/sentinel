@@ -42,6 +42,7 @@ Without your own Groq key the auditor doesn't review flagged records; it says so
 
 How it is built: the [method](.claude/sdlc.md), the [decisions](.claude/decisions.md), the
 [problems and fixes](docs/journal/problems.md), the [case study](docs/case-study-draftkings-2022.md) and the
-[specs](specs/). Details of unfixed problems are held back until they are fixed.
+[specs](specs/). Security holes that are still open are listed there too,
+and the [attack study](attacks/security/README.md) shows how each was found.
 
 License: MIT (see `engine/LICENSE`).

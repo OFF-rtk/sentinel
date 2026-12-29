@@ -25,8 +25,10 @@ Testing or QA → In progress while fixing → Testing. The coordinator moves it
 - **The fix would weaken an approved test**: `ask`.
 - **You disagree**: reply with your evidence and leave the choice to the developer. Do not change the code meanwhile.
 - **Never resolve a conversation, approve, or merge.**
-- **A privacy finding or an unfixed hole** (D-026): fix it without saying what it was, in the commit, the reply or anywhere
-  on GitHub. Already pushed? The old commit stays visible: tell the coordinator at once, before you do anything else.
+- **A privacy finding** (a secret, a password that may still work, an email, a home folder, a work account, other personal
+  data, a note about the developer): fix it without saying what it was, in the commit, the
+  reply or anywhere on GitHub. An open hole may be named (D-053). Already pushed? The old commit stays visible: tell the
+  coordinator at once, before you do anything else.
 
 ## Steps
 1. **Collect every point**: reviews, comments on lines, and the PR's conversation.

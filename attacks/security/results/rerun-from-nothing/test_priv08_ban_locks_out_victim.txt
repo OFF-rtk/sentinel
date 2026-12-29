@@ -1,0 +1,24 @@
+test_control_other_session_with_normal_mouse_does_not_ban (__main__.LockOut.test_control_other_session_with_normal_mouse_does_not_ban) ... ok
+test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked) ... FAIL
+
+======================================================================
+FAIL: test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv08_ban_locks_out_victim.py", line 34, in test_owner_keeps_access_after_someone_else_is_blocked
+    self.assertNotEqual(after["mode"], "BANNED", "the owner is locked out by someone else's block")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'BANNED' == 'BANNED' : the owner is locked out by someone else's block
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.878s
+
+FAILED (failures=1)
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban in Redis: null
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["BLOCK", "NORMAL"]
+    owner after: ["BLOCK", "BANNED", 300]
+    ban in Redis: ["provisional_sentinel_block", 300]

@@ -1,12 +1,17 @@
-# Bot Attack Demo
+# Attacks
+
+- [`security/`](security/README.md): the attack study on the local stack: every script, result and video.
+- `bot.py`: the bot of the demo video, below.
+
+## Bot Attack Demo
 
 A Playwright bot that logs in to the **hosted old demo app** and types with constant timing. It is the script behind the
 [demo video](https://youtu.be/WpPNUFyPTwM).
 
-It does not run against the local stack, and it was not run for this version. The attacks on the local stack, with
-measured results, come with M3 ([plan](../docs/remaster-plan.md)).
+It does not run against the local stack, and it was not run for this version. Detection
+rates on the local stack come with M3 ([plan](../docs/remaster-plan.md)).
 
-## Setup
+### Setup
 
 ```bash
 cd attacks
@@ -16,7 +21,7 @@ uv pip install -r requirements.txt
 playwright install chromium
 ```
 
-## Run
+### Run
 
 It needs the login of a demo account, in `BOT_EMAIL` and `BOT_PASSWORD`. Without them it stops.
 
@@ -26,7 +31,7 @@ python bot.py
 
 A visible browser window opens.
 
-## What It Does
+### What It Does
 
 1. Logs in to the hosted demo app.
 2. Types the verification text with a fixed pause of 50 ms after every key.

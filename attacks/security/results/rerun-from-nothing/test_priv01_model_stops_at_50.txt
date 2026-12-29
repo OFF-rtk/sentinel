@@ -1,0 +1,25 @@
+test_control_model_with_60_windows_keeps_working (__main__.StopsAtFifty.test_control_model_with_60_windows_keeps_working) ... ok
+test_model_with_50_windows_keeps_working (__main__.StopsAtFifty.test_model_with_50_windows_keeps_working) ... FAIL
+
+======================================================================
+FAIL: test_model_with_50_windows_keeps_working (__main__.StopsAtFifty.test_model_with_50_windows_keeps_working)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv01_model_stops_at_50.py", line 35, in test_model_with_50_windows_keeps_working
+    self.assertEqual(codes, [204] * 3, "typing is refused with a server error")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [500, 500, 500] != [204, 204, 204]
+
+First differing element 0:
+500
+204
+
+- [500, 500, 500]
++ [204, 204, 204] : typing is refused with a server error
+
+----------------------------------------------------------------------
+Ran 2 tests in 3.350s
+
+FAILED (failures=1)
+    windows learned, next 3 typing batches, windows learned then: [60, [204, 204, 204], 120]
+    windows learned, next 3 typing batches, windows learned then: [50, [500, 500, 500], 50]
