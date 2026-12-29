@@ -12,8 +12,8 @@ function show(request: NextRequest) {
   return NextResponse.next({ request: { headers }, headers: { "Content-Security-Policy": rule } });
 }
 
-/** What everybody may see: the landing page, the invitation, which is how somebody gets a login, and how to connect an app. "/" is the analysts' start page (D-150). */
-const isOpen = (path: string) => path === "/welcome" || path === "/invitation" || path === "/connect" || path.startsWith("/connect/");
+/** What everybody may see: the landing page, the licence of its fonts, the invitation, which is how somebody gets a login, and how to connect an app. "/" is the analysts' start page (D-150). */
+const isOpen = (path: string) => path === "/welcome" || path === "/font-licences.txt" || path === "/invitation" || path === "/connect" || path.startsWith("/connect/");
 
 /** Other pages need a login. app/(analyst)/layout.tsx and the data routes under /api check the visitor again themselves. */
 export async function proxy(request: NextRequest) {

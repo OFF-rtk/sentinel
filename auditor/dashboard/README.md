@@ -176,7 +176,7 @@ Also on [a phone](assets/welcome-360.png) and [a tablet](assets/welcome-768.png)
   hashes (scrypt) are in the `dashboard` schema. Nobody can sign up: an analyst needs an invitation.
 - **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`), except `/login`, `/invitation`, `/connect` and `/welcome`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
+- **Pages** need a session (`proxy.ts`), except `/login`, `/invitation`, `/connect` and `/welcome`, and the licence of the fonts, `/font-licences.txt`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
   Somebody who is logged in can get around that, but then sees an empty page. **Data routes** check the person themselves: they protect the data.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
   tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts

@@ -24,7 +24,7 @@ A colour never says something alone: a word or a number stands beside it. In hig
 - Text 17 px, leading sentences 21 px, the title 44 to 96 px with the width of the window. Lines of at most 42 rem.
 
 - With letters twice as big the title grows too, but only so far that its longest word still fits a phone. The columns are counted in letters, so big letters get fewer columns.
-- All three fonts are under the SIL Open Font License 1.1, which allows this use: [public/font-licences.txt](public/font-licences.txt).
+- All three fonts are under the SIL Open Font License 1.1, which allows this use: [public/font-licences.txt](public/font-licences.txt), open to everybody who gets the fonts.
 
 ## Spacing
 A column of at most 75 rem, 20 px from the edge on a phone. 56 to 104 px between sections, 20 to 32 px between groups, 8 to 12 px inside one. Two columns from 768 or 992 px on. Lines only between the rows of a comparison. No boxes, except around code.

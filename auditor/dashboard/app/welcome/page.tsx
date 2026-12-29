@@ -64,7 +64,7 @@ const LOOKS = [
     ["Mouse", "Did it move as no hand does, or unlike a hand?"],
     ["Device", "Has the owner proven that this device is theirs?"],
     ["Typing", "Does the typing fit the owner's, once Sentinel has seen enough of it?"],
-    ["Place", "Roughly where is the network address? Is that too far from the last place for the time in between? A VPN can look the same."],
+    ["Place", "Roughly where is the network address? Is that too far from the last place for the time in between? A VPN can look the same. Only with the free location file, which a new Sentinel doesn't have yet."],
     ["What happened before", "Was this session, or somebody on this device, blocked before? Has too much gone wrong in this session?"],
     ["What is missing", "Did the timing arrive, and could it be read?"],
 ];
