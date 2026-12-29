@@ -93,6 +93,7 @@ developer), **Open** (not decided).
 | D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
 | D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
 | D-140, D-141 | How to connect: a page from a copy of the docs, open to everybody; its console asks only what a real key can't | Proposed |
+| D-150 to D-152 | The landing page: at `/welcome` beside the analysts' start page, its numbers from one table in the attack study, and a new look that the redesign can follow | Proposed |
 
 ---
 
@@ -1150,3 +1151,13 @@ developer), **Open** (not decided).
   **Trying out keys**: strangers share 10 tries in 10 seconds, and a key that worked has 20 of its own, so whoever is at work isn't shut out. A key has 43 random characters, so guessing one is hopeless anyway; the limit is for the load. *Chosen, not measured.* *Known limits*: strangers can use up the shared tries, as at the login; the limits are in memory and count per copy of the dashboard.
   **The key** is in the field and in that request only. The field isn't one for passwords, because browsers offer to keep those; its text is covered by a style, has no name that a form could send, and is emptied when the page is left.
 - *Changes if* the dashboard gets a public address (M5): the console is then a public way to one answer of the engine, and its limits need a number for each address.
+
+## D-150 to D-152: The landing page
+- **Proposed**: agent, 2026-12-29, issue 61. **Status**: Proposed. That the page is built in M2a is the developer's word (2026-12-28).
+- **D-150, it is at `/welcome`, and `/` stays the analysts' start page.** Somebody without a login who opens `/` is still sent to the login, which now links to `/welcome`. "How to connect" leads back there too. *Rejected*: the landing page at `/` for people without a login. One address would then show two pages, an analyst whose login has ended
+  would see an advertisement instead of the login, and a test that a review passed says that `/` leads to the login. Moving the start page to another address: every link and every open tab of an analyst would break.
+  *Changes if* Sentinel gets a public address (M5): then `/` can lead a stranger to `/welcome` instead, one line in `proxy.ts` and one in that test.
+- **D-151, its numbers come from one table, `attacks/security/RESULT.md`, "Numbers on the landing page".** `run docs` copies it to `lib/measured.json`, and so do the plain words for the holes that are only harder. A test counts each number again in the raw output it names, looks for its commit there, and fails on any other digit on the page.
+  So a new run of the study changes the table and nothing in the page. *Rejected*: numbers written into the page (they would soon be old); reading them out of the study's sentences (a reworded sentence would break the page).
+- **D-152, a look of its own: green and light, with one typeface.** [auditor/dashboard/DESIGN.md](../auditor/dashboard/DESIGN.md) has the colours, type, spacing, tone, and what was rejected. It is the proposal for the redesign (D-054); no other page changes its look now. The styles are one CSS file with named values and not Tailwind classes, so that the redesign can take the names over.
+  A new font, Schibsted Grotesk, is fetched while the dashboard is built, like the two before, and is our own file from then on.

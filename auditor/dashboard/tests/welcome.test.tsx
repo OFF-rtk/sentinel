@@ -113,6 +113,7 @@ test("it says what isn't solved: every hole that is only harder, no real users, 
 });
 
 test("it claims nothing that wasn't measured, and sells nothing", () => {
+  document.querySelector("pre")!.remove(); // the contract's own example, which has a "role": "customer"
   expect(words()).not.toMatch(/\b(stops|detects|prevents|protects|catches|guarantees?|secure|fast|trusted by|customers?|sign up|pricing)\b/i);
   expect(words()).not.toMatch(/draftkings/i); // the case is named where its sources are
   expect(document.querySelectorAll("form, input, textarea, select, blockquote, img").length).toBe(0);

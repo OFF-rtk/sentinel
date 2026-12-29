@@ -239,7 +239,8 @@ export default function LoginPage() {
                 </div>
 
                 <p className="mt-4 text-center text-xs text-zinc-400">
-                    Building an app? <Link href="/connect" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">How to connect</Link>
+                    New here? <Link href="/welcome" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">What Sentinel is</Link>
+                    {" · "}Building an app? <Link href="/connect" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">How to connect</Link>
                 </p>
 
                 {/* Terminal-style security info */}

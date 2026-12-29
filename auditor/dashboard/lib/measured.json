@@ -1,0 +1,78 @@
+{
+  "numbers": {
+    "stranger_before": {
+      "number": "10 of 10",
+      "commit": "026b149",
+      "day": "2026-12-27",
+      "from": "attacks/security/results/takeover-10-accounts-output.txt"
+    },
+    "stranger_now": {
+      "number": "0 of 10",
+      "commit": "dd88769",
+      "day": "2026-12-28",
+      "from": "attacks/security/results/after-issue-54/test_takeover_10_accounts.txt"
+    },
+    "owner_now": {
+      "number": "10 of 10",
+      "commit": "dd88769",
+      "day": "2026-12-28",
+      "from": "attacks/security/results/after-issue-54/test_takeover_10_accounts.txt"
+    },
+    "holes_closed": {
+      "number": "27 of 33",
+      "commit": "e2ae2f3",
+      "day": "2026-12-28",
+      "from": "attacks/security/RESULT.md#after-the-fixes"
+    },
+    "holes_harder": {
+      "number": "6 of 33",
+      "commit": "e2ae2f3",
+      "day": "2026-12-28",
+      "from": "attacks/security/RESULT.md#after-the-fixes"
+    },
+    "study_passed": {
+      "number": "105 of 108",
+      "commit": "dd88769",
+      "day": "2026-12-28",
+      "from": "attacks/security/results/after-issue-54/"
+    },
+    "answer_time": {
+      "number": "11.0 ms",
+      "commit": "f508bc4",
+      "day": "2026-12-28",
+      "from": "engine/docs/storage.md"
+    },
+    "answer_questions": {
+      "number": "640",
+      "commit": "f508bc4",
+      "day": "2026-12-28",
+      "from": "engine/docs/storage.md"
+    }
+  },
+  "open": [
+    {
+      "hole": "P-012",
+      "says": "Somebody who is logged in as the owner, on a device the owner has proven, can send made-up typing. Sentinel can't tell it from real typing."
+    },
+    {
+      "hole": "PRIV-35",
+      "says": "While Sentinel has seen little of the owner's typing, it lets a stranger through on the owner's own device."
+    },
+    {
+      "hole": "P-013",
+      "says": "Honest people can still be blocked as robots, for example when they move the pointer with the number keys."
+    },
+    {
+      "hole": "PRIV-16",
+      "says": "Strangers can use up the login tries of the dashboard. Staff then have to wait, unless their browser has logged in before."
+    },
+    {
+      "hole": "PRIV-29",
+      "says": "Many blocked sessions can delay the review of a real attack. The block itself doesn't wait for the review."
+    },
+    {
+      "hole": "PRIV-22",
+      "says": "Many accounts together can fill Sentinel's memory. Then nobody gets an allow, not even the owner."
+    }
+  ]
+}

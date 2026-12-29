@@ -13,14 +13,14 @@
 - [x] T007 In Firefox and Chromium: only our own files, without scripts, by keyboard, without movement, 320 px wide, in `auditor/dashboard/tests/browser/pages.browser.ts`
 
 ## Phase 2: Code
-- [ ] T008 The numbers' one place: a table in `attacks/security/RESULT.md`, its copy `auditor/dashboard/lib/measured.json`, made by `scripts/copy-docs.mjs`
-- [ ] T009 The page: `auditor/dashboard/app/welcome/`, `proxy.ts`
-- [ ] T010 The ways to it from the login and from "How to connect"
+- [x] T008 The numbers' one place: a table in `attacks/security/RESULT.md`, its copy `auditor/dashboard/lib/measured.json`, made by `scripts/copy-docs.mjs`
+- [x] T009 The page: `auditor/dashboard/app/welcome/`, `proxy.ts`
+- [x] T010 The ways to it from the login and from "How to connect"
 
 ## Phase 3: Checks
-- [ ] T011 Screenshots at 360, 768 and 1440 px in both browsers, looked at; contrast measured
+- [x] T011 Screenshots at 360, 768 and 1440 px in both browsers, looked at; contrast measured
 - [ ] T012 Every suite, on an own stack
-- [ ] T013 The design note `auditor/dashboard/DESIGN.md`, docs and records
+- [x] T013 The design note `auditor/dashboard/DESIGN.md`, docs and records
 
 ## Coverage
 | Requirement / scenario | Test task | Implementation task |

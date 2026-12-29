@@ -19,6 +19,13 @@ Entry format:
 
 ## Open
 
+## P-160: The login page claims an encryption that nobody checked
+- **Status**: Open, for the redesign of the dashboard (D-054). Not changed here, because issue 61 is about another page.
+- **Found**: 2026-12-29, by the agent of issue 61, while adding the link to the landing page.
+- **What we saw**: under the form stand "PROTOCOL: TLS 1.3 | CIPHER: AES-256-GCM | SESSION: ENCRYPTED" and "Secure Connection Established". They are fixed texts in `auditor/dashboard/app/login/page.tsx`. On the local stack the page comes over plain HTTP.
+- **Cause**: decoration from the old dashboard.
+- **Next**: take both out. The landing page now leads strangers to the login, and says itself that it claims nothing without a result.
+
 ## P-147: A browser test of the invitation page timed out once
 - **Status**: Open. Not reproduced: the same test passed once before and 3 of 3 times after it.
 - **Found**: 2026-12-29, by the agent of issue 74, in the dashboard's browser test on `cd1da1f`, while the dashboard's other tests ran beside it on a busy laptop.

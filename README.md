@@ -45,7 +45,7 @@ That key belongs to the first app. Each further app gets its own key, limits and
 docker compose run --rm migrate python /db/apps.py add shop
 ```
 
-The key is shown once. The dashboard can do the same under **APPS**. [All commands](engine/docs/storage.md#apps-keys-and-limits). **To protect a first action in a page, follow the [quickstart](docs/quickstart.md)**, or open <http://127.0.0.1:3100/connect>: the same text, with a console to try a test key.
+The key is shown once. The dashboard can do the same under **APPS**. [All commands](engine/docs/storage.md#apps-keys-and-limits). **To protect a first action in a page, follow the [quickstart](docs/quickstart.md)**, or open <http://127.0.0.1:3100/connect>: the same text, with a console to try a test key. What Sentinel is, for somebody new, with what was measured and what isn't solved: <http://127.0.0.1:3100/welcome>.
 
 `docker compose down` stops everything and keeps the data;
 `docker compose down --volumes` also deletes the data. More: [the engine](engine/README.md),
