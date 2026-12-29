@@ -2,6 +2,8 @@
 
 -- An auditor of the version before can be at work, and it holds its record until the review ends. Waiting for it in one go would stop the engine as well: whoever
 -- comes after a waiting ALTER TABLE waits too. So each try is short, and between two tries the engine writes what it has
+-- What it costs: the engine can't add a record while the indexes are built. With 800,000 waiting records that was up to 5.8 seconds, and the engine gives up after 2, so
+-- decisions get 503 not_kept for some seconds. Nothing is lost or let through, but update at a quiet time
 DO $$
 DECLARE
     until CONSTANT timestamptz := clock_timestamp() + interval '3 minutes';

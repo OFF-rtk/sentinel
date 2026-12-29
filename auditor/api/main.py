@@ -132,11 +132,14 @@ def review_next_record() -> bool:
     A first login on a new device is looked at again after 1 and 10 minutes, to see whether the user typed their code (D-074).
     """
     with connect() as conn:
-        place_new_ones(conn, turns.rounds)
+        try:
+            place_new_ones(conn, turns.rounds)
+        except Exception as e:
+            print(f" ROUNDS: {type(e).__name__}")  # those that have a round are reviewed all the same
         for lane in turns.order(conn.execute(APPS, {"most": MOST_PER_APP}).fetchall()):
             began = time.monotonic()
             try:
-                claimed = conn.execute(turns.claim(lane), lane).fetchone()
+                claimed = next((found for claim in turns.claims(lane) if (found := conn.execute(claim, lane).fetchone())), None)
             except Exception:
                 turns.took(lane, quick=False)  # else it would be first again, and nobody else would get a review
                 raise
@@ -146,7 +149,7 @@ def review_next_record() -> bool:
             turns.nothing_for(lane, time.monotonic() - began)
         else:
             return False
-        quick = True
+        quick, put_back = True, False
         try:
             with conn.transaction():
                 record = conn.execute(LOCK, claimed).fetchone()
@@ -156,6 +159,7 @@ def review_next_record() -> bool:
                     save_result(record, WAITS, f"The review was cut off {MAX_TRIES} times")
                 elif not record["has_result"]:
                     if lane["full"] and not is_harmless(record["for_triage"]):
+                        put_back = True
                         conn.execute(NO_ROOM, claimed)
                         return True
                     quick = False
@@ -163,6 +167,7 @@ def review_next_record() -> bool:
                         said = review(record)
                         quick = said in (WAIT, QUICK)
                         if said == WAIT:
+                            put_back = True
                             conn.execute(WAIT_FOR_CODE, {"id": record["id"], "look": next(s for s in CODE_LOOKS if s > record["waited"])})
                             return True
                     except Exception as e:
@@ -173,7 +178,7 @@ def review_next_record() -> bool:
                         save_result(record, WAITS, f"The review failed: {what_failed(e)}")
                 conn.execute(REMOVE, claimed)
         finally:
-            turns.took(lane, quick)
+            turns.took(lane, quick, put_back)
     return True
 
 

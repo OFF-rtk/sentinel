@@ -34,9 +34,10 @@ APPS = """
 """
 
 # Gives each new record its round in its lane (Turns). A user has one record in each round, the oldest in the first. Whoever comes joins the round after the one that
-# is on, or the one after their own last. So a round that has begun gets no longer, and new names never come before somebody who was there first.
+# is on, or the one after their own last. So a round that has begun gets no longer, and new names don't come before somebody who was there first.
 # A round is a number, not a time, so a clock that is set changes nothing.
-# lanes: the round that is on is the one that this auditor took a record of last; after a start, the lowest that waits.
+# lanes: the round that is on is the one that this auditor took a record of last. After a start it isn't known, so it is the lowest that waits: then new names can come
+# before others for a while.
 ONLY_ONE = "SELECT pg_try_advisory_xact_lock(76, 1) AS mine"  # two auditors at once could give two records of one user the same round
 AT_ONCE = 2000
 PLACE = f"""
@@ -62,7 +63,8 @@ PLACE = f"""
 """
 
 # Takes the next record of one lane: by round, or the one that is there longest. Each has an index that only it can use: ordered by a bare id, Postgres prefers the
-# primary key and reads past the flood of another kind (as in P-155). Not of a user who had enough in the last 60 seconds.
+# primary key and reads past the flood of another kind (as in P-155). A record that was tried is no longer taken as the oldest: else each one that fails would take that
+# place three times, and those behind it would wait three times as long. Not of a user who had enough in the last 60 seconds.
 # A not_before that is further away than any that is set here comes from a clock that was ahead, so it doesn't count.
 # The 5 seconds keep other auditors away until LOCK holds the record.
 # The try is counted before the review starts, so that a record that stops the auditor doesn't come back forever.
@@ -77,10 +79,10 @@ CLAIM, CLAIM_OLDEST = (f"""
         SELECT id FROM auditor.review_queue
         WHERE app = %(app)s AND priority = %(kind)s AND quiet = %(quiet)s AND round IS NOT NULL
             AND (not_before <= now() OR not_before > now() + interval '15 minutes')
-            AND NOT (needs_ai AND %(full)s) AND user_id NOT IN (SELECT user_id FROM at_the_limit)
+            AND NOT (needs_ai AND %(full)s) AND user_id NOT IN (SELECT user_id FROM at_the_limit){never_tried}
         ORDER BY {order} LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING id, round
-""" for order in ("round, id", "(id + 0)"))
+""" for order, never_tried in (("round, id", ""), ("(id + 0)", " AND tries = 0")))
 
 # It may have to wait a moment: another auditor that looks for its next record locks this one while it checks it.
 # for_triage: what triage looks at (triage.py), also for a record that is too large to be read whole.
@@ -160,7 +162,7 @@ class Turns:
         self.number = 0
         self.last: Counter[tuple] = Counter()  # an app, or one of its lanes: the number of its last turn
         self.quick: Counter[tuple] = Counter()
-        self.taken: Counter[tuple] = Counter()  # how many records of a lane
+        self.taken: Counter[tuple] = Counter()  # how many reviews of a lane
         self.rounds: dict[tuple, int] = {}  # the round of a lane that is on
         self.rests: dict[tuple, float] = {}  # until when a lane isn't looked at
 
@@ -178,8 +180,9 @@ class Turns:
     def name(lane: dict) -> tuple:
         return lane["app"], lane["kind"], lane["quiet"]
 
-    def claim(self, lane: dict) -> str:
-        return CLAIM_OLDEST if self.taken[self.name(lane)] % OLDEST_EVERY == OLDEST_EVERY - 1 else CLAIM
+    def claims(self, lane: dict) -> list[str]:
+        """What to ask for, one after the other until there is a record."""
+        return [CLAIM_OLDEST, CLAIM] if self.taken[self.name(lane)] % OLDEST_EVERY == OLDEST_EVERY - 1 else [CLAIM]
 
     def nothing_for(self, lane: dict, seconds: float) -> None:
         """
@@ -191,12 +194,13 @@ class Turns:
 
     def claimed(self, lane: dict, number: int) -> None:
         name = self.name(lane)
-        if self.claim(lane) == CLAIM:  # the oldest can be of a round that is far away
+        if self.claims(lane) == [CLAIM]:  # the oldest can be of a round that is far away
             self.rounds[name] = max(number, self.rounds.get(name, 0))
-        self.taken[name] += 1
 
-    def took(self, lane: dict, quick: bool) -> None:
+    def took(self, lane: dict, quick: bool, put_back: bool = False) -> None:
+        """put_back: it was only looked at, and waits on. That isn't one of the four reviews of which one is for the oldest."""
         name = self.name(lane)
+        self.taken[name] += not put_back
         self.quick[name] += 1
         if quick and self.quick[name] < QUICK_ONES:
             return
