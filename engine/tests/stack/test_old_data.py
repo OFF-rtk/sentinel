@@ -186,6 +186,52 @@ def test_a_queue_that_is_too_slow_stops_neither_deletions_nor_old_data(owner, ap
     assert "Old data could not be removed (waiting)" in caplog.text
 
 
+def test_a_deletion_does_not_wait_an_hour_because_another_engine_works(owner, app, local_stack, monkeypatch):
+    """Two engines (review of PR 72): one is past the deleted users and busy with a long queue when the other is told to delete a user."""
+    [name, other], (_, user) = app, fill(owner, app[0], 1)
+    owner.execute("""INSERT INTO engine.audit_logs (app, event_id, payload) SELECT %s, 'evt_' || gen_random_uuid(), jsonb_build_object('actor',
+        jsonb_build_object('user_id', 'u-flood'), 'sentinel_analysis', jsonb_build_object('decision', 'CHALLENGE', 'risk_score', 0.5)) FROM generate_series(1, 6000)""", (other,))
+    first, second, busy = Cleaner(), Cleaner(), threading.Event()
+    real = type(first.db).execute_for_no_app
+
+    def tells(self, sql, params):
+        if self is first.db and params["part"] == "waiting":
+            busy.set()
+        return real(self, sql, params)
+    monkeypatch.setattr(type(first.db), "execute_for_no_app", tells)
+    works = threading.Thread(target=first.remove_old_data)
+    works.start()
+    assert busy.wait(30)
+    owner.execute("INSERT INTO engine.deletions (app, user_id, new_name) VALUES (%s, %s, 'deleted_1')", (name, user))
+    second.remove_old_data()
+    works.join(60)
+    for table, of_user in (("engine.audit_logs", "payload #>> '{actor,user_id}'"), ("auditor.reviews", "user_id"), ("engine.outcomes", "user_id")):
+        assert not owner.execute(f"SELECT FROM {table} WHERE app = %s AND {of_user} = %s", (name, user)).fetchall(), table
+    # And what the first had begun was finished by one of them
+    assert owner.execute("SELECT count(*) FROM auditor.review_queue WHERE app = %s", (other,)).fetchone() == (300,)
+
+
+def test_no_part_is_left_undone_because_another_engine_had_its_turn(database, owner, app, cleaner):
+    event, _ = fill(owner, app[0], 100)
+    with psycopg.connect(database["owner"]) as other:
+        other.execute("SELECT engine.remove_old_data('expired', 1, 1)")
+        works = threading.Thread(target=cleaner.remove_old_data)
+        works.start()
+        works.join(0.5)
+        assert works.is_alive()
+        other.rollback()
+    works.join(30)
+    assert not owner.execute("SELECT FROM engine.audit_logs WHERE event_id = %s", (event,)).fetchall()
+
+
+def test_what_goes_with_its_record_is_found_by_an_index(owner):
+    """Else a long queue is read whole for every 500 old records, and the 90 days wait for it (review of PR 72)."""
+    first_columns = {t for t, in owner.execute("""SELECT i.indrelid::regclass::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+        WHERE a.attname = 'event_id' AND i.indpred IS NULL""")}
+    assert first_columns >= {"dashboard.looks", "dashboard.verdicts", "dashboard.lifts", "auditor.agent_traces", "auditor.reviews", "auditor.review_queue",
+                             "engine.blocks", "engine.audit_logs"}
+
+
 def test_the_examples_are_young_enough_to_stay(database, owner):
     """db/seed.sql: with a fixed date the job would take the examples away an hour after the start."""
     from conftest import load_migrate

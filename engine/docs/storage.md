@@ -180,7 +180,8 @@ A new record goes to `auditor.review_queue` by a trigger, unless its `needs_revi
 Two functions of the database do it (`db/migrations/0020_data_has_an_end.sql`), and `persistence/deletion.py` calls them.
 
 **Every hour, and a minute after each start**, one thread of the engine calls `engine.remove_old_data()` for three parts: deleted users, waiting reviews, old data. Each part has rounds of a fixed size, and each round is a transaction of its own, until nothing is left to do. A part that fails
-stops no other and takes nothing back from it. Several engines may run: a lock lets one work at a time.
+stops no other and takes nothing back from it. Several engines may run: they take turns, one round at a time. A deletion waits for the round that runs;
+the other parts try again a moment later.
 
 | What | Ends |
 |---|---|
@@ -205,7 +206,9 @@ stops no other and takes nothing back from it. Several engines may run: a lock l
 **Clocks**: a block's times come from the engine, everything else's from Postgres. The deletion takes from a block only how long it lasts, and its record's time for the rest, so the two clocks may differ.
 
 Measured on our laptop, with other work beside it (`tests/replay/old_data_cost.py`, one run each). A statement may take 2 seconds, and a part with a round that takes longer is tried again an hour later.
-- **800,000 waiting records** (`39f8b6e`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,429 rounds, the longest 0.37 seconds, 107 in all. 200,101 were left, and 101 cases.
+- **800,000 waiting records** (`6e48655`, `--queue 800000`; half from one user, a quarter from 100, a quarter from users who came once): 1,433 rounds, the longest 0.33 seconds, 82 in all. 200,101 were left, and 101 cases.
+- **300,000 records that rightly wait** (`6e48655`, `--stays 300000`; 1,000 users with 300 each): 336 rounds, the longest 0.48 seconds. 6,000 records older than 90 days beside them: 13 rounds, the longest 0.72 seconds, 6.1 in all.
+  The index on `event_id` that this needs makes one record 0.2 ms slower to write (2.6 instead of 2.4, median of 3,000) and is 26 MB large.
 - **100,000 records and 25,000 old profiles** (`ca9d832`): the longest round 0.2 seconds. Deleting a user with 5,300 records took 13 rounds, 1.8 seconds in all; 6,000 records older than 90 days 1.6 seconds. With nothing to do, looking through 100,000 waiting records takes 4.5 seconds.
 
 ### When models are read and written

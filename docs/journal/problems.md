@@ -374,6 +374,9 @@ Entry format:
 - **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
   were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
 - **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **And once more after the second review**: an index on `event_id` was missing, so 500 old records cost a look at the whole queue. And 1,000 users with 300 waiting records each stopped a round again, because it counted 300 for each of up to 1,000 users. Now each user is counted once and a round
+  ends in time: 300,000 such records, the longest 0.48 seconds (`6e48655`).
+- **With two engines** a deletion could be left for an hour: the lock was taken by the other one's work on the queue, and that counted as "somebody does it already". Now they take turns (`test_a_deletion_does_not_wait_an_hour_because_another_engine_works`).
 - **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
 
 ## P-132: An end for waiting records would have buried the analysts
