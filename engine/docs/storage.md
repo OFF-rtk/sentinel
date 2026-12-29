@@ -71,17 +71,18 @@ don't use theirs, so a flood in one is not felt in another. `persistence/before_
 | Honest visitors of the app, 198 | 12 couldn't start, 48 couldn't log in | All logged in |
 | A user of the app, a user of another app | 32 of 69 and 33 of 82 batches got a 503 | Every batch kept |
 
-**What stays**: sessions that may not end can fill the part, and then most new visitors of that app don't get in. With 4 MB for Redis, so 0.7 MB for each app, that took less than a minute: of 48 honest visitors 13 logged in while the attacker got every session blocked
-([output](../../attacks/security/results/after-issue-70/robot-60-20-0-4.txt)), and 2 when it skipped batches ([output](../../attacks/security/results/after-issue-70/gaps-60-20-0-4.txt)). Users who were logged in went on, in both apps. 
+**With sessions that get themselves blocked** (issue 78): 20 tries a second, three apps, before on `0981380`, after on `dce47a5`, one run each on a busy laptop ([outputs](../../attacks/security/results/after-issue-78)). In its first 50 seconds the later 96 MB run still had the small part of the run before it (P-167), which makes it harder for the visitors, not easier.
 
-At the usual 96 MB, three apps and 20 tries a second (about 15 got through on busy laptops), with sessions that get themselves blocked and have the longest device names:
+| Flood | Honest visitors who didn't get in, before | After |
+|---|---|---|
+| Blocked, longest device names, 96 MB, 840 seconds. The app's 16 MB were nearly full (15.6) at the end before, and full after about 650 seconds after | 143 of 828 | 29 of 828, all because they couldn't start. Nobody lost a session |
+| Blocked, 8 MB, 100 seconds, so a part of 1.3 MB | 52 of 88 | 0 of 88 |
+| 3.5 strikes and no question, 8 MB, 100 seconds | 21 of 88 | 0 of 88 |
 
-| | The app's 16 MB full after | Honest visitors who didn't get in | Sessions with a user |
-|---|---|---|---|
-| `527f6ba`, measured by the reviewer of PR 75 | 230 seconds | 116 of 318 | Every batch kept, in both apps |
-| `18111d0`, names kept as fingerprints ([output](../../attacks/security/results/after-issue-70/names-96mb.txt)) | About 800 seconds | 265 of 828. How many of them came before it was full, the output does not say | Every batch kept, in both apps |
+The 29 heard `too_many`. The output doesn't say which limit it was; probably the app's 20 new sessions a second, which the flood alone uses up (D-085, open). Every batch of the logged-in users of both apps was kept in all of these runs.
 
-It stays full with about one request in 30 minutes for each session. This is open: P-150.
+**What stays** (P-165): sessions with 3 strikes or fewer hold their room while the strikes fade, at most 60 seconds. With 4 MB for Redis, so 0.7 MB for each app, 40 of 48 honest visitors didn't get in when the attacker skipped batches ([output](../../attacks/security/results/after-issue-78/gaps-60-20-0-4.txt)); it was 46 of 48 before issue 78.
+At 96 MB and three apps such sessions would take about 11 of the 16 MB (calculated: 1,200 sessions in 60 seconds, 9 KB each), so it takes more apps, or less memory, to be felt.
 
 A limit by address in the app is what helps: Sentinel doesn't see who the visitors are.
 

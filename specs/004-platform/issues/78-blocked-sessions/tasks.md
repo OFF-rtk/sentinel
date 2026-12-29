@@ -10,11 +10,11 @@
 - [x] T004 The flood as an attack test: `attacks/security/test_flood_before_login.py`
 
 ## Phase 2: Code
-- [ ] T005 The order: `engine/persistence/before_login.py`
-- [ ] T006 A question in an ended blocked session counts for no user: `engine/main.py`
-- [ ] T007 One sentence after a lift: `PersonStrip.tsx`
+- [x] T005 The order: `engine/persistence/before_login.py`
+- [x] T006 A question in an ended blocked session counts for no user: `engine/main.py`
+- [x] T007 One sentence after a lift: `PersonStrip.tsx`
 
 ## Phase 3: Checks
-- [ ] T008 The flood at 96 MB with 3 apps, before and after
-- [ ] T009 The whole engine suite in one run, mypy, ruff, the dashboard's suite, the attack files about blocks and floods
-- [ ] T010 Docs and records
+- [x] T008 The flood at 96 MB with 3 apps, before and after
+- [x] T009 The whole engine suite in one run, mypy, ruff, the dashboard's suite, the attack files about blocks and floods
+- [x] T010 Docs and records

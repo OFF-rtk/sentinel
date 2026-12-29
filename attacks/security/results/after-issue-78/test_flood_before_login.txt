@@ -1,0 +1,18 @@
+test_much_behaviour (__main__.Flood.test_much_behaviour) ...        0 s:   1.7 of 16 MB,  0.0 by this app's sessions before a login
+      10 s:   3.4 of 16 MB,  1.7 by this app's sessions before a login
+      20 s:   4.5 of 16 MB,  2.7 by this app's sessions before a login
+      30 s:   4.7 of 16 MB,  2.7 by this app's sessions before a login
+ok
+test_sessions_that_get_blocked (__main__.Flood.test_sessions_that_get_blocked)
+They end first when room is needed (issue 78). Before, they never did, and kept new visitors out. ...     result: {"kind": "typing", "attacker tried": 800, "attacker started": 769, "full after seconds": null, "most memory MB": 4.7, "most before a login MB": 2.7, "honest": {"logged in": 28}, "honest, first try": 28, "honest, details": {}, "a user of this app": {"(204, 'allow')": 28}, "a user of another app": {"(204, 'allow')": 28}, "their seconds, median and slowest": [[0.35, 1.57], [0.35, 1.17]]}
+       0 s:   1.7 of 4 MB,  0.0 by this app's sessions before a login
+      10 s:   2.4 of 4 MB,  0.5 by this app's sessions before a login
+      20 s:   2.5 of 4 MB,  0.6 by this app's sessions before a login
+      30 s:   2.7 of 4 MB,  0.7 by this app's sessions before a login
+ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 108.227s
+
+OK
+    result: {"kind": "robot", "attacker tried": 800, "attacker started": 760, "full after seconds": null, "most memory MB": 2.7, "most before a login MB": 0.7, "honest": {"logged in": 28}, "honest, first try": 26, "honest, details": {}, "a user of this app": {"(204, 'allow')": 16}, "a user of another app": {"(204, 'allow')": 20}, "their seconds, median and slowest": [[1.36, 6.51], [1.44, 2.63]]}

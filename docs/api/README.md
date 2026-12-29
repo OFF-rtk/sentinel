@@ -189,6 +189,6 @@ A test key gives the answer you ask for, so that you can build all three screens
 | A batch | 1,000 keys, 5,000 pointer events, 1 MB |
 | A session | 20 batches and 10 questions a second. It ends 30 minutes after its last use |
 | A user | 60 batches and 30 questions a second, 20 sessions |
-| All sessions before a login | A fixed part of Sentinel's memory for each app. When it is full, the one that was not used for the longest time ends early: `no_session`, so start a new one. A code that you sent before that still counts: report it for the new session. Rarely `too_many`, when none may end ([why](../../engine/docs/storage.md#sessions-before-a-login)). **Limit new visits by address yourself**: Sentinel sees only your server |
+| All sessions before a login | A fixed part of Sentinel's memory for each app. When it is full, blocked sessions end first (they still answer `blocked`), then the one that was not used for the longest time: `no_session`, so start a new one. A code that you sent before that still counts: report it for the new session. Rarely `too_many`, when none may end ([why](../../engine/docs/storage.md#sessions-before-a-login)). **Limit new visits by address yourself**: Sentinel sees only your server |
 | An app | 300 batches, 50 questions, 50 reports (20 of them `proof_passed`) and 20 new sessions a second. The admin can [change them](../../engine/docs/storage.md#apps-keys-and-limits) |
 | Texts | 256 characters, `browser` 2,048, `question` and `report` 100. No control characters |

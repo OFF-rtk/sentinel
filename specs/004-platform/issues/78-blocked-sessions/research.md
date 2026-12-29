@@ -14,10 +14,10 @@
 
 ## Behaviour today
 - A session with a block, with an unsettled report or with more than 3 strikes is held until it ends by itself; one with fewer strikes only while they fade (`engine/persistence/before_login.py:48-53`).
-- The block is a row in Postgres, saved with its record in one statement (`engine/persistence/audit_logger.py:40-47`). It has the session, the user that was named, the device and its end.
+- The block is a row in Postgres, saved with its record in one statement (`engine/persistence/audit_logger.py:38-45`). It has the session, the user that was named, the device and its end.
 - When the session is gone, its block is looked up: while it runs, the number is refused as blocked, whatever user is named, and else it is "no such session" (`engine/main.py:416-421`).
 - The app never chooses a session's number (`engine/main.py:339`), so an old number can't become a new session.
-- A device is strict for 24 hours because of the same table (`engine/persistence/audit_logger.py:51-69`), not because of the session.
+- A device is strict for 24 hours because of the same table (`engine/persistence/audit_logger.py:49-66`), not because of the session.
 - Strikes follow a device only from a session that has a user (`engine/persistence/session_repository.py:317-319`).
 - A lift marks the row. The engine forgets what led to the block only when the session is still there (`engine/persistence/session_repository.py:700-702`).
 - **Found**: when the session is gone, a question counts for the user it names (`engine/main.py:619`), because `is_open` is only known from the session. Before a login anybody can name any user.

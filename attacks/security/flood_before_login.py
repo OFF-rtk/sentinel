@@ -6,7 +6,7 @@ Kinds: bare (a session and nothing else), typing (one batch that fills as much a
 At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
-import collections, concurrent.futures, statistics, sys, threading
+import collections, concurrent.futures, statistics, subprocess, sys, threading
 from common import *
 from test_two_apps import new_app
 from test_v1_contract import BROWSER, load_settings
@@ -120,10 +120,24 @@ def memory():
     return int(info["used_memory"]) / 2**20, int(info["maxmemory"]) / 2**20
 
 
+def start_engine_again():
+    """It reads Redis's limit once a minute, so for that long it would go on with the one of the run before (P-167)."""
+    subprocess.run(["docker", "restart", f"{PROJECT}-engine-1"], check=True, capture_output=True, timeout=60)
+    for _ in range(60):
+        time.sleep(0.5)
+        try:
+            if requests.get(ENGINE + "/health", timeout=2).ok:
+                return
+        except requests.ConnectionError:
+            pass
+    raise SystemExit("The copy's engine didn't start again")
+
+
 def run(kind, seconds=60, rate=20, wait=0, limit=96, apart=1.0, every=10):
     """The flood, with an honest visitor every `apart` seconds. Gives what happened to everybody."""
     redis("FLUSHDB")  # what an earlier flood left
     redis("CONFIG", "SET", "maxmemory", f"{limit}mb")
+    start_engine_again()
     sql("UPDATE engine.app_keys SET revoked_at = now() WHERE app LIKE 'sectest-%' AND revoked_at IS NULL")  # three apps in every run: they share the room
     try:
         return _run(kind, seconds, rate, wait, apart, every)
