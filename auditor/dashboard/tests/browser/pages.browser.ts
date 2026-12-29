@@ -23,6 +23,8 @@ const SECRET = "browserabcdefghijklmnopqrstuvwxyz0123456789";
 const PAGES: { file: string; address: string; as: "nobody" | "admin" | "sara" | "none"; shows: string }[] = [
   { file: "/login", address: "/login", as: "nobody", shows: "INITIATE VERIFICATION" },
   { file: "/invitation", address: `/invitation#${SECRET}`, as: "nobody", shows: "This link doesn't work" },
+  { file: "/welcome", address: "/welcome", as: "nobody", shows: "Same password, different hands" },
+  { file: "/welcome", address: "/welcome", as: "admin", shows: "Same password, different hands" },
   { file: "/connect", address: "/connect", as: "nobody", shows: "Try it here" },
   { file: "/connect", address: "/connect", as: "admin", shows: "Try it here" },
   { file: "/connect/[doc]", address: "/connect/contract", as: "nobody", shows: "Five addresses" },
@@ -198,7 +200,56 @@ describe.each([["Firefox", firefox], ["Chromium", chromium]] as const)("in %s", 
     await context.close();
   });
 
-  test.each(["/connect", "/connect/contract", "/connect/errors", "/connect/settings"])("%s fits a narrow screen", async (address) => {
+  test("the landing page says everything without scripts", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${site}/welcome`);
+    for (const heading of await page.locator("h1, h2, h3").all()) expect(await heading.isVisible()).toBe(true);
+    for (const text of ["10 of 10", "0 of 10", "27 of 33", "no real users"]) expect(await page.getByText(text).first().isVisible(), text).toBe(true);
+    await page.getByRole("link", { name: "How to connect" }).first().click();
+    await page.waitForURL(`${site}/connect`);
+    await context.close();
+  });
+
+  test("the landing page by keyboard: past the menu first, then every link, each with a ring that can be seen", async () => {
+    const { page } = await open(people.nobody);
+    await page.goto(`${site}/welcome`);
+    const now = () => page.evaluate(() => {
+      const at = document.activeElement as HTMLElement, box = at.getBoundingClientRect(), style = getComputedStyle(at);
+      return { text: at.textContent!.trim(), href: at.getAttribute("href"), ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2, seen: box.width > 1 && box.bottom > 0 && box.top < innerHeight };
+    });
+    await page.keyboard.press("Tab");
+    expect(await now()).toMatchObject({ text: "Skip to the content", href: "#content", ring: true, seen: true });
+    const reached = new Set<string | null>();
+    const all = await page.locator("a[href]").count();
+    for (let i = 1; i < all; i++) {
+      await page.keyboard.press("Tab");
+      const { text, href, ring, seen } = await now();
+      expect({ text, ring, seen }).toEqual({ text, ring: true, seen: true });
+      reached.add(href);
+    }
+    for (const href of ["/connect", "/connect#console", "/login"]) expect(reached).toContain(href);
+    await page.close();
+  });
+
+  test("the landing page moves only for people who want movement, and shows the same either way", async () => {
+    const seen: string[] = [];
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      const context = await browser.newContext({ reducedMotion, viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await page.goto(`${site}/welcome`);
+      const moving = await page.evaluate(() => document.getAnimations().length);
+      if (reducedMotion === "reduce") expect(moving).toBe(0);
+      else expect(moving).toBeGreaterThan(0);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+      seen.push(JSON.stringify(await page.locator("figure [data-key]").evaluateAll((keys) => keys.map((key) => { const { x, width } = key.getBoundingClientRect(); return [Math.round(x), Math.round(width)]; }))));
+      await context.close();
+    }
+    expect(JSON.parse(seen[0]).length).toBeGreaterThan(10);
+    expect(seen[1]).toBe(seen[0]);
+  });
+
+  test.each(["/welcome", "/connect", "/connect/contract", "/connect/errors", "/connect/settings"])("%s fits a narrow screen", async (address) => {
     const page = await people.nobody.newPage();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(site + address);
