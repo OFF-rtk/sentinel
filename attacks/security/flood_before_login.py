@@ -2,7 +2,7 @@
 
     python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries] [seconds that a visitor reads first] [memory of Redis, MB]
 
-Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets half a strike), strikes (each gets 3.5 and never asks).
+Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets half a strike), strikes (each gets 3.5 and never asks), renewed (each gets 2.5, and every 40 seconds a question and 2 again).
 At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
@@ -76,9 +76,22 @@ def attack(kind, key):
     elif kind == "strikes":
         for _ in range(7):
             c.send(TYPED[:1], skip=11)
+    elif kind == "renewed":
+        for n in range(5):
+            c.send(TYPED[:1] if n else TYPED, () if n else MOVED, skip=11)
+        RENEW.append((time.time() + 40, c))
     return True
 
 
+def renew(c):
+    """A question starts the time of the strikes again."""
+    c.ask("login", None)
+    for _ in range(4):
+        c.send(TYPED[:1], skip=11)
+    RENEW.append((time.time() + 40, c))
+
+
+RENEW = collections.deque()  # when, and which session. Always sorted, as each waits for equally long
 TYPED, MOVED = presses(150, 1, 1), pointer(300)  # one batch that the engine takes in quickly and that fills much: no click, so all moves wait for one
 
 
@@ -152,15 +165,18 @@ def _run(kind, seconds, rate, wait, apart, every):
         list(pool.map(load_settings, (first, other)))
     time.sleep(1.1)
     post("/v1/sessions", {}, "a key that nobody has")  # so the engine reads keys and settings again now, and not in 30 seconds
+    RENEW.clear()
     stop, visitors, mine, theirs = threading.Event(), [], collections.Counter(), collections.Counter()
     full_at, lines, my_times, their_times, begun = None, [], [], [], time.time()
     with concurrent.futures.ThreadPoolExecutor(120) as pool:
         users = [pool.submit(goes_on, key, stop, mine, my_times), pool.submit(goes_on, other_key, stop, theirs, their_times)]
-        people, attacks, n, seen, came = [], [], 0, 0.0, 0.0
+        people, attacks, renewals, n, seen, came = [], [], [], 0, 0.0, 0.0
         while (now := time.time() - begun) < seconds:
             if n < now * rate:
                 attacks.append(pool.submit(attack, kind, key))
                 n += 1
+            while RENEW and RENEW[0][0] <= time.time():
+                renewals.append(pool.submit(renew, RENEW.popleft()[1]))
             if came <= now < seconds - 12 - wait:
                 people.append(pool.submit(honest, key, wait, visitors))
                 came += apart
@@ -172,11 +188,11 @@ def _run(kind, seconds, rate, wait, apart, every):
                 print(f"    {now:4.0f} s: {used:5.1f} of {limit:.0f} MB, {share:4.1f} by this app's sessions before a login", flush=True)
                 seen += every
             time.sleep(0.005)
-        concurrent.futures.wait([*attacks, *people])
+        concurrent.futures.wait([*attacks, *people, *renewals])
         stop.set()
         concurrent.futures.wait(users)
     started = sum(a.result() for a in attacks)
-    for work in (*people, *users):
+    for work in (*people, *users, *renewals):
         work.result()
     result = {"kind": kind, "attacker tried": n, "attacker started": started, "full after seconds": full_at, "most memory MB": max(used for used, _ in lines), "most before a login MB": max(share for _, share in lines),
               "honest": dict(collections.Counter(what for what, _, _ in visitors)), "honest, first try": sum(t == 1 for w, _, t in visitors if w == "logged in"),

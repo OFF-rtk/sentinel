@@ -57,6 +57,12 @@ def quiet(visit, seconds):
     client.zincrby(f"{name}:OPEN_ENDS", -seconds * 1000, visit.id)  # its kind of session stays
 
 
+def earlier(visit, seconds, without=()):
+    """As if everything in this session had happened so many seconds ago. without: fields that an older engine didn't write."""
+    now = {k: v - seconds * 1000 if k in ("started_ts", "first_strike_ts", "last_strike_decay_ts") else v for k, v in visit.state().items() if k not in without}
+    state.repo.client.set(f"{visit.shop.name}:SESSION:{visit.id}", json.dumps(now), keepttl=True)
+
+
 # --- The share ------------------------------------------------------------------------------
 
 def test_a_flood_stays_within_the_share_of_the_app(shop, share):
@@ -204,6 +210,59 @@ def test_a_strike_holds_as_long_as_it_counts(shop, share):
     assert there(struck) == [False]
 
 
+def skip(visit, times):
+    """Half a strike each."""
+    for _ in range(times):
+        assert visit.send(pointer=pointer_of(moves()), number=visit.number + 12).status_code == 204
+
+
+def held_for(visit):
+    """How many more seconds strikes hold this session. None: they don't."""
+    until = state.repo.client.zscore(f"{visit.shop.name}:OPEN_HELD", visit.id)
+    return until and until / 1000 - time.time()
+
+
+def test_strikes_hold_a_session_once_however_often_they_come_again(shop):
+    """A question lets strikes fade and starts their time again. So a stranger could hold a session for ever with a question and a few skipped batches."""
+    struck = Visit(shop)
+    skip(struck, 3)
+    earlier(struck, 50)
+    assert struck.decision("login") == "challenge"
+    skip(struck, 4)
+    assert struck.state()["strikes"] == 2.0 and held_for(struck) == pytest.approx(10, abs=3)
+    earlier(struck, 11)
+    assert struck.decision("login") == "challenge"
+    skip(struck, 2)
+    assert struck.state()["strikes"] > 0 and held_for(struck) is None
+
+
+def test_a_session_from_before_the_update_is_held_from_its_start(shop):
+    """It doesn't know when its first strike came."""
+    old = Visit(shop)
+    skip(old, 3)
+    earlier(old, 40, without=["first_strike_ts"])
+    assert old.decision("login") == "challenge"
+    earlier(old, 0, without=["first_strike_ts"])
+    assert old.send(pointer=pointer_of(moves())).status_code == 204
+    assert held_for(old) is None or held_for(old) <= 20
+    earlier(old, 30, without=["first_strike_ts"])
+    skip(old, 1)
+    assert held_for(old) is None or held_for(old) <= 60  # this strike is the first it knows of
+
+
+def test_an_honest_visitor_whose_strike_no_longer_holds_still_goes_after_blocked_ones(shop, share):
+    honest = busy(shop)
+    skip(honest, 1)
+    earlier(honest, 70)
+    assert honest.decision("login") == "challenge"
+    robots = [blocked_one(shop) for _ in range(4)]
+    without_answers(shop)
+    share(counted(shop))
+    Visit(shop)
+    assert there(honest) == [True] and not all(there(*robots))
+    honest.prove().log_in()
+
+
 def holding(shop, number=1):
     """Sessions with a report that isn't settled: they may not end."""
     visits = [Visit(shop) for _ in range(number)]
@@ -299,15 +358,59 @@ def test_a_blocked_session_stays_while_there_is_room(shop):
     assert there(robot) == [True]
 
 
-def test_a_blocked_session_with_a_user_an_open_report_or_a_request_does_not_end(shop, share):
-    mine, noted, in_use, plain = Visit(shop, user=ANNA).like_a_robot(), blocked_one(shop), blocked_one(shop), blocked_one(shop)
+def test_a_blocked_session_with_a_user_or_a_request_does_not_end(shop, share):
+    mine, in_use, plain = Visit(shop, user=ANNA).like_a_robot(), blocked_one(shop), blocked_one(shop)
     assert mine.decision() == "block"
-    with serving(App(shop.name)):
-        state.repo.note_first_try(noted.id, "r-1", {"at": 1.0, "lift": 0})
-        with state.repo.locked(in_use.id):
-            share(30 * KB)
-            flood(shop)
-            assert there(mine, noted, in_use, plain) == [True, True, True, False]
+    with serving(App(shop.name)), state.repo.locked(in_use.id):
+        share(30 * KB)
+        flood(shop)
+        assert there(mine, in_use, plain) == [True, True, False]
+
+
+@pytest.mark.parametrize("over", ["ended", "lifted"])
+def test_a_refused_report_does_not_hold_a_blocked_session_and_never_counts(shop, share, owner, over):
+    """Somebody with an account and a right code could else make the app hold it. Its note only matters while the session is there."""
+    robot = blocked_one(shop)
+    report = {"report": "r-1", "outcome": "proof_passed", "session": robot.id, "user": ANNA, "proof": "code"}
+    assert word(shop.post("/v1/outcomes", report)) == (409, "blocked") and robot.notes()
+    share(30 * KB)
+    flood(shop)
+    assert there(robot) == [False] and not robot.notes()
+    share(1000 * KB)
+    assert word(shop.post("/v1/outcomes", report)) == (409, "blocked")
+    change = "lifted_at = now()" if over == "lifted" else "created_at = created_at - interval '2 hours', ends_at = ends_at - interval '2 hours'"
+    owner.execute(f"UPDATE engine.blocks SET {change} WHERE app = %s", (shop.name,))
+    assert word(shop.post("/v1/outcomes", report)) == (404, "no_session")
+    assert not shop.rows("outcomes") and not shop.rows("user_context")
+    assert "unknown_device" in Visit(shop).like_a_person().answer("login")["reasons"]
+
+
+def test_the_note_still_stops_an_old_report_when_the_blocked_session_is_there(shop, owner):
+    """As since P-112: sent again after a lift, it is kept and doesn't count."""
+    robot = blocked_one(shop)
+    report = {"report": "r-1", "outcome": "proof_passed", "session": robot.id, "user": ANNA, "proof": "code"}
+    assert word(shop.post("/v1/outcomes", report)) == (409, "blocked")
+    owner.execute("UPDATE engine.blocks SET lifted_at = now() WHERE app = %s", (shop.name,))
+    assert robot.answer("login")["decision"] == "challenge"
+    assert shop.post("/v1/outcomes", report).status_code == 204
+    assert not robot.state()["proofs"] and robot.state()["open"] and not shop.rows("user_context")
+
+
+def test_a_report_that_is_worked_on_holds_a_blocked_session(shop, share, monkeypatch):
+    import main
+    robot, refuse, during = blocked_one(shop), main.refuse_if_blocked, []
+
+    def while_others_need_room(*args):
+        share(30 * KB)
+        with serving(App(shop.name)):
+            for n in range(25):
+                state.repo.start_open_session(f"ses_other_{n}", "d")
+                state.repo._make_room(f"ses_other_{n}", 5 * KB)
+        during.extend(there(robot))
+        refuse(*args)
+    monkeypatch.setattr(main, "refuse_if_blocked", while_others_need_room)
+    assert word(robot.report("proof_passed", proof="code")) == (409, "blocked")
+    assert during == [True]
 
 
 def test_a_block_goes_on_when_its_session_has_ended(shop, share, owner):
