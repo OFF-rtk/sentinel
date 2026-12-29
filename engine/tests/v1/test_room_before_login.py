@@ -15,7 +15,7 @@ from persistence.connection import KINDS, name_of
 from persistence.session_repository import SessionState
 from tests.test_bad_input import moves, typing
 from tests.test_part_down import failing
-from tests.v1.helpers import ANNA, Shop, Visit, keys_of, pointer_of, word
+from tests.v1.helpers import ANNA, BOB, Shop, Visit, at, keys_of, pointer_of, word
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
 KB = 1024
@@ -54,7 +54,7 @@ def quiet(visit, seconds):
     left = 1800 - seconds
     for kind in ("SESSION", "KEYBOARD_STATE", "MOUSE_STATE"):
         client.expire(f"{name}:{kind}:{visit.id}", left)
-    client.zadd(f"{name}:OPEN_ENDS", {visit.id: (time.time() + left) * 1000}, xx=True)
+    client.zincrby(f"{name}:OPEN_ENDS", -seconds * 1000, visit.id)  # its kind of session stays
 
 
 # --- The share ------------------------------------------------------------------------------
@@ -316,9 +316,8 @@ def test_a_block_goes_on_when_its_session_has_ended(shop, share, owner):
     assert word(robot.send(pointer=pointer_of(moves()))) == (409, "blocked")
     assert word(robot.report("proof_passed", proof="code")) == (409, "blocked")
     assert word(robot.report("login_worked")) == (409, "blocked")
-    assert word(robot.ask("login")) == (429, "still_blocked")
-    an_answer_is_due(shop, owner)
     assert robot.answer("login", user=BOB)["reasons"] == ["blocked_before"]  # whatever name is tried
+    assert word(robot.ask("login")) == (429, "still_blocked")
     an_answer_is_due(shop, owner)
     assert robot.decision("withdraw") == "block"
     assert there(robot) == [False] and not robot.notes()
