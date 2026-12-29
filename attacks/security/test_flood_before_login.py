@@ -10,8 +10,8 @@ FINE = {str((204, "allow")), str((204, "challenge"))}  # kept, and an answer. A 
 
 
 class Flood(unittest.TestCase):
-    def others_go_on(self, kind):
-        got = run(kind, seconds=40, limit=16)
+    def others_go_on(self, kind, limit=16):
+        got = run(kind, seconds=40, limit=limit)
         for who in ("a user of this app", "a user of another app"):
             self.assertLessEqual(set(got[who]), FINE, who)
         self.assertIsNone(got["full after seconds"])
@@ -22,9 +22,10 @@ class Flood(unittest.TestCase):
         got = self.others_go_on("typing")
         self.assertGreaterEqual(got["honest"]["logged in"], 0.8 * sum(got["honest"].values()))  # the others met the limit of 20 new sessions a second
 
-    def test_sessions_that_must_stay(self):
-        """Blocked ones never end to make room. So new visitors may be refused, but nobody with a session."""
-        self.others_go_on("robot")
+    def test_sessions_that_get_blocked(self):
+        """They end first when room is needed (issue 78). Before, they never did, and kept new visitors out."""
+        got = self.others_go_on("robot", limit=4)
+        self.assertGreaterEqual(got["honest"].get("logged in", 0), 0.8 * sum(got["honest"].values()))
 
 
 if __name__ == "__main__":

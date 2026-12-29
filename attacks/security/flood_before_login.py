@@ -2,7 +2,7 @@
 
     python3 -B flood_before_login.py <kind> [seconds] [sessions a second that the attacker tries] [seconds that a visitor reads first] [memory of Redis, MB]
 
-Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets strikes).
+Kinds: bare (a session and nothing else), typing (one batch that fills as much as a cheap one can), robot (each gets itself blocked), names (the same, each with the longest device name that is allowed), gaps (each gets half a strike), strikes (each gets 3.5 and never asks).
 At the app's default limits. Less memory than the usual 96 MB is full sooner, so a run can be shorter; it is harder for the visitors, not easier. The attacker is a visitor of the first app; the app passes on whatever its page sends. No number here is about an app that limits
 its visitors by address, as the ready-made code does.
 """
@@ -73,6 +73,9 @@ def attack(kind, key):
         c.ask("login", None)
     elif kind == "gaps":
         c.send(TYPED, MOVED, skip=11)
+    elif kind == "strikes":
+        for _ in range(7):
+            c.send(TYPED[:1], skip=11)
     return True
 
 
