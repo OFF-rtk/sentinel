@@ -16,6 +16,7 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 | `docs/api/README.md`, `errors.md`, `settings.md` | The contract for apps, `/v1` | Any address, field, word, limit or setting changes. `openapi.v1.json` is made by `python -m v1.saved_copy`; tests run the examples and compare the words |
 | `docs/quickstart.md` | How a developer protects a first action | The example in `sdk/example/` changes (a test compares them), or a command or an error it names |
 | `auditor/dashboard/lib/docs.json` | The copy of the quickstart and the three docs of `docs/api/` that "How to connect" shows | Any of the four changes: `npx pnpm@10.34.10 run docs` in `auditor/dashboard/`. A test compares them |
+| `auditor/dashboard/lib/measured.json` | The copy of the landing page's numbers, open holes and failed tests, from three tables in `attacks/security/RESULT.md` | A newer run of the study: change the table, then the same command. A test counts each number again in its raw output |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
 
 The system design says where Sentinel is going; the engine and auditor docs say what runs now.
@@ -52,6 +53,7 @@ The system design says where Sentinel is going; the engine and auditor docs say 
 | `auditor/README.md` | The two services and how they deploy | Components or setup change |
 | `auditor/api/README.md` | The review pipeline, models, policy search | Pipeline steps, the review queue, models, prompts, policies or the decision rules change |
 | `auditor/dashboard/README.md` | The analyst dashboard | Screens, auth or data feed change |
+| `auditor/dashboard/DESIGN.md` | The look and the tone of the landing page, the proposal for the redesign | A colour, a typeface, a spacing or the tone changes; the redesign decides otherwise |
 
 ## Attacks (`attacks/`)
 
@@ -59,7 +61,7 @@ The system design says where Sentinel is going; the engine and auditor docs say 
 |---|---|---|
 | `attacks/README.md` | The bots and how to run them | A bot or attack level is added or changed |
 | `attacks/security/README.md` | The attack study: setup of the test copy, every script and its command, the limits | A test, a port, a container name or an address it uses changes |
-| `attacks/security/RESULT.md` | Every hole: what was done, expected and found, and its fix | A hole is found, or a fix is merged: add the result after the fix, its commit and its PR |
+| `attacks/security/RESULT.md` | Every hole: what was done, expected and found, and its fix | A hole is found, or a fix is merged: add the result after the fix, its commit and its PR. A newer whole run also changes "Numbers on the landing page" |
 
 ## Measurement (`eval/`)
 

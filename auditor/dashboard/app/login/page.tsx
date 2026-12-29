@@ -47,7 +47,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen bg-black font-mono flex items-center justify-center p-4 overflow-hidden">
+        <div className="relative min-h-screen bg-black font-mono flex items-center justify-center p-4 overflow-hidden">
             {/* Animated grid background */}
             <div
                 className="absolute inset-0 opacity-20"
@@ -223,36 +223,12 @@ export default function LoginPage() {
                             )}
                         </button>
                     </motion.form>
-
-                    {/* Footer */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.5, delay: 0.6 }}
-                        className="mt-6 pt-6 border-t border-zinc-800"
-                    >
-                        <div className="flex items-center justify-center gap-2 text-zinc-500 text-xs">
-                            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                            <span className="tracking-widest uppercase">Secure Connection Established</span>
-                        </div>
-                    </motion.div>
                 </div>
 
                 <p className="mt-4 text-center text-xs text-zinc-400">
-                    Building an app? <Link href="/connect" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">How to connect</Link>
+                    New here? <Link href="/welcome" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">What Sentinel is</Link>
+                    {" · "}Building an app? <Link href="/connect" className="text-green-500 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400">How to connect</Link>
                 </p>
-
-                {/* Terminal-style security info */}
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.5, delay: 0.7 }}
-                    className="mt-4 text-center"
-                >
-                    <p className="text-zinc-600 text-[10px] font-mono tracking-widest">
-                        PROTOCOL: TLS 1.3 | CIPHER: AES-256-GCM | SESSION: ENCRYPTED
-                    </p>
-                </motion.div>
             </motion.div>
 
             {/* CSS for grid animation */}

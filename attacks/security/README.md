@@ -56,6 +56,7 @@ bash cleanup.sh "$SECTEST_STACK"
 ### Adding a test, or fixing a hole
 - **Add**: a new `test_<number>_<what>.py` that starts with `from common import *`. Its test says what a secure system must do; put a control next to it. `run.sh` finds it by its name. Save what it prints in `results/`, add it to the table below and to RESULT.md, and its failing tests to `expected-failures.txt`.
 - **Fix**: `run.sh` compares each test with `expected-failures.txt` and prints `CHANGED` for one that passes or fails unexpectedly. The PR of a fix removes its lines there and fills in "After the fix" in RESULT.md, with the commit and the PR. The controls must still pass.
+- **A newer run of the whole study**: change the sentence that starts with "The newest whole run" and names the issue, commit, day and folder, the table "Numbers on the landing page" and the two tables in plain words under it, all in RESULT.md. Then `npx pnpm@10.34.10 run docs` in `auditor/dashboard/`. The dashboard's page `/welcome` shows them.
 
 ### Seeding: users, taught accounts and logins
 There is no separate seeder. Each test makes its own users with random names (`sectest_...`), so tests don't disturb each other.

@@ -157,6 +157,18 @@ flowchart LR
 4. Until a key has worked once, everybody shares 10 tries in 10 seconds. A key that worked has 20 of its own. *Limit*: strangers can use up the shared ones, and then a new key has to wait.
 5. The key is in the field and in the one request, nowhere else: not in the address, a log or the browser's storage. It is gone when the page is left or loaded again.
 
+### 7. The landing page (issue 61)
+`/welcome`, open to everybody, linked from the login page and from "How to connect": what Sentinel is, how it decides, what was measured and what isn't solved. `/` stays the start page of whoever is logged in; anybody else is sent to the login (D-150).
+
+![The landing page on a wide window](assets/welcome-1440.png)
+
+Also on [a phone](assets/welcome-360.png) and [a tablet](assets/welcome-768.png).
+
+- **Its numbers** come from one table, "Numbers on the landing page" in [attacks/security/RESULT.md](../../attacks/security/RESULT.md#numbers-on-the-landing-page), and the lists of open holes and of failed tests from the two tables under it. After a newer run change them there, then `npx pnpm@10.34.10 run docs`, which writes `lib/measured.json`. A test counts each number again in its raw output, compares its commit and day with the study, and fails on a number that isn't in the table.
+- **What Sentinel looks at**, step 3, has to name every word in the contract's list of `reasons`. A new reason fails a test until the page says it.
+- **It reads nothing** from the database and runs no script of its own, so it says the same without scripts. The bars in the opening grow once, each as long as its key was down, and stand still for people who asked for less movement.
+- **Its look and words**: [DESIGN.md](DESIGN.md), the proposal for the redesign of the other pages.
+
 ## Core Features
 
 ### Login
@@ -164,7 +176,7 @@ flowchart LR
   hashes (scrypt) are in the `dashboard` schema. Nobody can sign up: an analyst needs an invitation.
 - **Sessions** last 12 hours, also when the page stays open or "remember me" is off, and end at sign-out or when the password is replaced. The
   cookie can't be read by scripts in the page.
-- **Pages** need a session (`proxy.ts`), except `/login`, `/invitation` and `/connect`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
+- **Pages** need a session (`proxy.ts`), except `/login`, `/invitation`, `/connect` and `/welcome`, and the licence of the fonts, `/font-licences.txt`. `app/(analyst)/layout.tsx` shows "Access denied" to an analyst without an app, and the pages for apps and people show it to everybody but an admin.
   Somebody who is logged in can get around that, but then sees an empty page. **Data routes** check the person themselves: they protect the data.
 - **Guessing**: 3 login attempts per 10 seconds, for all visitors together, because nothing in front of the dashboard
   tells us a visitor's address reliably. A browser that has logged in before carries a signed mark for 180 days and has 3 attempts
@@ -214,7 +226,7 @@ No page asks another website for anything, and the browser would refuse it (issu
 1. **Files**: pictures, icons, fonts and videos go into `public/` or are imported, never named with another address. A font comes through `next/font`.
 2. **Scripts**: write components as usual. No `<script>` in the page, no `onclick="..."` as text, no script of another website: the browser runs none of them.
 3. **Data**: the browser asks only `/api/...` of the dashboard. When a page needs the engine or another service, such as a console that tries out the API, a route of ours asks it. Don't add an address to the rule for it.
-4. **Without a login**: a page that everybody may see, like `/invitation` or `/connect`, is named in `isOpen()` in `proxy.ts` and ends there with `show(request)`, not with `NextResponse.next()`, or its scripts get no number.
+4. **Without a login**: a page that everybody may see, like `/invitation`, `/connect` or `/welcome`, is named in `isOpen()` in `proxy.ts` and ends there with `show(request)`, not with `NextResponse.next()`, or its scripts get no number.
 5. **Never "static"**: `app/layout.tsx` makes every page for its visit. A page that sets `dynamic = "force-static"` stays without a number, and nothing on it works.
 6. **Test**: add a line to `PAGES` in [`tests/browser/pages.browser.ts`](tests/browser/pages.browser.ts): the address, who opens it, and a text that is there when it works. A page without a line fails the test.
 
@@ -238,6 +250,7 @@ dashboard/
 │   │   └── error.tsx         # Takes the place of a page that fails
 │   ├── login/page.tsx        # Login UI
 │   ├── invitation/page.tsx   # Where the link of an invitation leads
+│   ├── welcome/              # The landing page and its styles. Without a login
 │   ├── connect/              # How to connect: the quickstart with the console, and [doc]/ for docs/api/. Without a login
 │   ├── api/invitation/       # The same, without a login
 │   ├── api/console/          # A question to the engine with a test key, without a login
@@ -255,6 +268,7 @@ dashboard/
 │   ├── console.ts            # The one way from the dashboard to the engine: test keys only
 │   ├── testKey.ts            # What a test key looks like
 │   ├── docs.ts, docs.json    # The docs of "How to connect", and their copy
+│   ├── measured.json         # The landing page's numbers, copied from the attack study
 │   ├── rule.ts               # What a browser may load for a page: our own files
 │   ├── person.ts             # What a person sends: verdict and lift. Which pages may send at all
 │   ├── apps.ts               # The one place that reads and changes apps and people (server only)
@@ -266,8 +280,10 @@ dashboard/
 │   ├── authClient.ts         # Login calls from the browser
 │   └── usePolling.ts         # Asks for new data every 2 seconds
 ├── scripts/set-password.mjs  # Makes a new password for an analyst
-├── scripts/copy-docs.mjs     # Makes lib/docs.json from docs/
+├── scripts/copy-docs.mjs     # Makes lib/docs.json from docs/, and lib/measured.json from the attack study
 ├── tests/                    # Login and data routes, on the local stack. browser/: the built pages in Firefox and Chromium
+├── DESIGN.md                 # The look and the words of the landing page
+├── public/font-licences.txt  # The licence of the three fonts (SIL Open Font License 1.1)
 ├── proxy.ts                  # Sends visitors without a session to the login page, and gives each page its number
 └── Dockerfile
 ```

@@ -74,6 +74,7 @@ test("every link inside leads to a place that is there, and every other one to a
     ids[here] = new Set(all);
     for (const a of document.querySelectorAll("a[href]")) links.push([here, a.getAttribute("href")!]);
   }
+  ids["/welcome"] = new Set(); // the landing page, tests/welcome.test.tsx
   expect(links.length).toBeGreaterThan(40);
   for (const [here, href] of links) {
     if (href === "/") continue;
@@ -86,6 +87,11 @@ test("every link inside leads to a place that is there, and every other one to a
     expect(ids, href).toHaveProperty([url.pathname]);
     if (url.hash) expect(ids[url.pathname], `${here} -> ${href}`).toContain(decodeURIComponent(url.hash.slice(1)));
   }
+});
+
+test("a visitor without a login gets back to the landing page, not to the login (issue 61)", async () => {
+  await show("");
+  expect([...document.querySelectorAll("header a")].map((a) => a.getAttribute("href"))).toEqual(["/welcome"]);
 });
 
 test("an address without a doc is no page", async () => {
