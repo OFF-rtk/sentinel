@@ -203,6 +203,7 @@ A test key gives the answer you ask for, so that you can build all three screens
 ```
 - Without `test_answer` it is always `challenge`, so **a test key that is left in a real app lets nobody in by mistake**. Every answer to a test key says `"test": true`; your server
   can refuse to start when it sees that.
+- **In the browser**: the dashboard has this text and a console at `/connect`, without a login. It takes test keys only.
 - With a real key, `test_answer` is an error.
 - Your requests are checked like real ones: values, actions and proofs of your settings. What a session did before is not: a test key keeps nothing, so a repeated or wrong order isn't noticed.
 

@@ -40,6 +40,7 @@ flowchart TB
   person --> dash
   dash -->|"verdict"| auditor
   dash -->|"lift a ban"| engine
+  dash -.->|"console: test keys only"| engine
   engine -.->|"with consent"| evalbox
 ```
 
@@ -237,6 +238,7 @@ lose about the last second.
 | App → engine | App key, kept on the server | Reaches that app's data only |
 | Service → service | Its own credential, on a network closed to the outside | Reaches only what section 4 lists |
 | Auditor → AI provider | Provider key | Gets a structured summary: no address, name, email or free text. Its answer is text to show, not an instruction |
+| Stranger → dashboard | None, for how to connect and its console (issue 60). To ask there: a test key | The dashboard's server sends only `POST /v1/decisions` with a `test_answer`, which the engine refuses from a real key. So nothing real can be asked or kept (D-141) |
 | Analyst → dashboard | Login (D-019), role, assigned apps (Q7). *Built in issue 59: Postgres looks the login up for every query and shows only the apps of that person (D-124). Issue 67: the browser loads the dashboard's own files only, and runs only its scripts (D-129)* | Every look, verdict and lift is recorded |
 | Agents and checks on GitHub | No key of any hosted service | Made-up data and bot recordings only |
 

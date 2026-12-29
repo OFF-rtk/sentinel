@@ -96,6 +96,7 @@ developer), **Open** (not decided).
 | D-133 | Each app has a fixed part of the memory for sessions before a login; who was quiet longest ends first | Proposed |
 | D-136 | A proof that is sent again ends only strikes from before its first try; the session counts all it ever got | Proposed |
 | D-137 | An end for unused invitations, and one line about allowed actions that nobody reviewed | Proposed |
+| D-140, D-141 | How to connect: a page from a copy of the docs, open to everybody; its console asks only what a real key can't | Proposed |
 
 ---
 
@@ -1194,3 +1195,14 @@ developer), **Open** (not decided).
   them there. *Rejected*: removing the row at the end of the link (the admin would no longer see that there was one); removing the person too.
 - **The overview says how many allowed actions of the last 7 days were never reviewed**, asked for in the review of PR 72: after a day without the auditor nobody was told. An analyst's number counts only their apps (D-127). *Assumptions*: 7 days, so that the line goes away again, and once a minute. *Rejected*: counting the records of a flood too
   (they are a case that waits for a person); a list of them, which is more than the line that was asked for; an index of its own (measured with 1,000,000 made-up reviews, it made the count no faster).
+
+## D-140 to D-141: How to connect, and a console to try the API
+- **Proposed**: agent, 2026-12-29, issue 60. **Status**: Proposed. That the page and the console are built in M2a is the developer's word (2026-12-28).
+- **D-140, the pages are open and show a copy of `docs/`.** Without a login, because whoever connects an app is no analyst, and the same text is in this public repo. The dashboard's image is built from its own folder and can't read `docs/`, so `lib/docs.json` holds a copy that a script makes, as `openapi.v1.json` is a saved copy of the contract. A test
+  compares it with the files on every pull request. *Rejected*: a page written by hand (it would soon say something else); a second folder for the image's build (`additional_contexts`: then the build, the tests and `next dev` each need their own way to the files); reading the docs from GitHub (another website, and another version).
+  **A new package, `marked`** (no packages of its own), reads the Markdown on the server; React shows it, so nothing in a doc can become HTML. *Rejected*: a reader of our own (lists with code in them and tables with code are easy to get wrong); `react-markdown` (many packages for the same).
+- **D-141, anybody with a test key may use the console, and it asks only what a real key can't.** The dashboard's server sends `POST /v1/decisions` and nothing else, a key only when it has the form of a test key, and a question only with a `test_answer`. A key's form is only its look, but the engine refuses a `test_answer` from a real key (`test_only`) before it judges or keeps anything. So the check that counts is
+  the engine's, and it is part of the same request. *Rejected*: only for people with a login (an app's developer has none, and the test key already says that the admin let them in); asking the database whether a key is for tests (the dashboard's login may not read keys, D-115, and one more function would answer strangers about keys); a trial request first (two requests, and the second could still be another one).
+  **Trying out keys**: strangers share 10 tries in 10 seconds, and a key that worked has 20 of its own, so whoever is at work isn't shut out. A key has 43 random characters, so guessing one is hopeless anyway; the limit is for the load. *Chosen, not measured.* *Known limits*: strangers can use up the shared tries, as at the login; the limits are in memory and count per copy of the dashboard.
+  **The key** is in the field and in that request only. The field isn't one for passwords, because browsers offer to keep those; its text is covered by a style, has no name that a form could send, and is emptied when the page is left.
+- *Changes if* the dashboard gets a public address (M5): the console is then a public way to one answer of the engine, and its limits need a number for each address.

@@ -4,15 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { CELL, FIELD, FOCUS, GREEN, GREY, LINK, RED } from "./styles";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400";
-const BUTTON = `px-2.5 py-1.5 rounded text-[11px] font-bold cursor-pointer transition-colors disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-default ${FOCUS}`;
-export const GREEN = `${BUTTON} bg-green-700 hover:bg-green-600 text-white`;
-export const GREY = `${BUTTON} bg-zinc-800 hover:bg-zinc-700 text-zinc-200`;
-export const RED = `${BUTTON} bg-red-800 hover:bg-red-700 text-white`;
-export const FIELD = `p-2 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 [color-scheme:dark] ${FOCUS}`;
-export const LINK = `text-green-500 underline ${FOCUS}`;
-export const CELL = "py-1.5 pr-4 text-left align-top";
+export { CELL, FIELD, GREEN, GREY, LINK, RED };
 
 export const when = (at: string) => new Date(at).toLocaleString();
 
@@ -46,10 +40,24 @@ export function Done({ text }: { text: string }) {
     return <p role="status" ref={place} tabIndex={-1} className="font-bold text-green-400 outline-none empty:hidden">{text}</p>;
 }
 
+/** Puts a text into the clipboard. `copied` says how that went. */
+export function useCopy(text: string) {
+    const [copied, setCopied] = useState("");
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied("Copied.");
+        } catch {
+            setCopied("The browser didn't allow that. Select it and copy it yourself.");
+        }
+    }
+    return { copy, copied };
+}
+
 /** Something that is shown only now, such as a key. It is nowhere but in the page's memory, and not even there once the page is left. */
 export function ShownOnce({ label, value, onGone, children }: { label: string; value: string; onGone: () => void; children: React.ReactNode }) {
     const place = useRef<HTMLDivElement>(null);
-    const [copied, setCopied] = useState("");
+    const { copy, copied } = useCopy(value);
 
     useEffect(() => place.current?.focus(), []);
     useEffect(() => {
@@ -58,15 +66,6 @@ export function ShownOnce({ label, value, onGone, children }: { label: string; v
         window.addEventListener("pagehide", forget);
         return () => window.removeEventListener("pagehide", forget);
     }, [onGone]);
-
-    async function copy() {
-        try {
-            await navigator.clipboard.writeText(value);
-            setCopied("Copied.");
-        } catch {
-            setCopied("The browser didn't allow that. Select it and copy it yourself.");
-        }
-    }
 
     return (
         <div ref={place} tabIndex={-1} role="group" aria-label={label} className="p-3 rounded border border-green-600 bg-green-950/40 space-y-2 outline-none">

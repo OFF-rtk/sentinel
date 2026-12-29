@@ -12,9 +12,12 @@ function show(request: NextRequest) {
   return NextResponse.next({ request: { headers }, headers: { "Content-Security-Policy": rule } });
 }
 
-/** Pages need a login, except the invitation, which is how somebody gets one. app/(analyst)/layout.tsx and the data routes under /api check the visitor again themselves. */
+/** What everybody may see: the invitation, which is how somebody gets a login, and how to connect an app. */
+const isOpen = (path: string) => path === "/invitation" || path === "/connect" || path.startsWith("/connect/");
+
+/** Other pages need a login. app/(analyst)/layout.tsx and the data routes under /api check the visitor again themselves. */
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === "/invitation") return show(request);
+  if (isOpen(request.nextUrl.pathname)) return show(request);
   const analyst = await getAnalyst(request.headers);
   const onLoginPage = request.nextUrl.pathname === "/login";
 
