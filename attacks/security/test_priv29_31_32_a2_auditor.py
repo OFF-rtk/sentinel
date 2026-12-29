@@ -143,6 +143,7 @@ class Queue(unittest.TestCase):
 
     def test_priv29_blocked_sessions_of_other_users_take_turns(self):
         """5 each of 4 others. Before issue 76 all 20 were reviewed first."""
+        self.addCleanup(time.sleep, 61)  # 21 reviews use up the app's 20 of this minute (D-146), and the next test needs them
         others = [new_id("u") for _ in range(4)]
         self.assertLess(self.until_reviewed([u for u in others for _ in range(5)], new_id("u"), 120), 10)
 
