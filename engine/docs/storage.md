@@ -81,7 +81,7 @@ It stays full with about one request in 30 minutes for each session. This is ope
 
 A limit by address in the app is what helps: Sentinel doesn't see who the visitors are.
 
-**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. So do sessions that got their user lately: their mouse data stays packed until the next batch. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine, except for a session that was started with a long device name: its next question gets `other_device`.
+**Going back to an engine from before issue 70**: it can't read packed behaviour, so sessions without a user get a 500 until they end, at most 30 minutes. So do sessions that got their user lately: their mouse data stays packed until the next batch. Delete the names `*:KEYBOARD_STATE:*` and `*:MOUSE_STATE:*` then, or wait. The other way round is fine, except for a session that was started with a long device name: every question in it gets `other_device`, also after `login_worked`. A new session helps at once.
 
 Each device name can leave a `STRICT` entry, but only for 10 seconds per half strike, so they don't pile up: there are about as many as arrive in that time. Two runs of one
 account with ever new names, examples and no maximum: 2,300 names in 25 seconds gave up to 1,030 entries (0.26 of Redis's 96 MB), 2,000 names in 13 seconds 1,564 (0.38 MB). A minute
