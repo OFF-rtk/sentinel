@@ -91,7 +91,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing) | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
-| `results/` | What each test printed; `rerun-from-nothing/` is the second run. Only folder names were made relative | |
+| `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
 | `p0*.md`, `priv*.md`, `trained-by-stranger-*.md` | Notes written right after each test. RESULT.md is the summary | |
 
 Each test runs with `python3 -B <file>`. `run.sh` runs all of them.
@@ -113,3 +113,4 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Left out**: the outputs of PRIV-22's first, third and fourth try, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
 - **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests stop when a folder or port isn't the copy's.
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
+- **Changed with issue 19**, because typing goes on from batch to batch now: PRIV-28 sends the same typing twice, and only the date of the last batch differs. It tries three people, and stops as "setup" when one has no bad score to clear. Over 30 made-up people, tried without a running copy, the date cleared the score in 29 on `026b149` and in 27 after issue 19; the others had nothing to clear. PRIV-17 shows the counted keystrokes instead of the waiting events.
