@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from agents.reviews import CLAIM, CLAIM_OLDEST, place_new_ones
 from conftest import query, verdict
 
 API = Path(__file__).resolve().parents[1]
@@ -56,11 +57,22 @@ def test_a_withdrawal_behind_failed_logins_of_40_names_is_among_the_first(main, 
     assert len(asked()) <= 2
 
 
-def test_blocks_challenges_and_allowed_actions_take_turns(main, evaluate):
+def test_every_second_turn_is_for_a_block_and_the_other_kinds_share_the_rest(main, evaluate):
     kinds = ("BLOCK", "CHALLENGE", "ALLOW")
     of = {evaluate(user=f"{kind}_{n}", decision=kind): kind for kind in reversed(kinds) for n in range(4)}
     review_all(main)
-    assert [of[e] for e in asked()] == [*kinds] * 4
+    assert [of[e] for e in asked()] == ["BLOCK", "CHALLENGE", "BLOCK", "ALLOW"] * 2 + ["CHALLENGE", "ALLOW"] * 2
+
+
+def test_what_a_block_waits_behind_20_names_in_each_kind(main, evaluate):
+    """Review of PR 80, point 8: with equal turns 60 reviews came before the block."""
+    for n in range(20):
+        for kind in ("BLOCK", "CHALLENGE", "ALLOW"):
+            evaluate(user=f"new_{n}", decision=kind)
+    block = evaluate(user="victim")
+    while block not in asked():
+        assert main.review_next_record()
+    assert len(asked()) == 41
 
 
 @pytest.mark.parametrize("flood", ["BLOCK", "CHALLENGE", "ALLOW"])
@@ -70,7 +82,7 @@ def test_no_kind_can_keep_the_others_out(main, evaluate, flood):
     for n in range(6):
         evaluate(user=f"new_{n}", decision=flood)
         assert main.review_next_record()
-    assert others <= set(asked()[:3])
+    assert others <= set(asked()[:4])
 
 
 @pytest.mark.parametrize("kind", ["BLOCK", "CHALLENGE", "ALLOW"])
@@ -146,8 +158,102 @@ def test_a_long_flood_does_not_stop_the_choosing(main, evaluate):
              'sentinel_analysis', jsonb_build_object('decision', 'CHALLENGE', 'risk_score', 0.5, 'anomaly_vectors', '["x"]'::jsonb)) FROM generate_series(1, 40000) AS i""")
     query("ANALYZE auditor.review_queue")
     with main.connect() as conn:
+        for _ in range(40):
+            place_new_ones(conn, {})
+        assert query("SELECT count(*) FROM auditor.review_queue WHERE round IS NULL") == [(0,)]
         conn.execute("SET statement_timeout = '1s'")
-        assert conn.execute(main.CLAIM, {"app": "first", "kind": 2, "quiet": False}).fetchone()
+        for choice in (CLAIM, CLAIM_OLDEST):
+            assert conn.execute(choice, {"app": "first", "kind": 2, "quiet": False, "full": False}).fetchone()
+
+
+def test_a_thief_cannot_hide_a_withdrawal_behind_their_own_small_actions(main, evaluate):
+    """Review of PR 80: the withdrawal has the lowest risk, so with the highest first it never came."""
+    evaluate(user="victim", risk=0.3, decision="ALLOW")
+    review_all(main)
+    withdrawal = evaluate(user="victim", risk=0.0, decision="ALLOW")
+    for _ in range(6):
+        evaluate(user="victim", risk=0.3, decision="ALLOW")
+    review_all(main)
+    assert asked().index(withdrawal) == 1
+
+
+def test_who_waits_longest_is_not_hidden_by_others_who_had_a_turn(main, evaluate):
+    """Review of PR 80: 215 reviews came before the oldest block that waited."""
+    others = [f"other{n}" for n in range(15)]
+    for user in [*others, "victim"]:
+        evaluate(user=user)
+    review_all(main)
+    oldest = evaluate(user="victim")
+    for user in [*others, *(f"new{n}" for n in range(30))]:
+        evaluate(user=user)
+    assert main.review_next_record()
+    assert asked()[-1] == oldest
+
+
+def test_reviews_that_fail_are_turns_too(main, evaluate, provider):
+    provider.answers = [RuntimeError("the service is away")]
+    for _ in range(10):
+        evaluate(user="fails")
+    other = evaluate(user="other")
+    assert main.review_next_record() and main.review_next_record()
+    assert asked()[-1] == other
+
+
+def test_when_the_choice_for_one_lane_fails_the_others_go_on(main, evaluate, monkeypatch):
+    """Postgres stops a choice after 5 seconds, for example."""
+    import psycopg
+    for n in range(3):
+        evaluate(user=f"u{n}", app="bank")
+    others = {evaluate(user=f"u{n}", app="shop") for n in range(3)}
+
+    class Connection:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __enter__(self):
+            self.conn.__enter__()
+            return self
+
+        def __exit__(self, *error):
+            return self.conn.__exit__(*error)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+        def execute(self, sql, params=None):
+            if params and params.get("app") == "bank":
+                raise psycopg.errors.QueryCanceled("too slow")
+            return self.conn.execute(sql, params)
+
+    connect = main.connect
+    monkeypatch.setattr(main, "connect", lambda: Connection(connect()))
+    for _ in range(8):
+        try:
+            main.review_next_record()
+        except psycopg.Error:
+            pass
+    assert others <= set(asked())
+
+
+# --- A clock that was ahead
+
+def ahead():
+    """What was written while Postgres' clock was 5 hours ahead. A computer that also starts Windows can have that."""
+    for table, columns in (("auditor.reviews", ["created_at"]), ("auditor.agent_traces", ["created_at"]), ("auditor.review_queue", ["created_at", "not_before"])):
+        query(f"UPDATE {table} SET " + ", ".join(f"{c} = {c} + interval '5 hours'" for c in columns))
+
+
+def test_a_clock_that_was_ahead_stops_no_reviews(main, evaluate):
+    main.MOST_PER_APP = 5
+    for _ in range(5):
+        evaluate(user="u")
+    review_all(main)
+    from_then = evaluate(user="v")
+    login = evaluate(user="w", risk=0.5, decision="CHALLENGE", signs=("unknown_device",), says={"action_context": {"action_type": "Login"}})
+    ahead()
+    now = {evaluate(user="u"), evaluate(user="x")}
+    review_all(main)
+    assert now | {from_then, login} <= set(results())
 
 
 # --- The upper end per app
@@ -192,6 +298,20 @@ def test_what_needs_no_ai_goes_on_at_the_upper_end(main, evaluate):
         later()
         review_all(main)
     assert results()[staff] == "RECOMMENDED"
+
+
+def test_at_the_upper_end_the_quiet_ones_keep_their_order(main, evaluate):
+    """Review of PR 80: one that had no room was put back for 30 seconds, and a newer one took the free place."""
+    main.MOST_PER_APP = 2
+
+    def staff(n):
+        return evaluate(user=f"staff{n}", risk=0.0, decision="ALLOW", signs=(), says={"actor": {"user_id": f"staff{n}", "role": "admin", "session_age_seconds": 60}})
+    came = []
+    for n in range(24):
+        came += [staff(2 * n), staff(2 * n + 1)]
+        review_all(main)
+        later(20)
+    assert asked() == came[:len(asked())] and len(asked()) > 10
 
 
 def setting(value):

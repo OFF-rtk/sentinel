@@ -29,9 +29,11 @@ def quiet(payload):
 def worker(fake_embeddings, provider, monkeypatch):
     """Reviews all that waits now, with no limit per user. Gives the models that were asked."""
     import main
+    from agents import reviews
     provider.answers = [verdict("ALLOW")]
-    monkeypatch.setattr(main, "CLAIM", main.CLAIM.replace("count(*) >= 5", "count(*) >= 1000"))
-    assert "1000" in main.CLAIM
+    for choice in ("CLAIM", "CLAIM_OLDEST"):
+        monkeypatch.setattr(reviews, choice, getattr(reviews, choice).replace("count(*) >= 5", "count(*) >= 1000"))
+        assert "1000" in getattr(reviews, choice)
 
     def run():
         while main.review_next_record():
