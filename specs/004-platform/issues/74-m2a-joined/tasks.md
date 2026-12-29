@@ -31,7 +31,7 @@ No conflict was in code. All were text or lists that both sides had extended at 
 - [x] T009 An end for invitations: `0023_invitations_end.sql`, `engine/tests/stack/test_old_data.py`
 - [x] T010 The line about allowed actions that nobody reviewed: `auditor/dashboard/tests/feed.test.ts` (with the real job), `overview.test.tsx`
 - [x] T011 Redis names: the typed sentence has none of its own, it is in the session, and its tries use the counters of a page's batches. Nothing to add to `KINDS`
-- [ ] T012 The suites after 55
+- [x] T012 The suites after 55, on `f512f76`: engine 1529 in one run (89% covered), SDK 314 and 27 with the real engine, dashboard 265 and 25 in two browsers, auditor 400, its measuring tool 278 (the 2 with the real embedding model were not run again), method 642; lint and types clean. An earlier run of the engine suite beside others had failures (P-148)
 - [ ] T013 Merge 70, 68, 60, 76 and 61
 - [ ] T014 The whole attack study, the user story in Firefox and Chromium, the PR
 

@@ -19,6 +19,12 @@ Entry format:
 
 ## Open
 
+## P-148: Two engine tests failed while four other suites ran
+- **Status**: Open. The cause is not proven.
+- **Found**: 2026-12-29, by the agent of issue 74: `test_a_key_is_changed_under_steady_use` and `test_an_app_whose_requests_all_wait_does_not_stop_the_other` in `engine/tests/test_apps.py` failed once, during a run of the whole suite beside the suites of the auditor, its measuring tool, the method and the dashboard.
+- **What we know**: the file alone passed 3 times out of 3, and the whole suite alone passed (1529 tests, `f512f76`). Both tests depend on time. That run was stopped before it printed the reasons, because a second engine run on the same Redis had disturbed it.
+- **Lesson**: one engine run at a time on one Redis, and the run that counts goes alone.
+
 ## P-147: A browser test of the invitation page timed out once
 - **Status**: Open. Not reproduced: the same test passed once before and 3 of 3 times after it.
 - **Found**: 2026-12-29, by the agent of issue 74, in the dashboard's browser test on `cd1da1f`, while the dashboard's other tests ran beside it on a busy laptop.
