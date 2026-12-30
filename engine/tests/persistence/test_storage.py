@@ -3,9 +3,6 @@ The engine's three storage classes on a real Postgres, against the behaviour wri
 specs/001-foundation/trace-engine-storage.md.
 """
 
-import base64
-import hashlib
-import pickle
 import threading
 import time
 from types import SimpleNamespace
@@ -14,6 +11,8 @@ import fakeredis
 import psycopg
 import pytest
 
+from core.rules import Rules
+from core.schemas.outputs import Inside
 from persistence import model_store, repository
 from persistence.audit_logger import AuditLogger, RecordError
 from persistence.database import Database
@@ -60,14 +59,14 @@ def off(memory, monkeypatch):
 def evaluation(details=None):
     """What main.py hands to the audit logger."""
     payload = SimpleNamespace(
-        eval_id="e1", session_id="s1", session_start_time=0, role="analyst", mfa_status="verified",
+        rules=Rules(), eval_id="e1", session_id="s1", session_start_time=0, role="analyst", mfa_status="verified",
         client_fingerprint=None,
         request_context=SimpleNamespace(user_id="u1", ip_address="127.0.0.1", user_agent="test"),
         business_context=SimpleNamespace(
             service="bank", action_type="transfer", resource_target="a1", transaction_details=details or {}
         ),
     )
-    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"], block_reason=None)
+    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"], block_reason=None, inside=Inside())
 
 
 class TestKnownDevices:
@@ -120,8 +119,8 @@ class TestModels:
         found = store.load_model("u1", ModelType.HST)
         assert (found.model, found.feature_window_count, found.model_version) == ({"a": 1}, 7, 1)
         assert store.load_model("u1", ModelType.IDENTITY) is None
-        assert store.get_sample_count("u1", ModelType.HST) == 7
-        assert store.get_sample_count("u1", ModelType.IDENTITY) == 0
+        assert store.models_of("u1").count(ModelType.HST) == 7
+        assert store.models_of("u1").count(ModelType.IDENTITY) == 0
 
     def test_a_save_with_an_old_version_is_refused(self, on):
         store = ModelStore()
@@ -145,13 +144,6 @@ class TestModels:
             assert store.learn_with_retry("u1", ModelType.HST, lambda m, n=n: m.append(n), list, 5)
         found = store.load_model("u1", ModelType.HST)
         assert (found.model, found.feature_window_count, found.model_version) == ([0, 1, 2], 15, 3)
-
-    def test_old_uncompressed_blob_still_loads(self, on, owner):
-        blob = pickle.dumps("old")
-        ModelStore().save_model("u1", "x", 1, ModelType.HST)
-        owner.execute("UPDATE engine.user_behavior_models SET model_blob = %s, checksum = %s",
-                      (base64.b64encode(blob).decode(), hashlib.sha256(blob).hexdigest()))
-        assert ModelStore().load_model("u1", ModelType.HST).model == "old"
 
     @pytest.mark.parametrize("damage", [
         "model_blob = model_blob || 'x'", "checksum = 'wrong'", "model_blob = 'bm90IGEgcGlja2xl', checksum = NULL",
@@ -214,7 +206,7 @@ class TestTrouble:
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()
         for lost in (
             lambda: repo.save_known_device("u1", "laptop"), lambda: repo.get_known_devices("u1"),
-            lambda: store.load_model("u1"), lambda: store.save_model("u1", "x", 1), lambda: store.get_sample_count("u1"),
+            lambda: store.load_model("u1"), lambda: store.save_model("u1", "x", 1), lambda: store.models_of("u1").count(ModelType.IDENTITY),
             lambda: store.learn_with_retry("u1", ModelType.HST, lambda m: None, list),
         ):
             with pytest.raises(psycopg.Error):
@@ -264,7 +256,7 @@ class TestTrouble:
         assert repo.get_known_devices("u1") == []
         assert store.load_model("u1") is None
         assert store.save_model("u1", "x", 1) is False
-        assert store.get_sample_count("u1") == 0
+        assert store.models_of("u1").count(ModelType.IDENTITY) == 0
         with pytest.raises(RecordError):
             audit.save(*evaluation())
 

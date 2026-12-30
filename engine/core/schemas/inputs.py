@@ -12,7 +12,9 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, PrivateAttr
+
+from core.rules import Rules
 
 
 # =============================================================================
@@ -262,3 +264,13 @@ class EvaluatePayload(BaseModel):
     session_start_time: Milliseconds = Field(..., description="Session start timestamp (ms)")
     client_fingerprint: Optional[ClientFingerprint] = Field(None, description="Client device fingerprint")
     eval_id: Optional[Text] = Field(None, description="Unique eval ID for idempotency")
+    _rules: Rules = PrivateAttr(default=Rules())  # private, so no request can set it
+    
+    @property
+    def rules(self) -> Rules:
+        """What /v1 adds to the question."""
+        return self._rules
+    
+    def under(self, rules: Rules) -> "EvaluatePayload":
+        self._rules = rules
+        return self

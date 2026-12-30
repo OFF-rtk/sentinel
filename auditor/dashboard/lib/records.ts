@@ -19,18 +19,36 @@ export type LogPayload = {
 
 /** What the auditor's review ended in (db/migrations/0007_reviews.sql). It changes nobody's access. */
 export type Review = {
-  outcome: "CLEARED" | "RECOMMENDED" | "WAITS_FOR_PERSON";
+  outcome: "CLEARED" | "RECOMMENDED" | "WAITS_FOR_PERSON" | "NOT_REVIEWED";
   recommendation: "ALLOW" | "BLOCK" | null;
   reason: string;
 };
 
+/** What a person did, when and why (db/migrations/0017_lifts.sql). */
+export type Done = { analyst: string; reason: string; at: string };
+export type Verdict = Done & { verdict: "ALLOW" | "BLOCK" };
+export type Block = {
+  /** The case where it began, and where it can be lifted. Another one than this when the record is a try during a block */
+  event_id: string;
+  reason: string;
+  ends_at: string;
+  ended: boolean;
+  /** Older than 24 hours: it no longer makes the device strict either, so there is nothing to lift */
+  over: boolean;
+  lift: Done | null;
+};
+export type Look = { analyst: string; at: string };
+
 export type LogEntry = {
-  id: string;
+  /** Which app the record is from. The same user name in another app is another person */
+  app: string;
   event_id: string;
   created_at: string;
   payload: LogPayload;
   /** The feed only */
   review?: Pick<Review, "outcome" | "recommendation"> | null;
+  /** The feed only: a person gave a verdict */
+  judged?: boolean;
   /** The list of waiting cases only: how many wait in all */
   total?: number | null;
   /** One case only: set when the record is too large to send whole */

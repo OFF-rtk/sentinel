@@ -6,13 +6,15 @@ How an event gets from the user's hand to a decision.
 **File**: `main.py` (FastAPI)
 
 The app's backend starts a session with `POST /sessions`. Data then enters via `POST /stream/mouse` or `POST /stream/keyboard`.
-*   **Who asks**: without the app key a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
+*   **Who asks**: without the key of an app a request gets a 401 before its body is read. A session nobody started gets a 404, and one that
     belongs to another user a 403.
 *   **Validation**: Pydantic schemas (`KeyboardStreamPayload`, `MouseStreamPayload`) check types, sizes and
-    characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, and nothing is stored.
+    characters. What is outside the [limits](api.md#3-limits) gets 422, a body over 1 MB gets 413, one that takes over 10 seconds gets 408, and nothing is stored.
 *   **Batch order**: `batch_id` must be higher than the last one of the session. The same or an older one gets a 400.
     A gap of up to 10 is accepted; a larger one clears the typing or mouse state collected so far, and costs half a strike. Batches refused for the rate limit
     are not part of a gap.
+*   **Through `/v1`** one batch holds keys and mouse, and is saved in one step: whole or not at all. The same batch again counts once. The number of a press stands in for the key's name and `Backspace` for a deletion,
+    so the engine never hears which key it was, and a capital letter pairs its two events (D-088). Before a login no user's model is asked.
 *   **State**: the Orchestrator processes each batch against the state in Redis. What the next typing window or mouse stroke
     needs waits there.
 
@@ -61,15 +63,15 @@ The `SentinelOrchestrator` class manages the lifecycle:
 ## 5. Learning
 **Files**: `persistence/model_store.py`, `core/orchestrator.py`
 
-*   **When**: after an ALLOW without any bad sign, on a known device or in a proven session. Never after a CHALLENGE, and never from an open run of
+*   **When**: after an ALLOW without any bad sign, on a known device or in a proven session, and never before a login. What was typed before one is dropped at the login. Never after a CHALLENGE, and never from an open run of
     strange windows ([learning-safety.md](learning-safety.md)).
 *   **What**: the typing model and the identity model learn the same new windows, each once.
 *   **Saving**: right after the answer is recorded, with `learn_with_retry()`. If that fails, the answer stays and these windows are not learned. A later BLOCK in the same session does not undo what was learned.
 
 ## 6. Decision Output
 
-When `POST /evaluate` is called:
-1.  Check the key, whose session it is, and the limit per second. A blocked session then gets BLOCK at once. A question already answered
+When `POST /evaluate` or `POST /v1/decisions` is called (the second first takes the app's settings for the action, and the start of the session and its proofs from the session itself):
+1.  Find the app of the key, then check the app's limit, whose session it is, and the limits of the session and the user. A blocked session then gets BLOCK at once. A question already answered
     under its `eval_id` gets the same answer; another question with that `eval_id` gets a 409. Otherwise: read the session, typing and mouse state from Redis.
 2.  Compute mouse teleportation ratio from click/move counters.
 3.  Compute navigator risk via `NavigatorPolicyEngine.evaluate()`.
@@ -91,7 +93,7 @@ When `POST /evaluate` is called:
 10. Update trust score, strikes, and mode.
 11. Save the session in Redis, in one transaction. After any ALLOW with it: the device's place. If that fails: CHALLENGE, except for a BLOCK.
 12. Save the audit record in the Postgres table `engine.audit_logs`. If that fails: 503, and no answer.
-13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour.
+13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour, unless a [person lifts it](storage.md#a-block-from-start-to-end) earlier.
 14. After an ALLOW without a bad sign: both models learn the new windows.
 15. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
     The anomaly vectors are only in the audit log.

@@ -33,7 +33,7 @@ QA → Production verification, after the merge. Closing the issue moves it to D
    ```
    Then move the card and assign the developer. If the merge closed the issue, tell the developer; they reopen it.
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue edit <N> --repo OFF-rtk/sentinel --add-assignee OFF-rtk --remove-assignee OFF-rtk-bot
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue edit <N> --repo OFF-rtk/sentinel --add-assignee OFF-rtk --remove-label in-progress
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "Production verification"
    ```
 2. **Where it runs**, by what exists today:
@@ -56,5 +56,5 @@ QA → Production verification, after the merge. Closing the issue moves it to D
      the issue. Recommend one: a new issue to fix it (normal), or a PR that undoes the merge (when `main` is unusable).
      Create it only on the developer's yes.
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue comment <N> --repo OFF-rtk/sentinel --body-file <file>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue comment <N> --repo OFF-rtk/sentinel --body-file <file>
    ```

@@ -31,7 +31,7 @@ Constitution, Article IX, has the list. Use `ask` for a question, a new requirem
 ## Steps
 Commit in small steps, always with the bot's identity and the attribution lines the environment provides:
 ```bash
-git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.noreply.github.com" commit -m "<message>"
+git -c user.name="sentinel-agents-rtk[bot]" -c user.email="375011951+sentinel-agents-rtk[bot]@users.noreply.github.com" commit -m "<message>"
 ```
 1. **Trace**, when the issue changes how existing code behaves. Read the functions themselves and fill in
    `core/templates/research.md`. Then check the citations, and open each cited line again: the script only proves it exists.
@@ -60,8 +60,8 @@ git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.norepl
    names or notes about the developer. Then push, and open a draft PR from `.github/pull_request_template.md`, filled in
    outside the repository:
    ```bash
-   git push git@github-offrtk-bot:OFF-rtk/sentinel.git HEAD:refs/heads/<N>-<slug>
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr create --repo OFF-rtk/sentinel --draft --base main --head <N>-<slug> --title "<title>" --body-file <file>
+   git push https://x-access-token@github.com/OFF-rtk/sentinel.git HEAD:refs/heads/<N>-<slug>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr create --repo OFF-rtk/sentinel --draft --base main --head <N>-<slug> --title "<title>" --body-file <file>
    python3 .claude/skills/sentinel-sdlc/scripts/board.py move <N> "Testing"
    ```
    **Nothing may close the issue on merge**: "Part of #N" only. This must print nothing:
@@ -79,8 +79,8 @@ git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.norepl
      Firefox as well as Chromium (P-032). Stop only what you started.
 10. **Hand over**, once every check that exists is green:
     ```bash
-    GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr edit <PR> --repo OFF-rtk/sentinel --body-file <file>
-    GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh pr ready <PR> --repo OFF-rtk/sentinel
+    GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr edit <PR> --repo OFF-rtk/sentinel --body-file <file>
+    GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh pr ready <PR> --repo OFF-rtk/sentinel
     ```
     Report to the coordinator: the PR link, what was tested and what was not, assumptions the developer may want to
     overturn, and anything open. Then stop. Review points come back through `fix`.

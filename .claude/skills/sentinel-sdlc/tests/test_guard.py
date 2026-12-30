@@ -16,10 +16,10 @@ import pytest
 import guard
 
 PLUGIN = Path(__file__).resolve().parent.parent
-BOT = "GH_TOKEN=$(gh auth token --user OFF-rtk-bot) "
-URL = "git@github-offrtk-bot:OFF-rtk/sentinel.git"
+BOT = "GH_TOKEN=$(~/.config/sentinel-agent/token.sh) "
+URL = "https://x-access-token@github.com/OFF-rtk/sentinel.git"
 REPO = "repos/OFF-rtk/sentinel"
-AS_BOT = 'git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.noreply.github.com" '
+AS_BOT = 'git -c user.name="sentinel-agents-rtk[bot]" -c user.email="375011951+sentinel-agents-rtk[bot]@users.noreply.github.com" '
 
 
 def rule(command, folder=None):
@@ -119,6 +119,7 @@ BLOCKED_EVEN_AS_BOT = {
         'git -c user.name="OFF-rtk-bot" commit -m x',
         "git -c user.name=OFF-rtk-bot -c user.email=a@b.c commit -m x",
         "git -c user.name=$N -c user.email=$E commit -m x",
+        'git -c user.name="OFF-rtk-bot" -c user.email="371787375+OFF-rtk-bot@users.noreply.github.com" commit -m x',
         AS_BOT + "commit -m x --author='Someone <a@b.c>'",
         "git commit --fixup=amend:HEAD",
         "git merge FETCH_HEAD",
@@ -193,9 +194,12 @@ NOT_THE_BOT = [
     "GH_TOKEN=$(gh auth token) ",
     "GH_TOKEN=$(gh auth token --user OFF-rtk) ",
     "GH_TOKEN=$(gh auth token --user another-account) ",
+    "GH_TOKEN=$(gh auth token --user OFF-rtk-bot) ",  # the account before the App
+    "GH_TOKEN=$(/tmp/token.sh) ",
+    "GH_TOKEN=$(~/.config/sentinel-agent/token.sh; gh auth token) ",
     "GH_TOKEN=$TOKEN ",
     BOT.strip() + "; ",  # without export, gh never sees it
-    "GH_TOKEN='$(gh auth token --user OFF-rtk-bot)' ",  # single quotes: the text, not the token
+    "GH_TOKEN='$(~/.config/sentinel-agent/token.sh)' ",  # single quotes: the text, not the token
 ]
 
 
@@ -225,7 +229,9 @@ def test_an_unknown_gh_command_counts_as_a_write():
 
 
 @pytest.mark.parametrize("remote", ["", "origin", "git@github-offrtk:OFF-rtk/sentinel.git",
-                                    "git@github.com:OFF-rtk/sentinel.git", "https://github.com/OFF-rtk/sentinel"])
+                                    "git@github.com:OFF-rtk/sentinel.git", "https://github.com/OFF-rtk/sentinel",
+                                    "git@github-offrtk-bot:OFF-rtk/sentinel.git", "https://OFF-rtk@github.com/OFF-rtk/sentinel",
+                                    "https://x-access-token@github.com/OFF-rtk/another"])
 def test_push_through_another_host_is_blocked(remote):
     assert rule(f"git push {remote} {'3-x' if remote else ''}") == "identity"
 
@@ -240,10 +246,28 @@ def test_push_of_a_feature_branch_as_the_bot_is_allowed(command):
     assert rule(command) is None
 
 
-def test_only_the_bots_token_is_read():
-    assert rule("gh auth token --user OFF-rtk-bot >/dev/null") is None
-    assert rule("gh auth token -u OFF-rtk-bot") is None
-    assert rule("gh auth token") == rule("gh auth token --user OFF-rtk") == "identity"
+@pytest.mark.parametrize("command", [
+    "cat ~/.config/sentinel-agent/key.pem", "~/.config/sentinel-agent/token.sh", "echo $(~/.config/sentinel-agent/token.sh)",
+    "T=$(~/.config/sentinel-agent/token.sh)", "cd ~/.config/sentinel-agent && cat key.pem", "cp /home/someone/.config/sentinel-agent/key.pem x",
+    "bash -c 'cat $HOME/.config/sentinel-agent/key.pem'", "bash ~/.config/sentinel-agent/token.sh > token.txt",
+    BOT + "gh issue view 3; cat ~/.config/sentinel-agent/key.pem"])
+def test_the_apps_key_and_token_are_not_read(command):
+    assert rule(command) == "app-key"
+
+
+def test_the_apps_key_may_be_named_and_its_token_tried():
+    assert rule('~/.config/sentinel-agent/token.sh >/dev/null && echo "the App gives a token"') is None
+    assert rule(AS_BOT + "commit -m 'the key is in ~/.config/sentinel-agent/ on the laptop'") is None
+
+
+def test_the_filter_lets_the_guard_see_the_apps_key():
+    code, said = run_hook(call("Bash", "cat ~/.config/sentinel-agent/key.pem"))
+    assert code == 2 and "App's key" in said
+
+
+def test_no_persons_token_is_read():
+    for account in ("", " --user OFF-rtk", " --user OFF-rtk-bot", " -u OFF-rtk-bot"):
+        assert rule("gh auth token" + account) == "identity"
     assert rule("gh auth $WHAT") == "unreadable"
 
 
@@ -327,7 +351,7 @@ def test_direct_calls_to_the_github_api():
     AS_BOT + "merge --no-edit FETCH_HEAD",
     AS_BOT + "revert --no-edit HEAD",
     AS_BOT + "cherry-pick -x abc1234",
-    AS_BOT + "commit -m x --author='OFF-rtk-bot <371787375+OFF-rtk-bot@users.noreply.github.com>'",
+    AS_BOT + "commit -m x --author='sentinel-agents-rtk[bot] <375011951+sentinel-agents-rtk[bot]@users.noreply.github.com>'",
     "git cherry-pick --abort",
     "git revert -n HEAD",
     "git commit --dry-run",
@@ -586,7 +610,7 @@ def test_a_write_as_the_bot_is_blocked_when_the_bot_is_signed_out(monkeypatch, c
     """gh ignores an empty GH_TOKEN and would write as the developer."""
     write = "gh issue comment 3 --body hi"
     assert run_main(monkeypatch, BOT + write, signed_in=False) == (2, 1)
-    assert "signed in" in capsys.readouterr().err
+    assert "no token" in capsys.readouterr().err
     assert run_main(monkeypatch, "export " + BOT + "&& " + write, signed_in=False) == (2, 1)
     assert run_main(monkeypatch, BOT + write, signed_in=True) == (0, 1)
 
@@ -598,13 +622,11 @@ def test_other_commands_do_not_wait_for_that_check(monkeypatch):
 
 
 @pytest.mark.parametrize("code, printed, want", [(0, "gho_fake\n", True), (0, "\n", False), (1, "", False)])
-def test_signed_in_means_gh_has_a_login_for_the_bot(monkeypatch, capsys, code, printed, want):
+def test_signed_in_means_the_app_gives_a_token(monkeypatch, capsys, code, printed, want):
     def fake_run(args, **options):
-        assert args == ["gh", "auth", "token", "--user", "OFF-rtk-bot"]
-        assert not {"GH_TOKEN", "GITHUB_TOKEN"} & {k.upper() for k in options["env"]}
+        assert args == [os.path.expanduser("~/.config/sentinel-agent/token.sh")]
         return SimpleNamespace(returncode=code, stdout=printed)
 
-    monkeypatch.setenv("GH_TOKEN", "someone-else")
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert guard.bot_signed_in() is want
     captured = capsys.readouterr()
@@ -635,6 +657,19 @@ def run_hook(payload, plugin=PLUGIN):
     command = pre_tool_use()["hooks"][0]["command"].replace("${CLAUDE_PLUGIN_ROOT}", plugin.as_posix())
     done = subprocess.run(["sh", "-c", command], input=payload.encode(), capture_output=True)
     return done.returncode, done.stderr.decode()
+
+
+def home_with_token_script(tmp_path, monkeypatch, script):
+    """An empty home folder, with a made-up script for the App's token unless `script` is None. The real one is only on the
+    developer's laptop, so a test that runs it fails on GitHub (P-169)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    if script is not None:
+        token = home / ".config/sentinel-agent/token.sh"
+        token.parent.mkdir(parents=True)
+        token.write_text(f"#!/bin/sh\n{script}\n")
+        token.chmod(0o755)
 
 
 def call(tool, command, folder=None):
@@ -702,12 +737,16 @@ def test_the_real_hook_blocks(command):
     BOT + "gh pr close 5",
 ])
 def test_the_real_hook_lets_through(command, repos, tmp_path, monkeypatch):
-    gh = tmp_path / "bin/gh"  # answers as if the bot is signed in, so that the test needs no account
-    gh.parent.mkdir()
-    gh.write_text("#!/bin/sh\necho a-login\n")
-    gh.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
+    home_with_token_script(tmp_path, monkeypatch, "echo made-up-word")
     assert run_hook(call("Bash", command, repos.sentinel)) == (0, "")
+
+
+@pytest.mark.parametrize("script", [None, "exit 0", "echo made-up-word; exit 1"])
+def test_the_real_hook_blocks_a_write_when_the_app_gives_no_token(script, repos, tmp_path, monkeypatch):
+    """No script at all, one that prints nothing, and one that fails."""
+    home_with_token_script(tmp_path, monkeypatch, script)
+    code, reason = run_hook(call("Bash", BOT + "gh pr close 5", repos.sentinel))
+    assert code == 2 and "gives no token" in reason and "made-up-word" not in reason
 
 
 def test_hook_blocks_when_it_cannot_read_its_input():

@@ -5,7 +5,8 @@ import { ShieldX, LogOut } from "lucide-react"
 import { authClient } from "@/lib/authClient"
 import { useRouter } from "next/navigation"
 
-export default function AccessDenied() {
+/** `adminsOnly`: the visitor may see cases, but not this page. Else no app is assigned to them. */
+export default function AccessDenied({ adminsOnly = false }: { adminsOnly?: boolean }) {
     const router = useRouter()
 
     const handleLogout = async () => {
@@ -27,7 +28,7 @@ export default function AccessDenied() {
             />
 
             {/* Noise overlay */}
-            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10" />
+            <div className="absolute inset-0 z-0 pointer-events-none bg-[url('/noise.svg')] opacity-10" />
 
             <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -76,7 +77,10 @@ export default function AccessDenied() {
                     transition={{ duration: 0.5, delay: 0.4 }}
                     className="text-zinc-500 text-sm mb-8 max-w-md"
                 >
-                    You do not have administrator privileges to access the Sentinel Auditor Dashboard.
+                    {adminsOnly ? "Only an administrator can open this page." : "No app is assigned to you, so there is nothing to show. An administrator of Sentinel can change that."}
+                    {/* Not a <Link>: a full load starts fresh */}
+                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+                    {adminsOnly && <a href="/" className="block mt-4 text-green-500 underline">Back to the feed</a>}
                 </motion.p>
 
                 {/* Security Code */}

@@ -15,7 +15,7 @@ developer), **Open** (not decided).
 | D-007 | Spec-driven, GitHub-driven SDLC adapted from OpsAgent | Accepted |
 | D-008 | Evolve the existing code, measured; rework the cores behind frozen contracts, no blank-page rewrite | Accepted |
 | D-009 | Move into one new monorepo, keeping each repo's git history | Accepted |
-| D-010 | Agents write to GitHub as OFF-rtk-bot, as in OpsAgent | Accepted |
+| D-010 | Agents write to GitHub as OFF-rtk-bot, as in OpsAgent | Replaced by D-160 |
 | D-011 | Measure first: the evaluation harness comes before any change to detection | Superseded by D-024 |
 | D-012 | Production grade: Sentinel must do what it claims, and the host app must be secure around it | Accepted |
 | D-013 | The 2026-12-16 audit's findings are the remaster's bug list | Accepted |
@@ -74,14 +74,34 @@ developer), **Open** (not decided).
 | D-070 | What the auditor's AI gets, what it may answer, and which models | Proposed |
 | D-072 | Which records are cleared without a review | Proposed |
 | D-073 | A jump with clicks without movement asks for proof; a level or upright line is no robot's | Proposed |
-| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
+| D-074 | How the auditor knows the engine's words, and when a first login on a new device needs no model | Proposed |
+| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Accepted |
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
-| D-083 | What of the platform waits until after the first public version | Proposed |
+| D-083 | Only the second demo app and published packages wait until after the first public version; typing challenge, admin screens and each app's analysts are built in M2a | Accepted |
 | D-084 | The contract may change until an app that isn't ours uses it | Proposed |
-| D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
+| D-085 | Apps, keys and settings change through database functions, called by a command and later by screens (D-083), not through a second port of the engine. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
+| D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-094 to D-098 | The contract for apps, as built | Proposed |
+| D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
+| D-102 to D-105 | The ready-made code: the visit stays on the app's server, four words within 0.9 seconds, what counts as a secret in the page, how it is tested | Proposed |
+| D-107 to D-109 | The typed sentence: only for what the app marks and never the login, no proof of anything later, compared and forgotten | Proposed |
+| D-112 | After an outage, others wait up to 0.25 seconds for the one request that tries | Proposed |
+| D-115 to D-117 | The admin's screens: database functions that check the login, no second list of settings, who changed what | Proposed |
+| D-119 to D-123, D-128 | Data has an end: deleting a user, the hourly job, waiting records, the signing key, a list of what holds a user | Proposed |
+| D-124 to D-127 | Each app's own analysts: the database looks up who asks, invitations by a link, who changes people, no number that counts all apps | Proposed |
+| D-129 to D-131 | The dashboard loads only its own files: a number per page for scripts, styles inside pages allowed, the built pages tested in two browsers on every PR | Proposed |
+| D-133 | Each app has a fixed part of the memory for sessions before a login; who was quiet longest ends first | Proposed |
+| D-136 | A proof that is sent again ends only strikes from before its first try; the session counts all it ever got | Proposed |
+| D-137 | An end for unused invitations, and one line about allowed actions that nobody reviewed | Proposed |
+| D-140, D-141 | How to connect: a page from a copy of the docs, open to everybody; its console asks only what a real key can't | Proposed |
+| D-145, D-146 | Whose record is reviewed next, and how many reviews by the AI an app gets | Proposed |
+| D-150 to D-152 | The landing page: at `/welcome` beside the analysts' start page, its numbers from one table in the attack study, and a new look that the redesign can follow | Proposed |
+| D-155 | Blocked sessions without a user end first when an app's part of the memory is full | Proposed |
+| D-156 | Every hole that stays open has an issue and a target date | Accepted; the dates are the coordinator's |
+| D-160 | Agents write to GitHub as a GitHub App, not as a second account | Accepted |
 
 ---
 
@@ -653,7 +673,7 @@ developer), **Open** (not decided).
   would not notice its mistake).
 - **Limits**: a banned user's questions count too, 10 a second per session. *Rejected*: a limit on new sessions. Counted per user, a thief
   could use up the owner's; counted per device, a thief names another device. Issue 22 limits what a blocked session records.
-  So an app that starts very many sessions can still fill Redis (the rest of PRIV-22).
+  So an app that starts very many sessions can still fill Redis (the rest of PRIV-22; closed for sessions before a login by D-133).
 - **Redis away**: a question still gets CHALLENGE (D-059). A batch and a new session get 503, where a batch used to be lost with a 204.
 - **Cost**: apps must change (they start sessions and send the key); the request formats of `v2.1` stay as they are (D-008). `/docs` can't be
   opened in a browser any more. A new setting in `.env`: run `bash scripts/create-env.sh` once.
@@ -876,28 +896,58 @@ developer), **Open** (not decided).
   unknown one). It wins nothing by it: with a loop that ends one pixel beside its start, or with no loop at all, it got that ALLOW before too.
 - **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.
 
+## D-074: How the auditor knows the engine's words, and when a first login needs no model
+- **Proposed**: agent, 2026-12-28, issue 45, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
+- **One list in the auditor (`agents/signs.py`), and a test that reads the engine's code.** *Rejected*: a file that both import (they are two services with their own images and Python versions, and the engine
+  would get a new part only for this); a list written by hand in the test (it would be forgotten just as the prompt was). *Cost*: the test knows the ways in which the engine makes a sign, and stops at every
+  use of the lists that it doesn't know. *What it doesn't notice*: a function's result that the caller gives another name, and code that hides a name on purpose, such as `setattr`.
+- **A login on a new device is cleared once its session was allowed after it**, so after a code. The code may have come in another session of the same user on that device: the records don't show which, and the
+  case says so. *Rejected*: the app's `mfa_status` as the answer (our own guide's example never changes it); writing the proven session down (it changes the engine: possible later). *Rejected*: clearing every `unknown_device` at once: a stranger with a stolen password stops at exactly this
+  place, and no analyst would see it. *Rejected*: a higher limit for the risk (it would clear other records too).
+- **It waits up to 10 minutes for the code**, and is looked at after 0, 1 and 10 minutes. Agent assumption: a code is typed within 10 minutes. *Rejected*: looking every few seconds (a flood of stolen passwords would
+  keep the one worker busy with looking). *Cost*: a login without a code gets its review 10 minutes later.
+- **Only two signs count as answered**: the new device and clicks without movement. The case names those it had, from the same table as the rule. A tap on a phone is always one, so without it no first login on a phone would be cleared.
+  *Rejected*: all that the engine counts as answered (a strict device, no input, unreadable typing). Those are rarer, and a program looks like that.
+- **The database answers yes or no** (`auditor.new_device_proven`). *Rejected*: letting the auditor read the engine's records; a new field in the record (its format is frozen).
+- **The reason of a block comes from the database** (`auditor.block_reason`, migration 0012; P-098). *The coordinator's choice, for the developer to confirm.* The auditor gets the reason of the one block that was saved with
+  this record, and no right to read blocks. Without such a block it says "not known"; the session's other blocks would be a guess. Only the engine's three words pass, compared by the same test. *Rejected*: the
+  reason in the record: it changes the record's frozen format and the engine, and old records would still have none. *Cost*: one more question to the database per blocked record.
+- **What is missing is no sign** in the rules for hard cases, as in the engine (D-066). *Cost*: a block with one real sign on an unknown device now asks the larger model.
+- **For the developer: what may a code clear?** The coordinator chose the first, the safer one, for the developer to confirm.
+  - *Only the login*: 14 of 61 reviewed. The withdrawal in a first visit on a phone costs a call. With a stolen code, a program that only clicks has its five withdrawals reviewed.
+  - *Everything ordinary in that session* (as first built): 13 of 61. The reviewer of PR 49 did exactly that attack, and all six records were cleared. That is the attack Sentinel is for.
+  - Neither the engine nor the app has a list of sensitive actions. So only the action `Login` is cleared, and every other name is reviewed, harmless ones too when they have a sign. *Rejected*: a new list in the
+    auditor; an action it forgets would be cleared. M2a's settings per app (D-085) could hold one.
+  - *The limit*: whatever an app sends as `Login` is cleared after a proof, a withdrawal too, and nothing in Sentinel can notice it. So the app's server sets the name, never the page (threat model, 9). The contract `/v1`
+    of M2a (D-084) should fix the names of actions.
+- **For the developer: clear more of ordinary use?** On the engine's own 61 records 14 still reach a model.
+  - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.
+  - *Clear clicks without movement and typing signs when the engine allowed the action*: 10 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.
+  - The agent's advice: wait for issue 28 and M3, which show what these reviews find.
+
 ## D-080 to D-090: How M2a builds the platform
-- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
-  Corrected on 2026-12-28 to M1 as it was built (issue 43). **Five differ from what the developer approved, so each needs their word: D-080, D-081, D-085 and D-086 from the system design,
-  D-083 from the system spec.** Options, reasons and what a "no" would cost are in the plan:
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`, corrected on 2026-12-28 to M1 as it was built (issue 43).
+- **Status**: **D-080 Accepted** and **D-083 decided by the developer, 2026-12-28**, in the coordinator's chat, see their entries. All others are Proposed; the plan as a whole is not approved.
+  **D-081, D-085 and D-086 differ from the system design that the developer approved, so each still needs their word.** Options, reasons and what a "no" would cost are in the plan:
 
   | | Changes | Shapes issue | Redone if the developer decides the other way |
   |---|---|---|---|
-  | D-080 | Behaviour through the app's server, not straight from the browser | The end of 6, and 7 wait; one address in 3 | 3: a token is added. 6: the route, so it isn't built before |
+  | D-080, **Accepted** | Behaviour through the app's server, not straight from the browser | The end of 6, and 7; one address in 3 | - |
   | D-081 | No answers while Postgres is down, not an hour from Redis | How long copies count, in 2 and 3 | One function and two tests; the waiting records are an extra issue |
-  | D-083 | Screen, analysts, second app and packages later | 7 waits; one Postgres rule in 2 | About two extra issues |
+  | D-083, **decided** | Only the second app and packages later | 7 to 11 are built; 9 changes one Postgres rule of 2 | - |
   | D-085 | A command, not the dashboard and a closed port | 2 and 3 | The thin command; the database functions behind it stay |
   | D-086 | A database function lifts a block; nobody starts one by hand or makes it longer | 4; one column in 2 | 4: the function and the call to it |
 
-- **D-080** (big): keeps the way of D-055 for M2a. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
+- **D-080** (big), **Accepted**: developer, 2026-12-28 ("okay" to the recommendation). Keeps the way of D-055. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
   section 3). It opens Sentinel to the internet and needs tokens, a list of allowed addresses and limits for a public door. *Cost*: the app's server carries the
   requests, and every app adds one route. *Changes if* a speed test shows that this is too much for apps.
 - **D-081** (big): D-059 stays: no record, no answer. *Rejected*: going on for up to an hour with records that wait in Redis (system design, sections
   4 and 6); it rewrites what M1 builds, and an outage would become a time without a safe trace. *Cost*: every answer waits for one write. M3 measures it.
 - **D-082** (big): carries out what the system design, section 3, already says. *Rejected*: a database per app (one more to run and update for each);
   only our own code checking (one forgotten filter mixes two apps up).
-- **D-083**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). *Agent's proposal*: so do
-  the screen for apps and settings and each app's own analysts. The typing challenge is built last and can be cut. *Unproven until then*: that an app we didn't
+- **D-083, decided**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). **The typing challenge, the admin screens and each app's own analysts are built in M2a**
+  (the developer, 2026-12-28: "why keep it as a backlog just make them"): issues 57, 58 and 59. New with that answer: "How to connect" with a console (60) and a landing page (61), without a form to sign up.
+  *Rejected by the developer*: the agent's proposal to let the screens and the analysts wait, and to cut the typing challenge if needed. *Unproven until the second app and packages come*: that an app we didn't
   build Sentinel for can connect, that the code installs outside this repo, and the 15 minutes for a person new to it.
 - **D-084**: the contract `/v1` may change until an app that isn't ours uses it; a check compares it with a saved copy. *Rejected*: freezing it before
   the payouts app has tried it.
@@ -916,3 +966,313 @@ developer), **Open** (not decided).
   that M1 set aside go too (D-066). An hourly job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
 - **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
   *Rejected*: more languages now; a number made by the page.
+
+## D-091: How apps are kept apart, in code
+- **Proposed**: agent, 2026-12-28, issue 44. **Status**: Proposed. It carries out D-081, D-082, D-083, D-085 and D-086, which the developer hasn't seen yet either.
+- **The app comes from the key only**, and reaches every statement and every Redis name through one place (`engine/persistence/apps.py`). Without an app there is an error.
+  *Rejected*: passing it as an argument through some 40 calls; one forgotten one would be a mix-up, here it is an error.
+- **Each statement is a transaction** that first tells Postgres the app. The setting ends with it, so a connection that is used again can't carry it on. *Rejected*: setting it for
+  the connection (the next request would inherit it when one reset is missed); a login per app (a pool for each). *Cost*: 9 round trips per question instead of 6 (storage.md).
+- **Not enforced for the tables' owner**: the migrations, the admin's command and the auditor's three functions run as the owner and see everything. The two that the auditor calls, `new_device_proven` and `block_reason`, and the trigger that fills its queue therefore take or compare the app themselves.
+- **No link from the data to `engine.apps`**: each new record would lock the app's one row for a moment. An unknown app can't write anyway, because the app comes from a key that exists.
+- **All active keys are held in memory as hashes**, read again after 30 seconds and trusted for 60 (D-081). *Rejected*: one question to Postgres per request; Redis, which would then hold who may ask.
+  One class decides this, so a longer time during an outage is a change in one place.
+- **`SENTINEL_APP_KEY` goes to the migration step, no longer to the engine**, and becomes a key of the app `first`. Another one in `.env` takes its place, as before, with a warning. One that was revoked
+  or belongs to another app changes nothing (P-104). *Rejected*: refusing to start, which would stop every app because of one line.
+- **At most 30 requests of one app at once**, of the engine's 40 threads. A request takes its place only when its body is there, which may take 10 seconds (P-103). Chosen, not measured, like the limits per second
+  (300, 50, 20; proofs as many as new sessions, so there is no fourth setting). *Known limit*: two apps that both hang can still fill it.
+- **Running sessions end once** at the update, because their names in Redis have no app. *Rejected*: renaming them during the update, for sessions of 30 minutes.
+- **No test keys yet**: a column for them now would let an engine that doesn't know them treat one as real. Issue 3 of M2a adds both together.
+- *Changes if* the developer decides otherwise on D-081 (one class and two tests), D-083 (the two rules for auditor and dashboard), D-085 (`db/apps.py`; the functions stay) or D-086 (one column and one condition).
+
+## D-094 to D-098: The contract for apps, as built
+- **Proposed**: agent, 2026-12-28, issue 52. **Status**: Proposed. They carry out D-080, D-081, D-084, D-085 and D-088, which the developer hasn't seen yet either.
+- **D-094, the form**. `/v1` translates and calls what `/evaluate` calls, so there is one decision path. **Different from the plan's table**: reports go to `/v1/outcomes`, because fraud is known weeks after the session ended and "went on
+  without an answer" may have no session; no address and browser at the start of a session, because nothing used them; no "question it follows" (the `reference` in a report does that) and no request number of the app
+  beside `question`; proofs aren't said in the question but reported when they happen, so the engine knows when. Reasons say why it isn't an allow, and `missing` what Sentinel didn't have. An unknown field is an error.
+  *Rejected*: `/v1` as a second set of rules; error texts that name the wrong value (it can be what somebody typed).
+- **D-095, a session before its login** belongs to nobody. The first login that worked, or the first proof, gives it its user for good. Before that only `login` can be asked, after it `login` can't: this closes D-074 for `/v1`.
+  Nothing is learned before a login, and what was typed is dropped at it. *Rejected*: learning it afterwards (nobody can say who typed it); counting questions before a login for the user they name (anybody could use up the owner's limit).
+- **D-096, a proof opens only the actions that take it.** Only a proof that every action of the app takes makes the device known and ends strikes. *Why*: with `email` allowed for a small action, somebody with the mailbox would
+  otherwise be the owner everywhere. *Cost*: one action in the settings that takes only `passkey` means a `code` makes no device known any more. *Rejected*: an order of proofs from weak to strong, which differs per app.
+  **The rule behind it**, after the first review of PR 53: an answer for a small action never makes the one for a big action milder. One function decides it, and one test compares both ways of asking for every kind of evidence.
+  *Cost*: an allow at a risk of 0.40 to 0.60 teaches nothing at `/v1`; at `/evaluate` it does. *Limit*: a device stays known when the settings later no longer take its proof, because the kind isn't kept with it.
+- **D-097, a test key serves no app.** Its code has no access to the storage: reading or writing without an app is an error. Its usual answer is a challenge, every answer says `"test": true`, and it works on `/v1` only.
+  *Rejected*: a test app with its own rows, which would reach the auditor and the limits. *Known limit*: a wrong order, such as a repeated question, isn't noticed with a test key.
+- **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
+  The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
+- *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
+
+## D-099 to D-101: A person judges a case and lifts a block, as built
+- **Proposed**: agent, 2026-12-28, issue 54. **Status**: Proposed. They carry out D-086, which is open: the developer hasn't seen it yet.
+- **D-099, the engine forgets, not the function that lifts.** The function only marks the block. The engine sees the mark at the session's next question, proof or batch and drops there, under the session's lock, what came before
+  ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
+  (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
+- **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
+  the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
+- **A proof from before a lift stays ended, also when its report is sent again** (three reviews found ways around it: P-112). **The rule: each login or proof report is noted in Redis when it comes, before anything can fail, with the time and the session's lift, until it is settled.** The notes last as long as
+  the session, because in a session that has ended nothing can count. What the same proof report does when it is sent again, after a block and a lift:
+
+  | How the first try ended | Known? | Sent again after the lift |
+  |---|---|---|
+  | 204, it counted | It is in Postgres | 204, nothing changes |
+  | 204, but the app never heard it | It is in Postgres | 204, nothing changes |
+  | 409 `blocked` | Noted | 204, kept in the record, doesn't count |
+  | 409 `report_used`, 403 `other_user` | Noted | Refused again |
+  | 429, the app's limit | Noted | 204, doesn't count |
+  | 503, Postgres away at any of its calls, or its answer lost | Noted | 204, doesn't count |
+  | 503, the session is busy | Noted | 204, doesn't count |
+  | 503, Redis away after the note, or the engine stops | Noted | 204, doesn't count |
+  | Any of these, with 20 reports noted already | One note says since which lift | 204, doesn't count |
+  | 404, the session has ended | Not needed | 404 |
+  | **503, Redis away or full before the note**. A stranger can fill it: about 3,800 sessions before a login with 3 batches each, a little over 3 minutes at the default limit (calculated; its own issue). Since D-133 only sessions with a user can | **No** | **It counts as new** |
+  | **422, the app's settings don't take this proof** | **No** | **422, or it counts when the admin changed the settings meanwhile** |
+  | **It never got here**: no connection, 401, 408, 413, or 503 `keys_away` | **No** | **It counts as new** |
+  | **The older address `/sessions/{id}/proof`** | **No**, a proof has no number there | **It counts as new** |
+
+  *What it costs honest users*: a new code whose first report after a lift fails before the engine saw the lift (Postgres away, a busy session, the limit) is taken for an old one, and they are asked for another. After more than 20 unsettled reports in one session a new code there no longer counts after a lift, until they log in again.
+  *What would close the last rows*: the app says when the user typed the code. That changes the contract and trusts the app's clock, so it isn't built; it would be the developer's choice.
+  *Rejected*: deleting the notes at a lift (a report that Postgres never got would look new); a note only after an error (each round found another exit without one); a note for 30 minutes or 24 hours (a block may come long after the first try, and be lifted a day later).
+- **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
+- **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
+  (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
+- **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
+- *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.
+
+## D-102 to D-105: The ready-made code, as built
+- **Proposed**: agent, 2026-12-28, issue 56. **Status**: Proposed. They carry out D-080 (Accepted), D-088 and D-090.
+- **D-102, the visit stays on the app's server.** The browser gets two random numbers in cookies that scripts can't read: the device, and the visit. Behind the visit the server keeps Sentinel's session, its user, the number of the last batch and a block.
+  The server numbers the batches, one after the other, so several tabs can't get in each other's way; the page keeps a batch until it is taken and sends exactly the same again.
+  *Rejected*: the session in a cookie (the page's own server is the only one that needs it); numbers made by the page (two tabs would both send number 5); the app naming its own login session (one more thing to get right; nobody has a login
+  before the login). *Cost*: an app with several processes has to give a common storage (`store`). *Limit*: somebody who throws the visit's cookie away gets a new session, also after a block, as with a new login: on a device where somebody was blocked it is asked for a proof for 24 hours.
+  So the app has to end the login after a `stop`.
+- **D-103, four words instead of three answers and an error**: `go_on`, `ask_for_proof`, `hold`, `stop`. So an app can't forget the case "no answer": it gets one of the same words, from the action's own rule, within 0.9 seconds (0.5 for one request; chosen, not measured with real apps).
+  - *Why there is no answer decides* (corrected after the review of PR 63; the coordinator's default, for the developer to confirm). **Only what the visitor can't cause is an outage**, because only then may a rule say `go_on`:
+
+    | Cause | Such as | `go_on` becomes | `ask_for_proof` | The app's own proof |
+    |---|---|---|---|---|
+    | Outage | No connection, too slow, `not_kept`, `keys_away`, a proxy's 502 to 504 | `go_on` | stays | is enough |
+    | The app's side | `key_needed`, `unknown_action`, a redirect, an answer that can't be read | `hold` | stays | is enough |
+    | A visitor | `bad_value`, `unreadable`, `internal`, values that can't be written as JSON, any new word. `too_many`. Or too many of their own requests before it, each answered quickly | `hold` | `hold` | isn't enough, for a login too |
+
+    So a revoked key locks nobody out, and nobody opens a door with a strange value. `hold` always stays a hold. *Rejected*: going by the name of the action; counting `internal` (500) as an outage, as it was built first: a request can cause it.
+    *Time* (corrected after the second review): a question that stood behind the visitor's own requests for over 0.4 seconds had no whole try left, so `go_on` becomes `hold`. **Is their proof enough?** Not when single requests were quick (half of them under 250 ms) and there were just many: else a stolen code and a full queue get around a block,
+    `go_on` 4 of 4 in the review. Asking again a moment later works. When single requests are slow, it is: a slow Sentinel locks nobody out.
+    On a quiet laptop a question or an ordinary batch takes about 20 ms, the largest batch 80 (`ee51248`, median of 12). **Under load that is no safe distance** (corrected after the third review, measured at `be90624`): with 20 to 44 questions of other visits at once the median was 181 to 415 ms, so one person can get to the slow side, where a proof is enough.
+    It didn't help a robot with a stolen code: `stop` or `hold` in 56 of 56 tries. Only when the load ran in the app's own process, so that the app was busy too, was it `go_on`, 3 of 8 in the two largest bursts. That belongs to what is left, below.
+    *One person's load*: the page's address lets only so much through at once: two of the largest batches for one address, three for the whole app (chosen; 14 ordinary ones). The rest gets 429 and comes again. Tried with the real engine:
+
+    | At the same moment | Before (`ee51248`) | With the limits |
+    |---|---|---|
+    | 30 of the largest batches, six other visits of one person | `go_on` 4 of 4 (the review) | a challenge 4 of 4, after 0.14 to 0.33 s |
+    | 10 to 30 of them, from 5 and 15 addresses | `go_on` 8 of 8 (with the limit per address alone) | a challenge 8 of 8, after 0.17 to 0.80 s |
+    | 20 to 80 login questions of one person | not measured | `hold` (`too_many`) or a challenge, 12 of 12 |
+    | 108 questions that use up the app's second, then a robot's mouse with a stolen code | `go_on` 5 of 6 (`39b9b58`) | `hold`, and 1.5 s later `stop`, 4 of 4 |
+
+    `too_many` was first counted as the app's side. Anybody can cause it, so it isn't. *Cost*: whoever uses up an app's questions or new sessions holds up everybody's logins, as long as they go on; the app has to limit login tries itself, or get a higher limit. Measured in the third review (`be90624`), one stranger from one address, honest logins with a right code that were held: at 10 tries a second 0 of 20, at 20 4, at 30 9, at 60 15 of 20. They worked again at most 0.5 seconds after it stopped.
+
+    *What is left, for the developer to know*: **whoever really slows down Sentinel itself, for example through another app or with a flood, or keeps the app's own server busy, causes an outage. Then a `go_on` opens, and a stolen code is enough at a login, because nobody sees the block.** A block that this visit knows of already stays a `stop`.
+    *Cost*: somebody who always keeps three large batches under way holds up everybody's behaviour. Then people are asked for a proof more often; nothing opens. **One person with two addresses is enough**, two /64 of IPv6 for example, which many homes have. Measured in the third review (`be90624`), 48 withdrawals of 24 users on known devices:
+    with one address none became a challenge, with two 24 of 48. *Not built*: letting large batches wait while others have small ones. It would make this harder, and nothing opens without it. When the app reaches this limit, its log says so.
+    *A storage of the app that hangs*: each call to `store` ends after 2 seconds (chosen). Before, 14 batches that hung kept their share until a restart, and everybody got 429. *Rejected*: only giving the share back after some time, because the visit itself would still hang. *Left*: a `set` that was given up can arrive later and bring back an older visit.
+    *The visitor's address*: when the app gives none, or not one address, that is its mistake. The connection's address counts, the log says so, and Sentinel still decides. *Rejected*: following the rule as if Sentinel were away; then a strange header would switch the check off.
+  - *When Sentinel answers but could not keep the proof*, it counts like an outage. Else the user types codes for ever.
+  - *After a block* the code stays in that session and goes on asking, so it notices a lift (tried with the real engine and `dashboard.lift_block()`: `sdk/tests/engine/engine.test.ts`, "after a person lifted the block"). A proof's report keeps its number when it is sent again and each new code gets a new one, which D-099 needs. Without an answer it stays `stop`. Only `forget`, or Sentinel saying that the session has ended, starts a new one.
+- **D-104, what counts as a secret in the page.** Times only, without the kind, are sent from: passwords (also when the page shows them later), fields shown as dots, fields whose `autocomplete` names a password, a one-time code or a card, areas that the app marks, and everything that we can't see into, such as closed components.
+  **A card, code or PIN field that looks like any other text field tells its kinds, until the app marks it** with `data-sentinel-secret`: nothing in the page says what it is. In a marked area no place of the mouse or a finger is sent either, of a click or a move: on a PIN pad it is the digit. A mark inside a closed component can't be seen, so it belongs on the component or around it.
+  Events made by scripts and clicks made with the keyboard aren't sent: a password manager isn't typing, and a click with Enter has no place on the screen and would look like a jump of the cursor. *Rejected*: guessing by names such as `cvv` or `otp`: it misses the next one, and other languages; sending no kind from any text field, because Sentinel then can't tell typing from deleting.
+- **D-105, how it is built and tested.** One folder, `sdk/`, built with TypeScript alone. The server also gives the page its script, so an app needs no bundler. Tests drive the installed Firefox and Chromium (`puppeteer-core`, which brings no browser), and the real engine in a stack of its own.
+  A new check on GitHub, "SDK"; only the developer can make it required. *Rejected*: a made-up page (jsdom) alone: the leak of P-116 was in Firefox only.
+- **A batch that comes again because its answer got lost** counts once: the page gives each batch a random number, and the visit keeps the last 10 that Sentinel took. The number counts in its own visit only and goes no further.
+- **New visits through the page's address**: at most 20 in 10 seconds from one address, for IPv6 from one /64 (chosen, not measured), because anybody can call it and an app has a limit of new sessions a second. A question is never refused for this. *Limit*: visitors behind one proxy or one office share an address,
+  and somebody with many addresses still gets through. *Rejected*: no limit, where one computer could make every new visitor's question a `hold`.
+- *Changes if* M3 or the payouts app shows that 0.9 seconds is too short: two constants (`WHOLE`, `ONE_TRY`).
+
+## D-107 to D-109: A typed sentence instead of a code, as built
+- **Proposed**: agent, 2026-12-28, issue 57. **Status**: Proposed. They carry out D-032, D-042, D-043 and D-080 (Accepted).
+- **D-107, where it counts and what is checked.** An app sets `sentence: true` for an action. The database refuses that unless the action goes on without Sentinel (`go_on`) and isn't strict, and refuses names that sound like money, a payout method, contact data or a login, in every spelling. That list only catches mistakes: the app answers for what it calls harmless, and the docs say so.
+  **Never the login**, although the approved system design said "login and other actions": whoever has a stolen password can type a sentence too. All characters have to be there, at least 0.04 seconds each by the page's times and by the engine's clock; 5 tries, 5 minutes.
+  *Rejected*: the sentence as one more kind of `proofs` (in an app where every action takes it, it would make devices known); the existing typing score, which the plan named (it needs 20 strange windows in a row, D-066, and says who types, not that somebody types now);
+  trusting the app's word alone. *Chosen, not measured*: 0.04 seconds, 5 tries. *Limits*: Sentinel can't know what an action does, so an app can still mark a harmful one with a harmless name; a program that reads the page can type it; the sentences are English.
+- **D-108, it changes nothing but its one answer.** An allow for a sentence is never a "full allow" (P-108), the auditor's database function doesn't take it for a proof of a device, and keys typed in the box aren't sent as behaviour. A block ends an open sentence and a typed one.
+  *Rejected*: counting it as a weak proof like the email code, which counts for every question that takes it for 5 minutes.
+- **D-109, the way.** The sentence comes with the challenge; `POST /v1/sessions/{session}/sentence` compares what was typed, and the next question with the same action and details uses it by itself. The session keeps the sentence's number, never its text or what was typed.
+  Each try has the app's own number (`attempt`), so one that is sent again counts once. Tries share the limits of behaviour, because both come from pages; a flood of them must not refuse the reports of proofs.
+  *Rejected*: the plan's `GET` and `POST /v1/challenges/{id}` (one more name to keep, protect and delete, when a session has only one open sentence); the comparison in the page (whoever controls the page would say yes).
+- *Changes if* people fail at it in M3 or the payouts app (the limits), or the developer wants it at the login: then the design's old sentence comes back, and D-107 is superseded.
+
+## D-112: After an outage, others wait a moment for the one who tries
+- **Proposed**: agent, 2026-12-28, issue 62. **Status**: Proposed; accepted by merging its PR. Completes D-068 (time limits).
+- **After a failure still only one request tries.** Whoever comes during that try now waits for its result, in the first 0.25 seconds of the try. If it works, all go on. If it fails or takes longer, they are refused as before. It counts from the start of the try and not
+  for each request, so while a part hangs nobody queues up: at most a quarter of a second in about every 3 seconds for Postgres, and in about every 2 for Redis, which gives up after 1 second.
+- *Why*: when the part is back the try takes about 10 milliseconds, and everybody else was refused for that. The reading of the app keys was one such case, but 10 users at once are another: 9 of them got a 503 (P-123).
+- **0.25 seconds** is about 5 times the slowest new connection we measured (0.053). *Assumption*: a hosted Postgres far away may need longer. Then the others are refused as before, and the number is one line in `engine/persistence/pause.py`.
+- The same holds for Redis, which uses the same class.
+- *Rejected*: a pause of its own for the reading of the keys, or no reading of them during a pause (users who ask at the same moment would still be refused); letting everybody try (a crowd would use up all threads while Postgres hangs, P-017);
+  a shorter pause than 1 second (fewer refusals, the same cause); trying again in the app (every app would have to).
+
+## D-115 to D-117: The admin's screens for apps, keys and settings, as built
+- **Proposed**: agent, 2026-12-28, issue 58. **Status**: Proposed. That the screens are built in M2a is the developer's word (D-083, 2026-12-28). How a change travels carries out D-085, which is open.
+- **D-115, each change is a database function that finds the admin's open login itself**, like `lift_block()` (D-086), and then calls the function that the command calls. Who is an admin is said in one place in the database, `dashboard.admin_of()`, which `lift_block()` now asks too, and in one place in the
+  dashboard, `getAdmin()`. The dashboard's database login can't even read the tables of apps without such a login. *Rejected*: giving the dashboard's login the right to call `engine.add_key()` (a mistake in one route would be enough to make a key); the closed port of the engine (D-085).
+  *Known limit*, as in D-086: whoever has that database login can also write a login for an admin, and use it.
+- **The key is made by the dashboard's server**, as the command makes it, and the database gets its hash. *Rejected*: made in the browser (a page's script would decide how good a key is); made in the database (it could end up in the database's log). The page forgets it when it is left, because browsers
+  keep whole pages for the "back" button.
+- **D-116, no second list of settings.** The page shows all settings as one text (JSON), and the database says what is wrong with them. A menu changes how strict an action is, the one setting the issue names; its three words are the only ones that the dashboard repeats, and a test compares them with the
+  database. *Rejected*: a form with a field for each setting. It would drop a setting it doesn't know, such as the `sentence` of issue 57. *Cost*: whoever adds an action writes JSON.
+- **Settings are saved only on top of those they were made from.** *Why*: they are saved whole, so the second of two people would undo what the first one saved. The command doesn't check this: it loads a file that somebody keeps.
+- **D-117, triggers write down who changed what**, not the functions of the screens, so a change by the command stands there too, without a name. *Rejected*: only the screens' own changes, because then the last note could say 50 while the limit is 70; asking for a reason (the issue asks for who and when).
+- *Changes if* the developer decides otherwise on D-085: `lib/apps.ts` asks the engine's closed port instead, and the seven functions move behind it. The pages stay.
+
+## D-119 to D-123, D-128: Data has an end
+- **Proposed**: agent, 2026-12-29, issue 55. **Status**: Proposed; accepted by merging its PR. They carry out D-087 and D-089. What the plan leaves open is marked *assumption*.
+- **D-119, how a user is deleted**: `DELETE /v1/users/{user}` with the app's key, as the plan says. Models, devices and live data are gone before the 204; the records follow in the background, because one user can have more of them than fit in the 2 seconds of a statement.
+  *Assumption*: what is written in the first minute after a deletion belongs to it, because a request or a lesson may have been on its way. *Rejected*: a lock that every write has to take (each request would pay for something that hardly ever happens); an answer only after
+  everything is done (the app would time out).
+- **D-120, what stays of a record is a list of what stays**, not of what goes, so a field that is added later is removed by itself. *Assumption*: the session's random number stays, because it names nobody and keeps the records of one session together. *Rejected*: a name made from the old
+  one with a hash (whoever has a list of users can try them all).
+- **D-121, the hourly job** runs in the engine and calls one database function for three parts, 500 rows at a time, each round a transaction of its own (review of PR 72: strangers who fill the queue must not stop a deletion). Several engines take turns by round, and a deletion waits for its turn. *Rejected*: a lock for each part (a deletion and the 90-day removal change the same rows in
+  another order, so side by side they could block each other). The engine's login may call it, and still can't read or change a record. *Assumptions*: the last visit is the newest record, proof or lesson; the first run is a minute after a start.
+  *Rejected*: the right to delete records for the engine's login; one large statement.
+- **D-122, an end for waiting records, not one review for many** (P-107). Of one user 300 blocks, 300 challenges and 300 allowed actions wait at most, those with the highest risk. **What was refused never pushes out what was let in** (review of PR 72). The rest becomes one case for a person and `NOT_REVIEWED`. *Why it is safer*: one review of many would be the AI's word about records it never saw, and one harmless
+  example could clear an attack. *Assumptions*: 300, an hour of reviews; 24 hours, and more than 5 of one user are then one case; the AI's 5 reviews a minute count for each of the three, so one user can cost 15 a minute instead of 10, else a flood that goes on would delay the
+  withdrawal behind it by a day. *Rejected*: deleting what is over the limit (nobody would know); a higher limit of reviews (each costs a call to the model); one case for each record; a list of the actions that move money (the policies' names are in the auditor's code, and an app has its own).
+- **D-123, the key that signs models** is `MODEL_SIGNING_KEY`, made by `scripts/create-env.sh`, and only the engine gets it. Without it the engine doesn't start, so it can't be forgotten. Models from before have no signature and count as damaged: each of their users gives one proof and
+  learning starts again. *Rejected*: signing what is there once (whoever put a model there before the update would get it signed).
+- **D-128, a list of what holds a user**: every table and every kind of Redis key is in one, and a test fails for a new one. The code refuses a kind of key that isn't in it. The logs name nobody.
+
+## D-124 to D-127: Each app's own analysts, as built
+- **Proposed**: agent, 2026-12-29, issue 59. **Status**: Proposed. That analysts are built in M2a is the developer's word (D-083, 2026-12-28). They carry out D-037 (Accepted) and D-082.
+- **D-124, the dashboard names the visitor's open login, and Postgres looks up whose it is.** Each transaction sets `sentinel.login` to the login's token; the row rules on the seven tables with cases, blocks, looks, verdicts and lifts ask `dashboard.who_asks()`. So a forgotten filter shows nothing of another app, and a forgotten
+  login shows nothing at all. *Why the token*: a mistake in our code can send a wrong name or a wrong app, but not a token that it never got. *Rejected*: setting the app or the email, as the engine does with its app (one wrong variable would be enough); a database login per analyst (passwords and connections for each);
+  a database function for every query (the feed's SQL would move into migrations). *Cost*: three more round trips for a request, begin, name and commit, and one lookup. *Known limit*, as in D-086: whoever has the dashboard's database login can still write a login for an admin.
+- **One more index on the records**, app and time. Without it the feed of a quiet app reads the records of all others. Measured on 200,000 made-up records, 20 of them of that app: 4 ms instead of 123. *Cost*: each decision writes one more index entry (not measured).
+- **D-125, an invitation is a link that the admin passes on.** It is shown once, works once and for 3 days, and the person chooses the password. The database keeps its hash; the secret stands after the "#", which browsers don't send, so no server log has it. It never replaces a password. *Rejected*: an email (no mail service, D-018);
+  a password chosen or seen by the admin (two people would know it, and "who did it" would mean less). *Known limit*: whoever gets the link before the person does can use it. The person then finds that it doesn't work, and the admin removes the account.
+- **D-126, only the admin's database functions change people**, and the dashboard's database login lost its right to add people or change a role. Two roles are left, `admin` and `analyst`; `viewer`, who saw nothing, is an analyst without an app. Apps are given and taken one at a time. *Why*: a page that has been open for long can't give
+  back what somebody else took away. The screen neither makes nor removes admins. *Rejected*: saving the whole list of apps; removing admins there (the last one could lock everybody out).
+- **D-127, no answer holds a number that counts all apps, and a case of another app looks like none.** Rows are numbered across all apps, so these numbers are no longer sent. *Rejected*: a 403 for another app's case, because it says that the case exists.
+- *Changes if* the developer decides otherwise on D-086: the engine would check the login instead of `dashboard.lift_block()`. The row rules stay.
+
+## D-129 to D-131: The dashboard loads only its own files
+- **Proposed**: agent, 2026-12-29, issue 67. **Status**: Proposed.
+- **D-129, one rule for every path, and a number per page for scripts.** `next.config.ts` sends the rule (`lib/rule.ts`) for every path (only Next.js's own redirects and its bare error for a `TRACE` request come without; they show no page), and there no script inside a page runs. For pages `proxy.ts` puts the same rule with a new number in its place, and Next.js writes the number on its own scripts. So text that somebody gets into a page can't
+  run as a script. *Rejected*: `'unsafe-inline'` for scripts (any script that gets into a page would run); a fixed list of hashes (the scripts hold the page's data, so they differ from page to page); `'strict-dynamic'` (it isn't needed, and would let our scripts load others from anywhere).
+  *Cost*: no page can be made while building any more. That changes `/login` and `/invitation`, all others were made per visit already. Measured on the laptop, 3 rounds of 200 requests one after another, `0c48760` against this change, the middle request: `/login` 6 to 7 ms before, 14 to 15 after; `/invitation` 5 before, 13 to 16 after. A page
+  grows by about 100 bytes. Both pages are open to strangers, so each of their requests costs the server a little more than before.
+- **D-130, styles inside a page stay allowed.** The globe, the graph and the animations write styles while they run, and take no number. A style can't run code, and with this rule it can't load anything from elsewhere either. *Rejected*: leaving those libraries out now, because the redesign (D-054) decides about them.
+  *Known limit*: an injected style could hide the form and show other text, and an injected `<meta http-equiv="refresh">` leads the page to another address; no part of the rule stops that. The reviewer of PR 73 tried both in Firefox and Chromium, by changing the server's answer. No way to put HTML into a page is known today.
+- **D-131, a test with real browsers on every pull request**, with Playwright, a new development dependency that isn't in the image. *Why*: only a browser shows what a library asks for, and whether the rule breaks a page. *Rejected*: searching the code for addresses (it doesn't see libraries); only trying it by hand (issues 60 and 61 add pages next).
+  *Cost*: the check "Dashboard" also downloads two browsers and builds the dashboard. On GitHub it took 2:51 on `9989aac` instead of 1:45 on `0c48760`; its limit is 15 minutes.
+
+## D-133: Each app has a fixed part of the memory for sessions before a login
+- **Proposed**: agent, 2026-12-29, issue 70. **Status**: Proposed; accepted by merging its PR. Closes PRIV-22 for whoever has no account. [How it works, with the numbers](../engine/docs/storage.md#sessions-before-a-login).
+- **Half of Redis, the same for each app.** *Assumption*: half, so that sessions with a user keep the other half; nobody has measured real traffic. It is one line (`PART_BEFORE_LOGIN`). *Rejected*: a part that another app may borrow while it is unused (its owner would
+  feel the other's flood in the moment it needs it); a number of sessions instead of bytes (one takes 1 KB or 9, so the number would have to fit the largest and refuse nine times too early); a setting for each app (nobody could say what to put there).
+- **When it is full, who would end first ends now**, and the app starts a new session for that browser. *Rejected*: refusing new sessions, as the first idea was: a flood would then lock every honest visitor out until it ends; a shorter life for all sessions before a login
+  (somebody who reads for ten minutes would lose theirs also on a quiet day, and in a flood this order does the same only when room is needed); ending the largest first (somebody who types and moves the mouse is as large as an attacker).
+- **A user, a block, a strike that still counts and an unsettled report hold their session.** *Assumption*: a strike holds for the 10 seconds per half in which it fades at a question. *Why not until the end*: a stranger can give a session strikes by leaving out numbers, and would
+  fill the part with sessions that may not end.
+- **When only such sessions are left, new visitors hear `too_many`.** Not `not_kept`: nothing is broken, the app's visitors use all it has.
+- **Less for each session**: only what differs from a new one, and the behaviour packed. The one with the most behaviour of one cheap batch takes 9 KB instead of 36. Nothing of it is lost, so no decision changes. Of a session that is blocked, or has more than 3 strikes, only what was found in the behaviour stays: its next question is a BLOCK anyway.
+  *Rejected*: keeping fewer events or windows of everybody (it would change decisions, and nobody has measured how).
+- **Redis counts in one script**, with its own `MEMORY USAGE`. *Rejected*: counting in the engine (two requests at once could both take the last room, and the sizes would be guesses). *Assumption*: a hosted Redis allows both; without them a session before a login gets a 503.
+- **After the review of PR 75**: a refused request ends nobody, at most 200 sessions end in one call, and a long device name is kept as its fingerprint. *Rejected for the name*: refusing it (an app with long cookies would stop working), and storing it without escapes (still 1 KB).
+- **Changed by D-155**: a block or strikes no longer hold a session without a user. Blocked ones end first, then those with more than 3 strikes.
+- **Not solved here**: 20 new sessions a second is still the app's limit (D-085, open). A flood above it takes places from honest visitors, and from users for whom the app starts a new session. Only the app sees addresses, so only it can tell them apart: the ready-made code (#56) does.
+
+## D-136: A proof that is sent again ends only older strikes
+- **Proposed**: agent, 2026-12-29, issue 68. **Status**: Proposed; accepted by merging its PR. It adds to D-099: the note of a report's first try is used for strikes too.
+- **The session counts all strikes it ever got, and the note holds that count.** The difference is what came in between, and that stays. *Why a count and not times*: strikes fade together, as one number, so a list of them with times would need a rule for which one fades first and could grow without end.
+  *Assumption*: the oldest fade first, so a repeat never ends a newer one because an older one is gone.
+- **For the device each session's part has the time of its last strike.** Parts from before the first try end, later ones stay whole. *Assumption*: whole, so a session with strikes on both sides keeps its device strict for the older ones too, 20 seconds per strike. It only asks for a proof.
+  *Rejected*: leaving the device's strictness as it was on a repeat, because an honest report that is repeated in time would then no longer end it.
+- **A first report still ends everything until it has the session's lock**, also a strike of a batch that was just being worked on. Only a repeat compares, and a report without room for a note (next point).
+- **No room for a note**: the entry that says so counts for strikes as it does for a lift. So once more than 20 reports of a session were unsettled at the same time, a new code ends only the strikes from before that moment, for as long as the session lasts, also when all of them are settled by then. Newer strikes can then add up to a BLOCK (measured by the reviewer of PR 77).
+  *Rejected*: dropping that entry once no note is left. The reports without room have no note, so the engine can't know that they are settled, and one of them could bring an old proof back after a lift.
+- **What stays as it was**: a late repeat still ends the mode CHALLENGE and a jump of the cursor that came after its first try. The issue is about strikes, and neither can block.
+- **Not known**: a first try that the engine never heard of (the rows in bold in D-099's table), and the older address, where a proof has no number.
+
+## D-137: Two ends that only show when the lines meet
+- **Proposed**: agent, 2026-12-29, issue 74. **Status**: Proposed; accepted by merging its PR.
+- **An invitation that nobody used goes 90 days after its link has ended**, by the hourly job of D-121. *Assumption*: 90 days, the time for everything else (D-036). Until then the list says "the link has ended", afterwards "has no password and no link"; both offer a new one. The person stays in the list, because an admin put
+  them there. *Rejected*: removing the row at the end of the link (the admin would no longer see that there was one); removing the person too.
+- **The overview says how many allowed actions of the last 7 days were never reviewed**, asked for in the review of PR 72: after a day without the auditor nobody was told. An analyst's number counts only their apps (D-127). *Assumptions*: 7 days, so that the line goes away again, and once a minute. *Rejected*: counting the records of a flood too
+  (they are a case that waits for a person); a list of them, which is more than the line that was asked for; an index of its own (measured with 1,000,000 made-up reviews, it made the count no faster).
+
+## D-140 to D-141: How to connect, and a console to try the API
+- **Proposed**: agent, 2026-12-29, issue 60. **Status**: Proposed. That the page and the console are built in M2a is the developer's word (2026-12-28).
+- **D-140, the pages are open and show a copy of `docs/`.** Without a login, because whoever connects an app is no analyst, and the same text is in this public repo. The dashboard's image is built from its own folder and can't read `docs/`, so `lib/docs.json` holds a copy that a script makes, as `openapi.v1.json` is a saved copy of the contract. A test
+  compares it with the files on every pull request. *Rejected*: a page written by hand (it would soon say something else); a second folder for the image's build (`additional_contexts`: then the build, the tests and `next dev` each need their own way to the files); reading the docs from GitHub (another website, and another version).
+  **A new package, `marked`** (no packages of its own), reads the Markdown on the server; React shows it, so nothing in a doc can become HTML. *Rejected*: a reader of our own (lists with code in them and tables with code are easy to get wrong); `react-markdown` (many packages for the same).
+- **D-141, anybody with a test key may use the console, and it asks only what a real key can't.** The dashboard's server sends `POST /v1/decisions` and nothing else, a key only when it has the form of a test key, and a question only with a `test_answer`. A key's form is only its look, but the engine refuses a `test_answer` from a real key (`test_only`) before it judges or keeps anything. So the check that counts is
+  the engine's, and it is part of the same request. *Rejected*: only for people with a login (an app's developer has none, and the test key already says that the admin let them in); asking the database whether a key is for tests (the dashboard's login may not read keys, D-115, and one more function would answer strangers about keys); a trial request first (two requests, and the second could still be another one).
+  **Trying out keys**: strangers share 10 tries in 10 seconds, and a key that worked has 20 of its own, so whoever is at work isn't shut out. A key has 43 random characters, so guessing one is hopeless anyway; the limit is for the load. *Chosen, not measured.* *Known limits*: strangers can use up the shared tries, as at the login; the limits are in memory and count per copy of the dashboard.
+  **The key** is in the field and in that request only. The field isn't one for passwords, because browsers offer to keep those; its text is covered by a style, has no name that a form could send, and is emptied when the page is left.
+- *Changes if* the dashboard gets a public address (M5): the console is then a public way to one answer of the engine, and its limits need a number for each address.
+
+## D-145, D-146: Turns for a review, and an upper end per app
+- **Proposed**: agent, 2026-12-29, issue 76. **Status**: Proposed; accepted by merging its PR. Replaces "blocks first, then challenges" of D-067. The 5 reviews a minute for a user and kind (D-122), the looks for a code (D-074) and how waiting ends (D-122) stay.
+- **D-145, apps take turns, in an app four lanes, in a lane users.** The lanes are blocks, challenges, allowed actions with a sign, and allowed ones without. *Why*: in one line failed logins of 40 invented names put 200 reviews before the withdrawal that mattered. A block can wait longest of all, because the engine
+  already stopped it; what was allowed has happened.
+  - A turn is one review by the AI, or 20 records that needed none. *Assumption*: 20, about a second's work.
+  - Of the users, by rounds: each waiting record gets the number of its round, one per user, and whoever comes joins the next one. Every 4th review of a lane is for the record that is there longest and wasn't tried yet. So a record's first review comes after at most 4 times as many reviews of its lane as older records wait there, and 4 more, whatever comes later, also when reviews fail. After a restart new names can come before others for a while, because the round that is on isn't stored; the bound still holds.
+    *Rejected* (this PR's first version, P-157): work out from the last hour's reviews who waits longest. It could put off a record for ever, trusted the clock, and read past every record of known users.
+    *Rejected*: only rounds. With many records of the same user before it and ever more new names, each round gets longer and a record's turn has no bound. *Rejected*: only the oldest first. That is the line that let the flood go first.
+  - Every second turn of an app is for a block. *Why*: a person most wants to see a block explained. Behind 100 names in each kind it is the 201st review, 10 minutes, and with equal turns the 301st. A withdrawal with a sign pays for it: behind 60 names in each kind 180 reviews come before it. Behind failed logins of 40 names alone it stays the 2nd.
+  - Whose turn it is among apps and lanes stays in the auditor's memory. *Rejected*: a table for it (it would have to be written for each look; a restart loses nothing that matters). The round of a record is a column of the queue, filled in by the auditor, so the engine's own write stays as it was.
+  - *Rejected*: allowed actions always first (then a thief inside keeps blocks from being reviewed); the highest risk first (the withdrawal had 0.0, P-134); choosing by chance (nobody could say how long something waits).
+- **D-146, at most 20 records of an app go to the AI in a minute**, `AUDITOR_REVIEWS_PER_MINUTE` for all apps alike. That is at most 28,800 a day for each app, and up to two calls for each. *Assumption*: 20, because one user can cause 15. What it costs in money depends on the provider's prices.
+  Counted from the trace that is written before each try, so a failed try counts too. *Rejected*: a limit per day (an attacker uses it up in the morning, and nothing is reviewed until the next day); a number for each app in its settings (nobody asked for it yet, and it would change the contract).
+  D-067 rejected a limit for all users together, because one flood would hold up everyone. With turns it doesn't: whoever the app's users are, each gets a share of the 20.
+- *Changes if* real numbers show that ordinary use of an app needs more than 20 a minute: one line in `.env`.
+
+## D-150 to D-152: The landing page
+- **Proposed**: agent, 2026-12-29, issue 61. **Status**: Proposed. That the page is built in M2a is the developer's word (2026-12-28).
+- **D-150, it is at `/welcome`, and `/` stays the analysts' start page.** Somebody without a login who opens `/` is still sent to the login, which now links to `/welcome`. "How to connect" leads back there too. *Rejected*: the landing page at `/` for people without a login. One address would then show two pages, an analyst whose login has ended
+  would see an advertisement instead of the login, and a test that a review passed says that `/` leads to the login. Moving the start page to another address: every link and every open tab of an analyst would break.
+  *Changes if* Sentinel gets a public address (M5): then `/` can lead a stranger to `/welcome` instead, one line in `proxy.ts` and one in that test.
+- **D-151, its numbers come from one table, `attacks/security/RESULT.md`, "Numbers on the landing page".** `run docs` copies it to `lib/measured.json`, with the plain words for the holes that are only harder and for the tests that failed. A test counts each number again in the raw output it names, compares commit and day with the study's sentences about its runs, and fails on any other digit on the page. A number without its raw output in the repo doesn't go onto the page; that is why the answer time (11.0 ms) isn't there.
+  So a new run of the study changes the table and nothing in the page. *Rejected*: numbers written into the page (they would soon be old); reading them out of the study's sentences (a reworded sentence would break the page).
+- **D-152, a look of its own: green and light, with one typeface.** [auditor/dashboard/DESIGN.md](../auditor/dashboard/DESIGN.md) has the colours, type, spacing, tone, and what was rejected. It is the proposal for the redesign (D-054); no other page changes its look now. The styles are one CSS file with named values and not Tailwind classes, so that the redesign can take the names over.
+  A new font, Schibsted Grotesk, is fetched while the dashboard is built, like the two before, and is our own file from then on.
+
+## D-155: Blocked sessions without a user end first when room is needed
+- **Proposed**: the coordinator, 2026-12-29, issue 78, for the developer to confirm. **Status**: Proposed; accepted by merging its PR. It changes one point of D-133, and the must-not of issues 70 and 78 that a blocked session never ends early.
+- **Why nothing is lost**: the block, its record and the 24 hours in which it makes the device strict are in Postgres. The old number is refused until the block is over. Whoever is blocked could always start a new session anyway, and before a login strikes follow no device.
+- **First, not last.** The coordinator's first answer was "last". Tried on a small part (300 KB, 45 seconds, one run each): 11 of 45 honest visitors kept their session, as many as when blocked sessions never end, because each newcomer then ends the oldest unblocked one, which is somebody who types. With "first" 45 of 45 did, so the coordinator changed it.
+- **The same for more than 3 strikes without a question**, after the blocked ones. Such a session hears BLOCK when it asks before enough of them have faded, and a new one has no strikes. *Who could be hit*: a visitor who lost more than 10 batches in a row seven times; they get a new session without strikes.
+- **3 strikes or fewer hold nothing** and end no session sooner. *Rejected, each measured with one run*, honest visitors who didn't get in:
+
+  | Flood, three apps | Strikes hold while they fade (D-133) | They hold once, a minute at most | They hold nothing |
+  |---|---|---|---|
+  | 2.5 strikes, renewed every 40 seconds, 8 MB | 45 of 113 | 0 of 113 | 0 of 113 |
+  | Half a strike, 20 tries a second, 4 MB | 40 of 48 | 42 of 48 | 0 of 48 |
+  | The same, 8 MB | not run | 49 of 88 | 0 of 88 |
+
+  *Why it is safe*: whoever loses such a session has no advantage over any new one, at the login neither. The device, its strictness and the blocks are not in the session (`test_who_loses_a_session_with_strikes_gains_nothing_over_any_new_session`).
+- **An unsettled report no longer holds a blocked session.** Somebody with an account and a right code could make the app send one, and hold the session for 30 minutes. The note itself stays, because it stops the same report from counting after a lift (D-099); without the session the report counts nowhere.
+- **Still never ended**: a session with a user, with an unsettled report when it isn't blocked, or with a request under way.
+- **The case page says what happens when the session has ended meanwhile**, not whether it has. *Rejected*: a login for Redis in the dashboard (D-099), and a new column that the engine fills (a migration for one sentence).
+- **A question in a blocked session that has ended counts for no user's limit.** Before a login anybody can name any user, and the ended session can't say anymore whether it had one.
+- *Rejected*: a smaller blocked session (P-150: the flood would take half as long again, no more).
+
+## D-156: Every hole that stays open has an issue and a target date
+- **Decided**: the developer asked for it on 2026-12-29. The dates and which hole goes where are the coordinator's, from the plan's order. **Status**: Accepted; the dates are targets, not promises. If a milestone moves, its issue says why the date moved.
+- **What it means**: what someone could fix is #83 to #97, listed with the days in the [threat model](../engine/docs/threat-model.md#what-stays-with-a-date). What no code of ours can remove, or what was chosen, is marked there as *a limit* and has no issue.
+- *Why*: "still open" without a day says nothing about whether anybody will do it.
+- *Rejected*: one date for all (what strangers can do matters before Sentinel is public, and what changes detection needs M3's numbers first, D-024); an issue for a limit (nobody could ever close it).
+
+## D-160: Agents write as a GitHub App
+- **Proposed**: coordinator, 2026-12-29. **Decided**: developer, 2026-12-29 ("let's setup the github app"). **Status**: Accepted. Replaces D-010.
+- **Why**: GitHub hid the account OFF-rtk-bot, with every issue and PR it had written (P-168).
+- **Decision**: agents write as the App `sentinel-agents-rtk`. It belongs to OFF-rtk and reaches only this repo: contents, issues, pull requests and
+  workflows (write), checks and actions (read). The developer still approves and merges as OFF-rtk. What agents may never do doesn't change.
+- **Rejected**: a new second account (it can be hidden the same way, and would look like a way around the first decision); the developer's own account (nobody
+  could approve their own PRs, and a restriction would hit the main account).
+- **The price**: the App can't see the project board, so the developer moves the cards, and it can't be assigned an issue (label `in-progress`).
+  Its key is a file on the laptop: whoever has it can write to this repo until the developer deletes the key. The guard refuses shell commands that
+  reach it, but it only catches mistakes: another tool, or a hidden path, can still read the file.
+- **Numbers**: the developer had all 48 open issues and the open PRs posted again, with new numbers (2026-12-29 and 30). The old PRs that couldn't be
+  merged one by one are in one joined PR. The docs keep the old numbers until GitHub has decided; then one PR corrects them.

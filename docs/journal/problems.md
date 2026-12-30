@@ -19,17 +19,55 @@ Entry format:
 
 ## Open
 
-## P-092: The draft plan of M2a would have lifted blocks that come back at once
-- **Status**: Open until the issue "A person can judge a case and lift a block" has its test. The plan is corrected (issue 43).
-- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
-- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
-  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
-- **Cause**: the plan was written before the code it builds on, from M1's plan.
-- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
-- **Lesson**: a plan on top of unfinished work is traced again when that work is done.
+## P-168: GitHub hid the bot's account, and every issue and PR with it
+- **Status**: Open. The developer has asked GitHub to restore it.
+- **Found**: 2026-12-29, by the agent of issue 78: PR 82 gave 404 for everybody but the bot.
+- **What we saw**: the profile, 56 issues and 41 PRs of OFF-rtk-bot are hidden. Branches, commits and `main` are not touched. No notice and no email.
+- **Cause**: not known. Likely GitHub's filter against spam: the account was 8 days old, wrote many issues, PRs and long comments in three days, and 15 issues within
+  a few minutes right before.
+- **Fix**: agents write as a GitHub App and less often (D-160). All texts were saved on the laptop the same hour, compared with the numbers 1 to 97: none is missing.
+- **Lesson**: whoever wrote an issue decides whether it can be seen. Texts that matter also belong in the repo.
+
+## P-162: The check "Dashboard" ran out of time while it downloaded
+- **Status**: Open. It passed on the commit before in 3:50, and the tests themselves were not the cause.
+- **Found**: 2026-12-29, by the agent of issue 61, on `7b8763d` (PR 81).
+- **What we saw**: the check was ended at its limit of 15 minutes. The browser tests had run for 16 seconds.
+- **Cause**: before them, `playwright install --with-deps` gets packages from Ubuntu's server, and that was very slow this time: single files took up to 107 seconds.
+- **Next**: when it comes back, keep the browsers and their packages between runs, or take an image that has them. A longer limit would only hide it.
+
+## P-148: Two engine tests failed while four other suites ran
+- **Status**: Open. The cause is not proven.
+- **Found**: 2026-12-29, by the agent of issue 74: `test_a_key_is_changed_under_steady_use` and `test_an_app_whose_requests_all_wait_does_not_stop_the_other` in `engine/tests/test_apps.py` failed once, during a run of the whole suite beside the suites of the auditor, its measuring tool, the method and the dashboard.
+- **What we know**: the file alone passed 3 times out of 3, and the whole suite alone passed (1529 tests, `f512f76`). Both tests depend on time. That run was stopped before it printed the reasons, because a second engine run on the same Redis had disturbed it.
+- **Lesson**: one engine run at a time on one Redis, and the run that counts goes alone.
+
+## P-147: A browser test of the invitation page timed out once
+- **Status**: Open. Not reproduced: the same test passed once before and 3 of 3 times after it.
+- **Found**: 2026-12-29, by the agent of issue 74, in the dashboard's browser test on `cd1da1f`, while the dashboard's other tests ran beside it on a busy laptop.
+- **What we saw**: in Chromium, `/invitation` with a wrong link didn't show "This link doesn't work" within 20 seconds. The other 24 of 25 tests passed.
+- **Cause**: not known. The page asks the server once, and any answer that isn't a yes shows that text. So its script didn't run, or the request got no answer. The test keeps no picture of the page, so it can't tell which.
+- **Next**: when it comes back, keep what the page showed and the failed requests before changing anything.
+
+## P-143: Large batches of a visitor keep the engine's processor busy
+- **Status**: Open: #86, fix by 2027-01-15 (D-156). It isn't new with issue 70, and it isn't solved there.
+- **Found**: 2026-12-29, by the agent of issue 70, while building the flood: with 400 keys and 1,000 moves in each batch (the most that is allowed) about 5 a second got through on a laptop that was also doing other work, and everybody's answers became slow.
+- **Cause**: the engine is one process. Working out the features of such a batch takes tens of milliseconds, and an app may send 300 batches a second.
+- **Possible**: count the events instead of the batches for the app's limit, or more than one process. The app itself can limit visitors by address (#56).
+
+
+## P-097: The auditor's cases no longer look like what the engine writes
+- **Status**: Open, for issue 28. The cases and their labels were not changed.
+- **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
+- **What we saw**: 37 cases have a device whose number says "new", and none of them has the sign `unknown_device`, which the engine writes for each since issue 23. 6 of the 37 are allowed; the engine
+  allows a new device only after a proof, and then its clicks and risk differ. 5 cases have `infra_mismatch`, which the engine no longer writes. No case has any of the 9 words of P-096. A comment in
+  `genuine-new-device.yaml` still says that a new device gets no sign.
+  And no blocked case has the reason that the auditor now asks the database for (P-098).
+- **Cause**: cases and engine were written side by side, and the cases follow the engine before M1.
+- **What follows**: a measurement on them says how a review judges older records. New cases should be made from records of the engine as it is.
+- **Lesson**: cases that copy a format by hand need a check against what the real program writes.
 
 ## P-091: Other honest lines still count as a robot's
-- **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
+- **Status**: Open for the lines under "still a BLOCK": #87, fix by 2027-02-19, measured in M3 by 2027-01-29 (D-156). Two parts are fixed in issue 42 (D-073).
 - **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
 - **Fixed, a hand that leaves the edge of the screen by up to 3 pixels**: with 1 or 2 of 40 points 1 to 3 pixels off, or 4 points 1 pixel off, it was 10 of 10 BLOCK. Now 0 of 10.
 - **Fixed, a loop that ends exactly on the pixel it began on**: 10 of 10 BLOCK, however shaky; now 0 of 10. The code measures the distance from the line between the first and the last
@@ -49,7 +87,7 @@ Entry format:
 - **Lesson**: an average hides one point. And a special case that returns 0 must say what 0 means to the one who reads it: here it meant "robot".
 
 ## P-084: A mouse stroke that runs over two batches loses its start
-- **Status**: Open, for M3, because it changes what the mouse rules see.
+- **Status**: Open: #87, fix by 2027-02-19, measured in M3 by 2027-01-29 (D-156), because it changes what the mouse rules see.
 - **Found**: 2026-12-28, by the agent of issue 25, reading `engine/core/orchestrator.py:329`. Not shown by a test.
 - **What we saw**: the events of a stroke that isn't finished are kept for the next batch, but the next batch overwrites them with its own.
   So the stroke is judged without its first part. `v2.1` did the same.
@@ -81,7 +119,7 @@ Entry format:
 - **Lesson**: a hosted model can end without anything in the repo changing. Nothing here would have told us.
 
 ## P-072: At the owner's own device, a stranger can still teach a young model
-- **Status**: Open. M3 measures how much typing a model needs; M4 can change the rule.
+- **Status**: Open: #88, fix by 2027-02-19 (D-156). M3 measures by 2027-01-29 how much typing a model needs; M4 can change the rule.
 - **Found**: 2026-12-28, by the agent of issue 23, in the printed lines of an attack test that passes (`attacks/security/results/after-issue-23/test_real_recording.txt`).
 - **What we saw**: the owner's model had 80 windows. A made-up stranger on the same, proven device got ALLOW, and 10 more sessions of their typing were learned: 80 → 327
   windows. Before issue 23 it was 80 → 320, but the stranger's first question got a CHALLENGE.
@@ -123,9 +161,7 @@ Entry format:
   Together with PRIV-20 this takes over an account: 10 of 10 test accounts. **Fixed in issue 23** (`ea050d1`): 0 of 10. At the owner's own
   device, someone else's typing still needs about 145 keys to be noticed.
 - **PRIV-21, PRIV-22 (long texts) and PRIV-23**: fixed in issue 20, see below.
-- **PRIV-22, what is left**: very many small sessions can fill Redis. Since issue 21 only the app can start one, so a stranger can't do it any more.
-  Measured on `8d48b77`: an unused session takes 768 bytes, one with 500 keystrokes 11 KB. So about 9,000 of those fill the 96 MB (calculated).
-  Since issue 25 a user has at most 20, and a full Redis allows nobody. Many accounts together can still fill it; the app limits its logins (M2b).
+- **PRIV-22, what was left**: very many small sessions could fill Redis. Without an account that is **fixed in issue 70** (P-142). Many accounts together can still fill it: a user has at most 20 sessions (issue 25), and the app limits its logins (M2b). A full Redis allows nobody. **Open**: #84, fix by 2027-01-15 (D-156).
 - **PRIV-24 (real, medium to high)**: a CHALLENGE also teaches a young model and keeps the windows, so three challenges learn the
   same windows again (`engine/core/orchestrator.py:894`). Someone who fails every challenge still trains the owner's model. **Fixed in issue 23** (`ea050d1`).
 - **PRIV-25, PRIV-27 and PRIV-28**: fixed in issue 20, see below.
@@ -133,7 +169,7 @@ Entry format:
 
 ## PRIV-11, PRIV-14, PRIV-19, PRIV-29 to PRIV-34 and A-2: The review and the dashboard
 - **Status**: Fixed in issue 24 (verified by `auditor/api/tests/test_fixed_rules.py`, the dashboard's tests and the attack tests), with two
-  limits: PRIV-16 is only harder, and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
+  limits: PRIV-16 is only harder (#85, fix by 2027-01-15, D-156), and so is PRIV-29 (blocks from many new sessions still delay a real review; found in the review of PR 41). The engine refuses PRIV-30's records since issue 20. What the real language model
   answers was not tested: no key.
 - **Fix**: the auditor only recommends and has no access to Redis (PRIV-11, 19, 31, 32). Only "ALLOW" and "BLOCK" count; the rest waits
   for a person. Blocks are reviewed first, and the limit delays instead of dropping (A-2, PRIV-14, 29). One result per record, also when
@@ -170,7 +206,7 @@ Entry format:
 ## PRIV-1 to PRIV-10, PRIV-12, PRIV-17, PRIV-18: Engine problems found while building M0
 - **Status**: Open, for M1, except those marked as fixed, PRIV-9 and PRIV-10. The engine code on `026b149` is the same as in `v2.1`.
 - **PRIV-1**: fixed, see below.
-- **PRIV-2 (partly shown, medium)**: "impossible travel" can't trigger, because nothing saves the last location. **Fixed in issue 23** (`ea050d1`): it is saved after an ALLOW,
+- **PRIV-2 (partly shown, medium; easy to avoid with many small steps: #90, fix by 2027-02-19, D-156)**: "impossible travel" can't trigger, because nothing saves the last location. **Fixed in issue 23** (`ea050d1`): it is saved after an ALLOW,
   for each device. It works only with the optional location file.
 - **PRIV-3 (real, needs two failures together, high)**: a failed database read looks like "new user", so an unknown device is trusted
   as the first one. By reading only: a nearly empty model can replace the learned one. Since issue 22 a question without a working database gets a 503, so the attack test
@@ -219,7 +255,7 @@ Entry format:
   16 of 20 answers were BLOCK; now all 20 are CHALLENGE. Planned: the ablation in the harness shows which signals do anything (D-014).
 
 ## P-012: Anyone can forge the telemetry
-- **Status**: Made harder in issues 21 and 22, not solved. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
+- **Status**: Made harder in issues 21 and 22, not solved: #89, by 2027-02-19 (D-156). It can't be closed completely, because the browser makes the events. From the audit; shown by running it (2026-12-27, `026b149`): invented events were
   allowed for 10 of 10 new users, and a new session ID cleared the strikes. Not a detection rate: one script, new users only.
 - **What we saw**: the browser builds the keystroke and mouse events and the server trusts them. An attacker can post
   human-looking events straight to `/stream/*` with no browser, then call the gated action, and can pick a new
@@ -242,14 +278,14 @@ Entry format:
   output; an injection test suite with a pass rate before and after (D-012). The AI's own part is M1b (D-054).
 
 ## P-009: Pending and deactivated users keep API access
-- **Status**: Open. From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; not re-checked. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: the backend never checks account status after login, and deactivating a user doesn't end their
   sessions. The behavioural step-up is enforced only in the browser.
 - **Fix**: planned in the new demo app: one server-side guard for status and step-up. A user who is
   pending or deactivated can do nothing, from the next request on. This gets a test from the first day.
 
 ## P-008: A payment can be approved twice, and balances can go negative
-- **Status**: Open. From the audit; re-checked 2026-12-27 by reading. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; re-checked 2026-12-27 by reading. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: `legacy/vault-treasury/backend/src/payments/payments.service.ts` `approve()` (`:271`) reads the balance,
   works out the new value in code (`:407`) and writes it back (`:410`) in separate steps, with no lock or balance
   check. Two approvals at the same moment can both succeed.
@@ -258,14 +294,14 @@ Entry format:
   balance can't go below zero: a test from the first day.
 
 ## P-007: All users may share one database login
-- **Status**: Open. From the audit; partly re-checked 2026-12-27; never run, so not confirmed. Not attacked, because the payouts app replaces the old demo app (D-054).
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). From the audit; partly re-checked 2026-12-27; never run, so not confirmed. Not attacked, because the payouts app replaces the old demo app (D-054).
 - **What we saw**: `legacy/vault-treasury/backend/src/database/supabase.service.ts:20-23` creates one primary client, and
   its comment says "auth context gets set by signInWithPassword() on login". `auth.service.ts:30` signs in on a
   client. If that is the shared client, queries after a login run as whoever logged in last.
 - **Fix**: planned in the new demo app: a database client per request, carrying the caller's own token.
 
 ## P-006: The host app has bigger holes than the ones Sentinel closes
-- **Status**: Open. The audit's headline finding.
+- **Status**: Open: #83, fix by 2027-01-08 (D-156). The audit's headline finding.
 - **What we saw**: P-007 to P-011 together: the treasury app could be attacked without beating Sentinel at all.
   Real payment systems also rely on dual approval, phishing-resistant MFA and binding the approval to the exact
   amount and payee, and the demo had none of these.
@@ -273,7 +309,7 @@ Entry format:
   as the bar for the whole system, not only the detector.
 
 ## P-004: The browser code sends the real keys users type
-- **Status**: Open. The engine's side is done in issue 20: it keeps no key (D-063). The browser still sends real keys; its code is written anew in M2a.
+- **Status**: Fixed for new apps in issue 56: `sdk/browser` sends the kind of a key and its times, never which key (verified by `sdk/tests/browser.test.ts` in Firefox and Chromium). Open in the old demo app (`legacy/`), until the payouts app replaces it (M2b). The engine keeps no key since issue 20 (D-063).
 - **Found**: 2026-12-27, agent, reading `legacy/vault-treasury/frontend/src/components/sentinel/SentinelProvider.tsx`.
 - **What we saw**: password, tel and number fields are skipped (`:18`), but every other field sends `e.key`, the actual
   character (`:126`, `:137`). Text fields like a memo or an account name are sent as typed.
@@ -316,6 +352,461 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-169: A test of the guard passed only on the developer's laptop
+- **Status**: Fixed in issue 165 (verified by the method's tests with an empty home folder: 663 passed).
+- **Found**: 2026-12-30, by GitHub's check "Method tests" on PR 166, at `df33255`. On the laptop all 660 tests had passed.
+- **What we saw**: `test_the_real_hook_lets_through` failed for the one command that writes as the App. The guard refused it as "signed-out". With an empty home folder the laptop shows the same: 1 failed, 659 passed.
+- **Cause**: the guard runs `~/.config/sentinel-agent/token.sh` to see whether the App gives a token. That file exists only on the laptop. The test still faked `gh`, which the guard asked before D-160, and so ran the real script.
+- **Fix**: only the tests changed, not the guard. The test gets its own home folder with a script that prints a made-up word. A new test runs the real hook with no script, one that prints nothing and one that fails: all three are refused.
+- **How we know it's fixed**: 663 tests pass with an empty home folder and with the normal one.
+- **Lesson**: a test makes every file it needs. Tests that touch the home folder also run once with an empty one before the push.
+
+## P-167: The flood tool measured with the memory of the run before
+- **Status**: Fixed in issue 78 (the part has its right size from the first second in `results/after-issue-78/test_flood_before_login.txt`, also in the second test).
+- **Found**: 2026-12-29, by the agent of issue 78: with 4 MB for Redis an app's part grew to 2.3 MB instead of 0.7, Redis was full after 20 seconds, and users who were logged in got a 503.
+- **Cause**: the engine reads Redis's limit once a minute, and the run before had 96 MB. That run was thrown away.
+- **Fix**: the tool restarts the copy's engine after it changed the limit.
+- **Real life**: whoever makes Redis smaller while Sentinel runs has the same minute.
+- **Lesson**: compare a number with what it should be before believing the ones beside it.
+
+## P-166: Questions in an ended blocked session counted for whoever they named
+- **Status**: Fixed in issue 78 (verified by `test_an_ended_blocked_session_does_not_use_up_a_users_questions`).
+- **Found**: 2026-12-29, by the agent of issue 78, reading what happens when a blocked session is gone.
+- **What we saw**: a question before a login isn't counted for the user it names, because anybody can name anybody. When the blocked session had ended, the engine no longer knew that it had no user, and counted. So a stranger could use up the 30 questions a second of any user, except the first of each session. It was possible after 30 minutes without use; ending them early would have made it easy.
+- **Fix**: a blocked session that has ended counts for no user. Its own limit of 10 a second stays.
+- **Lesson**: when something may end earlier than before, look at every answer that is given without it.
+
+## P-165: A few strikes held a session as long as the attacker liked
+- **Status**: Fixed in issue 78 (verified by `test_a_few_strikes_do_not_hold_a_session_and_do_not_end_it_sooner` and the floods below).
+- **Found**: 2026-12-29, by the agent of issue 78, who wrote that it was at most 60 seconds. The reviewer of PR 82 showed that this was wrong.
+- **What we saw**: a session with 3 strikes or fewer stayed while they faded. A question starts that time again, so one question and a few skipped batches renewed it. With 2 new sessions a second and a part of 1.3 MB 45 of 113 honest visitors didn't get in. With 20 a second and no renewing 40 of 48 in a part of 0.7 MB.
+- **Fix**: strikes hold nothing (D-155). The first try, one hold of a minute at most, stopped the renewing and left 42 of 48 and 49 of 88 outside in the other flood.
+- **How we know it's fixed**: 0 of 113, 0 of 48 and 0 of 88, one run each ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: "at most" needs a test that tries to get past it. And before limiting a rule, ask what it protects: this one protected nothing.
+
+## P-163: The landing page said less than Sentinel does, and one result looked worse than it was
+- **Status**: Fixed in issue 61 (verified by `auditor/dashboard/tests/welcome.test.tsx`: every `reasons` word of the contract, the failed tests, commit and day; and by reading).
+- **Found**: 2026-12-29, by the review of PR 81.
+- **What we saw**: "Sentinel looks at three things" left out the place, which comes from the visitor's network address, and what happened before. "105 of 108 attack tests pass" could be read as attacks that got through. "10 of 10 allowed" didn't say that a stranger who asked straight away was asked for proof on all 10. The numbers' test let a wrong day pass, and a commit from the same paragraph.
+- **Cause**: agent, issue 61. The page was checked for claims that are too strong and not for things left out, and every number was right, so the tests were quiet.
+- **Fix**: agent, issue 61. The page names everything that can change an answer and says that the address is sent and kept, what a passed test means and why each other one failed. The answer time is gone, because its raw output isn't in the repo.
+- **Lesson**: a right number can still mislead. Ask of each sentence what a stranger would take from it, and what they would want to know that it doesn't say.
+
+## P-161: The login page was wider than a phone
+- **Status**: Fixed in issue 61 (verified by "/login fits a phone" in `auditor/dashboard/tests/browser/pages.browser.ts`, at 320 and 360 pixels in Firefox and Chromium, which failed first with 460 and 480).
+- **Found**: 2026-12-29, by the reviewer of PR 79. The landing page links there.
+- **What we saw**: at a width of 320 pixels the page was 460 wide, so it moved sideways under the finger.
+- **Cause**: the glow behind the form is 600 pixels wide and stands in the middle. The box around it cuts off what is too wide, but only for things placed inside it, and the glow was placed by the whole page.
+- **Fix**: agent, issue 61. The box is now what the glow is placed by (`relative`, one word).
+- **Lesson**: the width test ran only for the newest pages. It should name every page a stranger can open.
+
+## P-160: The login page claimed an encryption that nobody checked
+- **Status**: Fixed in issue 61 (verified by "asks only the dashboard, and works" in `auditor/dashboard/tests/browser/pages.browser.ts`, which reads every page in Firefox and Chromium, and failed first on the login page).
+- **Found**: 2026-12-29, by the agent of issue 61, while adding the link to the landing page.
+- **What we saw**: under the form stood "PROTOCOL: TLS 1.3 | CIPHER: AES-256-GCM | SESSION: ENCRYPTED" and "Secure Connection Established", as fixed texts. On the local stack the page comes over plain HTTP.
+- **Cause**: decoration from the old dashboard.
+- **Fix**: agent, issue 61. Both are gone, with nothing in their place: the browser itself shows whether a connection is encrypted. First left for the redesign; the coordinator asked for it now, because people type a password there.
+- **Lesson**: a fixed text about safety is a claim, and needs something behind it like any number.
+
+## P-159: A clock that was ahead stopped the reviews of an app
+- **Status**: Fixed in issue 76, before it was merged (verified by `test_a_clock_that_was_ahead_stops_no_reviews`).
+- **Found**: 2026-12-29, by the review of PR 80. A computer that also starts Windows can come up with a clock some hours ahead.
+- **What we saw**: 20 reviews written with a clock 5.5 hours ahead, then the clock was set right. They counted as "the last 60 seconds" for those hours, so nobody else in the app got a review.
+- **Cause**: "later than a minute ago" is also true for a time in the future.
+- **Fix**: the order comes from numbers and not from times. Where a time counts, one in the future isn't believed.
+- **Lesson**: a time window needs two ends.
+
+## P-158: The migration of issue 76 could deadlock with the running auditor
+- **Status**: Fixed in issue 76, before it was merged (verified by `auditor/api/tests/test_update_beside.py`).
+- **Found**: 2026-12-29, by the review of PR 80, in 5 of 5 runs. Twice Postgres ended the migration, so the update would have failed.
+- **Cause**: `CREATE INDEX` let the auditor go on, and `DROP INDEX` then waited for its review while the auditor waited to delete its record. Any lock that waits also stops the engine, because whoever comes after it waits too.
+- **Fix**: one lock for all, taken first, in tries of 0.3 seconds with a pause between them. After 3 minutes the update ends with a text that says what to do, and nothing has changed. Beside the old auditor with 800,000 records: 3 of 3 went through in 2.2 to 8.3 seconds, and the engine waited at most 2.3 seconds for a record, while the indexes were built. In the second review it was 4.4 to 5.8 seconds. The engine gives up after 2, so decisions get `503 not_kept` for that time: safe, but update at a quiet time.
+- **Lesson**: try a migration while the old version works, not only on a quiet database.
+
+## P-157: The fair turns let a thief hide the withdrawal again
+- **Status**: Fixed in issue 76, before it was merged (verified by `auditor/api/tests/test_waiting_ends.py`, two tests in `test_turns.py` and two scenes in `attacks/security/test_flood.py`, `3aa21a3`).
+- **Found**: 2026-12-29, by the review of PR 80. The test with random queues then found the third one.
+- **What we saw**: three ways to put off a record for ever. Six small allowed actions a minute with a slightly higher risk kept the thief's own withdrawal waiting. Names that came back hid whoever waited longest: 215 reviews came first. And a review in the quiet lane also moved the same user back in the lane with signs.
+- **Cause**: each rule was fair to somebody, and none said when a certain record's turn comes. All my tests were scenes that I had thought of.
+- **Fix**: rounds, and every 4th review is for the oldest (D-145). The second review found that older records that fail made the bound three times as long, so a record that was tried is no longer taken as the oldest. So there is a bound that can be checked, and a test checks it for every record of random queues, attackers included.
+- **Lesson**: "fair" isn't a property that a test can check, "at most so many before it" is. And my first two attack scenes for this passed on the broken version too: one had the wrong risk, the other lost its records to a rate limit. Run a new scene against the old code before believing it.
+
+## P-156: Failed logins in many names delayed the review of a withdrawal
+- **Status**: Fixed in issue 76 (verified by `test_a_withdrawal_behind_failed_logins_of_40_names_is_among_the_first` in `auditor/api/tests/test_turns.py` and by `attacks/security/test_flood.py` on a real stack, `e555c63`).
+- **Found**: 2026-12-28, by the review of PR 72.
+- **What we saw**: 10 failed logins for each of 40 names, then a withdrawal after a stolen code. 200 reviews by the AI came before it. Whoever kept that up for a day pushed it out of the review.
+- **Cause**: one line for all, blocks and challenges before anything allowed. The limit was per user, and the attacker chooses how many users there are.
+- **Fix**: apps, kinds and users take turns, and an app has an upper end (D-145, D-146). The withdrawal is now the 2nd review.
+- **What stays**: with more records than the AI may review, some wait up to 24 hours and then go to a person. An attack that was refused waits behind one record of each name that was there before it.
+- **Lesson**: a limit per user is no limit when users can be invented. And "the worst first" is an order that an attacker can use.
+
+## P-155: The new way to choose a record could take 7 seconds in a flood
+- **Status**: Fixed in issue 76, before it was reviewed (verified by `test_a_long_flood_does_not_stop_the_choosing`, which fails on the first version). Since P-157 the query is another one; the test stays.
+- **Found**: 2026-12-29, by the agent of issue 76, in one of two measurements of its own query with 210,000 waiting records.
+- **What we saw**: the same query took 0.07 seconds in the first run and was cancelled after 5 in the second.
+- **Cause**: Postgres plans with statistics that it renews by itself now and then. When they were from the moment the flood was all there was, it expected to find each user's record at once, and read 100,000 records for each of about 1,000 users: 7.4 seconds. The auditor would have stopped exactly during a flood.
+- **Fix**: the query asks for each user's record in the order of an index that starts with the user. Then the plan is the same whatever the statistics say: 0.09 seconds.
+- **Lesson**: measure a query more than once, and with old statistics too. My first explanation was a guess, and the test for it passed on the broken version. Only the plans showed which state of the statistics it takes.
+
+## P-150: Blocked sessions could keep new visitors of one app out
+- **Status**: Fixed in issue 78 (verified by `engine/tests/v1/test_room_before_login.py` and the floods below).
+- **Found**: 2026-12-29, by the agent of issue 70, and measured at the usual memory by the reviewer of PR 75: with 96 MB and three apps an app's 16 MB were full after 230 seconds, and 116 of 318 honest visitors didn't get in. Since long device names are kept as fingerprints it took about 800 seconds.
+- **Cause**: a session with a block never ended to make room, and a stranger can get one blocked with one batch. One tiny batch in 30 minutes kept it. The same held for more than 3 strikes, with 7 tiny batches and no question.
+- **Fix**: they end first (D-155). The block is in Postgres and goes on without its session.
+- **How we know it's fixed**: one run each. In a part of 1.3 MB 52 of 88 honest visitors didn't get in before and none after; with strikes 21 of 88 and none. The flood at 96 MB: 143 of 828, then 29, and nobody lost a session. That one says less: no sample of the run before shows the part full, and the output doesn't say from which limit the `too_many` came that 81 and 29 heard ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: the first idea, to end them last, sounds more careful and helps nobody. A small model with the real storage code showed it in 45 seconds, before anything was built.
+
+## P-146: The type check's cache got into a commit
+- **Status**: Fixed in issue 74 (verified: `git check-ignore auditor/api/.mypy_cache` names the rule, and `git ls-files` lists no cache).
+- **Found**: 2026-12-29, by the agent of issue 74, in `git status` after the type check had ended.
+- **What we saw**: commit `73fae0c`, a small rename, also held 48 files of `auditor/api/.mypy_cache`, 0.8 MB. They hold no home folder and no names of people.
+- **Cause**: the agent committed everything (`git add -A`) while the type check ran beside it. mypy keeps its cache out of git with a file of its own in that folder, but writes that file last. Our `.gitignore` didn't name the cache.
+- **Fix**: agent, issue 74. A new commit removes the files, and `.gitignore` names `.mypy_cache/`. They stay in the history, because our guard lets no session rewrite commits.
+- **Lesson**: look at `git status` right before each commit, and add files by name while other programs run.
+
+## P-144: A proof that was sent again cleared strikes that came after it
+- **Status**: Fixed in issue 68 (verified by `engine/tests/v1/test_older_strikes.py`; 26 of its first 34 tests failed before the change, the other 8 show what had to stay as it was).
+- **Found**: 2026-12-28, by the agent of issue 54; the reviewer of PR 64 measured it: 5 gaps in the batch numbers after the first try gave 2.5 strikes, and the repeat set them to 0, once.
+- **What it was worth**: little. It takes a real second proof, a first report that failed, and an app that repeats late. A new proof at that moment does the same.
+- **Cause**: the repeat knew how old the proof was, and used that for its age only. The strikes were one number, without a sign of when they came.
+- **Fix**: the session counts all strikes it ever got, the note of the first try holds that count, and the repeat keeps the difference. The strictness of the device had the same mistake, also for strikes of other sessions, and follows the same rule (D-136).
+- **Found while building it**: a BLOCK whose record can't be saved is taken back, with its count. A report that came in that moment has noted a higher count than the session has later, and the difference was below zero: a credit of up to 2 strikes. It can't go below zero now
+  (`test_a_block_that_was_taken_back_gives_no_credit`, failed first). In that moment up to 2 newer strikes can still be cleared.
+- **Lesson**: a count that "only grows" doesn't when a change can be undone. Look for what takes it back.
+
+## P-142: A stranger without an account could fill Redis for every app
+- **Status**: Fixed in issue 70 (verified by `engine/tests/v1/test_room_before_login.py` and the flood below). The rest of PRIV-22, for whoever has no account.
+- **Found**: 2026-12-28, by the reviewer of PR 64, calculated. Measured 2026-12-29 by the agent of issue 70.
+- **What we saw**: an app starts a session for each visitor before the login. At the app's limit of 20 a second, 2,933 sessions with one batch each filled the 96 MB in 170 seconds. Then users who were logged in got a 503, also in another app: 33 of 82 batches.
+- **Cause**: a session without a user counts for no user's limit, and all apps share one memory.
+- **Fix**: a part of the memory for each app's sessions before a login (D-133). When it is full, the one that would end first ends. Sessions are also stored smaller.
+- **How we know it's fixed**: the same flood fills 18.6 MB, all 198 honest visitors log in (138 before), and no batch of either user is refused. Not closed: a flood of blocked sessions can take an app's whole part, and then its new visitors wait ([numbers](../../engine/docs/storage.md#sessions-before-a-login)).
+- **Lesson**: one of my own runs of all tests and a flood used the same Redis at the same time, and each spoiled the other. Both were thrown away and run again, one after the other. Whatever empties a store needs one of its own.
+
+## P-139: A test of the test keys can fail when an earlier test's counters run out
+- **Status**: Open. The test is from issue 52, and issue 55 didn't change it.
+- **Found**: 2026-12-29, by the agent of issue 55: `test_a_test_key_works_on_v1_only` failed once in a run of the whole engine suite. Alone, and with all of `engine/tests/v1`, it passed.
+- **What we saw**: the test compares everything in Redis before and after, also the counters per second. Those of the tests before it live for 2 seconds. When they ran out between the two looks, the two lists differed.
+- **A fix**: ask only that no counter was added.
+
+## P-138: The job that ends a long queue was stopped by the long queue
+- **Status**: Fixed in issue 55, before it was merged (measured with `engine/tests/replay/old_data_cost.py --queue 800000`).
+- **Found**: 2026-12-29, by the review of PR 72, and twice more by the agent of issue 55 when it measured its own fix.
+- **What we saw**: with 800,000 waiting records every round took over 2 seconds and was cancelled. Deletions were in the same statement, so they were taken back too: anybody who only tries to log in could have kept a deleted user's name in the records. Rounds of a fixed size
+  were still cancelled: Postgres read the whole table because one user had half of it (3.1 seconds for one count), and then stepped over 400,000 records that had just been deleted to find the next one.
+- **Fix**: each part of the job is a statement of its own. A round of the queue looks at a fixed number of ids and may not read the whole table. Now the longest takes 0.37 seconds (`39f8b6e`).
+- **And once more after the second review**: an index on `event_id` was missing, so 500 old records cost a look at the whole queue. And 1,000 users with 300 waiting records each stopped a round again, because it counted 300 for each of up to 1,000 users. Now each user is counted once and a round
+  ends in time: 300,000 such records, the longest 0.48 seconds (`6e48655`).
+- **With two engines** a deletion could be left for an hour: the lock was taken by the other one's work on the queue, and that counted as "somebody does it already". Now they take turns (`test_a_deletion_does_not_wait_an_hour_because_another_engine_works`).
+- **Lesson**: "500 rows at a time" limits what is changed, not what is read. Only a measurement at the real size shows the difference.
+
+## P-137: A second invitation in the same tab saved the password for the first person
+- **Status**: Fixed in issue 59, before the merge (verified by "another link in the same tab starts over" in `auditor/dashboard/tests/people-page.test.tsx`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 71, in Firefox and Chromium.
+- **What happened**: with the link of person A open, the reviewer pasted the link of person B into the same tab. The address was B's, the page stayed A's, and the password was saved for A.
+- **Cause**: the secret stands after the `#`, so that no server sees it (D-125). A browser doesn't load a page again when only that part changes, and ours read it once.
+- **Fix**: the page listens for the change and starts a new form for each link.
+- **Lesson**: what an address holds after the `#` can change while the page stays. A page that reads it once is right only for the first link.
+
+## P-136: What was taken away stayed on an open page
+- **Status**: Fixed (verified by `auditor/dashboard/tests/people-page.test.tsx`)
+- **Found**: 2026-12-29, by the agent of issue 59, while tracing how the pages ask for data.
+- **What we saw**: a page asks its server every 2 seconds. When the answer was "not allowed" (403) it did nothing, and a case that was once shown stayed on the screen also after "there is no such case" (404).
+- **Cause**: until now only an admin got in, so nobody could lose one part of what they see. Only a login that ended was thought of.
+- **Fix**: agent, issue 59. Both answers empty the page, and a 403 makes the server decide again whether the page is shown at all.
+- **How we know it's fixed**: three tests that open a page, take it away and look again. They failed before.
+- **Lesson**: an open page is a copy of what somebody was allowed to see. Taking away has to reach it too.
+
+## P-135: The numbers of the rows told how many records all apps have
+- **Status**: Fixed (verified by `auditor/dashboard/tests/analysts.test.ts`). It harmed nobody: only an admin could see it, who sees all apps anyway.
+- **Found**: 2026-12-29, by the agent of issue 59, while looking for every number that a page gets.
+- **What we saw**: the feed and each case sent the number of the record's row, and each step of a review its own. Postgres counts these through all apps. An analyst of one app who compares two of their cases would learn how many records all other apps had in between.
+- **Cause**: the page used the number as a name for the row. The app filter of issue 44 was about rows, not about what a row says.
+- **Fix**: agent, issue 59. The record is known by its event ID, and steps are numbered within their case.
+- **How we know it's fixed**: a test saves the same case twice, with other apps' records in between, and compares every answer. It failed before.
+- **Lesson**: a number that counts is data. The question for each field is not only "whose row is it" but "what was counted for it".
+
+## P-134: A flood of failed logins would have hidden the withdrawal after it
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_what_was_let_in_is_never_pushed_out_by_what_was_refused` in `auditor/api/tests/test_too_many.py` and `attacks/security/test_flood.py`).
+- **Found**: 2026-12-29, by the review of PR 72.
+- **What we saw**: when too many records of a user waited, those with the lowest risk went first. A failed login from a strange device has 0.5, a withdrawal that was allowed after a stolen code 0.0. So 330 failed logins pushed the withdrawal out, and our docs said that
+  nothing let in could be lost that way. A flood from before the update also became one case per record, because the 24 hours were checked before the limit.
+- **Cause**: the risk says how sure the engine was, not how much a mistake costs. What was refused can wait; what was let in has happened.
+- **Fix**: blocks, challenges and allowed actions are counted apart, also in the auditor's 5 reviews a minute. The limit comes before the 24 hours.
+- **Lesson**: the order in which things are dropped is a decision about security, so it needs an attack test like any other.
+
+## P-133: A dashboard test depends on which test file runs first
+- **Status**: Fixed in issue 58, seen when the lines were joined (issue 74): `feed.test.ts` empties the tables before it starts.
+- **Found**: 2026-12-29, by the agent of issue 55: `the feed is the newest 25 records` in `auditor/dashboard/tests/feed.test.ts` failed in 2 of 5 runs of all tests, and never in 3 runs beside `records.test.ts` only.
+- **Cause**: it expects its own records to be the newest. All files share one database, `verdict.test.ts` and `apps.test.ts` add newer records, and vitest runs the files in an order that it changes from run to run.
+- **Fix**: agent, issue 58 (`96cbabb`). It empties the tables first, as `records.test.ts` does.
+
+## P-132: An end for waiting records would have buried the analysts
+- **Status**: Fixed in issue 55, before it was merged (verified by `test_after_a_day_without_the_auditor_no_ordinary_request_becomes_a_case`).
+- **Found**: 2026-12-29, by the agent of issue 55, in its own first version.
+- **What we saw**: "after 24 hours a record goes to a person" sounds safe. But every request waits in that queue, also the ordinary ones that the auditor clears without the AI. After a day without the auditor each of them would have become a case.
+- **Fix**: what the engine allowed without any sign becomes `NOT_REVIEWED` instead.
+- **Lesson**: "give it to a person" is only safe as long as the person can still find the one that matters.
+
+## P-131: The first hourly job would have failed with many users
+- **Status**: Fixed in issue 55, before it was merged (measured, see `engine/docs/storage.md`).
+- **Found**: 2026-12-29, by the agent of issue 55, measuring with 100,000 records.
+- **What we saw**: a run with nothing to do took 0.24 seconds with 3,000 old profiles. A profile's date changes only with a proof or with learning, so every regular user looked old, and the job searched their records again each hour. It grows with the number of users, and a
+  statement ends after 2 seconds: then the job would have failed every time.
+- **Fix**: the job writes the last visit into the profile, so each is looked up once in 90 days, and at most 500 in one round. An index by user and time finds it without reading the user's other records: with 1,050 records for each of 50 users the longest round went from 2.4 to 0.4 seconds.
+- **Lesson**: a job that is fast on an empty database says nothing. Measure the run that finds nothing to do, because that is most of them.
+
+## P-130: The engine's log named users and sessions
+- **Status**: Fixed in issue 55 (verified by `test_the_log_of_a_real_engine_names_nobody` in `engine/tests/v1/test_deletion.py`, which reads everything a real process writes).
+- **Found**: 2026-12-29, by the agent of issue 55, reading for what a deletion has to cover.
+- **What we saw**: the model store wrote the user's name with each save. An error of Postgres was logged with its text, which quotes the values of a refused row. And uvicorn logs the path of each request: with the new address that is the deleted user's name.
+- **Fix**: no line names a user or session. Of an error the log has its kind, and its text only where it can't quote anything (`engine/persistence/errors.py`). The access log shows the address as the code writes it, `/v1/users/{user:path}`.
+- **Lesson**: other people's code logs too. Only the output of the real process shows what is in the log.
+
+## P-128: Another page could use the admin's own clicks to change an app
+- **Status**: Fixed in issue 58, before the merge (verified by `auditor/dashboard/tests/frame.test.ts`, which failed first, and by the same attack in Firefox and Chromium).
+- **Found**: 2026-12-28, by the reviewer of PR 69.
+- **What we saw**: a page on another port of this computer showed the dashboard in an invisible frame over a button of its own. Two clicks of a logged-in admin revoked a key, and the notes named the admin.
+- **Cause**: the dashboard never said who may frame it. Checking where a request comes from doesn't help: it comes from our own page. The hole is older than the screens for apps, but a lift needs a typed reason and these buttons only clicks.
+- **Fix**: every path says that nobody may frame it (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **Also found in this review**: after a server error the page said "Nothing was saved", although Postgres may have saved a key and only its answer got lost. Now it says that nobody knows, and to revoke a key you don't know. Settings nested 5,000 levels deep, or 20,000 actions, ended in an error without a reason; now they are refused in words.
+- **Found by the second review, in the fix itself**: after "too large" the rest of the body stayed unread on an open connection, and the browser's next request on it could wait for ever. That answer now closes the connection.
+- **Lesson**: "another website can't send this form" has two halves: it can't send the request, and it can't make the person send it.
+
+## P-127: The dashboard loads a picture from somebody else's website
+- **Status**: Fixed in issue 67 (verified by `auditor/dashboard/tests/browser/pages.browser.ts` in Firefox and Chromium, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 58, while opening the dashboard in a real browser.
+- **What we saw**: the login page, "Access denied" and the main page draw a grain over the background with `noise.svg` from `grainy-gradients.vercel.app`. On 2026-12-28 that address sent browsers on to a second site, `bytehavenai.com`, which we don't know either. So both can see the address of everybody who opens these pages, and when. It gets no login and no data of ours.
+- **Cause**: a picture's address was copied from an example. Nothing said what a page may load, so nobody noticed.
+- **Fix**: the grain is a small file of our own, `public/noise.svg`, drawn after the old look in `assets/Holo-globe.png`. And a rule that every page brings makes the browser refuse files of others, and scripts that don't carry the page's number (D-129).
+- **How we know it's fixed**: the test opens every page and lists what it asks for. Before, 4 of 10 visits in each browser asked the other website; now none does. It runs on every pull request, and a page that isn't in its list fails it.
+- **Lesson**: "we load nothing from others" holds only as long as something checks it. The browser can.
+
+## P-126: Of two people who change an app's settings, the second undid the first without a word
+- **Status**: Fixed for the screens in issue 58, before the merge (verified by "whoever started from older settings doesn't undo what somebody else saved" in `auditor/dashboard/tests/admin.test.ts`). The command still doesn't check it.
+- **Found**: 2026-12-28, by the agent of issue 58, in the trace.
+- **Cause**: settings are saved whole, and `engine.add_settings()` gives the next number to whoever comes. With one admin and one file that did no harm. With a screen, two people can have the same settings open.
+- **Fix**: the page sends the number it started from. When there is a newer one, nothing is saved, and the page says why and keeps what was written.
+- **Lesson**: what is safe for a command that one person runs is not yet safe for a page that stays open.
+
+## P-125: The sentence's box took the keyboard while somebody typed a password elsewhere
+- **Status**: Fixed in issue 57, before the merge (verified by "somebody who has moved on to another field" in `sdk/tests/sentence.test.ts`, 12 of whose 18 runs failed first, in both browsers).
+- **Found**: 2026-12-29, by the second review of PR 65. It came with the fix for the first review, which wanted the keyboard back in the box after a wrong try.
+- **What we saw**: the answer took 0.4 seconds, meanwhile the person went to a password field. The field got `hun`, and the box showed `ater2` as readable text. No character left the page that isn't the sentence's own.
+- **Cause**: the box took the keyboard wherever it was by then. The same when it opened late. And when it went away with Enter still down, the key's repeats pressed the app's button.
+- **Fix**: it takes the keyboard only from a button or from nowhere, and gives it back only when nobody has it. It ends when the key is up, so the repeats reach neither the app's button nor its form.
+- **Lesson**: moving the keyboard after a wait is taking it from somebody. Each fix for accessibility needs the test "and if they are elsewhere by now?".
+
+## P-124: A test of an outage met the limit for new sessions
+- **Status**: Fixed in issue 62 (verified by starting it 0.03 seconds before a new second: a 429 before, passes after).
+- **Found**: 2026-12-28, by the attack study of issue 54, once: `test_others_go_on_while_20_questions_wait` got a 429.
+- **Cause**: it starts 21 sessions, then 20 more. An app may start 20 in one second, counted by the clock. When the first group ran over the change of a second, its rest and the 20 fell into the same one.
+- **Fix**: the test waits a second between the two groups. The limit is right and stays.
+- **Lesson**: a test that fails now and then can depend on where in a second it starts. Choose that moment, and it fails every time.
+
+## P-123: After an outage, one request came back and refused the others
+- **Status**: Fixed in issue 62 (verified by `test_the_reading_of_the_keys_does_not_cost_a_question_its_answer` and `test_everybody_who_asks_at_once_after_an_outage_is_answered` in `engine/tests/test_part_down.py`, which failed first, and by 10 of 10 runs of `attacks/security/test_part_down.py`).
+- **Found**: 2026-12-28, by the review of PR 53 and the attack study of issue 54: a 503 about 1.5 seconds after Postgres was back.
+- **What we saw**: the attack file failed in most runs, always in the setup of the test after an outage. It never let anybody in.
+- **Cause**: after a failure one request tries Postgres and all others are refused until it is done. That try works within about 10 milliseconds, but whoever came in between already had a 503. A log line for each try showed who took it: the reading of the app keys, which starts beside a
+  question once their copy is 30 seconds old. The question came 2 milliseconds after it.
+- **The same fault failed a check on GitHub**: `test_a_postgres_that_hangs_ends_in_a_503`, once on the branch of issue 56. With the copy of the keys made old on purpose it fails 4 of 4 times without the fix and passes 10 of 10 with it.
+- **The guess was right, and too small**: with a young copy of the keys, 10 users who asked at the same moment after an outage got one answer and nine 503s.
+- **Fix**: whoever comes during the one try waits for its result, at most in its first 0.25 seconds (D-112).
+- **Lesson**: when the suspect is confirmed, look for others who can do the same. A fix for the keys alone would have made the test pass and left the fault.
+
+## P-122: A sentence and a code together ended a pause in learning
+- **Status**: Fixed in issue 57, before the merge (verified by `test_a_sentence_does_not_end_a_pause_in_learning` and `test_a_code_does_the_same_with_and_without_a_sentence`, which failed first).
+- **Found**: 2026-12-29, by the review of PR 65. After impossible travel, a code alone left the pause running (20 windows learned, then 20). With a typed sentence beside it the pause was over (20, then 40).
+- **Cause**: the engine skipped the pause whenever a sentence was used up, not only when the sentence was what gave the answer. No test had both together.
+- **Fix**: the pause is worked out as for any other question, and put back as it was only when the sentence is what answers. The review's shorter fix covers a code; this one also covers a question that is allowed without either.
+- **Lesson**: "it changes nothing" has to be tested beside everything that does change something. Now each of the 13 kinds of evidence runs with a code, with and without a sentence, and the results have to be equal.
+
+## P-121: Second tries and lifts: five gaps in the typed sentence
+- **Status**: Fixed in issue 57, before the PR was ready. Verified by tests for the first four: `test_a_try_whose_answer_got_lost_counts_once`, `test_a_sentence_from_before_a_lift_does_not_count`, `test_tries_never_use_up_the_apps_reports` and "a block that it hears of here counts" in `sdk/tests/sentence.test.ts`. The fifth has no test of its own.
+- **Found**: 2026-12-29, by the agent, going through what the reviews of PR 63 and 64 kept finding: a second try, a repeat at the same moment, and each way out after an error.
+- **What was wrong**: (1) a wrong try whose answer got lost was sent again and counted twice. (2) The try was saved into the session as it was read before a lift, which would have undone the lift; only possible when Redis was away while the block was written.
+  (3) The app's server heard "blocked" and forgot it, so with Sentinel away right after, the rule `go_on` counted. (4) Tries counted against the app's reports, so a flood of them could have refused the codes of other users. (5) The box waited for its answer without an end.
+- **Fix**: each try has a number of its own (`attempt`); the session is read again after the lift; the block is noted; tries share the limits of behaviour, in the engine and in the app's server; the box gives up after 10 seconds and says so.
+- **Lesson**: what a review finds in one address is a list of questions for the next one.
+
+## P-120: No test noticed that a typed sentence cleared "batches are missing"
+- **Status**: Fixed in issue 57, before the first push (verified by `test_a_quiet_session_changes_as_little` in `engine/tests/v1/test_sentence.py`: 2 of its 3 cases fail without the rule).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time. Without the rule that an allow for a sentence is never a full one, the 16 tests chosen for it still passed, with 13 kinds of evidence among them.
+- **What we saw**: on a known device whose batches are missing the risk is low, so the allow counted as one for every action and set the number of missing batches to 0. The withdrawal after it would no longer have heard that behaviour is missing.
+- **Cause**: `every_action` looks at the risk before missing evidence raises it to 0.50. That did no harm while such a question could only be a challenge. The shared tests excuse `behaviour_incomplete`, because a normal full allow may tell it once.
+- **Fix**: the rule is written out (`typed_answers` in the orchestrator), with a test that looks at the session itself.
+- **Lesson**: as in P-117. And a new way to an ALLOW has to be checked against every rule that was written when that ALLOW couldn't happen.
+
+## P-119: In the quickstart's own form the question overtook the last keys
+- **Status**: Fixed in issue 56, before the merge (verified by "a form that stays on the page" in `sdk/tests/browser.test.ts`, which failed first in both browsers).
+- **Found**: 2026-12-28, by the review of PR 63: in 4 of 8 tries, and a first visit became two devices in 10 of 10.
+- **Cause**: at a `submit` event the page code sent everything at once and forgot it, in case the page goes away. `flush()` then found nothing to wait for. When that batch wasn't taken, it was lost.
+- **Fix**: a batch is kept until it was taken, however it was sent, and `flush()` waits for all of them. A form that the page handles itself isn't a page that goes away.
+- **Lesson**: no test had the form that the quickstart shows. An example needs a test of its order, not only of its result.
+- **Found beside it**, the same day: on GitHub a test of a leaving page timed out once after 30 s, in Firefox, on the branch of issue 57. `flush()` itself always ended within its half second, also in a page that is leaving (tested in both browsers). But a request that never got an answer
+  held up every batch after it, until the browser gave up. It ends after 10 seconds now and is sent again (`sdk/tests/limits.test.ts`, failed first). *The time-out itself, likely but not proven*: a browser's remote control may give no answer for a leaving page. We saw that in Chromium; Firefox didn't hang in 197 tries.
+  The tests now wait 2 seconds at most for such a page and look at what reached the server.
+- **And in the second review**: a batch whose answer got lost came again and counted twice, so honest typing could look like `unusual_mouse`. It has a number of its own now (`sdk/tests/visit.test.ts`, failed first). On a marked PIN pad only the click stayed in the page; the move before it told the digit (`sdk/tests/browser.test.ts`, failed first).
+
+## P-118: A visitor could turn Sentinel's refusal into a yes
+- **Status**: Fixed in issue 56, before the merge (verified by `sdk/tests/rules.test.ts`, by `sdk/tests/engine/engine.test.ts` with the real engine, and by `test_a_broken_body_is_the_senders_mistake_not_ours`; they failed first, except those with the real engine, which came after the fix).
+- **Found**: 2026-12-28, by the review of PR 63. Only actions with the rule `go_on` were open.
+- **What we saw**: lists nested 3,000 deep in a value from the page gave error 500, and 10,000 deep the question could not even be written. Both counted as "Sentinel is away", so the rule `go_on` counted. The same with a question that waited behind the visitor's own big batches.
+- **Cause**: (1) everything that wasn't a 4xx counted as an outage; (2) the engine answered 500 at `/v1` for a body it can't read, because the library raises another class of error than the one we caught. The old addresses answered 422 already.
+- **Fix**: only what a visitor can't cause is an outage (D-103). The engine answers 422 `unreadable`. The page's address takes no larger batches than the page sends.
+- **The second review found two more ways**, also fixed: load by the same person's other visits (30 large batches: `go_on` 4 of 4), and a real, stolen code while the own queue was full. The limits and what is left: D-103.
+- **And a third, found by our own test on GitHub**, whose faster machine used up the app's 50 questions a second: Sentinel then says `too_many`, we counted that as the app's side, and a stolen code was enough, 5 of 6 on the laptop. Now it is held. A test that fails on another machine isn't always the test's fault.
+- **The third review found a price of the new limits**: an app's own storage that hung for a moment kept its share for ever. After 14 such batches everybody got 429 until a restart, and the log said nothing. Each call to the storage has an end now, and the log names the limit (`sdk/tests/visit.test.ts`, failed first). A limit needs a way back for every way out, also for work that never ends.
+- **Lesson**: "when in doubt it is an outage" is an open door as soon as an outage opens doors. Ask of each error who can cause it.
+
+## P-117: The page code would have dropped every second mouse move
+- **Status**: Fixed in issue 56, before the first push (verified by `sdk/tests/limits.test.ts`, two of whose tests failed first).
+- **Found**: 2026-12-28, by the agent, breaking its own guards one at a time: without the limit of 60 moves a second no test failed.
+- **Cause**: a browser gives one move per frame, about every 16.6 ms, a little early or late. A limit of "not before 16.7 ms" drops the early ones: 41 of 60 were left. On real browsers nobody would have noticed, only that the mouse looks jerky to the engine.
+- **Fix**: the limit counts the places of 60 moves a second and lets each come up to 2 ms early. Tested with exact times, because a real browser on a 60 Hz screen can't go faster.
+- **Lesson**: a guard that no test misses isn't tested. Looking for the reason found the real fault beside it.
+
+## P-116: In Firefox a one-time code counted as an ordinary field
+- **Status**: Fixed in issue 56, before the first push (verified by `secret field once` in `sdk/tests/browser.test.ts`, which failed first in Firefox).
+- **Found**: 2026-12-28, by the test in a real Firefox. The same test passed in Chromium.
+- **What we saw**: for a field with `autocomplete="one-time-code"` the new page code sent the kind of each key: letter, digit, and so on. Never which key.
+- **Cause**: it read `field.autocomplete`. Firefox gives an empty text there for words it doesn't know, and it doesn't know this one.
+- **Fix**: it reads the attribute as it was written, in capitals too.
+- **Lesson**: as in P-032: one browser says nothing about the other. What a browser tells about a page isn't always what the page says.
+
+## P-115: npm crashed while it installed the tools of the ready-made code
+- **Status**: Fixed in issue 56 (`npm ci` in `sdk/` works, on GitHub too: the check "SDK").
+- **Found**: 2026-12-28, by the agent, with npm 10.9.9: "Cannot read properties of null (reading 'edgesOut')".
+- **Cause**: a fault in npm, while it works out packages that the test tool `vitest` could use but doesn't need.
+- **Fix**: `legacy-peer-deps=true` in `sdk/.npmrc`, which skips that step. No package is missing by it.
+- **Lesson**: after a failed install, `npx tsc` fetches a stranger's package of that name. `npx --no-install tsc` only runs what is there.
+
+## P-113: What a robot did after a late lift was forgotten once
+- **Status**: Fixed in issue 54, before any merge (verified by `test_what_comes_after_a_late_lift_counts` in `engine/tests/test_lifts.py`, which failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 64.
+- **What we saw**: a block whose hour was over, one question, then the lift, then a robot's line. The next question said ALLOW; only a second line blocked.
+- **Cause**: a batch looked for a lift only while the session's last answer was BLOCK. The question in between had changed that, so the next question started the session over, with the new line in it.
+- **Fix**: the session notes that it was blocked, and only a lift takes that away.
+
+## P-112: A proof that a lift had ended came back when its report was sent again
+- **Status**: Fixed in issue 54, before any merge (verified by `test_a_proof_from_before_the_lift_that_is_sent_again_stays_ended` in `engine/tests/test_lifts.py` and `test_a_proof_sent_again_is_as_old_as_at_its_first_try` in `engine/tests/v1/test_full_allow.py`; 8 cases failed first).
+- **Found**: 2026-12-28, by the reviewer of PR 53.
+- **What we saw**: a proof whose saving got no answer is taken back, and the app sends the report again (P-109). It then counted from the moment of the repeat, up to 30 minutes after the user typed the code. And after a block and a lift, the repeat made the old proof count, although
+  D-086 says that it stays ended.
+- **Cause**: the note about a report that was taken back said only that there was one, not from when.
+- **Fix**: the note holds the time of the first try and the session's lift at that time.
+- **The first fix was not enough** (found by the reviewer of PR 64): the note was written only when the change itself failed. With Postgres away from the start (503), or a report during the block (409), there was none, and after the lift the old code opened an unproven phone.
+  Now every error of a proof report leaves the note. It also says whether a change was taken back: else a repeat that fails would renew a proof that had already counted. Shown by `test_a_proof_whose_first_report_failed_anywhere_stays_ended_after_a_lift` and
+  `test_a_proof_that_counted_is_not_renewed_by_a_repeat_that_fails`, where each Postgres call of the report fails in turn.
+- **The second fix was not enough either** (found by the second review of PR 64): the note lasted 30 minutes and a block can be lifted for 24 hours; and a 429, which a stranger can cause with many wrong logins, left none. Now every report is noted when it comes and not when it fails, for as long as the session
+  lasts. `test_a_proof_stays_ended_wherever_its_first_report_failed` lets every call to Redis and Postgres fail in turn, in three ways.
+- **And the third had a race** (found by the third review): the note was read before the session's lock. A repeat that crossed the first copy, whose answer from Postgres got lost, answered 204 without the change, and the login or proof was gone for good. The note is read again under the lock now
+  (`test_a_repeat_that_crosses_a_report_whose_answer_gets_lost_brings_the_change`, both cases failed first).
+- **Lesson**: P-109 and the lift were each right alone. Two branches that both change what a session remembers have to be tested together. And patching one exit after the other took three rounds: write down every exit first, then look for a rule that needs none of them.
+
+## P-111: The case page asked again and again without a pause, in its tests
+- **Status**: Fixed in issue 54 (verified by `auditor/dashboard/tests/case.test.tsx`, which hung for its whole 5 seconds before).
+- **Found**: 2026-12-28, by the agent of issue 54, when the page's old tests stopped answering after its own change.
+- **Cause**: the page now stored a new object with every answer, so every answer drew it again. The tests' stand-in for the router is a new one at each drawing, which makes the page ask at once instead of after 2 seconds. In the real app the router stays the same,
+  so there it would only have drawn itself every 2 seconds for nothing.
+- **Fix**: an answer that says the same as the last one changes nothing.
+
+## P-109: A report could be confirmed without its effect
+- **Status**: Fixed in issue 52, before the merge (verified by `test_a_report_whose_saving_got_no_answer_works_when_sent_again` in `engine/tests/v1/test_full_allow.py`, which failed first).
+- **Found**: 2026-12-28, by the second review of PR 53.
+- **What we saw**: Postgres kept a report, but its answer got lost on the way. The engine put the session back and told the app to try again, as it should. The same report then got a 204, because it was there already, and the login or the proof was
+  still missing in the session. Sending it again never helped.
+- **Fix**: a note in Redis says that this report was taken back. Sent again, it brings its change, once.
+- **Lesson**: "no answer" from a database is not "it didn't happen". A test that only refuses to save can't show that; one has to save and then lose the answer.
+
+## P-108: A small action could clean the evidence for a big one
+- **Status**: Fixed in issue 52, before the merge (verified by `engine/tests/v1/test_full_allow.py`).
+- **Found**: 2026-12-28, by the reviewer of PR 53, reading the code; the agent of issue 52 then found five more of the same kind.
+- **What we saw**: a thief with the password and the mailbox. The email code opens only "change language", as planned, and the device stays unknown. But on a device that is already known, the code or its allow also removed strange typing and a jump of
+  the cursor, moved the last place, ended the mode with lower limits, raised trust and taught the typing models. After that "withdraw" had less against it than before. An allow of the relaxed level did a part of the same. And the auditor took the
+  small allow as proof for a login that never got one.
+- **Also found by the reviewer**: a login didn't notice a strict device; silence after a login was not noticed; a proof counted although its report could not be saved.
+- **Found in the second review** (`f0978d9`): one sign was still lost. Typing that could not be read, from before the login, was dropped when an email code gave the session its user. The test compared only sessions that start with a user; now it also
+  compares those that don't.
+- **Cause**: M1 had one kind of proof and one limit, so "allowed" meant "allowed for everything". The contract changed that, and only the obvious places were changed with it.
+- **Fix**: one function says whether an allow would have been one for every action. Everything that grows or forgets asks it.
+- **Lesson**: when a word gets a second meaning, look at every place that uses it. And test the rule (never milder), not only the cases we thought of.
+
+## P-107: Logins with invented names can fill the auditor's queue
+- **Status**: Fixed in issues 52 and 55 (verified by `auditor/api/tests/test_too_many.py`).
+- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
+- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
+  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
+- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
+- **What was left after issue 52**: 5 of up to 3,000 a minute are reviewed, and the rest stayed in the queue for good.
+- **Fixed in issue 55** (D-122): of one user at most 300 of a kind wait, those with the highest risk. The rest becomes one case for a person that says how many there were; none is cleared. After 24 hours a record ends too. With 3,000 records in the test: 300 wait, 1 case, 2,699 `NOT_REVIEWED`.
+- **What stays**: an attack that was refused like the flood, with the same risk, can be among those that nobody reviewed. What was let in keeps its place (P-134). The app's own limit on logins helps most (M2b).
+- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
+
+## P-106: A test key in `.env` would have replaced the first app's real key
+- **Status**: Fixed in issue 52, before it could happen (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 52, while merging the fix of P-104 with the new test keys. Neither branch had the problem alone.
+- **What we saw**: the start took the test key for a new key of the first app and revoked the real one. Every login of that app would have got the fixed answer of a test key.
+- **Fix**: a test key there changes nothing, and `migrate` prints a warning.
+- **Lesson**: when two branches meet, read what each new kind of thing does in the other's rules. The merge itself had no conflict there.
+
+## P-104: A key in `.env` could stop the first app without a word
+- **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` and `test_the_key_in_the_settings_in_every_order` in `engine/tests/test_app_keys.py`).
+- **Found**: 2026-12-28, by the review of PR 51, from reading; confirmed with a test.
+- **What we saw**: with the key of another app in `.env`, the start revoked the first app's key and said nothing. The same with a key that was revoked before: the working one stopped too.
+- **Cause**: the database function first revoked every other key, and only then looked whether the new one could take their place.
+- **Fix**: it looks first. A key that can't be the first app's changes nothing, and there is a warning, also when a new key replaces the old one.
+- **Not complete at first**: the second review found one more order. A key made by the command and then put in `.env` went on working after another key replaced it there, because only
+  keys that `.env` itself had brought were ended. For somebody who replaces a leaked key, that is the worst case. Now the key counts as one of `.env` from then on, and a test goes through all
+  11,110 orders of up to four steps.
+- **Lesson**: check that the new one works before the old one goes, also when it is only one line of settings. When a small function depends on the order of things, test every order, not the ones that were reported.
+
+## P-103: Thirty requests that never ended stopped a whole app
+- **Status**: Fixed in issue 44, before the merge (verified by `test_bodies_that_never_end_do_not_stop_their_own_app` in `engine/tests/test_apps.py` and, over real connections, by `attacks/security/test_two_apps.py`).
+- **Found**: 2026-12-28, by the review of PR 51, with 30 connections that never finished their body. The app's next login got no answer in 15 seconds; other apps were fine.
+- **Cause**: a request took one of its app's 30 places when its key was checked, and only then waited for its body. Nothing ended that wait.
+- **Fix**: the place is taken when the whole body is there, because only then is a thread used. A body has 10 seconds, then the answer is 408 and the connection is closed.
+- **Lesson**: a limit that protects others can be filled on purpose. Take a scarce place as late as possible, and never while waiting for the other side.
+
+## P-102: A proof in one app could have cleared the login of another app's user
+- **Status**: Fixed in issue 44, before the two changes ever ran together (verified by `test_a_proof_in_another_app_does_not_clear_a_login` in `auditor/api/tests/test_apps.py`).
+- **Found**: 2026-12-28, by the agent of issue 44, reading issue 45's database function while merging its branch.
+- **What we saw**: `auditor.new_device_proven` looks for records with the same session and user name. It runs as the owner of the tables, so the new rule in Postgres
+  doesn't hold for it. Session names are made by the engine, so a real mix-up would need an old record with an ID that an app chose.
+- **Cause**: two issues written side by side; each was right alone.
+- **Fix**: the function compares the app too, and so does `auditor.block_reason`, where a mix-up needs a wrong row first (`0014_app_on_every_row.sql`).
+- **Lesson**: a function that runs with the owner's rights is outside the second check. Each one has to compare the app itself, and a merge is the moment to look for them.
+
+## P-101: An app could start any number of sessions
+- **Status**: Fixed in issue 44 (verified by `engine/tests/test_apps.py` and `attacks/security/test_two_apps.py`). The number is chosen, not measured.
+- **Found**: known since issue 21 (D-064) and left for M2a.
+- **What we saw**: batches and questions had a limit per second, `POST /sessions` had none.
+- **Fix**: 20 new sessions a second for each app, which the admin can change. On the attack copy one app's 600 tries within 0.9 seconds started 34 sessions, and another app's slowest batch meanwhile took 0.06 seconds.
+- **What stays**: a login may get a 429 when more than 20 people log in within the same second. The app tries again a second later. An app with more users needs a higher limit.
+- **Lesson**: a limit belongs to whoever can cause the load. Per user it would let a stranger use up the owner's logins.
+
+## P-098: The auditor wasn't told why the engine blocked
+- **Status**: Fixed (verified by `auditor/api/tests/test_block_reason.py`, `eval/auditor/tests/test_signs.py` and `test_the_auditor_can_ask_why_this_record_blocked` in `engine/tests/test_blocks.py`).
+  What a real model makes of the reason is not tested: no key.
+- **Found**: 2026-12-28, by the agent of issue 45, reading the engine for its words. The agent of issue 43 saw it in the output of PRIV-9's attack test.
+- **What we saw**: a block for a robot's mouse line, or for strikes, saves its reason in `engine.blocks` only. Its record can hold `unknown_device` and a risk of 1, so the review saw a BLOCK and nothing that explained it.
+  Two blocks of one session with different reasons had exactly the same signs.
+- **Cause**: issue 22 put the reason with the block, on the engine's chain. The auditor was built on the other one and may not read the blocks.
+- **Fix**: agent, issue 45 (D-074): the database tells the auditor the reason of the block that was saved with this record, and the model gets it in our own words, or "not known".
+- **Lesson**: comparing two lists of words shows what is unknown, not what never arrives. That needs a record of the real engine, followed to the model's input.
+
+## P-096: The auditor didn't know 9 of the engine's 23 words, and every first login cost a model call
+- **Status**: Fixed (verified by `eval/auditor/tests/test_signs.py` and `auditor/api/tests/test_first_login.py`, `6afcf92`). What a real model makes of the explanations is not tested: no key.
+- **Found**: 2026-12-28, by the coordinator, when both chains came together; the agent of issue 45 counted the words.
+- **What we saw**: `unknown_device`, `strict_device`, `unreadable_typing`, `no_input`, `mouse_jump`, `damaged_model`, `storage_unreachable`, `error_rate_high` and `error_rate_low` reached the model without a word of what they
+  mean. The issue named four of them. The last two are older than M1. On 61 records that the engine wrote for ordinary use, 19 were reviewed, 6 of them for a first login that a code had settled.
+- **Cause**: M1's engine and M1b's auditor were built side by side, and nothing compared them. The words were a list in a prompt, written from memory.
+- **Fix**: agent, issue 45 (D-074): one list, a test that reads the engine's code, and a first login that was proven is cleared.
+  The review of PR 49 found that this went too far: with a stolen code, five withdrawals of a program that only clicks were cleared too. Now only the login is, and the case no longer claims in which session the code was typed.
+- **How we know it's fixed**: the test fails for a word added, renamed or removed on one side. On the same 61 records 14 are reviewed, and none of them is the login on a new device.
+- **Lesson**: the issue asked for a rule about `unknown_device`. Real records showed that a phone also has clicks without movement, before and after the code. Look at real records before writing the rule.
 
 ## P-093: An attack test of the auditor didn't run on the joined code, and nothing said so
 - **Status**: Fixed (issue 43; `test_priv09_what_the_ai_gets` passes on `d0949fa`, and fails when a name is slipped into the model's text).
@@ -965,9 +1456,9 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | ML-3 | High | Teleportation rule can hard-block humans | P-013 | Fixed in issue 22 |
 | ML-1 | High | Lost updates in session state | P-082 | Fixed in issue 25 |
 | ML-2 | Medium | Navigator layer mostly inert | P-013, PRIV-2 | Fixed in issue 23 |
-| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Printing: fixed, issue 20. Loading: M2a |
+| ML-4 | Medium | Model loaded up to 4 times per request; debug printing per keystroke | PRIV-6 | Fixed: printing in issue 20, loading in issue 55 (once per question) |
 | ML-5 | Medium | Blocking calls inside async handlers | PRIV-7 | Fixed in issue 25 |
-| ML-7 | Medium | `pickle.loads` on database content | - | M2a |
+| ML-7 | Medium | `pickle.loads` on database content | - | Fixed in issue 55: only with the engine's signature |
 | ML-8 | Low | A repeated question returns the wrong answer | PRIV-12 | Fixed in issue 21 |
 | ML-9 | Low | Rate limit and ban check let requests through on Redis errors | P-081 | Fixed in issue 25 |
 | ML-10 | Low | The BUG-001 lock only works inside one process | - | M2a, with model storage |
@@ -987,3 +1478,14 @@ One row is held back (P-014). Issue numbers 19 to 25 are the issues of M1.
 | X-2 | Info | Every service holds the master database key | - | Fixed on the local stack: one login per service (D-029) |
 | X-1 | Low | Two composes use the same container name and port | issue 3 | Fixed for the engine: its two old compose files are replaced by the one at the top. The auditor's is gone too (issue 4) |
 | D-1 to D-8 | Doc drift | Docs disagree with the code | P-035, P-003 (D-3) | Fixed in issue 6. D-2 and D-6 are in the frozen old demo app and stay as they are |
+## P-092: The draft plan of M2a would have lifted blocks that come back at once
+- **Status**: Fixed in issue 54 (verified by `engine/tests/test_lifts.py`).
+- **Found**: 2026-12-28, by the agent of issue 43, tracing M1 as it was built. Read in the code. The reviewer of PR 46 then ran it, by removing the block's row: the same session's next question was a BLOCK again.
+- **What we saw**: the draft said that the engine only has to ignore a block that is marked as lifted. But the session keeps what led to the block. A robot's mouse line stays at the top
+  score (`engine/core/orchestrator.py:325`, `:490`), and a BLOCK adds two strikes (`:675`). So the next question would be blocked again, and the person who lifted it would see nothing wrong.
+- **Cause**: the plan was written before the code it builds on, from M1's plan.
+- **Fix**: in the plan (D-086): after a lift, what the session did before it no longer counts. The test lifts a block of every kind and asks again.
+- **Found while building it** (issue 54): how long a device is strict was one time in Redis for all its sessions, so a lift could not take back its own part; a new session on the device was still asked for a code. And `/v1` keeps an answer for 5 minutes, so the same question heard BLOCK
+  after the lift. Now each session's part is kept apart, and no answer from before a lift is given again (D-099).
+- **How we know it's fixed**: with only the database function added to the engine of `f0978d9`, 31 of 40 tests fail. With the change all 40 pass: each of the three reasons, the device, a proof, a batch under way, five lifts at once, Redis or Postgres failing at any call.
+- **Lesson**: a plan on top of unfinished work is traced again when that work is done.

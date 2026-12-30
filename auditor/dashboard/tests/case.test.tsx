@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 
 const odd = { a: 1 };
 const strange = {
-  id: "1", event_id: "evt_1", created_at: "2026-12-27T10:00:00Z", cut: null,
+  id: "1", app: "shop", event_id: "evt_1", created_at: "2026-12-27T10:00:00Z", cut: null,
   payload: {
     event_id: "evt_1", actor: { user_id: odd, role: odd, session_age_seconds: odd },
     action_context: { service: odd, action_type: odd, resource_target: odd, details: { amount: odd, currency: odd } },
@@ -60,6 +60,22 @@ test("a case that waits for a person says so, with the reason", async () => {
   expect(text()).toContain("Waits for a person");
   expect(text()).toContain("The AI's answer could not be read");
   expect(text()).not.toContain("The AI saw"); // it recommended nothing
+});
+
+test("a record that nobody reviewed says so, and that nothing was cleared", async () => {
+  const review = { outcome: "NOT_REVIEWED", recommendation: null, reason: "Too many records of this user waited. They are one case: evt_9" };
+  await openCase(() => Response.json({ log: strange, traces: [], review }));
+  expect(text()).toContain("Nobody reviewed this record, and it was not cleared.");
+  expect(text()).toContain("They are one case: evt_9");
+  await act(async () => root.render(<LogFeed logs={[{ ...strange, review: { outcome: "NOT_REVIEWED", recommendation: null } }]} waiting={false} onWaiting={() => {}} />));
+  expect(text()).toContain("NOT REVIEWED");
+});
+
+test("a record of a deleted user can be opened and shows what is left", async () => {
+  const payload = { actor: { user_id: "deleted_0a1b", role: "customer" }, action_context: { action_type: "withdraw" },
+    sentinel_analysis: { decision: "BLOCK", risk_score: 1, anomaly_vectors: ["mouse_jump"] } };
+  await openCase(() => Response.json({ log: { ...strange, payload }, traces, review: null }));
+  expect(text()).toContain("deleted_0a1b");
 });
 
 test("a recommendation is shown as one, and not as something that was done", async () => {

@@ -1,0 +1,9 @@
+Run on 3aa21a3
+test_big_records_do_not_stop_the_reviews (__main__.BigRecords.test_big_records_do_not_stop_the_reviews) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.502s
+
+OK
+    10 records of 6 MB, then an attack: model calls, seconds for all, results for the attack: [1, 0.1, [["RECOMMENDED", "BLOCK"]]]
+    results of the big ones: []

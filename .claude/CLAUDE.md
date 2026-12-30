@@ -19,7 +19,7 @@ A session is not finished until these are updated. Facts only: never record an a
 
 ## Hard rules
 - **Never merge, never push to the default branch, never force-push, never rewrite pushed history, never change branch protection, secrets or repository settings.**
-- **GitHub accounts:** the repos belong to **OFF-rtk**. Before any `gh` command or `git push`, check `gh auth status` shows OFF-rtk as active. If any other account is active, stop and ask. Never use a work account here. Agents write to GitHub as OFF-rtk-bot (D-010).
+- **GitHub accounts:** the repos belong to **OFF-rtk**. Before any `gh` command or `git push`, check `gh auth status` shows OFF-rtk as active. If any other account is active, stop and ask. Never use a work account here. Agents write to GitHub as the GitHub App sentinel-agents-rtk (D-160).
 - **Creating a repository, archiving one, making anything public, or posting anything to LinkedIn or X** needs the developer's yes in chat first. Agents only draft posts.
 - **No claim without a number.** Nothing in a README, case study or post says Sentinel "stops", "detects" or "is fast" unless a measured result in the repo backs it, with the commit it was measured on.
 - **Never guess.** An unknown that matters is a question for the developer. A reasonable default is written down as an assumption with its reason.

@@ -89,10 +89,15 @@ core/<module>/<file>.py → tests/<module>/test_<file>.py
 | `core/orchestrator.py` | `tests/test_orchestrator.py` |
 | `main.py` | `tests/test_api.py` |
 | Blocks, strikes, limits and records, across files | `tests/test_blocks.py` |
+| What a person's lift of a block changes, and what it doesn't, across files | `tests/test_lifts.py` |
+| Which strikes a proof ends when its report is sent again, across files | `tests/v1/test_older_strikes.py` |
 | Proofs, known devices, strange typing, who teaches the models, across files | `tests/test_proof.py` |
 | Redis or Postgres down, slow or full; two requests at once, across files | `tests/test_part_down.py` |
 | `core/version.py`, and the version in the docs | `tests/test_version.py` |
+| `v1/`, `core/rules.py`, `core/sentences.py`, `docs/api/` | `tests/v1/` |
+| `persistence/before_login.py` | `tests/v1/test_room_before_login.py`; the flood itself `attacks/security/flood_before_login.py` |
 | `persistence/` (Postgres) | `tests/persistence/test_storage.py` |
+| `persistence/pause.py` | `tests/persistence/test_pause.py`; with the real parts `tests/test_part_down.py` |
 | `persistence/location_file.py` | `tests/test_location_file.py` |
 | `db/`, `compose.yaml`, `scripts/`, `.github/workflows/`, the guards of `attacks/security/` (top of the repo) | `tests/stack/` |
 | Everything together, against tag `v2.1` | `tests/test_same_decisions.py` |
@@ -201,7 +206,7 @@ assert result1.risk == result2.risk
 | Lint | `uvx ruff@0.17.8 check` on all Python except `legacy/` (rules: `ruff.toml`) | it finds an unused or undefined name, a bare `except` or a similar mistake |
 | Types | `mypy` on the engine (rules: `engine/mypy.ini`), not on the tests | types don't fit, or an exception to the rules is no longer needed |
 | Auditor | `mypy` (rules: `auditor/api/mypy.ini`), not on the tests, all tests of `auditor/api`, on Postgres and Redis from `compose.yaml`, and the tests of `eval/auditor`, which run `v2.1` and today's review on fixed answers | types don't fit, or a test fails |
-| Dashboard | ESLint, the TypeScript check and all tests of `auditor/dashboard`, on Postgres from `compose.yaml` | any of the three finds something, a warning of ESLint included |
+| Dashboard | ESLint, the TypeScript check and all tests of `auditor/dashboard`, on Postgres from `compose.yaml`; then the built dashboard in Firefox and Chromium | any of them finds something, a warning of ESLint included; a page asks another website for something, or doesn't work |
 
 - **Names**: checks are required on `main` by name, so a renamed check blocks every PR. `tests/stack/test_checks.py`
   guards the names, and that no check can be skipped.

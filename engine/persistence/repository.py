@@ -4,17 +4,15 @@ Sentinel State Repository
 Errors are not hidden here: "could not read" is never "nothing there" (FR-017).
 
 What outlives a session of a user: their known devices, in Postgres (engine.user_context), and where each was last seen, in Redis
-(LAST_PLACE:{hash of user and device}).
+({app}:LAST_PLACE:{hash of the user}:{hash of the device}).
 """
 
-import hashlib
 import json
 import logging
 import time
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
-
-from .connection import get_redis_client
+from .connection import get_redis_client, name_of, one_of
 from .database import get_database
 
 
@@ -22,13 +20,16 @@ logger = logging.getLogger(__name__)
 
 MAX_KNOWN_DEVICES = 20  # the newest ones; an older one needs a new proof
 
-SELECT_DEVICES = "SELECT proven_devices FROM engine.user_context WHERE user_id = %(user_id)s"
+SELECT_DEVICES = "SELECT proven_devices FROM engine.user_context WHERE app = %(app)s AND user_id = %(user_id)s"
 
+# The three columns are from before 0009. Nobody reads them, and an old address must not stay as long as its user comes (D-036)
 SAVE_DEVICE = """
-    INSERT INTO engine.user_context AS saved (user_id, proven_devices) VALUES (%(user_id)s, ARRAY[%(device_id)s::text])
-    ON CONFLICT (user_id) DO UPDATE SET
+    INSERT INTO engine.user_context AS saved (app, user_id, proven_devices)
+    SELECT %(app)s, %(user_id)s, ARRAY[%(device_id)s::text] WHERE %(device_id)s::text IS NOT NULL
+    ON CONFLICT (app, user_id) DO UPDATE SET
         proven_devices = (array_remove(saved.proven_devices, %(device_id)s::text) || %(device_id)s::text)
             [greatest(1, cardinality(array_remove(saved.proven_devices, %(device_id)s::text)) + 2 - %(most)s):],
+        known_devices = '{}', last_ip = NULL, last_geo_data = '{}',
         updated_at = now()
 """
 
@@ -72,7 +73,7 @@ class SentinelStateRepository:
     # -------------------------------------------------------------------------
     
     def _place_key(self, user_id: str, device_id: str) -> str:
-        return "LAST_PLACE:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+        return name_of("LAST_PLACE", *one_of(user_id, device_id))
     
     def get_last_place(self, user_id: str, device_id: str) -> Optional[Place]:
         """Raises RedisError."""

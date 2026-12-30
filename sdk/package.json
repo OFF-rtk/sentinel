@@ -1,0 +1,29 @@
+{
+  "name": "sentinel-sdk",
+  "version": "0.1.0",
+  "description": "Ready-made code for an app that asks Sentinel. Used from this repo, not published",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    "./server": "./dist/server/index.js",
+    "./browser": "./dist/browser/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc && tsc --noEmit -p tests",
+    "pretest": "npm run build",
+    "test": "vitest run --exclude 'tests/engine/**'",
+    "pretest:engine": "npm run build",
+    "test:engine": "vitest run tests/engine",
+    "example": "node example/server.mjs",
+    "example:sentence": "node example/sentence.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "puppeteer-core": "26.3.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

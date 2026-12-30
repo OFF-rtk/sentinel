@@ -3,18 +3,24 @@
 **Base URL**: `http://127.0.0.1:8100` on the local stack (inside its container the engine listens on port 8000)
 **Version**: 2.1.0
 
+> **New apps use [`/v1`](../../docs/api/README.md)**: settings per action, sessions that start before a login, reasons, fixed error words, test keys. This page describes the older addresses. They stay as they
+> are for now and come to the same decisions through the same code. A session that started at `/v1` without a user doesn't exist here (404) until its login. A [test key](../../docs/api/README.md#try-it-with-a-test-key) gets a `403` here.
+
 ## Who may call
 
-**Only the backend of your app calls the engine, never a page in a browser** (D-055). Every request except `GET /health` carries the
-app key:
+**Only the backend of your app calls the engine, never a page in a browser** (D-055). Every request except `GET /health` carries a
+key of the app:
 
 ```http
-Authorization: Bearer <SENTINEL_APP_KEY>
+Authorization: Bearer <the app's key>
 ```
 
-`scripts/create-env.sh` makes the key and writes it to `.env`; the engine reads it from its environment and doesn't start
-without one of at least 32 characters. Without the right key every address answers `401 Unauthorized`, before the body is read, and
-nothing is stored. That includes `/docs` and `/openapi.json`. There is no CORS rule, so a browser refuses to let a page read an answer.
+The key also says which app asks. Everything a request reads or writes belongs to that app: the same user name, device or session in another app is another one, and
+a session of another app doesn't exist (404).
+
+`scripts/create-env.sh` makes the first app's key and writes it to `.env`. More apps and keys: [one command](storage.md#apps-keys-and-limits). A new key works while the old one
+still does; a revoked one stops within 60 seconds. Without a key that counts every address answers `401 Unauthorized`, before the body is read, and
+nothing is stored. If the keys can't be checked, because Postgres is away for more than a minute, it is `503`. That includes `/docs` and `/openapi.json`. There is no CORS rule, so a browser refuses to let a page read an answer.
 
 **The app checks the login, the engine doesn't.** The engine believes the user and the device the app names. So the app must check its own login on
 every request it passes on, and take the user, the device and the session from there, never from the page.
@@ -35,6 +41,8 @@ A session belongs to that user and that device. Every batch and question in it i
 *   `403 Forbidden`: the session belongs to another user, or the question names another device. Leaving the device out of a question
     also counts as another one, when the session has one.
 *   `503 Service Unavailable`: the storage can't be reached, or another request of this session takes too long. Nothing was kept. For batches and `POST /sessions` only.
+*   `429 Too Many Requests` for `POST /sessions`: the app started more than 20 sessions in this second. Try again in the next one. The admin can change
+    [an app's limits](storage.md#apps-keys-and-limits).
 
 A user has at most 20 sessions. One more ends the one that wasn't used for the longest time; it then gets a 404 like any session that ended.
 
@@ -52,6 +60,7 @@ A user has at most 20 sessions. One more ends the one that wasn't used for the l
 
 *   `404` and `403`: as above.
 *   `409 Conflict`: the session is blocked. A proof doesn't end a block.
+*   `429 Too Many Requests`: the app sent more than 20 proofs in this second, as many as it may start sessions. Send it again in the next one.
 *   `503 Service Unavailable`: it could not be saved completely. Send it again. Until it worked, don't count on it: the session is not proven, but the device
     may be known already, when Postgres saved it and Redis then failed. That does no harm, because the user did pass the proof.
 
@@ -99,7 +108,7 @@ a decision here.
 *   `204 No Content`: Batch accepted.
 *   `400 Bad Request`: `batch_id` is not higher than the last one of the session.
 *   `413` and `422`: the request is refused, see [Limits](#3-limits).
-*   `429 Too Many Requests`: more than 20 batches in a second for this session, keyboard and mouse together.
+*   `429 Too Many Requests`: more than 20 batches in a second for this session, keyboard and mouse together, 60 for the user, or 300 for the whole app.
 *   `500 Internal Server Error`: the batch could not be processed.
 *   `503 Service Unavailable`: the batch was not kept. A 204 means that it was.
 
@@ -171,6 +180,7 @@ A request outside these limits is refused before anything is stored (D-063). The
 | What | Limit | Answer |
 |---|---|---|
 | The whole body | 1 MB (1,048,576 bytes) | 413 |
+| The time until the whole body has arrived | 10 seconds | 408, and the connection is closed |
 | Events in a batch | 2,000 for the keyboard, 5,000 for the mouse | 422 |
 | `user_agent`, `endpoint`, `resource_target` | 2,048 characters | 422 |
 | `key` | 64 characters | 422 |
@@ -194,7 +204,7 @@ For `/evaluate`, besides the answers under [Who may call](#who-may-call) and [St
 
 *   `409 Conflict`: this `eval_id` was used for another question.
 *   `413` and `422`: the request is refused, see [Limits](#3-limits).
-*   `429 Too Many Requests`: more than 10 evaluations in a second for this session, or 30 for all sessions of the user. Also a try in a
+*   `429 Too Many Requests`: more than 10 evaluations in a second for this session, 30 for all sessions of the user, or 50 for the whole app. Also a try in a
     blocked session less than 10 seconds after the last answer; that one has a `Retry-After` header. Requests that were refused with a
     401, 403, 404, 413 or 422 don't count.
 *   `503 Service Unavailable`: Postgres can't be reached, so the answer could not be recorded, and there is none.

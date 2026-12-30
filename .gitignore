@@ -12,3 +12,4 @@ engine/assets/*.mmdb
 
 # Python
 __pycache__/
+.mypy_cache/

@@ -2,9 +2,11 @@
 import { unstable_doesMiddlewareMatch as proxyRuns } from "next/experimental/testing/server";
 import { isValidElement } from "react";
 import { beforeAll, describe, expect, test, vi } from "vitest";
-import { analyst, cookieOf, login, owner, request } from "./helpers";
+import { analyst, assign, cookieOf, login, owner, request } from "./helpers";
 import { POST as signIn } from "@/app/api/auth/sign-in/email/route";
 import AnalystLayout from "@/app/(analyst)/layout";
+import AppsLayout from "@/app/(analyst)/apps/layout";
+import PeopleLayout from "@/app/(analyst)/people/layout";
 import AccessDenied from "@/components/auth/AccessDenied";
 import { config } from "@/proxy";
 
@@ -30,6 +32,17 @@ describe("a page behind the login", () => {
     expect(isValidElement(viewer) && viewer.type).toBe(AccessDenied);
     const admin = await open(await login("admin3@example.com", await analyst("admin3@example.com", "admin")));
     expect(JSON.stringify(admin)).toContain("the page");
+  });
+
+  test("is shown to an analyst with an app, but not the admin's pages (issue 59)", async () => {
+    const cookie = await login("sara3@example.com", await analyst("sara3@example.com", "analyst"));
+    const isDenied = (page: unknown) => isValidElement(page) && page.type === AccessDenied;
+    expect(isDenied(await open(cookie))).toBe(true); // no app yet
+    await assign("sara3@example.com", "first");
+    expect(JSON.stringify(await open(cookie))).toContain("the page");
+    for (const layout of [AppsLayout, PeopleLayout]) expect(isDenied(await layout({ children: "the page" }))).toBe(true);
+    sent = new Headers({ cookie: await login("admin5@example.com", await analyst("admin5@example.com", "admin")) });
+    for (const layout of [AppsLayout, PeopleLayout]) expect(JSON.stringify(await layout({ children: "the page" }))).toContain("the page");
   });
 });
 

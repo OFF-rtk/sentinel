@@ -57,12 +57,12 @@ No card → Todo, for each new issue.
    ```
    The milestone:
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh api repos/OFF-rtk/sentinel/milestones -f title="<name>" -f description="<goal and done when>"
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh api repos/OFF-rtk/sentinel/milestones -f title="<name>" -f description="<goal and done when>"
    ```
    Then each issue, with its text in a file (a missing label is created first):
    ```bash
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh label create "<label>" --repo OFF-rtk/sentinel --description "<meaning>"
-   GH_TOKEN=$(gh auth token --user OFF-rtk-bot) gh issue create --repo OFF-rtk/sentinel --title "<title>" --milestone "<name>" --label "<labels>" --body-file <file>
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh label create "<label>" --repo OFF-rtk/sentinel --description "<meaning>"
+   GH_TOKEN=$(~/.config/sentinel-agent/token.sh) gh issue create --repo OFF-rtk/sentinel --title "<title>" --milestone "<name>" --label "<labels>" --body-file <file>
    python3 .claude/skills/sentinel-sdlc/scripts/board.py add <N>
    ```
    At the end, `board.py show` must list every new issue under Todo. Then write the real issue numbers into the plan.

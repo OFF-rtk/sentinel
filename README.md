@@ -13,6 +13,7 @@ They come from a baseline on a rebuilt real attack ([plan](docs/remaster-plan.md
 | `auditor/` | LLM review of flagged sessions, and the analyst dashboard | [sentinel-auditor](https://github.com/OFF-rtk/sentinel-auditor) |
 | `attacks/` | Bots used to attack the demo | [sentinel-bot](https://github.com/OFF-rtk/sentinel-bot) (imported without history) |
 | `eval/auditor/` | Made-up cases, and the tool that measures the auditor's review | new |
+| `sdk/` | Ready-made code for an app that asks Sentinel: its page and its server | new |
 | `db/` | Database tables as SQL migrations, one schema and login per service | new |
 | `legacy/vault-treasury/` | The old demo app, kept until the new payouts app replaces it | [vault-treasury](https://github.com/OFF-rtk/vault-treasury) |
 
@@ -37,6 +38,14 @@ docker compose exec dashboard node scripts/set-password.mjs analyst@example.com
 
 Without your own Groq key the AI doesn't review flagged records; they wait for a person, and the dashboard says so
 ([the auditor](auditor/README.md)). Do you have a `.env` from before? Run the first line again: it adds what is missing.
+
+That key belongs to the first app. Each further app gets its own key, limits and data:
+
+```bash
+docker compose run --rm migrate python /db/apps.py add shop
+```
+
+The key is shown once. The dashboard can do the same under **APPS**. [All commands](engine/docs/storage.md#apps-keys-and-limits). **To protect a first action in a page, follow the [quickstart](docs/quickstart.md)**, or open <http://127.0.0.1:3100/connect>: the same text, with a console to try a test key. What Sentinel is, for somebody new, with what was measured and what isn't solved: <http://127.0.0.1:3100/welcome>.
 
 `docker compose down` stops everything and keeps the data;
 `docker compose down --volumes` also deletes the data. More: [the engine](engine/README.md),

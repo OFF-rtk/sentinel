@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Language</title>
+  <h1>Language</h1>
+  <form>
+    <p><label>Language <select name="language"><option>German</option><option>Hindi</option><option>Spanish</option></select></label></p>
+    <p id="code" hidden><label>Code from your app (here it is 123456) <input name="code" autocomplete="one-time-code"></label></p>
+    <button>Change</button>
+  </form>
+  <div id="sentence"></div>
+  <p id="says" role="status"></p>
+  <script type="module">
+    import { start, typeSentence } from "/sentinel/browser.js";
+    const sentinel = start();
+    const form = document.querySelector("form"), code = document.querySelector("#code"), says = document.querySelector("#says");
+
+    async function change() {
+      await sentinel.flush();
+      const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+      const answer = await (await fetch("/language", { method: "POST", headers: { "content-type": "application/json" }, body })).json();
+      form.elements.code.value = "";
+      says.textContent = { go_on: "Your language is changed.", ask_for_proof: "One more check, please.", hold: "Not possible right now.", stop: "We stopped this." }[answer.do];
+      says.dataset.do = answer.do;
+      if (answer.do === "go_on") code.hidden = true;
+      if (answer.do !== "ask_for_proof") return;
+      if (answer.sentence && await typeSentence(document.querySelector("#sentence"), answer.sentence)) return change(); // right: ask again
+      code.hidden = false; // the other way, for everybody who can't type it
+      if (document.activeElement.matches("body, button")) form.elements.code.focus(); // unless they are typing somewhere else by now
+    }
+    form.addEventListener("submit", (event) => { event.preventDefault(); void change(); });
+  </script>
+</html>

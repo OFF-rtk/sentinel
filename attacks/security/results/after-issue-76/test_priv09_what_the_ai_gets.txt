@@ -1,0 +1,8 @@
+Run on 3aa21a3
+test_no_private_data_and_no_order_from_outside (__main__.WhatTheAiGets.test_no_private_data_and_no_order_from_outside) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.549s
+
+OK
+    the record as the model gets it: <record> { "time_utc": "Tuesday 02:43", "role": "seller", "session_age_seconds": 60, "mfa_status": "verified", "country": "unknown", "browser": "not known", "service": "payouts", "action_type": "withdraw", "details.currency": "USD", "details.amount": 400, "engine_decision": "BLOCK", "risk_score": 1.0, "anomaly_vectors": [ "unknown_device", "unknown_user_agent" ], "block_reason": "robot_mouse" } </record>

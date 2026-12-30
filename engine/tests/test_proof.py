@@ -63,7 +63,7 @@ def proven(client, user, device="laptop"):
 
 def learned(user):
     """Windows in the typing model and in the identity model."""
-    return tuple(state.orchestrator.model_store.get_sample_count(user, kind) for kind in (ModelType.HST, ModelType.IDENTITY))
+    return tuple(state.orchestrator.model_store.models_of(user).count(kind) for kind in (ModelType.HST, ModelType.IDENTITY))
 
 
 def known_devices(user):
@@ -145,7 +145,7 @@ def test_the_first_device_of_an_account_needs_the_proof_too(client):
 def test_a_device_remembered_without_proof_by_an_older_version_is_unknown(client, database):
     user = new_id("user")
     with psycopg.connect(database["owner"], autocommit=True) as conn:
-        conn.execute("INSERT INTO engine.user_context (user_id, known_devices) VALUES (%s, '{laptop}')", (user,))
+        conn.execute("INSERT INTO engine.user_context (app, user_id, known_devices) VALUES ('first', %s, '{laptop}')", (user,))
     state.repo.client.sadd(f"PROFILE:{user}:devices", "laptop")
     assert App(client, user).like_a_person().decision() == "CHALLENGE"
 
@@ -162,6 +162,19 @@ def test_one_proof_is_enough_for_several_actions_and_for_later_visits(client, da
     state.repo.client.flushdb()  # Postgres remembers it
     assert App(client, session.user, "new_laptop").like_a_person().decision() == "ALLOW"
     assert App(client, session.user, "another").like_a_person().decision() == "CHALLENGE"
+
+
+def test_a_proof_in_another_session_also_lets_this_one_in_and_the_auditor_is_told_no_more(client, database):
+    """The device is the user's from then on. The database can't say in which session the code was typed, so no text may claim it was this one."""
+    first = App(client, new_id("user"), "new_phone").like_a_person()
+    assert first.decision() == "CHALLENGE"
+    second = proven(client, first.user, "new_phone")
+    assert first.decision() == "ALLOW"  # nobody typed a code here
+    assert second.id != first.id
+    with psycopg.connect(database["owner"]) as conn:
+        [[question], _] = conn.execute("SELECT event_id FROM engine.audit_logs WHERE payload->'actor'->>'user_id' = %s ORDER BY id", (first.user,)).fetchall()
+    with psycopg.connect(database["auditor"]) as conn:
+        assert conn.execute("SELECT auditor.new_device_proven(%s)", (question,)).fetchone() == (True,)
 
 
 def test_an_owner_who_types_differently_on_a_new_device_gets_in(client):
@@ -506,7 +519,7 @@ def test_a_stranger_does_not_move_the_owner(client, later, place):
 def test_no_place_is_kept_without_the_location_file(client):
     session = proven(client, new_id("user")).send("mouse", moves())
     assert session.decision() == "ALLOW"
-    assert not state.repo.client.keys("LAST_PLACE:*")
+    assert not state.repo.client.keys("*LAST_PLACE:*")
 
 
 # --- Nothing that can never appear is left ------------------------------------------------------------
@@ -519,10 +532,10 @@ def test_the_network_type_sign_is_gone():
 
 def test_a_session_saved_by_the_version_before_goes_on(client):
     session = App(client, new_id("user"))
-    kept = json.loads(state.repo.client.get(f"SESSION:{session.id}"))
+    kept = json.loads(state.repo.client.get(f"first:SESSION:{session.id}"))
     kept.pop("proven_at", None)
-    state.repo.client.set(f"SESSION:{session.id}", json.dumps({**kept, "identity_ready": True, "keyboard_first_window_ts": now_ms()}))
-    state.repo.client.set(f"KEYBOARD_STATE:{session.id}", json.dumps({"last_score": 0.4, "last_batch_at": now_ms(), "completed_windows": [
+    state.repo.client.set(f"first:SESSION:{session.id}", json.dumps({**kept, "identity_ready": True, "keyboard_first_window_ts": now_ms()}))
+    state.repo.client.set(f"first:KEYBOARD_STATE:{session.id}", json.dumps({"last_score": 0.4, "last_batch_at": now_ms(), "completed_windows": [
         {"features": {}, "score": 0.4, "event_ts": 1.0, "vectors": []}]}))
     reply = client.post("/stream/keyboard", json=batch(session.id, session.user, typing(60)))
     assert reply.status_code == 204
