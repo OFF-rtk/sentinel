@@ -1271,7 +1271,8 @@ developer), **Open** (not decided).
   workflows (write), checks and actions (read). The developer still approves and merges as OFF-rtk. What agents may never do doesn't change.
 - **Rejected**: a new second account (it can be hidden the same way, and would look like a way around the first decision); the developer's own account (nobody
   could approve their own PRs, and a restriction would hit the main account).
-- **The price**: the App can't see the project board, so cards aren't moved until OFF-rtk-bot is back, and it can't be assigned an issue (label `in-progress`).
+- **The price**: the App can't see the project board, so the developer moves the cards, and it can't be assigned an issue (label `in-progress`).
   Its key is a file on the laptop: whoever has it can write to this repo until the developer deletes the key. The guard refuses shell commands that
   reach it, but it only catches mistakes: another tool, or a hidden path, can still read the file.
-- **Numbers**: only the final PR of M2a and the 15 open holes are posted again. The docs keep the old numbers until GitHub has decided.
+- **Numbers**: the developer had all 48 open issues and the open PRs posted again, with new numbers (2026-12-29 and 30). The old PRs that couldn't be
+  merged one by one are in one joined PR. The docs keep the old numbers until GitHub has decided; then one PR corrects them.

@@ -127,11 +127,13 @@ The skills say how; this file says what, and wins when they differ. Tests: `test
 - **The App's files** are only on the developer's laptop, in `~/.config/sentinel-agent/`: its key, `token.sh` (a token for an hour) and
   `credential.sh` (for git). `.git/config` names the last one for `https://x-access-token@github.com`, after an empty entry, so that git can't
   fall back to the developer's login. Never print, copy or commit them.
-- **Few writes** (P-168): one comment instead of three, no more than about 5 new issues or PRs an hour, and long reviews as a file with a short comment.
+- **Few writes** (P-168): one comment instead of three, new issues and PRs one at a time with some minutes between them, never many at once, and long
+  reviews as a file with a short comment.
 
 ### The board
-**For now nobody moves cards** (D-160): an App can't see a project of a personal account, and OFF-rtk-bot is hidden. Skip every card move, and use the labels
-`in-progress` and `needs-input`.
+**The developer moves the cards** (D-160): an App can't see a project of a personal account, and OFF-rtk-bot is hidden. New issues come onto the board by
+themselves (GitHub's auto-add), and a closed one moves to Done. Agents skip every card move, name the card and its new column whenever something changes, and
+use the labels `in-progress` and `needs-input`. The table says what each column means; the last column holds again once agents can see the board.
 
 A GitHub Project of OFF-rtk, every issue on it. Its number is `board_number` in
 `.claude/skills/sentinel-sdlc/config.json` (2, "Sentinel"). `board.py check` tells whether the board is set up right.
