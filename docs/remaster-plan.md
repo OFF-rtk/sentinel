@@ -144,7 +144,11 @@ detection by comparing `v2.1` with the fixed version.
     step-up enforced on the server (V-2), sliding step-up timeout (V-6), clean logs (V-8), backend tests (V-11).
 46. **Session recording built in**: with consent, every session's timing-only telemetry and the decisions taken are
     saved in a replayable format, for M3.
+    With tests from the first day that the old app's holes (P-006 to P-009) aren't in it: #83, by 2027-01-08.
 47. Retire `legacy/vault-treasury/`; archive the old repos with a link to the new one (*you* archive them).
+
+**Holes to close before the first public version** (D-156), by 2027-01-15: many accounts fill the memory (#84), strangers keep staff out (#85), one visitor's large batches (#86), two apps that wait (#91), the 5 minutes after a proof (#93),
+no speed limit while Redis is away (#95), and the old addresses, once the payouts app uses `/v1` (#97). [All of them](../engine/docs/threat-model.md#what-stays-with-a-date).
 
 ---
 
@@ -188,6 +192,8 @@ detection by comparing `v2.1` with the fixed version.
 62. Learning only from verified sessions; models trained offline, versioned, with rollback.
 63. `dk-2022` phases B (L3: human-like mouse curves with tools like `ghost-cursor`) and C (L4: replays),
     behaviour data made up without a browser, and held-out bot families; 2–3 rounds of building a bot to beat the current detector.
+    **Known holes with a date** (D-156), by 2027-02-19: honest movements that block (#87), a young model learns from a stranger (#88), made-up and replayed behaviour (#89), an impossible journey in small steps (#90),
+    the owner's device made strict and the limit per user used up (#94). M3 measures #87 to #90 first, by 2027-01-29.
 64. **Rerun `dk-2022` in full: `v2.1` → fixed → improved, on the same recordings.** Case study Results completed.
 
 ---
@@ -200,6 +206,7 @@ detection by comparing `v2.1` with the fixed version.
 67. Load test at 250 concurrent sessions; the decision speed target proven, not assumed.
 68. Security in CI: dependency, code, secret and container scanning.
 69. Runbooks: rotating every secret, restoring backups, each one drilled once.
+    By 2027-03-12 (D-156): the dashboard's server alone can't act as an admin (#92), and an older signed model can't be put back (#96).
 70. README rewritten around the results table, a short card for each model, an honest limitations section; the
     portfolio's Sentinel page updated.
 

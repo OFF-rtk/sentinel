@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Withdraw</title>
+  <h1>Withdraw</h1>
+  <form>
+    <p><label>Amount in euros <input name="amount" inputmode="decimal" value="250" required></label></p>
+    <p><label>Note <input name="note"></label></p>
+    <p><label>Code from your app (here it is 123456) <input name="code" autocomplete="one-time-code"></label></p>
+    <p><label>With a test key, Sentinel answers
+      <select name="wanted"><option>challenge</option><option>allow</option><option>block</option></select></label></p>
+    <button>Withdraw</button>
+  </form>
+  <p role="status"></p>
+  <script type="module">
+    import { start } from "/sentinel/browser.js";
+    const sentinel = start(); // collects how somebody types and moves the mouse, never what they type
+
+    document.querySelector("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = Object.fromEntries(new FormData(event.target));
+      await sentinel.flush(); // the last keys first, then the action
+      const reply = await fetch("/withdraw", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
+      const answer = await reply.json();
+      const status = document.querySelector("[role=status]");
+      status.dataset.do = answer.do;
+      status.textContent = answer.says;
+      if (answer.do === "go_on") event.target.elements.code.value = ""; // a code is for one time
+    });
+  </script>
+</html>

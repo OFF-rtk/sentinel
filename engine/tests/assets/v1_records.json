@@ -1,0 +1,301 @@
+{
+ "login on a new device": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "login",
+   "resource_target": "login"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "CHALLENGE",
+   "risk_score": 0.5,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": [
+    "unknown_device"
+   ]
+  },
+  "security_enforcement": {
+   "mfa_status": "not_verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "the same login after a code": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "login",
+   "resource_target": "login"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "ALLOW",
+   "risk_score": 0.0,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": []
+  },
+  "security_enforcement": {
+   "mfa_status": "verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "a customer withdraws": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {
+    "amount": 250,
+    "currency": "EUR"
+   },
+   "service": "shop",
+   "action_type": "withdraw",
+   "resource_target": "withdraw"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "ALLOW",
+   "risk_score": 0.0,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": []
+  },
+  "security_enforcement": {
+   "mfa_status": "verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "staff withdraws": {
+  "actor": {
+   "role": "staff",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "withdraw",
+   "resource_target": "withdraw"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "ALLOW",
+   "risk_score": 0.0,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": []
+  },
+  "security_enforcement": {
+   "mfa_status": "verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "login with an unknown name": {
+  "actor": {
+   "role": "customer",
+   "user_id": "sentinel:no-account"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "login",
+   "resource_target": "login"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "CHALLENGE",
+   "risk_score": 0.5,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": [
+    "unknown_device"
+   ]
+  },
+  "security_enforcement": {
+   "mfa_status": "not_verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "withdrawal on a new device": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "withdraw",
+   "resource_target": "withdraw"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "CHALLENGE",
+   "risk_score": 0.5,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": [
+    "unknown_device"
+   ]
+  },
+  "security_enforcement": {
+   "mfa_status": "not_verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "a small action after a weak proof": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "language",
+   "resource_target": "language"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "ALLOW",
+   "risk_score": 0.0,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": []
+  },
+  "security_enforcement": {
+   "mfa_status": "verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ },
+ "withdrawal after a weak proof": {
+  "actor": {
+   "role": "customer",
+   "user_id": "u-anna"
+  },
+  "environment": "production",
+  "action_context": {
+   "details": {},
+   "service": "shop",
+   "action_type": "withdraw",
+   "resource_target": "withdraw"
+  },
+  "network_context": {
+   "ip_address": "192.168.1.100",
+   "geo_location": {
+    "lat": null,
+    "lng": null,
+    "city": "unknown",
+    "country": "unknown"
+   },
+   "client_fingerprint": {
+    "device_id": "laptop",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+   }
+  },
+  "sentinel_analysis": {
+   "decision": "CHALLENGE",
+   "risk_score": 0.5,
+   "engine_version": "v2.1.0",
+   "anomaly_vectors": [
+    "unknown_device"
+   ]
+  },
+  "security_enforcement": {
+   "mfa_status": "not_verified",
+   "policy_applied": "POLICY_SENTINEL_ML"
+  }
+ }
+}

@@ -1,0 +1,4 @@
+old {'bare': [6.8, 3.6], 'typing': [33.7, 6.2], 'login': [45.5, 13.7]} ms of [engine, redis] for a session: bare; with 1 big batch; with 5 small ones
+new {'bare': [6.8, 3.9], 'typing': [33.4, 9.4], 'login': [49.0, 17.8]} ms of [engine, redis] for a session: bare; with 1 big batch; with 5 small ones
+old {'bare': [7.8, 4.5], 'typing': [40.5, 8.9], 'login': [57.7, 18.5]} ms of [engine, redis] for a session: bare; with 1 big batch; with 5 small ones
+new {'bare': [9.3, 4.2], 'typing': [30.8, 7.3], 'login': [64.6, 24.9]} ms of [engine, redis] for a session: bare; with 1 big batch; with 5 small ones

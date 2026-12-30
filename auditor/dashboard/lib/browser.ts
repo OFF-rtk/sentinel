@@ -2,11 +2,10 @@
 // that strangers who use up the shared limit don't keep analysts out (PRIV-16). A new browser still shares that limit.
 // It counts for one account only: else each login would bring its owner 3 more guesses at every other account.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { limitOf } from "./limit";
 
 const NAME = "sentinel_browser";
 const DAYS = 180;
-const WINDOW = 10_000; // milliseconds
-const MAX = 3;
 
 const sign = (id: string, email: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
   .update(JSON.stringify(["known browser", id, email.toLowerCase()])).digest("base64url"); // the login ignores case too
@@ -38,14 +37,5 @@ export function newBrowserCookie(email: string) {
   return `${NAME}=${id}.${sign(id, email)}; Path=/api/auth; Max-Age=${DAYS * 86_400}; HttpOnly; SameSite=Lax${secure}`;
 }
 
-const attempts = new Map<string, number[]>(); // in memory, like Better Auth's own limit
-
 /** Counts a login attempt of a known browser. False when it had 3 in the last 10 seconds. */
-export function mayTry(browser: string): boolean {
-  const now = Date.now();
-  for (const [id, times] of attempts) if (times.at(-1)! <= now - WINDOW) attempts.delete(id);
-  const recent = (attempts.get(browser) ?? []).filter((time) => time > now - WINDOW);
-  if (recent.length >= MAX) return false;
-  attempts.set(browser, [...recent, now]);
-  return true;
-}
+export const mayTry = limitOf(3);

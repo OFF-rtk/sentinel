@@ -1,0 +1,7 @@
+       0 s:   1.7 of 4 MB,  0.0 by this app's sessions before a login
+      10 s:   2.4 of 4 MB,  0.7 by this app's sessions before a login
+      20 s:   2.5 of 4 MB,  0.7 by this app's sessions before a login
+      30 s:   2.6 of 4 MB,  0.7 by this app's sessions before a login
+      40 s:   2.7 of 4 MB,  0.7 by this app's sessions before a login
+      50 s:   2.7 of 4 MB,  0.7 by this app's sessions before a login
+    result: {"kind": "typing", "attacker tried": 1200, "attacker started": 1151, "full after seconds": null, "most memory MB": 2.7, "most before a login MB": 0.7, "honest": {"logged in": 48}, "honest, first try": 48, "honest, details": {}, "a user of this app": {"(204, 'allow')": 40}, "a user of another app": {"(204, 'allow')": 41}, "their seconds, median and slowest": [[0.42, 1.19], [0.43, 1.21]]}

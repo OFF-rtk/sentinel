@@ -53,6 +53,7 @@ services:
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:?run scripts/create-env.sh first}
       AUDITOR_DB_PASSWORD: ${AUDITOR_DB_PASSWORD:?run scripts/create-env.sh first}
       DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?run scripts/create-env.sh first}
+      SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?run scripts/create-env.sh, it adds one} # the first app's. The database gets its hash
     volumes:
       - ./db:/db:ro,z
     healthcheck:
@@ -67,7 +68,7 @@ services:
       DATABASE_URL: postgresql://sentinel_engine:${ENGINE_DB_PASSWORD}@postgres:5432/sentinel
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       SENTINEL_ENV: local
-      SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?run scripts/create-env.sh, it adds one} # only the app's backend knows it too
+      MODEL_SIGNING_KEY: ${MODEL_SIGNING_KEY:?run scripts/create-env.sh, it adds one} # only the engine's
     ports:
       - "127.0.0.1:8100:8000"
     volumes:
@@ -84,7 +85,7 @@ services:
       redis: { condition: service_healthy }
     mem_limit: 512m
 
-  # Reviews new audit records, blocks first. It only recommends, so it gets no way to Redis.
+  # Reviews new audit records. It only recommends, so it gets no way to Redis.
   auditor:
     image: sentinel-auditor:local
     build: ./auditor/api
@@ -93,6 +94,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-} # optional, see .env.example
       AUDITOR_SMALL_MODEL: ${AUDITOR_SMALL_MODEL:-}
       AUDITOR_LARGE_MODEL: ${AUDITOR_LARGE_MODEL:-}
+      AUDITOR_REVIEWS_PER_MINUTE: ${AUDITOR_REVIEWS_PER_MINUTE:-}
     ports:
       - "127.0.0.1:8101:8000"
     healthcheck:
@@ -112,6 +114,7 @@ services:
       BETTER_AUTH_SECRET: ${DASHBOARD_AUTH_SECRET:?run scripts/create-env.sh first}
       BETTER_AUTH_URL: http://127.0.0.1:3100
       BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3100
+      SENTINEL_ENGINE_URL: http://engine:8000 # only for the console on /connect, which takes test keys
     ports:
       - "127.0.0.1:3100:3000"
     healthcheck:

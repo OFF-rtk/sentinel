@@ -1,0 +1,25 @@
+test_a_flood_of_new_sessions_ends_at_the_apps_limit_and_the_others_go_on (__main__.TwoApps.test_a_flood_of_new_sessions_ends_at_the_apps_limit_and_the_others_go_on) ... ok
+test_a_revoked_key_stops_within_60_seconds (__main__.TwoApps.test_a_revoked_key_stops_within_60_seconds) ... ok
+test_a_session_of_another_app_does_not_exist (__main__.TwoApps.test_a_session_of_another_app_does_not_exist)
+The attacker is an app: it knows the user, the device and even the session of the first app. ... ok
+test_bodies_that_never_end_stop_nobody (__main__.TwoApps.test_bodies_that_never_end_stop_nobody)
+An app's server that drops 40 connections halfway, with a good key: more than an app's 30 places. ... ok
+test_no_key_is_in_the_database_or_a_log (__main__.TwoApps.test_no_key_is_in_the_database_or_a_log) ... ok
+test_the_database_itself_refuses_the_other_app (__main__.TwoApps.test_the_database_itself_refuses_the_other_app)
+Somebody who can run SQL with the engine's login, for one app: the filter of our code is not there. ... ok
+test_what_one_app_proved_or_did_changes_nothing_in_the_other (__main__.TwoApps.test_what_one_app_proved_or_did_changes_nothing_in_the_other) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 48.447s
+
+OK
+    600 starts of one app: seconds, sessions started, slowest batch of the other app: [0.9, 20, 0.05]
+    seconds until the revoked key stopped, the older one: [31, 201]
+    another app in the first app's session: {"typing": 404, "question": 404, "proof": 404}
+    control, the first app itself: 200
+    40 bodies that never end: a login of the same app, seconds: [201, 0.01]
+    what the 40 got, seconds until the last was closed: [["408"], 10.0]
+    a readable key in: {"the table of keys": false, "all logs": false}
+    rows the engine's login sees of a block of the first app: {"sectest-eb6234d4": "0", "first": "1", "no app": "0"}
+    device proven in the first app, used in the other: CHALLENGE
+    blocked in the other app, then the owner in the first: ["BLOCK", "ALLOW"]

@@ -30,9 +30,9 @@ def add(payload, needs_review=None):
     if isinstance(payload, dict):
         payload = {"event_id": event, **payload}
     if needs_review is None:
-        query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)", (event, Jsonb(payload)), "engine")
+        query("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES ('first', %s, %s)", (event, Jsonb(payload)), "engine")
     else:
-        query("INSERT INTO engine.audit_logs (event_id, payload, needs_review) VALUES (%s, %s, %s)",
+        query("INSERT INTO engine.audit_logs (app, event_id, payload, needs_review) VALUES ('first', %s, %s, %s)",
               (event, Jsonb(payload), needs_review), "engine")
     return event
 
@@ -180,7 +180,7 @@ def test_blocks_have_a_limit_of_their_own(main, judge, evaluate):
     blocks = [evaluate(decision="BLOCK") for _ in range(8)]
     other = evaluate(risk=0.9, decision="CHALLENGE")
     review_all(main)
-    assert asked == [*blocks[:5], other]
+    assert asked == [blocks[0], other, *blocks[1:5]]  # the kinds take turns (issue 76)
     assert waiting() == 3
 
 
@@ -228,7 +228,7 @@ def test_a_record_that_stopped_the_auditor_3_times_waits_for_a_person(main, judg
 def test_a_record_with_a_result_is_not_judged_again(main, judge, evaluate):
     asked = judge("BLOCK")
     event = evaluate()
-    query("INSERT INTO auditor.reviews (event_id, user_id, outcome) VALUES (%s, 'maker', 'WAITS_FOR_PERSON')", (event,))
+    query("INSERT INTO auditor.reviews (app, event_id, user_id, outcome) VALUES ('first', %s, 'maker', 'WAITS_FOR_PERSON')", (event,))
     review_all(main)
     assert asked == []
     assert result(event)[0] == "WAITS_FOR_PERSON"

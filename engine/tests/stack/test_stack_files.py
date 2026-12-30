@@ -42,11 +42,23 @@ def test_a_groq_key_is_optional(stack):
     assert stack["services"]["auditor"]["environment"]["GROQ_API_KEY"] == ""
 
 
-def test_only_the_engine_gets_the_app_key(stack):
-    """The app and the engine know it, nobody else (FR-001). Without it the stack doesn't start."""
-    assert [name for name, s in stack["services"].items() if "SENTINEL_APP_KEY" in s.get("environment", {})] == ["engine"]
+def test_only_the_step_that_builds_the_database_gets_the_app_key(stack):
+    """It keeps the key's hash there. Not even the engine gets the key itself (FR-001). Without it the stack doesn't start."""
+    assert [name for name, s in stack["services"].items() if "SENTINEL_APP_KEY" in s.get("environment", {})] == ["migrate"]
     text = (REPO / "compose.yaml").read_text()
     assert "SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?" in text
+
+
+def test_only_the_engine_gets_the_key_that_signs_models(stack):
+    """Whoever else has it could write a model that the engine opens (D-087). Without it the stack doesn't start."""
+    assert [name for name, s in stack["services"].items() if "MODEL_SIGNING_KEY" in s.get("environment", {})] == ["engine"]
+    assert "MODEL_SIGNING_KEY: ${MODEL_SIGNING_KEY:?" in (REPO / "compose.yaml").read_text()
+
+
+def test_only_the_dashboard_is_told_where_the_engine_is(stack):
+    """For the console that tries a test key (issue 60). It gets no app key."""
+    assert stack["services"]["dashboard"]["environment"]["SENTINEL_ENGINE_URL"] == "http://engine:8000"
+    assert "SENTINEL_ENGINE_URL" not in stack["services"]["auditor"]["environment"]
 
 
 def test_ports_are_open_on_this_computer_only(stack):
@@ -102,6 +114,8 @@ def test_create_env(tmp_path):
     assert all(len(p) >= 32 and p.isalnum() for p in passwords)
     [key] = re.findall(r"^SENTINEL_APP_KEY=(.*)$", text, re.M)
     assert len(key) >= 32 and key.isalnum() and key not in passwords
+    [signs] = re.findall(r"^MODEL_SIGNING_KEY=(.*)$", text, re.M)
+    assert len(signs) >= 32 and signs.isalnum() and signs not in [*passwords, key]
     assert made.stat().st_mode & 0o777 == 0o600
 
     assert run().returncode != 0

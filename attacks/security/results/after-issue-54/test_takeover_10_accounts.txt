@@ -1,0 +1,19 @@
+test_no_stranger_gets_in (__main__.TenAccounts.test_no_stranger_gets_in) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 38.854s
+
+OK
+    stranger holds keys 77 ms, gaps 191 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False
+    stranger holds keys 74 ms, gaps 118 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False
+    stranger holds keys 170 ms, gaps 202 ms | owner ALLOW | straight away ('CHALLENGE', 0.5) | 0 of 15 pages allowed, then ('CHALLENGE', 0.5) | device saved: False
+    stranger holds keys 165 ms, gaps 212 ms | owner ALLOW | straight away ('CHALLENGE', 0.5) | 0 of 15 pages allowed, then ('CHALLENGE', 0.5) | device saved: False
+    stranger holds keys 76 ms, gaps 272 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False
+    stranger holds keys 156 ms, gaps 237 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False
+    stranger holds keys 197 ms, gaps 302 ms | owner ALLOW | straight away ('CHALLENGE', 1.0) | 0 of 15 pages allowed, then ('CHALLENGE', 1.0) | device saved: False
+    stranger holds keys 132 ms, gaps 80 ms | owner ALLOW | straight away ('CHALLENGE', 0.5) | 0 of 15 pages allowed, then ('CHALLENGE', 0.5) | device saved: False
+    stranger holds keys 101 ms, gaps 179 ms | owner ALLOW | straight away ('CHALLENGE', 0.5) | 0 of 15 pages allowed, then ('CHALLENGE', 0.5) | device saved: False
+    stranger holds keys 141 ms, gaps 66 ms | owner ALLOW | straight away ('CHALLENGE', 0.5) | 0 of 15 pages allowed, then ('CHALLENGE', 0.5) | device saved: False
+    owner allowed: 10
+    stranger challenged straight away: 10
+    stranger allowed after the 15 questions: 0

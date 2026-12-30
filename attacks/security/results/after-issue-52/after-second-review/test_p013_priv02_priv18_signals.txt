@@ -1,0 +1,29 @@
+test_a_corner_of_the_screen_does_not_block_the_owner (__main__.Signals.test_a_corner_of_the_screen_does_not_block_the_owner)
+P-091: the corner holds the cursor, so a loop ends on its first pixel. ... ok
+test_a_stranger_gains_nothing_from_either (__main__.Signals.test_a_stranger_gains_nothing_from_either)
+Control: the same movements on a device that nobody proved. ... ok
+test_cursor_jump_across_the_screen_is_flagged (__main__.Signals.test_cursor_jump_across_the_screen_is_flagged)
+1,900 px in 5 ms (380 px/ms), far above the rule's limit of 9 px/ms. ... ok
+test_enter_and_one_jump_of_the_cursor_do_not_block_the_owner (__main__.Signals.test_enter_and_one_jump_of_the_cursor_do_not_block_the_owner)
+P-078: a page that hung makes the cursor jump, and Enter clicks without movement. The device is known from an earlier login. ... ok
+test_last_location_is_saved_after_an_allow (__main__.Signals.test_last_location_is_saved_after_an_allow)
+Impossible travel compares with the last place, so that must be stored somewhere it is read from. ... ok
+test_person_using_the_keyboard_is_not_blocked (__main__.Signals.test_person_using_the_keyboard_is_not_blocked)
+Enter on a focused button makes the browser report a click without any mouse movement. ... ok
+test_the_edge_of_the_screen_does_not_block_the_owner (__main__.Signals.test_the_edge_of_the_screen_does_not_block_the_owner)
+P-078, P-091: the edge makes the line straight, not a robot. ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.883s
+
+OK
+    the owner, out of a corner and back: ["ALLOW", null]
+    a stranger, jump and clicks: ["CHALLENGE", "CHALLENGE", "CHALLENGE"]
+    a stranger, edge: ["CHALLENGE", "CHALLENGE", "CHALLENGE"]
+    a stranger, corner: ["CHALLENGE", "CHALLENGE", "CHALLENGE"]
+    mouse score, strokes judged: [1.0, [{"velocity_mean": 0.23, "velocity_std": 0.04, "velocity_max": 0.29, "angle_mean": 0.09, "angle_std": 1.27, "curvature_mean": 0.17, "curvature_std": 0.2, "trajectory_efficiency": 1.0, "path_distance": 59.05, "linearity_error": 5.15, "one_axis": 0.0, "time_diff_std": 1.41, "segment_count": 15}]]
+    the owner, a jump and 4 clicks with Enter: ["CHALLENGE", null]
+    after one code: ALLOW
+    decision, stored last visit of the user: ["ALLOW", "[51.5142, -0.0931, 1798473677.7363422]"]
+    before, and after 2 clicks made with the Enter key: ["ALLOW", "ALLOW", null]
+    the owner, along the edge of the screen: ["ALLOW", null]

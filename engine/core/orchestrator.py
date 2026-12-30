@@ -17,27 +17,32 @@ import json
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from dataclasses import asdict
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import psycopg
 from redis.exceptions import RedisError
 
 from core.models import KeyboardAnomalyModel, PhysicsMouseModel, NavigatorPolicyEngine
+from core.sentences import COUNTS_FOR, pick
 from core.processors import KeyboardProcessor, MouseProcessor, NavigatorContextProcessor
 from core.schemas.inputs import (
     KeyboardStreamPayload,
     MouseStreamPayload,
     EvaluatePayload,
+    KeyboardEvent,
     MouseEvent,
 )
-from core.schemas.outputs import EvaluateResponse, SentinelDecision
+from core.schemas.outputs import EvaluateResponse, Inside, SentinelDecision
 from persistence.session_repository import (
     SessionRepository,
     SessionState,
     KeyboardState,
     MouseState,
+    is_strict,
 )
-from persistence.model_store import DamagedModel, ModelStore, ModelType
+from persistence.errors import said
+from persistence.model_store import DamagedModel, Models, ModelStore, ModelType
 
 if TYPE_CHECKING:  # audit_logger imports core.version, and with it this file
     from persistence.audit_logger import AuditLogger
@@ -91,6 +96,7 @@ YOUNG_MODEL = 50   # up to here it learns in any mode
 JUDGES_FROM = 100  # from here on a score has at least 50 others to be compared with
 
 # So long a proof answers a CHALLENGE. The device stays known, and what is a trait of the device stays answered in the session
+WORTH_NAMING = 0.1  # a smaller part of the risk is no reason to tell. The parts of a risk of 0.40 can't all be smaller
 PROOF_ANSWERS_FOR = 300.0
 
 
@@ -114,8 +120,8 @@ class RateLimitError(Exception):
 
 
 def question_fingerprint(payload: EvaluatePayload) -> str:
-    """The same for the same question only: every field counts, also who asks and in which session."""
-    return hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+    """The same for the same question only: every field counts, also who asks and in which session. /v1 brings its own, of what the app sent."""
+    return payload.rules.fingerprint or hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
 
 
 # =============================================================================
@@ -163,53 +169,107 @@ class SentinelOrchestrator:
         with self.repo.locked(payload.session_id):
             self._process_keyboard(payload)
     
+    def process_behaviour(self, session_id: str, user_id: Optional[str], number: int, fingerprint: str,
+                          keys: List[KeyboardEvent], mouse: List[MouseEvent]) -> None:
+        """
+        One batch of /v1, with keys and mouse. Both are saved in one step, so it is kept whole or not at all and can be sent again.
+        
+        user_id: None before a login; then no model of anybody is asked. The same batch once more changes nothing.
+        Raises RedisError, psycopg.Error or ReplayAttackError.
+        """
+        with self.repo.locked(session_id):
+            session = self._session_of_batch(session_id, before_login=True)
+            last = max(session.last_keyboard_batch_id, session.last_mouse_batch_id)
+            if number == last and fingerprint == session.last_batch:
+                return
+            if number <= last:
+                raise ReplayAttackError("Duplicate/old batch")
+            keyboard_state, gap = self._take_keys(session, session_id, user_id if keys else None, number, keys)
+            mouse_state, mouse_gap = self._take_mouse(session, session_id, number, mouse)
+            session.last_batch = fingerprint
+            session.missed_batches += max(gap, mouse_gap) - 1
+            strike = self._note_batch(session, max(gap, mouse_gap))
+            self.repo.save(session_id, session, keyboard=keyboard_state, mouse=mouse_state, new_strikes=strike)
+    
+    def _session_of_batch(self, session_id: str, before_login: bool = False) -> SessionState:
+        """
+        The session, to add a batch to it. Raises RecordError when it was blocked and the block can't be read.
+        
+        After a lift, what came before is forgotten first. Else the next question would do it, and forget this batch too: a robot could
+        go on right after the lift without being noticed.
+        """
+        session = self.repo.get_open_session(session_id, before_login)
+        blocked = session.was_blocked or session.last_decision == SentinelDecision.BLOCK.value  # the second: from before `was_blocked`
+        if not blocked or not self.records:
+            return session
+        _, lifted = self.records.find_blocks(session_id, session.user_id or "", None, any_user=session.open)
+        if session_id in lifted and self.repo.start_over(session_id, lifted[session_id]):
+            return self.repo.get_open_session(session_id, before_login)
+        return session
+    
+    @staticmethod
+    def _note_batch(session: SessionState, gap: int) -> bool:
+        """What every batch changes in the session. True: so many were skipped that it is half a strike."""
+        session.last_activity_ts = time.time() * 1000.0  # Stream activity
+        if gap > 10:
+            session.strike(0.5)
+        return gap > 10
+    
     def _process_keyboard(self, payload: KeyboardStreamPayload) -> None:
-        session = self.repo.get_open_session(payload.session_id)
-        keyboard_state = self.repo.get_keyboard_state(payload.session_id)
+        session = self._session_of_batch(payload.session_id)
+        keyboard_state, gap = self._take_keys(session, payload.session_id, payload.user_id, payload.batch_id, payload.events)
+        self.repo.save(payload.session_id, session, keyboard=keyboard_state, new_strikes=self._note_batch(session, gap))
+    
+    def _take_keys(self, session: SessionState, session_id: str, user_id: Optional[str], batch_id: int,
+                   events: List[KeyboardEvent]) -> Tuple[KeyboardState, int]:
+        """The typing after this batch, and how far it is from the last one. Nothing is saved yet."""
+        keyboard_state = self.repo.get_keyboard_state(session_id)
         
         # Validate batch_id (high-water-mark — tolerates out-of-order proxy delivery)
-        if payload.batch_id <= session.last_keyboard_batch_id:
+        if batch_id <= session.last_keyboard_batch_id:
             raise ReplayAttackError(
-                f"Duplicate/old batch: received {payload.batch_id}, "
+                f"Duplicate/old batch: received {batch_id}, "
                 f"last accepted was {session.last_keyboard_batch_id}"
             )
         
-        gap = self._skipped(payload.session_id, "keyboard", payload.batch_id, session.last_keyboard_batch_id)
+        session.silent_since_login = session.silent_since_login and not events
+        gap = self._skipped(session_id, "keyboard", batch_id, session.last_keyboard_batch_id)
         if gap > 10:
             logger.warning(
                 f"Large keyboard batch gap: last={session.last_keyboard_batch_id}, "
-                f"got={payload.batch_id} (gap={gap})"
+                f"got={batch_id} (gap={gap})"
             )
             keyboard_state = KeyboardState()
             session.keyboard_window_count = 0
         elif gap > 1:
             logger.info(
                 f"Out-of-order keyboard batch accepted: expected {session.last_keyboard_batch_id + 1}, "
-                f"got {payload.batch_id} (gap={gap})"
+                f"got {batch_id} (gap={gap})"
             )
         
         # Go on where the last batch ended, so the windows don't depend on the size of a batch (P-037)
-        processor = KeyboardProcessor(keyboard_state.processor, payload.session_id)
+        processor = KeyboardProcessor(keyboard_state.processor, session_id)
         features_list = []
         
-        # Load HST model for scoring (Uses payload.user_id)
+        # Load the user's HST model for scoring
         try:
-            stored_hst = self.model_store.load_model(payload.user_id, ModelType.HST)
+            stored_hst = self.model_store.load_model(user_id, ModelType.HST) if user_id is not None else None
         except DamagedModel:
             session.damaged_model = True  # nothing else of this batch is kept, but the next question must know
-            self.repo.save(payload.session_id, session)
+            self.repo.save(session_id, session)
             raise
         if stored_hst:
             hst_model = stored_hst.model
+            session.typing_model_version = stored_hst.model_version
         else:
             hst_model = KeyboardAnomalyModel()
         
         # Process new events. The engine's clock says when the batch came; the client's only how long before its
         # last event another one was (FR-015).
         now = time.time() * 1000.0  # Milliseconds
-        last_event_ts = max((event.timestamp for event in payload.events), default=0.0)
+        last_event_ts = max((event.timestamp for event in events), default=0.0)
         
-        for event in payload.events:
+        for event in events:
             features = processor.process_event(event)
             
             if features is not None:
@@ -246,11 +306,8 @@ class SentinelOrchestrator:
         
         keyboard_state.processor = processor.state()
         
-        session.last_keyboard_batch_id = payload.batch_id
-        session.last_activity_ts = time.time() * 1000.0  # Stream activity
-        if gap > 10:
-            session.strikes += 0.5
-        self.repo.save(payload.session_id, session, keyboard=keyboard_state, new_strikes=gap > 10)
+        session.last_keyboard_batch_id = batch_id
+        return keyboard_state, gap
     
     # -------------------------------------------------------------------------
     # Mouse Stream Processing
@@ -262,27 +319,33 @@ class SentinelOrchestrator:
             self._process_mouse(payload)
     
     def _process_mouse(self, payload: MouseStreamPayload) -> None:
-        session = self.repo.get_open_session(payload.session_id)
-        mouse_state = self.repo.get_mouse_state(payload.session_id)
+        session = self._session_of_batch(payload.session_id)
+        mouse_state, gap = self._take_mouse(session, payload.session_id, payload.batch_id, payload.events)
+        self.repo.save(payload.session_id, session, mouse=mouse_state, new_strikes=self._note_batch(session, gap))
+    
+    def _take_mouse(self, session: SessionState, session_id: str, batch_id: int, events: List[MouseEvent]) -> Tuple[MouseState, int]:
+        """The mouse after this batch, and how far it is from the last one. Nothing is saved yet."""
+        mouse_state = self.repo.get_mouse_state(session_id)
         
         # Validate batch_id (high-water-mark — tolerates out-of-order proxy delivery)
-        if payload.batch_id <= session.last_mouse_batch_id:
+        if batch_id <= session.last_mouse_batch_id:
             raise ReplayAttackError(
-                f"Duplicate/old mouse batch: received {payload.batch_id}, "
+                f"Duplicate/old mouse batch: received {batch_id}, "
                 f"last accepted was {session.last_mouse_batch_id}"
             )
         
-        gap = self._skipped(payload.session_id, "mouse", payload.batch_id, session.last_mouse_batch_id)
+        session.silent_since_login = session.silent_since_login and not events
+        gap = self._skipped(session_id, "mouse", batch_id, session.last_mouse_batch_id)
         if gap > 10:
             logger.warning(
                 f"Large mouse batch gap: last={session.last_mouse_batch_id}, "
-                f"got={payload.batch_id} (gap={gap})"
+                f"got={batch_id} (gap={gap})"
             )
             mouse_state = MouseState()
         elif gap > 1:
             logger.info(
                 f"Out-of-order mouse batch accepted: expected {session.last_mouse_batch_id + 1}, "
-                f"got {payload.batch_id} (gap={gap})"
+                f"got {batch_id} (gap={gap})"
             )
         
         processor = MouseProcessor()
@@ -300,7 +363,7 @@ class SentinelOrchestrator:
             if evt.get("event_type") == "MOVE":
                 moves_since_last_click += 1
         
-        for event in payload.events:
+        for event in events:
             last_event_ts = max(last_event_ts, event.timestamp)
             features = processor.process_event(event)
             new_pending.append(event.model_dump())
@@ -338,11 +401,8 @@ class SentinelOrchestrator:
         mouse_state.pending_events = new_pending
         mouse_state.last_event_ts = last_event_ts
         
-        session.last_mouse_batch_id = payload.batch_id
-        session.last_activity_ts = time.time() * 1000.0  # Stream activity
-        if gap > 10:
-            session.strikes += 0.5
-        self.repo.save(payload.session_id, session, mouse=mouse_state, new_strikes=gap > 10)
+        session.last_mouse_batch_id = batch_id
+        return mouse_state, gap
     
     # -------------------------------------------------------------------------
     # Evaluate
@@ -355,33 +415,37 @@ class SentinelOrchestrator:
             return None
         if kept["question"] != question_fingerprint(payload):
             raise AnotherQuestionError("This eval_id was used for another question")
-        return EvaluateResponse(**kept["answer"])
+        response = EvaluateResponse(**kept["answer"])
+        response._inside = Inside(**kept.get("inside", {}))
+        return response
     
     def _save_record(self, payload: EvaluatePayload, response: EvaluateResponse) -> None:
         """Before anything else of the answer is kept: no record, no answer (FR-013)."""
         if self.records:
             self.records.save(payload, response)
     
-    def evaluate(self, payload: EvaluatePayload, strict: bool = False) -> EvaluateResponse:
+    def evaluate(self, payload: EvaluatePayload, strict: bool = False, lifted: Optional[Dict[str, int]] = None) -> EvaluateResponse:
         """
         Evaluate session risk with full fusion pipeline, and save the record of the answer.
         
         strict: this device was blocked in the last 24 hours. It is asked for more proof every time (FR-003), and so is a new
         session while the strikes of earlier ones on its device last.
+        lifted: the sessions on this device whose block a person lifted (AuditLogger.find_blocks). Their strikes from before it don't count.
         
         Raises RedisError or psycopg.Error when something it needs can't be read or kept. Then no record exists yet.
         """
         with self.repo.locked(payload.session_id):
-            return self._evaluate(payload, strict)
+            return self._evaluate(payload, strict, lifted or {})
     
-    def _evaluate(self, payload: EvaluatePayload, strict: bool) -> EvaluateResponse:
+    def _evaluate(self, payload: EvaluatePayload, strict: bool, lifted: Dict[str, int]) -> EvaluateResponse:
         kept = self.kept_answer(payload)
-        if kept:
+        if kept and kept.inside.lift >= lifted.get(payload.session_id, 0):  # an answer from before a lift is judged anew
             return kept
         
+        models = self.model_store.models_of(payload.request_context.user_id)  # read once, when the first of them is needed (FR-015)
         session = self.repo.get_session(payload.session_id)
         if session is None:
-            logger.warning(f"[EVAL DEBUG] Session {payload.session_id} NOT FOUND in Redis. Returning CHALLENGE 0.5 early.")
+            logger.warning("[EVAL DEBUG] Session NOT FOUND in Redis. Returning CHALLENGE 0.5 early.")
             response = EvaluateResponse(
                 decision=SentinelDecision.CHALLENGE,
                 risk=0.5,
@@ -390,10 +454,18 @@ class SentinelOrchestrator:
             self._save_record(payload, response)
             return response
         if session.damaged_model:
-            self.model_store.load_model(payload.request_context.user_id, ModelType.HST)  # raises, unless it was replaced since
+            models.open(ModelType.HST)  # raises, unless it was replaced since
             session.damaged_model = False
-        fresh_proof = session.proven_at > 0 and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
-        strict = (strict or time.time() * 1000.0 < session.strict_until) and not session.proven_at
+        # When a proof was passed that counts for this action. An app's settings can say which do (/v1)
+        rules = payload.rules
+        proven_at = session.proven_at if rules.proofs is None else max((session.proofs.get(kind, 0.0) for kind in rules.proofs), default=0.0)
+        fresh_proof = proven_at > 0 and time.time() * 1000.0 - proven_at <= PROOF_ANSWERS_FOR * 1000.0
+        weak_proof = proven_at > 0 and not session.proven_at  # not every action takes it, so it leaves no trace for the others
+        parts, until = session.strict_by, session.strict_until
+        if session.open:  # it has no user yet, so nobody could look this up when it started
+            parts = self.repo.strict_by(payload.request_context.user_id, session.device_id)
+        strict = (strict or is_strict(parts, until, lifted)) and not proven_at
+        typed = self._use_sentence(session, rules.sentence_for)
         logger.info(f"[EVAL DEBUG] Session found: mode={session.mode}, trust={session.trust_score:.3f}, strikes={session.strikes}, consecutive_allows={session.consecutive_allows}")
         
         now = time.time() * 1000.0  # Milliseconds
@@ -413,7 +485,7 @@ class SentinelOrchestrator:
                 f"[EVAL DEBUG] Mouse teleportation: {mouse_state.teleportation_clicks}/{mouse_state.total_clicks} "
                 f"clicks teleported, ratio={teleport_ratio:.2f}"
             )
-        if session.proven_at:
+        if proven_at:
             teleportation_risk = 0.0  # a touch screen or the Enter key: every click is like this, and the proof answered it
         
         # Combine physics + teleportation (either detector alone can flag)
@@ -455,8 +527,8 @@ class SentinelOrchestrator:
         user_id = payload.request_context.user_id
         device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
         known_device = bool(device_id) and device_id in self.context_processor.repo.get_known_devices(user_id)
-        vouched = known_device or session.proven_at > 0
-        nav_metrics["is_new_device"] = float(not vouched)
+        vouched = known_device or proven_at > 0
+        nav_metrics["is_new_device"], nav_metrics["known_device"] = float(not vouched), known_device
         
         # 3. Assess Decision
         nav_analysis = self.policy_engine.evaluate(nav_metrics)
@@ -465,17 +537,19 @@ class SentinelOrchestrator:
         nav_metrics["anomaly_vectors"] = nav_analysis.anomaly_vectors
         logger.info(f"[EVAL DEBUG] Navigator: risk={navigator_risk:.4f}, decision={nav_analysis.decision}")
         
-        self._update_learning_suspension(session, navigator_risk)
+        pause = session.learning_suspended_until, session.last_clean_activity_ts
+        if not weak_proof:
+            self._update_learning_suspension(session, navigator_risk)
         self._apply_strike_decay(session)
         
         # ===== Typing =====
-        typing_strange = keyboard_state.strange_run >= STRANGE_RUN or self._looks_strange_to_identity(user_id, keyboard_state)
+        typing_strange = keyboard_state.strange_run >= STRANGE_RUN or self._looks_strange_to_identity(models, keyboard_state)
         
         # ===== Trust inactivity decay (uses last_verified_ts) =====
         self._apply_trust_inactivity_decay(session, now)
         
         # ===== Trusted session status =====
-        if not vouched:
+        if not vouched or session.open:  # before a login each question may name another user
             session.trust_score = 0.0
         is_trusted = known_device and session.trust_score >= TRUSTED_THRESHOLD
         logger.info(f"[EVAL DEBUG] Trust: score={session.trust_score:.4f}, is_trusted={is_trusted}, threshold={TRUSTED_THRESHOLD}")
@@ -495,9 +569,10 @@ class SentinelOrchestrator:
         if block_reason:
             session.trust_score = 0
             return self._finalize_evaluate(
-                payload, session, SentinelDecision.BLOCK, 1.0,
+                payload, session, models, SentinelDecision.BLOCK, 1.0,
                 keyboard_state, mouse_state, typing_strange,
                 block_reason=block_reason,
+                causes=[block_reason],
                 nav_metrics=nav_metrics
             )
         
@@ -511,6 +586,7 @@ class SentinelOrchestrator:
             thresholds = dict(TRUSTED_THRESHOLDS)
             hysteresis_allows = TRUSTED_HYSTERESIS_ALLOWS
             hysteresis_time = TRUSTED_HYSTERESIS_TIME
+        thresholds["allow"] = rules.limit(thresholds["allow"], session.mode, known_device)
         
         # ===== Weighted SUM fusion (cumulative risk) =====
         # Signals compound: suspicious UA + robotic typing + mouse teleportation
@@ -532,33 +608,53 @@ class SentinelOrchestrator:
         missing = []
         if not vouched:
             missing.append("unknown_device")
-        if not session.proven_at and keyboard_state.processor.get("unreadable"):
+        if not proven_at and keyboard_state.processor.get("unreadable"):
             missing.append("unreadable_typing")
-        if not session.proven_at and self._nothing_came(keyboard_state, mouse_state):
+        if not proven_at and self._nothing_came(session, keyboard_state, mouse_state, rules.login):
             missing.append("no_input")
-        clean = not missing and final_risk < thresholds["allow"]
+        too_risky = final_risk >= thresholds["allow"]
+        clean = not missing and not too_risky
         # Strict only turns this session's ALLOW into a CHALLENGE. It leaves the session's own mode and trust alone, because
         # strict can come from someone else's session (US1/4)
-        only_strict = strict and clean
+        only_strict = strict and clean and not typed
         if strict:
             clean = False
             missing.append("strict_device")
+        # Would every action have been allowed? Only then may the answer change what counts for the others
+        full_proof = fresh_proof and time.time() * 1000.0 - session.proven_at <= PROOF_ANSWERS_FOR * 1000.0
+        typed_answers = typed and not clean and not fresh_proof  # it answers this one question. Everything else stays as if it had not been asked
+        full = rules.every_action(final_risk, full_proof, weak_proof) and not typed_answers
+        if typed_answers:  # not whenever one was typed: beside a code it must not end a pause that the code alone would leave
+            session.learning_suspended_until, session.last_clean_activity_ts = pause
         nav_metrics["anomaly_vectors"] += [m for m in missing if m not in nav_metrics["anomaly_vectors"]]
         if missing:
             final_risk = max(final_risk, THRESHOLDS["NORMAL"]["allow"])
         
-        decision = SentinelDecision.ALLOW if clean or fresh_proof else SentinelDecision.CHALLENGE
+        decision = SentinelDecision.ALLOW if clean or fresh_proof or typed else SentinelDecision.CHALLENGE
+        
+        # Why, in words. Only /v1 tells them, and only to the app's server
+        causes = [m for m in missing]
+        if too_risky:
+            travel = min(nav_metrics["geo_velocity_mph"] / self.policy_engine.MAX_VELOCITY, 1.0) * weights["navigator"]
+            causes += [cause for cause, part in (("unusual_typing", kb_weighted), ("unusual_mouse", ms_weighted), ("fast_travel", travel))
+                       if part >= WORTH_NAMING]
+        last_batch = max(session.last_keyboard_batch_id, session.last_mouse_batch_id)
+        if session.missed_batches or last_batch < (rules.last_batch or 0):
+            causes.append("behaviour_incomplete")
         
         logger.info(f"[EVAL DEBUG] ★ FINAL: risk={final_risk:.4f}, decision={decision}, missing={missing}, fresh_proof={fresh_proof}")
         
         return self._finalize_evaluate(
-            payload, session, decision, final_risk,
+            payload, session, models, decision, final_risk,
             keyboard_state, mouse_state, typing_strange,
             clean=clean,
             fresh_proof=fresh_proof,
+            full=full,
             hysteresis_allows=hysteresis_allows,
             hysteresis_time=hysteresis_time,
             only_strict=only_strict,
+            typed_answers=typed_answers,
+            causes=causes,
             nav_metrics=nav_metrics
         )
     
@@ -567,17 +663,39 @@ class SentinelOrchestrator:
     # -------------------------------------------------------------------------
     
     @staticmethod
-    def _nothing_came(keyboard_state: KeyboardState, mouse_state: MouseState) -> bool:
-        """Not one key or mouse event of this session: there is no page, or its script is blocked."""
-        return not (keyboard_state.processor.get("keystroke_count") or mouse_state.pending_events or
-                    mouse_state.completed_strokes or mouse_state.total_clicks)
+    def _nothing_came(session: SessionState, keyboard_state: KeyboardState, mouse_state: MouseState, login: bool) -> bool:
+        """
+        Not one key or mouse event of this session: there is no page, or its script is blocked.
+        
+        What came before a login counts for the login only, also when a proof has dropped the typing since. It says nothing about this user (/v1).
+        What was dropped at a lift had come (D-099).
+        """
+        if login and session.input_before_login:
+            return False
+        if not login and session.silent_since_login:
+            return True
+        return not (session.input_before_lift or SessionRepository.any_input(keyboard_state, mouse_state))
     
-    def _looks_strange_to_identity(self, user_id: str, keyboard_state: KeyboardState) -> bool:
+    @staticmethod
+    def new_sentence(asked: str, now: float) -> Dict[str, Any]:
+        """The only one of its session that can be typed now: an earlier one no longer counts. It keeps its number, never what was typed."""
+        return {"number": pick(), "asked": asked, "shown_at": now, "tries": 0, "attempt": None, "passed": False}
+    
+    @staticmethod
+    def _use_sentence(session: SessionState, asked: Optional[str]) -> bool:
+        """Was a sentence typed for exactly this question? Then it is used up now, whatever the answer will be."""
+        sentence = session.sentence
+        if asked is None or sentence is None or sentence["asked"] != asked:
+            return False
+        session.sentence = None
+        return sentence["passed"] and time.time() * 1000.0 - sentence["shown_at"] < COUNTS_FOR * 1000.0
+    
+    def _looks_strange_to_identity(self, models: Models, keyboard_state: KeyboardState) -> bool:
         """The same rule with the identity model, over the windows that wait to be learned. Its effect is not proven (P-003)."""
         windows = keyboard_state.completed_windows[-STRANGE_RUN:]
         if len(windows) < STRANGE_RUN:
             return False
-        stored = self.model_store.load_model(user_id, ModelType.IDENTITY)
+        stored = models.open(ModelType.IDENTITY)
         if stored is None or stored.feature_window_count < JUDGES_FROM:
             return False
         return all(stored.model.score_one(window["features"])[0] >= STRANGE_SCORE for window in windows if window["features"])
@@ -672,10 +790,10 @@ class SentinelOrchestrator:
         block after three tries (FR-006).
         """
         if decision == SentinelDecision.BLOCK:
-            session.strikes += 2
+            session.strike(2)
             session.consecutive_allows = 0
             session.trust_score = 0  # Always reset trust on block
-            session.proven_at = 0.0  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
+            session.proven_at, session.proofs, session.sentence = 0.0, {}, None  # The code was typed before what led to this block. If the app keeps the session, it needs a new one
         elif decision == SentinelDecision.CHALLENGE:
             session.consecutive_allows = 0
         else:
@@ -720,7 +838,7 @@ class SentinelOrchestrator:
                 session.mode = "NORMAL"
                 session.consecutive_allows = 0
     
-    def _take_what_to_learn(self, user_id: str, session: SessionState, keyboard_state: KeyboardState) -> List[Dict[str, Any]]:
+    def _take_what_to_learn(self, models: Models, session: SessionState, keyboard_state: KeyboardState) -> List[Dict[str, Any]]:
         """
         The new windows that may be learned now: only after an ALLOW without any bad sign on a known device or in a proven session
         (FR-009). They leave the session, so that each is learned once, also when the learning itself fails.
@@ -732,14 +850,14 @@ class SentinelOrchestrator:
         ready = windows[:len(windows) - keyboard_state.strange_run] if keyboard_state.strange_run else windows
         if not ready:
             return []
-        young = self.model_store.get_sample_count(user_id, ModelType.HST) < YOUNG_MODEL
+        young = models.count(ModelType.HST) < YOUNG_MODEL
         if (session.mode != "NORMAL" and not young) or time.time() * 1000.0 < session.learning_suspended_until:
             return []
         keyboard_state.completed_windows = windows[len(ready):]
         keyboard_state.last_score = 0.0
         return ready
     
-    def _learn(self, user_id: str, windows: List[Dict[str, Any]]) -> None:
+    def _learn(self, models: Models, windows: List[Dict[str, Any]]) -> None:
         """Both models learn the same windows (FR-011). The answer is saved by now, so an error is no reason to take it back."""
         def learn(model: Any) -> None:
             for window in windows:
@@ -747,15 +865,16 @@ class SentinelOrchestrator:
         
         try:
             for kind in (ModelType.HST, ModelType.IDENTITY):
-                self.model_store.learn_with_retry(user_id, kind, learn, KeyboardAnomalyModel, len(windows))
+                self.model_store.learn_with_retry(models.user_id, kind, learn, KeyboardAnomalyModel, len(windows), known=models)
             logger.info(f"[LEARNING] {len(windows)} windows")
         except psycopg.Error as e:
-            logger.error(f"{len(windows)} windows were not learned: {e}")
+            logger.error(f"{len(windows)} windows were not learned: {said(e)}")
     
     def _finalize_evaluate(
         self,
         payload: EvaluatePayload,
         session: SessionState,
+        models: Models,
         decision: SentinelDecision,
         risk: float,
         keyboard_state: KeyboardState,
@@ -763,10 +882,13 @@ class SentinelOrchestrator:
         typing_strange: bool,
         clean: bool = False,
         fresh_proof: bool = False,
+        full: bool = True,
         block_reason: Optional[str] = None,
         only_strict: bool = False,
+        typed_answers: bool = False,
         hysteresis_allows: int = CHALLENGE_HYSTERESIS_ALLOWS,
         hysteresis_time: float = CHALLENGE_HYSTERESIS_TIME,
+        causes: Optional[List[str]] = None,
         nav_metrics: Optional[Dict] = None
     ) -> EvaluateResponse:
         """
@@ -776,25 +898,29 @@ class SentinelOrchestrator:
            Only a BLOCK goes on, because the block itself is in Postgres.
         2. The record in Postgres, with the block. If that fails there is no answer (503), and step 1 is taken back.
         3. What may fail without making the answer wrong: keeping it for the same question, and learning.
+        
+        full: every action of the app would have been allowed. After another ALLOW nothing grows and nothing is forgotten: no place, trust,
+        mode, learning, jump or missing batch. An ALLOW for a typed sentence is never full. Whatever is added here has to ask it too (docs/api/settings.md, tests/v1/test_full_allow.py).
         """
         now = time.time() * 1000.0
         user_id = payload.request_context.user_id
         
-        # Update strikes
+        # Update strikes and mode: ALLOWs in a row end the mode CHALLENGE, in which the limits are lower
         own_decision = SentinelDecision.ALLOW if only_strict else decision
-        self._update_strikes(session, own_decision)
-        
-        # Update mode
-        self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
+        if full or own_decision != SentinelDecision.ALLOW:
+            self._update_strikes(session, own_decision)
+            self._update_mode(session, own_decision, hysteresis_allows, hysteresis_time)
         
         # Update trust (stabilizer formula)
-        self._update_trust(session, risk, typing_strange, judged=clean and bool(keyboard_state.completed_windows))
+        self._update_trust(session, risk, typing_strange, judged=full and clean and bool(keyboard_state.completed_windows))
         
         to_learn: List[Dict[str, Any]] = []
         last_place = None
-        if decision == SentinelDecision.ALLOW:
+        if decision == SentinelDecision.ALLOW and full:
+            session.missed_batches = 0
+        if decision == SentinelDecision.ALLOW and full and not session.open:  # before a login nobody knows whose typing and place this is
             if clean:
-                to_learn = self._take_what_to_learn(user_id, session, keyboard_state)
+                to_learn = self._take_what_to_learn(models, session, keyboard_state)
             # Where the user is now, to notice impossible travel next time (FR-022)
             coords = nav_metrics["current_geo_data"]["coords"] if nav_metrics else None
             device_id = payload.client_fingerprint.device_id if payload.client_fingerprint else ""
@@ -803,6 +929,7 @@ class SentinelOrchestrator:
         
         # Persist audit fields
         session.last_decision = decision.value
+        session.was_blocked = session.was_blocked or decision == SentinelDecision.BLOCK
         session.last_risk = risk
         session.last_eval_ts = now
         session.last_verified_ts = now  # For trust decay
@@ -852,7 +979,12 @@ class SentinelOrchestrator:
             anomaly_vectors=anomaly_vectors,
             block_reason=block_reason
         )
-        jump_answered = fresh_proof and decision != SentinelDecision.BLOCK and mouse_state.only_jumped
+        response._inside = Inside(causes=causes or [], answered_at=now / 1000.0, typing_model_version=session.typing_model_version, lift=session.lift,
+                                   typed_sentence=typed_answers)
+        if decision == SentinelDecision.CHALLENGE and payload.rules.sentence_for:
+            session.sentence = self.new_sentence(payload.rules.sentence_for, now)
+            response._inside.sentence = session.sentence["number"]
+        jump_answered = fresh_proof and full and decision != SentinelDecision.BLOCK and mouse_state.only_jumped
         if jump_answered:
             mouse_state.forget_jump()  # a jump that a proof answered must not ask for the next code too
         take_back = None
@@ -863,7 +995,7 @@ class SentinelOrchestrator:
         except RedisError as e:
             if decision != SentinelDecision.BLOCK:
                 raise
-            logger.error(f"A blocked session could not be saved, its block can: {e}")
+            logger.error(f"A blocked session could not be saved, its block can: {said(e)}")
         try:
             self._save_record(payload, response)
         except Exception:
@@ -871,7 +1003,8 @@ class SentinelOrchestrator:
                 take_back()  # nobody gets this answer, so it changes nothing: strikes would add up until the owner is blocked
             raise
         if payload.eval_id:
-            self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"))
+            self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"),
+                                  asdict(response.inside), payload.rules.kept_for, before_login=session.open)
         if to_learn:
-            self.repo.after_unlock(lambda: self._learn(user_id, to_learn))  # it is slow, and the next batch waits for the lock
+            self.repo.after_unlock(lambda: self._learn(models, to_learn))  # it is slow, and the next batch waits for the lock
         return response
