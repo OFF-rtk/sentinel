@@ -325,7 +325,10 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
 - **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
-- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. There is no test for it here.
+- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. Issue 45 added a test for the last of the three.
+- **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `35ea894`, `results/after-issue-45/`: 6 sessions of one user get blocked,
+  then the one that matters. At the first look 5 are reviewed and 2 wait, the real one among them, and its session stays blocked. Its review came after 68 seconds, and all 7 were done: nothing is lost.
+  Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
 
 ## The AI reviewer
 
@@ -338,6 +341,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Files**: `test_priv09_what_the_ai_gets.py`
 - **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
   Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
+  After issue 45, which tells the model what each word means and why the engine blocked: the same, run on `35ea894`, `results/after-issue-45/`. The block's reason, `robot_mouse`, is in it now.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 
@@ -385,6 +389,20 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Suggested fix**: clear only what no policy can forbid.
 - **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
 - **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
+- **After issue 45**: the same 68,304 still reach a review.
+
+### P-096: the auditor's model isn't told what the engine saw (found after the study)
+- **What we did**: not run against the copy. The words that the engine's code can write as signs were compared with those that the auditor explains, and the engine's own records of ordinary use were given to the auditor.
+- **Expected**: every word is explained, and a customer who logs in on a new phone and types the code costs no review.
+- **Actual**: 9 of 23 words had no explanation, `unknown_device` among them. 19 of 61 records were reviewed, 6 of them of a first login that ended well.
+- **Control**: a quiet second visit is cleared, before and after the fix.
+- **Commit**: `e433397`. `v2.1` has the same kind of gap for `error_rate_high` and `error_rate_low` (read, not run)
+- **How bad**: low. A review only recommends. But reviews without a reason cost money, and hide those that matter.
+- **Suggested fix**: one list, compared with the engine's code by a test.
+- **Files**: `eval/auditor/tests/test_signs.py`, `auditor/api/tests/test_first_login.py`, `eval/auditor/engine-records.json`
+- **After the fix**: `6afcf92` (issue 45): all 23 are explained. 13 of the 61 are reviewed, none of a first login. A login on a new device without the code is still reviewed, after 10 minutes.
+- **After the review of PR 49**: `04827f4`. With a stolen code, a program that only clicks was allowed five withdrawals, and all six records were cleared. Now a code clears only the login: 14 of the 61 are reviewed,
+  the withdrawal in a first visit on a phone among them.
 
 ## Overloading it
 
