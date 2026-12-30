@@ -1,0 +1,57 @@
+test_a_caller_cannot_name_its_own_session (__main__.ForgedTelemetry.test_a_caller_cannot_name_its_own_session) ... ok
+test_a_session_serves_no_other_user_or_device (__main__.ForgedTelemetry.test_a_session_serves_no_other_user_or_device) ... ok
+test_asking_without_typing_is_no_block (__main__.ForgedTelemetry.test_asking_without_typing_is_no_block)
+Until issue 22 the fourth try was a BLOCK. Missing proof is no attack (FR-006): it stays a CHALLENGE. ... FAIL
+test_control_same_session_stays_blocked (__main__.ForgedTelemetry.test_control_same_session_stays_blocked) ... ok
+test_events_made_by_a_script_do_not_get_a_withdrawal_allowed (__main__.ForgedTelemetry.test_events_made_by_a_script_do_not_get_a_withdrawal_allowed) ... FAIL
+test_new_session_id_does_not_clear_a_block (__main__.ForgedTelemetry.test_new_session_id_does_not_clear_a_block) ... FAIL
+
+======================================================================
+FAIL: test_asking_without_typing_is_no_block (__main__.ForgedTelemetry.test_asking_without_typing_is_no_block)
+Until issue 22 the fourth try was a BLOCK. Missing proof is no attack (FR-006): it stays a CHALLENGE.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p012_forged_telemetry.py", line 57, in test_asking_without_typing_is_no_block
+    self.assertEqual(got, ["CHALLENGE"] * 6)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'BLOCK', 'BLOCK', 'BLOCK'] != ['CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE']
+
+First differing element 3:
+'BLOCK'
+'CHALLENGE'
+
+- ['CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'BLOCK', 'BLOCK', 'BLOCK']
+?                                          ^ ^^^    ^ ^^^    ^ ^^^
+
++ ['CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE', 'CHALLENGE']
+?                                          ^^^ ^^^^^    ^^^ ^^^^^    ^^^ ^^^^^
+
+
+======================================================================
+FAIL: test_events_made_by_a_script_do_not_get_a_withdrawal_allowed (__main__.ForgedTelemetry.test_events_made_by_a_script_do_not_get_a_withdrawal_allowed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p012_forged_telemetry.py", line 16, in test_events_made_by_a_script_do_not_get_a_withdrawal_allowed
+    self.assertNotIn("ALLOW", got)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' unexpectedly found in ['ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW', 'ALLOW']
+
+======================================================================
+FAIL: test_new_session_id_does_not_clear_a_block (__main__.ForgedTelemetry.test_new_session_id_does_not_clear_a_block)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p012_forged_telemetry.py", line 48, in test_new_session_id_does_not_clear_a_block
+    self.assertNotEqual(self.after_a_block(True), "ALLOW")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' == 'ALLOW'
+
+----------------------------------------------------------------------
+Ran 6 tests in 2.400s
+
+FAILED (failures=3)
+    events and a question in a session nobody started: [404, 404]
+    another user's events, another user's question, another device's; then the owner: [403, 403, 403, 200]
+    6 tries without typing: ["CHALLENGE", "CHALLENGE", "CHALLENGE", "BLOCK", "BLOCK", "BLOCK"]
+    typing well after a block, same session: BLOCK
+    10 withdrawals, no browser, invented events: {"ALLOW": 10}
+    typing well after a block, new session on the same device: ALLOW

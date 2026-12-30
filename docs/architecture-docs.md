@@ -27,7 +27,7 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | `engine/docs/data-flow.md` | How events move from the browser to a decision | Ingestion, batching or the evaluate path changes |
 | `engine/docs/decision-engine.md` | Risk fusion, thresholds, modes, lifecycle | Any threshold, weight, signal or decision rule changes |
 | `engine/docs/learning-safety.md` | When models learn, and poisoning defences | Learning rules or model storage change |
-| `engine/docs/storage.md` | Redis keys, database tables and logins (all services, `db/`), ban lifecycle | Any key, table, schema or expiry changes |
+| `engine/docs/storage.md` | Redis keys, database tables and logins (all services, `db/`), how a block starts and ends | Any key, table, schema or expiry changes |
 | `engine/assets/README.md` | The optional location file and how to add it | The file, its path or its download changes |
 | `engine/docs/api.md` | `/stream/*` and `/evaluate` contracts | Any request or response format changes |
 | `engine/docs/threat-model.md` | What is and isn't defended | A defence is added or removed, or the attacker levels change |

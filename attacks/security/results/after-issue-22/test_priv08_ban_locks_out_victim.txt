@@ -1,0 +1,28 @@
+test_a_flood_in_other_sessions_gives_the_owner_no_strikes (__main__.LockOut.test_a_flood_in_other_sessions_gives_the_owner_no_strikes)
+Strangers use up the limit per user. The owner's app counts each batch, also a refused one. ... ok
+test_a_session_that_only_skips_batch_numbers_on_the_owners_device (__main__.LockOut.test_a_session_that_only_skips_batch_numbers_on_the_owners_device) ... ok
+test_control_other_session_with_normal_mouse_does_not_ban (__main__.LockOut.test_control_other_session_with_normal_mouse_does_not_ban) ... ok
+test_owner_keeps_access_after_someone_else_is_blocked (__main__.LockOut.test_owner_keeps_access_after_someone_else_is_blocked) ... ok
+test_owner_keeps_access_after_the_clicks_of_the_video (__main__.LockOut.test_owner_keeps_access_after_the_clicks_of_the_video)
+Clicks without mouse movement, as in the video. Since issue 22 they alone are no block any more, only a CHALLENGE. ... ok
+test_two_blocked_sessions_that_name_the_owners_device (__main__.LockOut.test_two_blocked_sessions_that_name_the_owners_device) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 80.091s
+
+OK
+    the owner's batches refused, of 400; most strikes of the owner: [264, 0]
+    owner before, then the next 3 logins: ["ALLOW", "CHALLENGE", "CHALLENGE", "CHALLENGE"]
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: null
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["BLOCK", "NORMAL"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: ["robot_mouse", 3600]
+    owner before: ["ALLOW", "NORMAL"]
+    other session: ["CHALLENGE", "CHALLENGE"]
+    owner after: ["ALLOW", "NORMAL", null]
+    ban of the user, or a block of one of their sessions: null
+    owner before, then the next 3 logins: ["ALLOW", "CHALLENGE", "CHALLENGE", "CHALLENGE"]

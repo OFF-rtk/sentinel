@@ -9,7 +9,7 @@ class RepeatedQuestion(unittest.TestCase):
         s = start_session(u)
         stream("keyboard", s, u, typing(145, seed=5))
         a = evaluate(s, u, eval_id=first, action="view_balance")
-        stream("mouse", s, u, clicks(3, 0))  # the engine blocks this when it looks
+        stream("mouse", s, u, robot_line())  # the engine blocks this when it looks
         b = evaluate(s, u, eval_id=first if same_id else new_id("eval"), action="withdraw")
         show("view_balance, then withdraw", [decision(a), decision(b), "same ID" if same_id else "new ID"])
         return decision(a), decision(b)

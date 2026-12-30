@@ -29,21 +29,32 @@ class ForgedTelemetry(unittest.TestCase):
         show("another user's events, another user's question, another device's; then the owner", [*got, control])
         self.assertEqual((got, control), ([403] * 3, 200))
 
-    def fourth_try(self, change_session):
-        u, s, got = new_id("u"), None, []
-        for i in range(4):
-            if i == 0 or (i == 3 and change_session):
-                s = start_session(u)
-                stream("mouse", s, u, clicks(1, 12))
-            got.append(evaluate(s, u).json()["decision"])
-        show("4 tries without typing, " + ("new session ID for the 4th" if change_session else "same session"), got)
-        return got[3]
+    def after_a_block(self, change_session):
+        """The old ban on the user is removed first: it ended after 5 minutes. What is left is what the engine remembers."""
+        u = new_id("u")
+        s = block(u)
+        redis("DEL", f"blacklist:{u}")
+        if change_session:
+            s = start_session(u)
+        stream("keyboard", s, u, typing(145, seed=90), batch=2)
+        got = decision(evaluate(s, u))
+        show("typing well after a block, " + ("new session on the same device" if change_session else "same session"), got)
+        return got
 
-    def test_control_same_session_is_blocked_on_the_fourth_try(self):
-        self.assertEqual(self.fourth_try(False), "BLOCK")
+    def test_control_same_session_stays_blocked(self):
+        self.assertEqual(self.after_a_block(False), "BLOCK")
 
-    def test_new_session_id_does_not_clear_strikes(self):
-        self.assertEqual(self.fourth_try(True), "BLOCK")
+    def test_new_session_id_does_not_clear_a_block(self):
+        self.assertNotEqual(self.after_a_block(True), "ALLOW")
+
+    def test_asking_without_typing_is_no_block(self):
+        """Until issue 22 the fourth try was a BLOCK. Missing proof is no attack (FR-006): it stays a CHALLENGE."""
+        u = new_id("u")
+        s = start_session(u)
+        stream("mouse", s, u, clicks(1, 12))
+        got = [evaluate(s, u).json()["decision"] for _ in range(6)]
+        show("6 tries without typing", got)
+        self.assertEqual(got, ["CHALLENGE"] * 6)
 
 
 if __name__ == "__main__":

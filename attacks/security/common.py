@@ -1,5 +1,5 @@
 """Shared helpers. Local test stack only: the address is fixed to this computer on purpose."""
-import json, os, pathlib, random, re, subprocess, time, uuid
+import hashlib, json, os, pathlib, random, re, subprocess, time, uuid
 import requests
 
 COMMIT = "026b149"
@@ -80,10 +80,25 @@ def windows_learned(user):
     return int(n) if n else 0
 
 
+def _has_blocks():
+    return sql("SELECT to_regclass('engine.blocks') IS NOT NULL") == "t"
+
+
 def ban(user):
-    """(reason, seconds left), or None."""
+    """(reason, seconds left), or None. Since issue 22: of the newest block of one of the user's sessions, no longer of the user."""
+    if _has_blocks():
+        row = sql(f"SELECT reason, ceil(extract(epoch FROM ends_at - now())) FROM engine.blocks WHERE user_id='{user}' AND ends_at > now() ORDER BY id DESC LIMIT 1")
+        return (row.split("|")[0], int(row.split("|")[1])) if row else None
     reason = redis("GET", f"blacklist:{user}")
     return (reason, int(redis("TTL", f"blacklist:{user}"))) if reason else None
+
+
+def forget_blocks(user):
+    """Clears what an earlier step of a test left behind, so that it can't decide the next step."""
+    redis("DEL", f"blacklist:{user}", *("STRIKES:" + hashlib.sha256(json.dumps([user, d]).encode()).hexdigest()
+                                        for d in ("demo_laptop", "owners_device", "strangers_device", "other_device")))
+    if _has_blocks():
+        sql(f"DELETE FROM engine.blocks WHERE user_id='{user}'")
 
 
 def typing(keys=300, seed=1, start=None):
@@ -110,6 +125,23 @@ def clicks(n=2, moves_before=0):
     return events
 
 
+def robot_line():
+    """A perfectly straight line, then a click: no hand can do that. The engine blocks it, before and after issue 22."""
+    at = time.time() * 1000 - 5000
+    events = [{"x": 100 + i * 10, "y": 100 + i * 10, "event_type": "MOVE", "timestamp": at + i * 10} for i in range(60)]
+    return [*events, {**events[-1], "event_type": "CLICK", "timestamp": at + 1000}]
+
+
+def block(user):
+    """Gets one session of this user blocked, and returns its ID."""
+    s = start_session(user)
+    stream("mouse", s, user, robot_line())
+    got = decision(evaluate(s, user))
+    if got != "BLOCK" or not ban(user):
+        raise AssertionError(f"setup: no block, but {got}")
+    return s
+
+
 def stream(kind, session, user, events, batch=1, key=KEY):
     return post(f"/stream/{kind}", {"session_id": session, "user_id": user, "batch_id": batch, "events": events}, key)
 
@@ -120,6 +152,14 @@ def evaluate(session, user, device="demo_laptop", agent="Mozilla/5.0 (X11; Linux
             "request_context": {"ip_address": "203.0.113.10", "user_agent": agent, "endpoint": "/withdraw", "method": "POST", "user_id": user, **ctx},
             "business_context": {"service": "payouts", "action_type": action, "resource_target": resource}}
     return post("/evaluate", body, key)
+
+
+def reviews(user, engine=None):
+    """The results of the reviews of this user's records, first one first: [outcome, recommendation] (issue 24).
+    With engine="BLOCK": only of the records that the engine blocked."""
+    only = f"AND engine_decision='{engine}'" if engine else ""
+    rows = sql(f"SELECT outcome, coalesce(recommendation, '-') FROM auditor.reviews WHERE user_id='{user}' {only} ORDER BY id")
+    return [row.split("|") for row in rows.splitlines()]
 
 
 def show(label, value):

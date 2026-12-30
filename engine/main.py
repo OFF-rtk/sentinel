@@ -18,7 +18,7 @@ import os
 import secrets
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request, status, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -40,7 +40,7 @@ from core.schemas.inputs import (
 from core.schemas.outputs import EvaluateResponse, SentinelDecision, SessionResponse
 from core.version import ENGINE_VERSION
 from persistence.session_repository import SessionRepository, SessionState
-from persistence.audit_logger import AuditLogger
+from persistence.audit_logger import AuditLogger, Block, RecordError
 
 
 # Configure logging
@@ -83,8 +83,8 @@ async def lifespan(app: FastAPI):
     logger.info("Starting Sentinel Orchestrator API...")
     state.app_key_hash = read_app_key()
     state.repo = SessionRepository()
-    state.orchestrator = SentinelOrchestrator(repo=state.repo)
     state.audit_logger = AuditLogger()
+    state.orchestrator = SentinelOrchestrator(repo=state.repo, records=state.audit_logger)
     logger.info("Sentinel Orchestrator ready")
     
     yield
@@ -243,10 +243,26 @@ async def start_session(payload: SessionPayload):
     return SessionResponse(session_id=session_id)
 
 
+class SessionIsBlocked(HTTPException):
+    """The session has ended, its block has not."""
+    
+    def __init__(self, block: Block) -> None:
+        super().__init__(status.HTTP_403_FORBIDDEN, "This session is blocked")
+        self.block = block
+
+
 def check_owner(session_id: str, user_id: str) -> SessionState:
-    """The session, if the app started it for this user. Raises RedisError when it can't be read."""
+    """
+    The session, if the app started it for this user. Raises RedisError or RecordError when that can't be read.
+    
+    A session ends 30 minutes after its last use, a block after an hour. In between there is no 404: it tells an app to start
+    a new session, and that one isn't blocked.
+    """
     session = state.repo.get_started_session(session_id)
     if session is None:
+        block = state.audit_logger.find_block(session_id, user_id, None)
+        if block and block.stops:
+            raise SessionIsBlocked(block)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such session, or it has ended. Start one with POST /sessions")
     if session.user_id != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another user")
@@ -257,14 +273,16 @@ def check_stream(payload: KeyboardStreamPayload | MouseStreamPayload) -> None:
     """Before anything of a batch is stored: whose session it is, then the limit per second."""
     try:
         check_owner(payload.session_id, payload.user_id)
-    except RedisError as e:
+    except (RedisError, RecordError) as e:
         logger.error(f"Session could not be read: {e}")
         raise STORAGE_AWAY
     
-    if not state.repo.check_stream_rate_limit(payload.session_id):
+    if not state.repo.check_stream_rate_limit(payload.session_id, payload.user_id):
+        kind = "keyboard" if isinstance(payload, KeyboardStreamPayload) else "mouse"
+        state.repo.remember_refused_batch(payload.session_id, kind, payload.batch_id)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded (max 20 batches/sec)"
+            detail="Rate limit exceeded (max 20 batches/sec in a session, 60 for a user)"
         )
 
 
@@ -333,68 +351,78 @@ async def stream_mouse(payload: MouseStreamPayload):
 # =============================================================================
 
 @app.post("/evaluate", response_model=EvaluateResponse)
-async def evaluate(payload: EvaluatePayload, background_tasks: BackgroundTasks):
+async def evaluate(payload: EvaluatePayload):
     """
     Evaluate session risk and produce security decision.
     
-    - Short-circuits on blacklisted users (returns BLOCK + TTL)
     - Only in a session the app started, for its user and device
+    - A blocked session gets BLOCK and the seconds that are left, once per 10 seconds; its other tries get a 429
     - The same eval_id and question within 60 seconds get the same answer; another question gets a 409
     - Returns ALLOW, CHALLENGE, or BLOCK
-    - Adds up the weighted risks (weighted sum)
-    - Writes an audit log record to Postgres after every call
+    - Saves one record in Postgres before each answer; if that fails there is no answer, but a 503
     """
-    # ===== Whose session it is =====
     try:
-        session = check_owner(payload.session_id, payload.request_context.user_id)
-    except RedisError as e:
-        logger.error(f"Session could not be read: {e}")
-        result = EvaluateResponse(decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None)
-        background_tasks.add_task(state.audit_logger.log, payload, result)
-        return result
-    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
-    if session.device_id != device_id:  # also when the question leaves out a device that the session has
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
-    
-    # Counted before the ban is answered: else a banned session writes records without end
-    if not state.repo.check_eval_rate_limit(payload.session_id):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded (max 10 evaluations/sec)"
-        )
-    
-    # ===== Blacklist Short-Circuit =====
-    user_id = payload.request_context.user_id
-    try:
-        ban_reason = state.repo.client.get(f"blacklist:{user_id}")
-        if ban_reason:
-            ttl = state.repo.client.ttl(f"blacklist:{user_id}")
-            logger.info(f"Blacklisted user {user_id} short-circuited (TTL={ttl}s)")
-            result = EvaluateResponse(
-                decision=SentinelDecision.BLOCK,
-                risk=1.0,
-                mode="BANNED",
-                ban_expires_in_seconds=max(ttl, 0)  # type: ignore[type-var]
-            )
-            # Still log the blocked attempt
-            background_tasks.add_task(state.audit_logger.log, payload, result)
-            return result
-    except Exception as e:
-        logger.warning(f"Blacklist check failed: {e}")
-    
-    try:
-        result = state.orchestrator.evaluate(payload)
-        # Fire-and-forget audit log insertion
-        background_tasks.add_task(state.audit_logger.log, payload, result)
-        return result
+        return answer(payload)
+    except RecordError as e:
+        logger.error(f"No answer, because the records can't be reached: {e}")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The answer could not be recorded, so there is none")
     except AnotherQuestionError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Evaluate error: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal error during evaluation"
         )
+
+
+def answer(payload: EvaluatePayload) -> EvaluateResponse:
+    """Whose session it is, then the limits, then a block, then the question itself."""
+    user_id = payload.request_context.user_id
+    device_id: Optional[str] = payload.client_fingerprint.device_id if payload.client_fingerprint else None
+    block: Optional[Block] = None
+    try:
+        session = check_owner(payload.session_id, user_id)
+        if session.device_id != device_id:  # also when the question leaves out a device that the session has
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This session belongs to another device")
+    except SessionIsBlocked as e:
+        block = e.block
+    except RedisError as e:
+        logger.error(f"Session could not be read: {e}")
+        result = EvaluateResponse(decision=SentinelDecision.CHALLENGE, risk=0.5, mode="NORMAL", ban_expires_in_seconds=None, block_reason=None)
+        state.audit_logger.save(payload, result)
+        return result
+    
+    # Counted before the block is answered, so a blocked session is limited too
+    if not state.repo.check_eval_rate_limit(payload.session_id, user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded (max 10 evaluations/sec in a session, 30 for a user)"
+        )
+    
+    block = block or state.audit_logger.find_block(payload.session_id, user_id, device_id)
+    if block and block.stops:
+        return answer_blocked(payload, block)
+    return state.orchestrator.evaluate(payload, strict=block is not None)
+
+
+def answer_blocked(payload: EvaluatePayload, block: Block) -> EvaluateResponse:
+    """A try during a block. An ALLOW from before the block is not given again."""
+    try:
+        kept = state.orchestrator.kept_answer(payload)
+    except AnotherQuestionError:
+        kept = None  # blocked is blocked, whatever was asked
+    if kept and kept.decision == SentinelDecision.BLOCK:
+        return kept
+    
+    result = EvaluateResponse(
+        decision=SentinelDecision.BLOCK, risk=1.0, mode="BANNED", ban_expires_in_seconds=max(block.seconds_left, 0), block_reason=None)
+    if not state.audit_logger.save_blocked_try(payload, result, block):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "This session is blocked. Its tries are answered once per 10 seconds",
+                            {"Retry-After": "10"})
+    return result
 
 
 # =============================================================================

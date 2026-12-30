@@ -43,7 +43,7 @@ class Takeover(unittest.TestCase):
         stream("keyboard", s, u, EV[1200:])
         owner = evaluate(s, u, device="owners_device").json()["decision"]
         control = self.withdraw(u, warm_up=False)[1:]
-        redis("DEL", f"blacklist:{u}")
+        forget_blocks(u)
         steps, decision, risk = self.withdraw(u, warm_up=True)
         known = redis("SMEMBERS", f"PROFILE:{u}:devices").split()
         show("windows learned by the owner's model", windows_learned(u))

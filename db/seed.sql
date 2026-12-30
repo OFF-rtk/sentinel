@@ -47,4 +47,11 @@ FROM (VALUES
 ) AS step
 WHERE NOT EXISTS (SELECT FROM auditor.agent_traces WHERE event_id = 'evt_demo_3');
 
+INSERT INTO auditor.reviews (event_id, user_id, engine_decision, outcome, recommendation, confidence, reason)
+VALUES
+    ('evt_demo_1', 'demo_seller', 'ALLOW', 'CLEARED', NULL, NULL, 'Low risk score and no anomalies.'),
+    ('evt_demo_2', 'demo_seller', 'CHALLENGE', 'WAITS_FOR_PERSON', NULL, NULL, 'The AI''s answer could not be read. Example, not a real review.'),
+    ('evt_demo_3', 'demo_bot', 'BLOCK', 'RECOMMENDED', 'BLOCK', 97, 'Example review, not a real one.')
+ON CONFLICT DO NOTHING;
+
 INSERT INTO dashboard.users (email, role) VALUES ('analyst@example.com', 'admin') ON CONFLICT DO NOTHING;

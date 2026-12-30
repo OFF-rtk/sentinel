@@ -1,0 +1,31 @@
+test_priv15_page_check_cannot_be_skipped (__main__.Dashboard.test_priv15_page_check_cannot_be_skipped) ... ok
+test_priv16_strangers_cannot_keep_a_known_browser_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_a_known_browser_out)
+Since issue 24: a browser that logged in before has a limit of its own. The test above, a new browser, still fails. ... ok
+test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out) ... FAIL
+test_priv33_a_strange_amount_does_not_break_the_case (__main__.Dashboard.test_priv33_a_strange_amount_does_not_break_the_case) ... /usr/lib64/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=6, laddr=('127.0.0.1', 47490), raddr=('127.0.0.1', 55775)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_priv34_control_login_lasts_12_hours (__main__.Dashboard.test_priv34_control_login_lasts_12_hours) ... ok
+test_priv34_remember_me_false_is_not_longer (__main__.Dashboard.test_priv34_remember_me_false_is_not_longer) ... ok
+
+======================================================================
+FAIL: test_priv16_strangers_cannot_keep_analysts_out (__main__.Dashboard.test_priv16_strangers_cannot_keep_analysts_out)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv15_16_33_34_dashboard.py", line 97, in test_priv16_strangers_cannot_keep_analysts_out
+    self.assertEqual(right, 200)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 429 != 200
+
+----------------------------------------------------------------------
+Ran 6 tests in 124.796s
+
+FAILED (failures=1)
+    without a login: {"normal address": "sent to login", "ends in .png": "sent to login", "ends in .png, with header x-pathname": "sent to login"}
+    the data behind it: 401
+    3 wrong logins by a stranger, then the right one in a new browser, and in the analyst's own: [[401, 401, 401], 429, 200]
+    3 wrong logins by a stranger, the analyst's right one, the same after 11 seconds: [[401, 401, 401], 429, 200]
+    page with normal amount shows: INVESTIGATION ID: evt_561a00dd-a1ac-4864-8299-143fa368a436 RUN SIMULATION TARGET IDENTITY sectest_normal_c026c0e8 SELLER NETWORK CONTEXT Geolocation u
+    page with object amount shows: INVESTIGATION ID: evt_4bc04a53-c333-49f7-a0b2-47bc26688de3 RUN SIMULATION TARGET IDENTITY sectest_object_a5f7cd3e SELLER NETWORK CONTEXT Geolocation u
+    login with rememberMe false lasts, hours: 12.0

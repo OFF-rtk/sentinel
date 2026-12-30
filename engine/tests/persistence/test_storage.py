@@ -15,7 +15,7 @@ import psycopg
 import pytest
 
 from persistence import repository
-from persistence.audit_logger import AuditLogger
+from persistence.audit_logger import AuditLogger, RecordError
 from persistence.model_store import ModelStore, ModelType
 from persistence.repository import SentinelStateRepository
 
@@ -36,7 +36,7 @@ def owner(database):
     """The database owner, to look at rows and damage them. Every test starts with empty tables."""
     with psycopg.connect(database["owner"], autocommit=True) as conn:
         # A trigger copies audit records to the review queue. Emptied afterwards too: other tests look at it.
-        empty = "TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs, auditor.review_queue"
+        empty = "TRUNCATE engine.user_context, engine.user_behavior_models, engine.audit_logs, engine.blocks, auditor.review_queue"
         conn.execute(empty)
         yield conn
         conn.execute(empty)
@@ -67,7 +67,7 @@ def evaluation(details=None):
             service="bank", action_type="transfer", resource_target="a1", transaction_details=details or {}
         ),
     )
-    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"])
+    return payload, SimpleNamespace(decision="ALLOW", risk=0.12345, anomaly_vectors=["x"], block_reason=None)
 
 
 class TestKnownDevices:
@@ -183,21 +183,22 @@ class TestModels:
 
 class TestAuditLog:
     def test_record_is_stored(self, on, owner):
-        AuditLogger().log(*evaluation({"to": "o'brien", "amount": 1.5}))
+        AuditLogger().save(*evaluation({"to": "o'brien", "amount": 1.5}))
         event_id, payload = owner.execute("SELECT event_id, payload FROM engine.audit_logs").fetchone()
         assert payload["event_id"] == event_id
         assert payload["action_context"]["details"] == {"to": "o'brien", "amount": 1.5}
         assert payload["sentinel_analysis"]["risk_score"] == 0.1235
 
-    def test_a_record_postgres_refuses_is_dropped(self, on, owner, caplog):
-        AuditLogger().log(*evaluation({"to": "\0"}))
-        assert "Audit log insertion failed" in caplog.text
+    def test_a_record_postgres_refuses_is_an_error(self, on, owner):
+        """Then the question gets no answer (FR-013). Before issue 22 this was only a line in the log."""
+        with pytest.raises(RecordError):
+            AuditLogger().save(*evaluation({"to": "\0"}))
         assert owner.execute("SELECT count(*) FROM engine.audit_logs").fetchone()[0] == 0
 
 
 class TestTrouble:
     def test_database_down(self, down, memory):
-        """Nothing raises, the answers are the ones in the trace, and it doesn't take long."""
+        """Only a lost record raises, the other answers are the ones in the trace, and it doesn't take long."""
         began = time.monotonic()
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()
         repo.save_trusted_context("u1", "laptop", "10.0.0.1", PLACE)
@@ -207,7 +208,9 @@ class TestTrouble:
         assert store.save_model("u1", "x", 1) is False
         assert store.learn_with_retry("u1", ModelType.HST, lambda m: None, list) is False
         assert store.get_sample_count("u1") == 0
-        audit.log(*evaluation())
+        for lost in (lambda: audit.save(*evaluation()), lambda: audit.find_block("s", "u", None)):
+            with pytest.raises(RecordError):
+                lost()
         assert time.monotonic() - began < 5
 
     def test_no_address(self, off, caplog):
@@ -218,7 +221,8 @@ class TestTrouble:
         assert store.load_model("u1") is None
         assert store.save_model("u1", "x", 1) is False
         assert store.get_sample_count("u1") == 0
-        audit.log(*evaluation())
+        with pytest.raises(RecordError):
+            audit.save(*evaluation())
 
     def test_a_restarted_database_is_not_a_failed_read(self, on, owner):
         """A connection that died while idle is replaced: the model must not look missing."""

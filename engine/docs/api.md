@@ -127,15 +127,17 @@ Used synchronously at decision points (login, payment approval, admin actions).
 }
 ```
 
-- A user with an active ban gets `BLOCK` with risk 1.0, mode `BANNED`, and the seconds left in `ban_expires_in_seconds`.
-  In every other answer that field is `null`.
+- A `BLOCK` stops this session for an hour. Other sessions of the user go on. A try in a blocked session gets `BLOCK` with risk 1.0, mode
+  `BANNED`, and the seconds left in `ban_expires_in_seconds`, once per 10 seconds; the tries in between get a 429. In every other
+  answer that field is `null`. A blocked session that has ended (30 minutes after its last use) still gets this answer instead of a 404,
+  and its batches a 403, so that no app starts a new session for it by itself.
 - The same question with the same `eval_id` gets the same answer again, for 60 seconds. Every field counts as part of the question, also the
   session and the time in it. Another question with that `eval_id` gets a `409 Conflict`, so an answer can't be used for something else.
 
 **Side Effects**:
-- On `BLOCK`: Sets a provisional 5-minute ban in Redis (`blacklist:{user_id}`).
-- On every call: Writes a structured audit log to the Postgres table `engine.audit_logs`. The anomaly vectors (why
-  the risk is what it is) are only there, not in the answer.
+- For every new answer: one record in the Postgres table `engine.audit_logs`, saved before the answer is given. The anomaly vectors (why
+  the risk is what it is) are only there, not in the answer. A repeated question gets its old answer and no second record.
+- On `BLOCK`: a block of this session in `engine.blocks`, saved together with its record ([storage.md](storage.md#a-block-from-start-to-end)).
 
 ---
 
@@ -169,8 +171,11 @@ For `/evaluate`, besides the answers under [Who may call](#who-may-call) and [St
 
 *   `409 Conflict`: this `eval_id` was used for another question.
 *   `413` and `422`: the request is refused, see [Limits](#3-limits).
-*   `429 Too Many Requests`: more than 10 evaluations in a second for this session, also while the user is banned.
-*   `500 Internal Server Error`: the evaluation failed. The app decides what to do then.
+*   `429 Too Many Requests`: more than 10 evaluations in a second for this session, or 30 for all sessions of the user. Also a try in a
+    blocked session less than 10 seconds after the last answer; that one has a `Retry-After` header. Requests that were refused with a
+    401, 403, 404, 413 or 422 don't count.
+*   `503 Service Unavailable`: the answer could not be recorded, so there is none.
+*   `500 Internal Server Error`: the evaluation failed. After a 503 or a 500 the app decides what to do.
 
 When Redis is away, the engine answers `CHALLENGE` with risk 0.5 after a few seconds
 ([architecture.md](architecture.md#when-redis-is-away)).

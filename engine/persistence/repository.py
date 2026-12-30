@@ -124,6 +124,18 @@ class SentinelStateRepository:
             logger.error(f"Postgres read failed for trusted context {user_id}: {e}")
             return None
     
+    def is_stored_device(self, user_id: str, device_id: str) -> bool:
+        """
+        Whether Postgres knows this device. Redis keeps 20 and drops any of them, so sessions on many devices could push out
+        the owner's own.
+        """
+        try:
+            rows = self.db.execute(SELECT_CONTEXT, {"user_id": user_id}) if self.db else []
+        except Exception as e:
+            logger.error(f"Postgres read failed for the devices of {user_id}: {e}")
+            return False
+        return bool(rows) and device_id in (rows[0]["known_devices"] or [])
+    
     def save_trusted_context(
         self,
         user_id: str,

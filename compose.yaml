@@ -31,7 +31,7 @@ services:
     image: redis:8.12.2-alpine
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/create-env.sh first} # read by redis-cli
-    # appendonly: bans and sessions survive a restart. When full it refuses writes, it never drops a ban.
+    # appendonly: sessions and strikes survive a restart. When full it refuses writes, it never drops any.
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes --maxmemory 96mb"]
     ports:
       - "127.0.0.1:6380:6379"
@@ -84,13 +84,12 @@ services:
       redis: { condition: service_healthy }
     mem_limit: 512m
 
-  # Reviews every new audit record, one after the other.
+  # Reviews new audit records, blocks first. It only recommends, so it gets no way to Redis.
   auditor:
     image: sentinel-auditor:local
     build: ./auditor/api
     environment:
       DATABASE_URL: postgresql://sentinel_auditor:${AUDITOR_DB_PASSWORD}@postgres:5432/sentinel
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       GROQ_API_KEY: ${GROQ_API_KEY:-} # optional, see .env.example
     ports:
       - "127.0.0.1:8101:8000"
@@ -101,7 +100,6 @@ services:
       retries: 30
     depends_on:
       migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
     mem_limit: 1g
 
   dashboard:
