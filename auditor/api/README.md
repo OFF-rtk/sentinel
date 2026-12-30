@@ -75,7 +75,7 @@ flowchart LR
 
 | Component | Tech / Model | Role |
 |-----------|--------------|------|
-| **Triage** | Python (`triage.py`) | Clears a quiet record of a customer without a model ([when exactly](#what-is-cleared-without-a-review)). For the rest, search terms are made from the facts of the record. |
+| **Triage** | Python (`triage.py`) | Clears a quiet record of a customer, and a first login that was proven with a code, without a model ([when exactly](#what-is-cleared-without-a-review)). For the rest, search terms are made from the facts of the record. |
 | **Intel** | MiniLM (local) | Searches the policies in Postgres (pgvector). The model runs in the container; nothing is sent out. |
 | **Judge** | `openai/gpt-oss-20b` (Groq) | The answer for a plain case, ALLOW or BLOCK, with the policies found. |
 | **CISO** | `openai/gpt-oss-120b` (Groq) | The answer for a hard case, or when the Judge's answer was thrown away. |
@@ -90,10 +90,10 @@ Every reviewed record gets exactly one row in `auditor.reviews`. The auditor's l
 |---|---|
 | `RECOMMENDED` | The AI answered exactly `ALLOW` or `BLOCK`. That word is the `recommendation` |
 | `WAITS_FOR_PERSON` | An answer that was cut off; two answers in a row that aren't in the agreed form; 3 failed tries; no Groq key; or a record that is too large (over 64,000 characters) or has the wrong form |
-| `CLEARED` | A quiet record of a customer in an ordinary situation, see below. No AI was asked |
+| `CLEARED` | A quiet record of a customer in an ordinary situation, or their first login on a new device after they proved it, see below. No AI was asked |
 
 **Nothing here sets, lengthens or lifts a block**: the engine keeps its blocks in `engine.blocks`, which the auditor's login can't read or
-change. A block ends by itself after an hour.
+change. It may ask for the reason of one block, see below. A block ends by itself after an hour.
 
 ### What is cleared without a review
 Most records are quiet, and asking a model about each would cost money and time. So a record is cleared when **all** of this is true (`is_harmless` in
@@ -117,12 +117,63 @@ Most records are quiet, and asking a model about each would cost money and time.
 - **An app that calls its customers something else than `customer`** gets every record reviewed.
 - **A review is still only a recommendation.** No fixed rule forbids a sanctioned country: a model reads the policy, and may get it wrong.
 
+### A first login on a new device
+Every new device starts with a CHALLENGE, the sign `unknown_device` and a risk of 0.5. When the same session is allowed later, the device was proven with a code in
+between, and the login ended well. Then no model is asked for the login (issue 45, D-074). All of this has to be true:
+
+- **The action is `Login`**, in any spelling such as `login` or `LOG_IN`. What is done after it is reviewed as on any other day, also in the same session: a program with a stolen code clicks like a phone, and it is
+  the withdrawal that matters. An app that calls its login something else gets each one reviewed. Neither the app nor the engine says which actions are sensitive, so every other name counts as one.
+  **The other way round too: whatever an app sends as `Login` is cleared after a proof, a withdrawal as well.** Nothing here can notice it. So the app's server has to set the name, never the page.
+- The only signs are `unknown_device` and `mouse_teleportation`, which every tap on a phone gives. The engine counts both as answered by the code. The login asked
+  again after the code counts too, when the engine allowed it with a risk under 0.5.
+- Role, country, action and age of the session are as in the table above. So what a policy may forbid is reviewed, however well it ended.
+- The engine blocked nothing in the session.
+
+**Without a code it is reviewed**: a stranger with the right password stops at exactly this place. The auditor looks at once, after 1 minute and after 10; then the record gets its
+review as any other. Until then its case has no result. The auditor can't read the engine's records. It may ask the database one question about a session, and gets yes or no
+(`db/migrations/0011_new_device_proven.sql`).
+
+**At `/v1` only an ALLOW of the login itself counts**, not one of another action in the session: that one may take a weaker proof, such as an email code (`0016_contract.sql`).
+
+**A login with a name that the app doesn't know** (`"user": null` at `/v1`) comes under one fixed name, `sentinel:no-account`. Nobody can type a code for it, so it is reviewed at once, and all of an app's together get the
+5 reviews per minute of one user. Anybody can cause such logins: 3,000 of them, one minute at an app's limit, delayed the case behind them by 0.9 seconds (172 before this rule; fixed answers instead of a model).
+Those over the limit wait in the queue, and nothing takes them out (P-107).
+
+**Whose code it was is not known**: the engine also allows the session when *another* session of the same user proved the same device in between. The case says so, and names every sign the record had. To tell them apart the engine would have to
+write down which session was proven.
+
+**What ordinary use costs**, on 61 records that the real engine wrote (`eval/auditor/engine-records.json`; one person's recorded typing, made-up mouse and taps: examples, no rates).
+Counted by `tests/test_first_login.py` with fixed answers. Each review was one call:
+
+| Use | Records | Reviewed before | Now |
+|---|---|---|---|
+| First login with a code, on a laptop (2 people) | 6 | 2 | 0 |
+| First login with a password manager | 3 | 1 | 0 |
+| First login on a touch screen | 3 | 3 | 1 |
+| Second visit, on a laptop or with a password manager | 4 | 0 | 0 |
+| Visits 3 to 20 | 36 | 7 | 7 |
+| Second visit on a touch screen | 3 | 3 | 3 |
+| A VPN that moves the user to another continent | 3 | 2 | 2 |
+| A device that is strict after somebody else's block | 3 | 1 | 1 |
+| **All** | **61** | **19** | **14** |
+
+The other 14 are left as they are: the withdrawal in a first visit on a phone is reviewed, the engine allowed the visits with a typing sign, and every later login on a touch screen still costs three calls. Whether to clear those is the developer's choice (D-074).
+
+### The signs
+`agents/signs.py` explains every word that the engine can write in `anomaly_vectors`: 23 today, and `infra_mismatch`, which only versions before M1 wrote and the policies still name. The model
+gets the whole list. `eval/auditor/tests/test_signs.py` reads the engine's code and fails when a word is on one side only.
+
+- **What was missing** (`unknown_device`, `strict_device`, `unreadable_typing`, `no_input`) and **Sentinel's own faults** (`damaged_model`, `storage_unreachable`) are no signs of an attack. They
+  don't count as signs in the rules for hard cases, and no policy is searched for them.
+- **Why the engine blocked** (`robot_mouse`, `strikes` or `forbidden_action`) is kept with the block, not in the record. The auditor asks the database for the reason of the block that
+  was saved with this record (`db/migrations/0012_block_reason.sql`), and the model gets it as `block_reason`. No such block, or a word that isn't in our list, such as the pair of signs that blocked before issue 42: "not known". The same test compares these words.
+
 ### What a model gets
 Two texts (`agents/judge.py`, `agents/record.py`). The first has our instructions and the policies, and nothing from the record. The second is one
 block with the facts of the record, between `<record>` and `</record>`:
 
 - **In it**: weekday and time, role, age of the session, second proof, country, the names of service and action, listed details such as amount,
-  currency and the number of earlier payments, and the engine's decision, risk and signs. The browser is told in our own words: a common browser, an
+  currency and the number of earlier payments, the engine's decision, risk and signs, and the reason of a block. The browser is told in our own words: a common browser, an
   automated program, or not known.
 - **Not in it**: the network address, city, user ID, session and device numbers, the target of the action, and every free text, such as a note, a recipient
   or a reason. A detail that isn't in the list in `record.py` is left out, whatever it is called. **An app that sends other details needs them added there.**
@@ -143,16 +194,17 @@ which names no policy that wasn't shown. Groq is asked to enforce that form, and
 
 ### Hard cases
 The larger model is asked at once when one of these is true. They use only what the engine measured and the second proof (`why_hard` in `judge.py`):
-- the engine blocked with fewer than two signs
+- the engine blocked with fewer than two signs; what was only missing, such as a known device, is none
 - a risk of 0.7 or more without any sign
-- a strong sign (travel, network, broken policy, typing anomaly, clicks without movement), but a risk below 0.5 or an ALLOW
+- a strong sign (travel, network, broken policy, typing anomaly, clicks without movement, a jump of the cursor), but a risk below 0.5 or an ALLOW
 - the engine blocked in spite of a second proof
 
 ### Taking new records
 - A trigger on `engine.audit_logs` copies a new record into `auditor.review_queue` (`db/migrations/0005_review_queue.sql`,
   `0007_reviews.sql`). A record added with `needs_review = false` is not queued.
 - **Order**: records the engine blocked, then challenges, then the rest; the oldest first in each group.
-- **Limit**: per user in 60 seconds, 5 reviews of blocks and 5 of everything else, so at most 10 with one auditor, as in `compose.yaml`. Several at once can go a few
+- **Apps**: one auditor reviews for all apps. Each result and each trace gets the app of the record's row, never of what the record says. The model isn't told the app.
+- **Limit**: per user of an app in 60 seconds, 5 reviews of blocks and 5 of everything else, so at most 10 with one auditor, as in `compose.yaml`. Several at once can go a few
   over it, because a review counts only when it has ended: two did 6 + 6 in a test, four did 8 + 8. What is over it stays in the queue until its turn; nothing is dropped.
   The two are counted apart, so a user's other records can't delay the review of their block. A 6th block in a minute does wait.
 - **Errors**: a failed review is tried again after 30 and then 60 seconds, 3 tries in all. Then it waits for a person. A missing
@@ -211,6 +263,7 @@ api/
 ├── agents/
 │   ├── triage.py        # What is cleared without a review, search terms
 │   ├── record.py        # The facts a model gets, and the marked block
+│   ├── signs.py         # Every word the engine writes as a sign, and what it means
 │   ├── intel.py         # Policy search with pgvector
 │   ├── policies.py      # The policies, and storing them at the start
 │   ├── judge.py         # The instructions, hard cases, the checked answer

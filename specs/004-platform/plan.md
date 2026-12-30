@@ -98,13 +98,13 @@ flowchart LR
     G <-- "look, verdict, lift a block" --> B[Dashboard: a person]
 ```
 
-**The contract**, all with the app's key. Names may change while it is built (D-084).
+**The contract**, all with the app's key. Rows 1 to 4 are as built in issue 52; what differs from the first plan and why is in D-094. Every field: [`docs/api/`](../../docs/api/README.md).
 | Address | Carries | Builds on |
 |---|---|---|
-| `POST /v1/sessions` | Device, address and browser as the app's server sees them; the user, if known | M1's `POST /sessions` |
+| `POST /v1/sessions` | The device; the user, if known | M1's `POST /sessions` |
 | `POST /v1/sessions/{id}/behaviour` | One numbered batch: key presses and mouse points. The app's key is option A of D-080; B adds a token for the browser | `/stream/*` |
-| `POST /v1/decisions` | Session, user, which proofs they have, action, details, the app's request number, question number, number of the last batch, the question it follows, the user's role | `/evaluate` |
-| `POST /v1/sessions/{id}/outcomes` | Login worked or failed, proof passed or failed, fraud confirmed, what was done without an answer | M1's proof address |
+| `POST /v1/decisions` | Session, user, role, action, details, question number, number of the last batch; device, address and browser as the app's server sees them | `/evaluate` |
+| `POST /v1/outcomes` | Login worked or failed, proof passed or failed, fraud confirmed, what was done without an answer; the record it is about | M1's proof address |
 | `GET` and `POST /v1/challenges/{id}` | The sentence; what was typed (issue 7) | - |
 | `DELETE /v1/users/{id}` | - | - |
 
@@ -112,6 +112,8 @@ flowchart LR
 - **The role, and when the session started.** Without the role `customer` and an age of the session, every quiet record is reviewed (D-072). The app says the role; the engine notes the start
   itself, instead of believing the app.
 - **Action names** in the settings file have the form that the auditor reads: letters, digits, spaces, `_` and `-`, at most 60. An app's own details are added to the auditor's list (D-070).
+- **The name of the login is fixed.** A code clears whatever an app sends as `Login` (D-074), so an app that gives another action that name takes it out of the review. `/v1` fixes at least this name
+  and refuses an unknown one; the app's server names the action, never the page.
 - **One batch holds keys and mouse, the engine counts them apart.** Both halves are saved in one step under the session's lock. Else a batch that is sent again after an error is refused as old,
   although one half was lost.
 - **A session without a user** counts as never started in M1. When a login works, the engine binds the user, checks whether the device is strict (M1 does that only at the start) and counts the

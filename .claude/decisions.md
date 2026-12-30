@@ -74,6 +74,7 @@ developer), **Open** (not decided).
 | D-070 | What the auditor's AI gets, what it may answer, and which models | Proposed |
 | D-072 | Which records are cleared without a review | Proposed |
 | D-073 | A jump with clicks without movement asks for proof; a level or upright line is no robot's | Proposed |
+| D-074 | How the auditor knows the engine's words, and when a first login on a new device needs no model | Proposed |
 | D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
 | D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
 | D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
@@ -82,6 +83,8 @@ developer), **Open** (not decided).
 | D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
 | D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
 | D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
+| D-091 | How apps are kept apart: the app on every row and name, a transaction per statement, a copy of the keys | Proposed |
+| D-099 to D-101 | A lifted block: what the engine forgets, how long one can be lifted, what counts as a look and a verdict | Proposed |
 
 ---
 
@@ -876,6 +879,35 @@ developer), **Open** (not decided).
   unknown one). It wins nothing by it: with a loop that ends one pixel beside its start, or with no loop at all, it got that ALLOW before too.
 - **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.
 
+## D-074: How the auditor knows the engine's words, and when a first login needs no model
+- **Proposed**: agent, 2026-12-28, issue 45, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
+- **One list in the auditor (`agents/signs.py`), and a test that reads the engine's code.** *Rejected*: a file that both import (they are two services with their own images and Python versions, and the engine
+  would get a new part only for this); a list written by hand in the test (it would be forgotten just as the prompt was). *Cost*: the test knows the ways in which the engine makes a sign, and stops at every
+  use of the lists that it doesn't know. *What it doesn't notice*: a function's result that the caller gives another name, and code that hides a name on purpose, such as `setattr`.
+- **A login on a new device is cleared once its session was allowed after it**, so after a code. The code may have come in another session of the same user on that device: the records don't show which, and the
+  case says so. *Rejected*: the app's `mfa_status` as the answer (our own guide's example never changes it); writing the proven session down (it changes the engine: possible later). *Rejected*: clearing every `unknown_device` at once: a stranger with a stolen password stops at exactly this
+  place, and no analyst would see it. *Rejected*: a higher limit for the risk (it would clear other records too).
+- **It waits up to 10 minutes for the code**, and is looked at after 0, 1 and 10 minutes. Agent assumption: a code is typed within 10 minutes. *Rejected*: looking every few seconds (a flood of stolen passwords would
+  keep the one worker busy with looking). *Cost*: a login without a code gets its review 10 minutes later.
+- **Only two signs count as answered**: the new device and clicks without movement. The case names those it had, from the same table as the rule. A tap on a phone is always one, so without it no first login on a phone would be cleared.
+  *Rejected*: all that the engine counts as answered (a strict device, no input, unreadable typing). Those are rarer, and a program looks like that.
+- **The database answers yes or no** (`auditor.new_device_proven`). *Rejected*: letting the auditor read the engine's records; a new field in the record (its format is frozen).
+- **The reason of a block comes from the database** (`auditor.block_reason`, migration 0012; P-098). *The coordinator's choice, for the developer to confirm.* The auditor gets the reason of the one block that was saved with
+  this record, and no right to read blocks. Without such a block it says "not known"; the session's other blocks would be a guess. Only the engine's three words pass, compared by the same test. *Rejected*: the
+  reason in the record: it changes the record's frozen format and the engine, and old records would still have none. *Cost*: one more question to the database per blocked record.
+- **What is missing is no sign** in the rules for hard cases, as in the engine (D-066). *Cost*: a block with one real sign on an unknown device now asks the larger model.
+- **For the developer: what may a code clear?** The coordinator chose the first, the safer one, for the developer to confirm.
+  - *Only the login*: 14 of 61 reviewed. The withdrawal in a first visit on a phone costs a call. With a stolen code, a program that only clicks has its five withdrawals reviewed.
+  - *Everything ordinary in that session* (as first built): 13 of 61. The reviewer of PR 49 did exactly that attack, and all six records were cleared. That is the attack Sentinel is for.
+  - Neither the engine nor the app has a list of sensitive actions. So only the action `Login` is cleared, and every other name is reviewed, harmless ones too when they have a sign. *Rejected*: a new list in the
+    auditor; an action it forgets would be cleared. M2a's settings per app (D-085) could hold one.
+  - *The limit*: whatever an app sends as `Login` is cleared after a proof, a withdrawal too, and nothing in Sentinel can notice it. So the app's server sets the name, never the page (threat model, 9). The contract `/v1`
+    of M2a (D-084) should fix the names of actions.
+- **For the developer: clear more of ordinary use?** On the engine's own 61 records 14 still reach a model.
+  - *As now*: every later login on a touch screen costs 3 calls, and about one in five ordinary visits' records a typing sign (7 of 36). Nothing is missed for it.
+  - *Clear clicks without movement and typing signs when the engine allowed the action*: 10 fewer of 61. But it hides a bot that the engine let through, which the review is there to notice.
+  - The agent's advice: wait for issue 28 and M3, which show what these reviews find.
+
 ## D-080 to D-090: How M2a builds the platform
 - **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
   Corrected on 2026-12-28 to M1 as it was built (issue 43). **Five differ from what the developer approved, so each needs their word: D-080, D-081, D-085 and D-086 from the system design,
@@ -916,3 +948,65 @@ developer), **Open** (not decided).
   that M1 set aside go too (D-066). An hourly job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
 - **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
   *Rejected*: more languages now; a number made by the page.
+
+## D-091: How apps are kept apart, in code
+- **Proposed**: agent, 2026-12-28, issue 44. **Status**: Proposed. It carries out D-081, D-082, D-083, D-085 and D-086, which the developer hasn't seen yet either.
+- **The app comes from the key only**, and reaches every statement and every Redis name through one place (`engine/persistence/apps.py`). Without an app there is an error.
+  *Rejected*: passing it as an argument through some 40 calls; one forgotten one would be a mix-up, here it is an error.
+- **Each statement is a transaction** that first tells Postgres the app. The setting ends with it, so a connection that is used again can't carry it on. *Rejected*: setting it for
+  the connection (the next request would inherit it when one reset is missed); a login per app (a pool for each). *Cost*: 9 round trips per question instead of 6 (storage.md).
+- **Not enforced for the tables' owner**: the migrations, the admin's command and the auditor's three functions run as the owner and see everything. The two that the auditor calls, `new_device_proven` and `block_reason`, and the trigger that fills its queue therefore take or compare the app themselves.
+- **No link from the data to `engine.apps`**: each new record would lock the app's one row for a moment. An unknown app can't write anyway, because the app comes from a key that exists.
+- **All active keys are held in memory as hashes**, read again after 30 seconds and trusted for 60 (D-081). *Rejected*: one question to Postgres per request; Redis, which would then hold who may ask.
+  One class decides this, so a longer time during an outage is a change in one place.
+- **`SENTINEL_APP_KEY` goes to the migration step, no longer to the engine**, and becomes a key of the app `first`. Another one in `.env` takes its place, as before, with a warning. One that was revoked
+  or belongs to another app changes nothing (P-104). *Rejected*: refusing to start, which would stop every app because of one line.
+- **At most 30 requests of one app at once**, of the engine's 40 threads. A request takes its place only when its body is there, which may take 10 seconds (P-103). Chosen, not measured, like the limits per second
+  (300, 50, 20; proofs as many as new sessions, so there is no fourth setting). *Known limit*: two apps that both hang can still fill it.
+- **Running sessions end once** at the update, because their names in Redis have no app. *Rejected*: renaming them during the update, for sessions of 30 minutes.
+- **No test keys yet**: a column for them now would let an engine that doesn't know them treat one as real. Issue 3 of M2a adds both together.
+- *Changes if* the developer decides otherwise on D-081 (one class and two tests), D-083 (the two rules for auditor and dashboard), D-085 (`db/apps.py`; the functions stay) or D-086 (one column and one condition).
+
+## D-094 to D-098: The contract for apps, as built
+- **Proposed**: agent, 2026-12-28, issue 52. **Status**: Proposed. They carry out D-080, D-081, D-084, D-085 and D-088, which the developer hasn't seen yet either.
+- **D-094, the form**. `/v1` translates and calls what `/evaluate` calls, so there is one decision path. **Different from the plan's table**: reports go to `/v1/outcomes`, because fraud is known weeks after the session ended and "went on
+  without an answer" may have no session; no address and browser at the start of a session, because nothing used them; no "question it follows" (the `reference` in a report does that) and no request number of the app
+  beside `question`; proofs aren't said in the question but reported when they happen, so the engine knows when. Reasons say why it isn't an allow, and `missing` what Sentinel didn't have. An unknown field is an error.
+  *Rejected*: `/v1` as a second set of rules; error texts that name the wrong value (it can be what somebody typed).
+- **D-095, a session before its login** belongs to nobody. The first login that worked, or the first proof, gives it its user for good. Before that only `login` can be asked, after it `login` can't: this closes D-074 for `/v1`.
+  Nothing is learned before a login, and what was typed is dropped at it. *Rejected*: learning it afterwards (nobody can say who typed it); counting questions before a login for the user they name (anybody could use up the owner's limit).
+- **D-096, a proof opens only the actions that take it.** Only a proof that every action of the app takes makes the device known and ends strikes. *Why*: with `email` allowed for a small action, somebody with the mailbox would
+  otherwise be the owner everywhere. *Cost*: one action in the settings that takes only `passkey` means a `code` makes no device known any more. *Rejected*: an order of proofs from weak to strong, which differs per app.
+  **The rule behind it**, after the first review of PR 53: an answer for a small action never makes the one for a big action milder. One function decides it, and one test compares both ways of asking for every kind of evidence.
+  *Cost*: an allow at a risk of 0.40 to 0.60 teaches nothing at `/v1`; at `/evaluate` it does. *Limit*: a device stays known when the settings later no longer take its proof, because the kind isn't kept with it.
+- **D-097, a test key serves no app.** Its code has no access to the storage: reading or writing without an app is an error. Its usual answer is a challenge, every answer says `"test": true`, and it works on `/v1` only.
+  *Rejected*: a test app with its own rows, which would reach the auditor and the limits. *Known limit*: a wrong order, such as a repeated question, isn't noticed with a test key.
+- **D-098, names that the app doesn't know** (`"user": null`) are judged under one fixed name of Sentinel's own, so the answer doesn't tell which accounts exist, and the auditor's limit of 5 reviews per user and minute holds for all of them together.
+  The auditor doesn't wait for a code that can't come. *Rejected*: sending the typed name, which is often a password by mistake.
+- *Changes if* the developer decides otherwise on D-080: who may send behaviour is one function (`behaviour_sender` in `engine/v1/routes.py`). D-081: as in D-091. D-085: the settings are database functions that a screen can call.
+
+## D-099 to D-101: A person judges a case and lifts a block, as built
+- **Proposed**: agent, 2026-12-28, issue 54. **Status**: Proposed. They carry out D-086, which is open: the developer hasn't seen it yet.
+- **D-099, the engine forgets, not the function that lifts.** The function only marks the block. The engine sees the mark at the session's next question, proof or batch and drops there, under the session's lock, what came before
+  ([the list](../engine/docs/decision-engine.md#after-a-person-lifted-a-block)). *Rejected*: the dashboard deletes keys in Redis (it would need a login there, and a batch under way writes the old state back); comparing times of two services
+  (the block's number is enough); ending the session (the user would have to log in again, although a person just said that it was a mistake).
+- **How strict a device is, is now kept for each session apart**, at most 20 in one name in Redis. Before, it was one time for all, so a lift could not take out its own part. *Rejected*: deleting it whole at a lift, which would forget the strikes of a real robot.
+- **No answer from before a lift is given again**, neither the BLOCK nor an older ALLOW or CHALLENGE. Each kept answer notes the last lift that its session knew. *Why*: `/v1` keeps answers for 5 minutes, so an app that asks again with the same number would hear BLOCK long after
+  the lift. *Rejected*: only the BLOCK is judged anew, which would repeat an ALLOW given before the robot's sign.
+- **A proof from before a lift stays ended, also when its report is sent again** (found by the review of PR 53). The note about a report that was taken back holds the time of the first try and the session's lift at that time. An older lift means: the report is
+  kept in the record and changes nothing. *Rejected*: deleting the notes at a lift, because a report that Postgres never got would then look like a new proof.
+- **D-100, a block can be lifted for 24 hours**, not only during its hour, because that long it makes the device strict. After that the page says that there is nothing to lift.
+- **D-101, looks and verdicts.** One look per person, case and half hour, because the open page asks every 2 seconds. No case is shown when the look can't be saved. A verdict uses the AI's words, `ALLOW` and `BLOCK`, so M3 can compare them; the first one stays, and a mistake in it can't be put right
+  (spec: "the first verdict stays"). A verdict lifts nothing and a lift is no verdict: they answer two questions. A judged case leaves the list of those that wait.
+- **Known limit**: whoever controls the dashboard's server can act as a logged-in admin. An address of the engine would have the same limit unless the analyst signs with something that server doesn't have.
+- *Changes if* the developer decides otherwise on D-086: `liftBlock()` in `auditor/dashboard/lib/person.ts` calls an address of the engine instead, and `dashboard.lift_block()` moves behind it. What the engine forgets stays.
+
+## D-112: After an outage, others wait a moment for the one who tries
+- **Proposed**: agent, 2026-12-28, issue 62. **Status**: Proposed; accepted by merging its PR. Completes D-068 (time limits).
+- **After a failure still only one request tries.** Whoever comes during that try now waits for its result, in the first 0.25 seconds of the try. If it works, all go on. If it fails or takes longer, they are refused as before. It counts from the start of the try and not
+  for each request, so while a part hangs nobody queues up: at most a quarter of a second in about every 3 seconds for Postgres, and in about every 2 for Redis, which gives up after 1 second.
+- *Why*: when the part is back the try takes about 10 milliseconds, and everybody else was refused for that. The reading of the app keys was one such case, but 10 users at once are another: 9 of them got a 503 (P-123).
+- **0.25 seconds** is about 5 times the slowest new connection we measured (0.053). *Assumption*: a hosted Postgres far away may need longer. Then the others are refused as before, and the number is one line in `engine/persistence/pause.py`.
+- The same holds for Redis, which uses the same class.
+- *Rejected*: a pause of its own for the reading of the keys, or no reading of them during a pause (users who ask at the same moment would still be refused); letting everybody try (a crowd would use up all threads while Postgres hangs, P-017);
+  a shorter pause than 1 second (fewer refusals, the same cause); trying again in the app (every app would have to).

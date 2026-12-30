@@ -5,10 +5,11 @@ This module defines Pydantic V2 models that strictly enforce
 the SentinelResponse JSON contract for risk assessment outputs.
 """
 
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 
 # =============================================================================
@@ -125,6 +126,16 @@ class SessionResponse(BaseModel):
     session_id: str = Field(..., description="Goes with every batch and question of this session")
 
 
+@dataclass
+class Inside:
+    """What else is known about an answer. /evaluate never tells it; /v1 translates it for the app's server."""
+    reference: str = ""  # the event_id of its record
+    causes: List[str] = field(default_factory=list)  # what made it no ALLOW, and what was missing
+    answered_at: float = 0.0  # seconds, by the engine's clock
+    typing_model_version: Optional[int] = None  # of the user's model that the last typing was compared with
+    lift: int = 0  # SessionState.lift at that time: an answer from before a lift isn't given again
+
+
 class EvaluateResponse(BaseModel):
     """
     Simplified response for /evaluate endpoint.
@@ -148,4 +159,8 @@ class EvaluateResponse(BaseModel):
         exclude=True,  # Not included in API JSON response
     )
     block_reason: Optional[str] = Field(None, description="Why this answer blocks the session", exclude=True)
-
+    _inside: Inside = PrivateAttr(default_factory=Inside)
+    
+    @property
+    def inside(self) -> Inside:
+        return self._inside

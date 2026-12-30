@@ -42,9 +42,9 @@ def test_a_groq_key_is_optional(stack):
     assert stack["services"]["auditor"]["environment"]["GROQ_API_KEY"] == ""
 
 
-def test_only_the_engine_gets_the_app_key(stack):
-    """The app and the engine know it, nobody else (FR-001). Without it the stack doesn't start."""
-    assert [name for name, s in stack["services"].items() if "SENTINEL_APP_KEY" in s.get("environment", {})] == ["engine"]
+def test_only_the_step_that_builds_the_database_gets_the_app_key(stack):
+    """It keeps the key's hash there. Not even the engine gets the key itself (FR-001). Without it the stack doesn't start."""
+    assert [name for name, s in stack["services"].items() if "SENTINEL_APP_KEY" in s.get("environment", {})] == ["migrate"]
     text = (REPO / "compose.yaml").read_text()
     assert "SENTINEL_APP_KEY: ${SENTINEL_APP_KEY:?" in text
 

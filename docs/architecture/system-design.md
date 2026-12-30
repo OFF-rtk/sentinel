@@ -182,8 +182,8 @@ The contract for connecting apps is new in M2a and versioned (Q1, D-031). The v2
 | Delete user | App's server, app key | User ID | - |
 | Audit record | Engine to Postgres | The v2.1 format (D-008) plus app and versions | Typed text |
 | Lengthen ban | Auditor to engine | Case, new end, reason. The engine refuses an earlier end | An analyst's name |
-| Lift ban | Dashboard to engine | Ban, reason, and the analyst's own signed login, which the engine checks | - |
-| Verdict | Dashboard to auditor | Case, verdict, the analyst's signed login | - |
+| Lift ban | Dashboard to engine | Ban, reason, and the analyst's own signed login, which the engine checks. *Built in issue 54 as a function in the database that looks up the open login; whether it stays so is D-086, open* | - |
+| Verdict | Dashboard to auditor | Case, verdict, the analyst's signed login. *Built in issue 54: the dashboard writes it to its own table (D-086, open)* | - |
 | Manage apps, keys, settings | Dashboard to engine | The change and the admin's signed login | A key in readable form, after the first time it is shown |
 
 **Two doors.** The engine answers apps and browsers on one port. Everything that changes bans, apps, keys or settings
@@ -192,7 +192,7 @@ uses a second port that is closed to the internet. Requests are limited per sess
 **User IDs** are the app's own IDs, unreadable to Sentinel. The same person in two apps is two users.
 
 **Which app is asking** comes from the key, and every row and cache entry carries it. The database checks it a second
-time, so one forgotten filter in code is not enough to mix two apps up.
+time, so one forgotten filter in code is not enough to mix two apps up. *Built in issue 44: [how](../../engine/docs/storage.md#two-apps-in-one-database). Copies of keys count for a minute, also during an outage (D-081).*
 
 **Settings an app can change**, per action: strictness (three levels, not raw numbers), the rule when there is no answer,
 and which extra proofs it accepts. Every decision records the version of the settings used.
@@ -246,7 +246,7 @@ lose about the last second.
 | Engine | Yes, one session for an hour (D-065) | - | - |
 | Auditor's fixed rules | - | Yes, 1 or 24 hours | No: the engine refuses |
 | AI | - | - | - |
-| Analyst | Yes | Yes | **Yes, only they can** |
+| Analyst | Yes. *Not built, D-086* | Yes. *Not built, D-086* | **Yes, only they can** (issue 54) |
 
 A ban ends the session. Until it runs out, the account's sensitive actions need the app's own proof, and the device is a
 reason to be stricter, never refused by itself (Q3). **Limit**: whoever controls the dashboard's server could lift bans

@@ -3,7 +3,7 @@ Sentinel Audit Logger
 
 Saves one record in the Postgres table `engine.audit_logs` for every answer of /evaluate, before the answer is given.
 A block is saved in the same statement as its record (`engine.blocks`), so neither can exist without the other (D-057).
-The tables are in db/migrations/0002_engine.sql and 0008_blocks.sql.
+The tables are in db/migrations/0002_engine.sql, 0008_blocks.sql and 0014_app_on_every_row.sql.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import psycopg
 
@@ -29,33 +29,47 @@ BLOCK_LASTS = timedelta(hours=1)
 STRICT_FOR = timedelta(hours=24)  # how long a block counts for new sessions of the same user on the same device
 BLOCKED_ANSWER_EVERY = timedelta(seconds=10)
 
-INSERT_LOG = "INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s)"
-
-INSERT_LOG_AND_BLOCK = """
-    WITH record AS (INSERT INTO engine.audit_logs (event_id, payload) VALUES (%(event_id)s, %(payload)s))
-    INSERT INTO engine.blocks (event_id, session_id, user_id, device_id, reason, created_at, ends_at)
-    VALUES (%(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
+INSERT_LOG = """
+    INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version)
+    VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s)
 """
 
-# The block that stops this session, else the last one that makes it strict, else nothing
+INSERT_LOG_AND_BLOCK = """
+    WITH record AS (
+        INSERT INTO engine.audit_logs (app, event_id, payload, settings_number, typing_model_version)
+        VALUES (%(app)s, %(event_id)s, %(payload)s, %(settings_number)s, %(typing_model_version)s))
+    INSERT INTO engine.blocks (app, event_id, session_id, user_id, device_id, reason, created_at, ends_at)
+    VALUES (%(app)s, %(event_id)s, %(session_id)s, %(user_id)s, %(device_id)s, %(reason)s, %(now)s, %(ends_at)s)
+"""
+
+# The block that stops this session, else the last one that makes it strict; its columns are NULL when there is none. A lifted one doesn't count.
+# With it, the sessions here whose newest block a person lifted, and that block's id (D-086). No row: there was no block at all
 SELECT_BLOCK = """
-    SELECT id, session_id = %(session_id)s AND user_id = %(user_id)s AND ends_at > %(now)s AS stops,
-        ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
-    FROM engine.blocks
-    WHERE (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
-        AND created_at > %(strict_since)s
-    ORDER BY stops DESC, ends_at DESC LIMIT 1
+    WITH here AS MATERIALIZED (
+        SELECT id, session_id, user_id, ends_at, lifted_at FROM engine.blocks
+        WHERE app = %(app)s AND (session_id = %(session_id)s OR (user_id = %(user_id)s AND device_id = %(device_id)s))
+            AND created_at > %(strict_since)s
+    ), newest AS (
+        SELECT DISTINCT ON (session_id) session_id, id, lifted_at FROM here ORDER BY session_id, id DESC
+    ), counts AS (
+        SELECT id, session_id = %(session_id)s AND (user_id = %(user_id)s OR %(any_user)s) AND ends_at > %(now)s AS stops,
+            ceil(extract(epoch FROM ends_at - %(now)s))::integer AS seconds_left
+        FROM here WHERE lifted_at IS NULL ORDER BY stops DESC, ends_at DESC LIMIT 1
+    )
+    SELECT counts.id, counts.stops, counts.seconds_left,
+        (SELECT coalesce(jsonb_object_agg(session_id, id), '{}') FROM newest WHERE lifted_at IS NOT NULL) AS lifted
+    FROM (SELECT WHERE EXISTS (SELECT FROM here)) AS any_block LEFT JOIN counts ON true
 """
 
 # No row is returned, and nothing is recorded, when the last answer is too fresh. A try is no new case: needs_review is false
 INSERT_BLOCKED_TRY = """
     WITH allowed AS (
         UPDATE engine.blocks SET last_answer_at = %(now)s
-        WHERE id = %(block_id)s AND (last_answer_at IS NULL OR last_answer_at <= %(answered_before)s)
+        WHERE app = %(app)s AND id = %(block_id)s AND (last_answer_at IS NULL OR last_answer_at <= %(answered_before)s)
         RETURNING id
     )
-    INSERT INTO engine.audit_logs (event_id, payload, needs_review)
-    SELECT %(event_id)s, %(payload)s, false FROM allowed
+    INSERT INTO engine.audit_logs (app, event_id, payload, needs_review, settings_number)
+    SELECT %(app)s, %(event_id)s, %(payload)s, false, %(settings_number)s FROM allowed
     RETURNING true AS saved
 """
 
@@ -99,10 +113,12 @@ class AuditLogger:
 
         Args:
             payload:  The EvaluatePayload from the request.
-            result:   The EvaluateResponse for the caller.
+            result:   The EvaluateResponse for the caller. It gets the reference to its record.
         """
         entry = self._build_entry(payload, result)
-        params = {"event_id": entry["event_id"], "payload": entry}
+        params = {"event_id": entry["event_id"], "payload": entry, "settings_number": payload.rules.settings_number,
+                  "typing_model_version": result.inside.typing_model_version}
+        result.inside.reference = entry["event_id"]
         if result.block_reason is None:
             self._execute(INSERT_LOG, params)
             return
@@ -111,23 +127,36 @@ class AuditLogger:
             **params, "session_id": payload.session_id, "user_id": payload.request_context.user_id,
             "device_id": (payload.client_fingerprint.device_id if payload.client_fingerprint else None) or None, "reason": result.block_reason, "now": now, "ends_at": now + BLOCK_LASTS})
 
-    def find_block(self, session_id: str, user_id: str, device_id: Optional[str]) -> Optional[Block]:
+    def find_block(self, session_id: str, user_id: str, device_id: Optional[str], any_user: bool = False) -> Optional[Block]:
+        """The same without the lifted ones: whether the session is stopped, or strict."""
+        return self.find_blocks(session_id, user_id, device_id, any_user)[0]
+
+    def find_blocks(self, session_id: str, user_id: str, device_id: Optional[str], any_user: bool = False) -> Tuple[Optional[Block], Dict[str, int]]:
         """
-        The block that stops this session, or one of the last 24 hours that makes it strict.
+        The block that stops this session, or one of the last 24 hours that makes it strict. A lifted one is neither.
         
         An empty device name says as little as none: sessions without a device have nothing in common.
+        any_user: before a login a session has no user, and a block in it stops it whatever name is tried next.
+        
+        Also the sessions, this one or others on the device, whose newest block a person lifted, each with that block's id. What they did
+        before the lift no longer counts: SessionRepository.start_over() and is_strict().
         """
         now = self._now()
         rows = self._execute(SELECT_BLOCK, {
-            "session_id": session_id, "user_id": user_id, "device_id": device_id or None, "now": now, "strict_since": now - STRICT_FOR})
-        return Block(**rows[0]) if rows else None
+            "session_id": session_id, "user_id": user_id, "device_id": device_id or None, "any_user": any_user, "now": now, "strict_since": now - STRICT_FOR})
+        if not rows:
+            return None, {}
+        block, lifted = dict(rows[0]), rows[0]["lifted"]
+        del block["lifted"]
+        return Block(**block) if block["id"] is not None else None, lifted
 
     def save_blocked_try(self, payload: Any, result: Any, block: Block) -> bool:
         """Save the record of a try during a block, at most one per 10 seconds. False: too soon, and nothing is saved."""
         entry = self._build_entry(payload, result)
         now = self._now()
+        result.inside.reference = entry["event_id"]
         return bool(self._execute(INSERT_BLOCKED_TRY, {
-            "event_id": entry["event_id"], "payload": entry, "block_id": block.id, "now": now, "answered_before": now - BLOCKED_ANSWER_EVERY}))
+            "settings_number": payload.rules.settings_number, "event_id": entry["event_id"], "payload": entry, "block_id": block.id, "now": now, "answered_before": now - BLOCKED_ANSWER_EVERY}))
 
     def _execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
         if self.db is None:

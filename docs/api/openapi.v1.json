@@ -1,0 +1,1151 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sentinel for apps",
+    "description": "Explained in docs/api/README.md",
+    "version": "1"
+  },
+  "paths": {
+    "/v1/sessions": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Start",
+        "description": "Somebody opened a page of the app, or has logged in.",
+        "operationId": "start_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "key_needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "other_user, other_device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bad_value, unreadable, unknown_action, proof_does_not_count or test_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many or still_blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "not_kept or keys_away",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session}/behaviour": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Behave",
+        "description": "What they typed and how the mouse moved, about once a second. Never which key.",
+        "operationId": "send_behaviour",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Batch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "key_needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "other_user, other_device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bad_value, unreadable, unknown_action, proof_does_not_count or test_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many or still_blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "not_kept or keys_away",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/decisions": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Decide",
+        "description": "May this action happen? An error is never an allow.",
+        "operationId": "ask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "key_needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "other_user, other_device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bad_value, unreadable, unknown_action, proof_does_not_count or test_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many or still_blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "not_kept or keys_away",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outcomes": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Report",
+        "description": "What the app knows afterwards.",
+        "operationId": "report_outcome",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Outcome"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "key_needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "other_user, other_device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "too_slow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "login_first, after_login, blocked, old_batch, question_used or report_used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "bad_value, unreadable, unknown_action, proof_does_not_count or test_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many or still_blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "not_kept or keys_away",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Answer": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "type": "array",
+            "title": "Reasons",
+            "description": "Why it is no allow. Not for the user's eyes"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/Missing"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "What Sentinel didn't have"
+          },
+          "proofs": {
+            "items": {
+              "$ref": "#/components/schemas/Proof"
+            },
+            "type": "array",
+            "title": "Proofs",
+            "description": "For a challenge: any one of them"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference",
+            "description": "Sentinel's record of this answer"
+          },
+          "counts_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Counts Until"
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "reasons",
+          "missing",
+          "proofs",
+          "reference",
+          "counts_until",
+          "test"
+        ],
+        "title": "Answer"
+      },
+      "Batch": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Number",
+            "description": "From 1, one more for each batch of the session"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User",
+            "description": "Once the session has one"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/Press"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Keys"
+          },
+          "pointer": {
+            "items": {
+              "$ref": "#/components/schemas/Pointer"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Pointer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number"
+        ],
+        "title": "Batch"
+      },
+      "Client": {
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Address",
+            "description": "IPv4 or IPv6 address of the user"
+          },
+          "browser": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Browser",
+            "description": "The User-Agent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "address",
+          "browser"
+        ],
+        "title": "Client",
+        "description": "Who sends this request to the app now."
+      },
+      "Decision": {
+        "type": "string",
+        "enum": [
+          "allow",
+          "challenge",
+          "block"
+        ],
+        "title": "Decision"
+      },
+      "Did": {
+        "type": "string",
+        "enum": [
+          "asked_for_proof",
+          "held",
+          "went_on"
+        ],
+        "title": "Did"
+      },
+      "ErrorAnswer": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorAnswer"
+      },
+      "KeyKind": {
+        "type": "string",
+        "enum": [
+          "letter",
+          "digit",
+          "space",
+          "punctuation",
+          "delete",
+          "enter",
+          "other"
+        ],
+        "title": "KeyKind"
+      },
+      "Missing": {
+        "type": "string",
+        "enum": [
+          "no_behaviour",
+          "unreadable_typing",
+          "behaviour_incomplete",
+          "sentinel_fault"
+        ],
+        "title": "Missing"
+      },
+      "NewSession": {
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "The number your server gave this browser. Without it every session needs a proof"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User",
+            "description": "Only when they are logged in already"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NewSession"
+      },
+      "Outcome": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/OutcomeKind"
+          },
+          "report": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Report",
+            "description": "Your own number of this report"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session",
+            "description": "Needed for a login or a proof"
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proof"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed for proof_passed"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^evt_[A-Za-z0-9_-]{1,60}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference",
+            "description": "Needed for fraud_confirmed: of the answer that let it happen"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "Needed for went_on_without_answer"
+          },
+          "did": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Did"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed for went_on_without_answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "report",
+          "user"
+        ],
+        "title": "Outcome"
+      },
+      "OutcomeKind": {
+        "type": "string",
+        "enum": [
+          "login_worked",
+          "login_failed",
+          "proof_passed",
+          "proof_failed",
+          "fraud_confirmed",
+          "went_on_without_answer"
+        ],
+        "title": "OutcomeKind"
+      },
+      "Pointer": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PointerKind"
+          },
+          "x": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Y"
+          },
+          "at": {
+            "type": "number",
+            "maximum": 4102444800000.0,
+            "minimum": 0.0,
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "at"
+        ],
+        "title": "Pointer"
+      },
+      "PointerKind": {
+        "type": "string",
+        "enum": [
+          "move",
+          "click"
+        ],
+        "title": "PointerKind"
+      },
+      "Press": {
+        "properties": {
+          "press": {
+            "type": "integer",
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Press",
+            "description": "Number of the press in this session"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeyKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for a password"
+          },
+          "down": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 4102444800000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down"
+          },
+          "up": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 4102444800000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "press"
+        ],
+        "title": "Press",
+        "description": "One press of a key. Never which key."
+      },
+      "Problem": {
+        "properties": {
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "says": {
+            "type": "string",
+            "title": "Says"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where"
+          },
+          "more": {
+            "type": "string",
+            "title": "More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "word",
+          "says",
+          "more"
+        ],
+        "title": "Problem"
+      },
+      "Proof": {
+        "type": "string",
+        "enum": [
+          "code",
+          "email",
+          "passkey"
+        ],
+        "title": "Proof"
+      },
+      "Question": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Session"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Question",
+            "description": "Your own number of this question in this session"
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Action",
+            "description": "Named in your settings"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User",
+            "description": "null: a login with a name that you don't know"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "client": {
+            "$ref": "#/components/schemas/Client"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "description": "For the record"
+          },
+          "last_batch": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Batch",
+            "description": "Number of the last behaviour that you passed on"
+          },
+          "test_answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a test key only"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "question",
+          "action",
+          "user",
+          "role",
+          "client"
+        ],
+        "title": "Question"
+      },
+      "Reason": {
+        "type": "string",
+        "enum": [
+          "unknown_device",
+          "blocked_before",
+          "unusual_typing",
+          "unusual_mouse",
+          "fast_travel",
+          "robot_mouse",
+          "too_many_strikes"
+        ],
+        "title": "Reason"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "customer",
+          "staff",
+          "admin"
+        ],
+        "title": "Role"
+      },
+      "SessionStarted": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "test"
+        ],
+        "title": "SessionStarted"
+      }
+    }
+  }
+}

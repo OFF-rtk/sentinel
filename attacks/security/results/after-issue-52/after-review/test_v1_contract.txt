@@ -1,0 +1,28 @@
+test_a_blocked_robot_tries_other_names (__main__.Contract.test_a_blocked_robot_tries_other_names) ... ok
+test_a_flood_with_a_test_key (__main__.Contract.test_a_flood_with_a_test_key)
+A test key leaks more easily. What can it reach, and does it slow the real app? ... ok
+test_a_thief_logs_in_as_themselves_and_asks_as_the_victim (__main__.Contract.test_a_thief_logs_in_as_themselves_and_asks_as_the_victim) ... ok
+test_a_thief_with_the_mailbox (__main__.Contract.test_a_thief_with_the_mailbox)
+The password and the mailbox are stolen. An email code is enough for the language, never for money, now or on the next visit. ... ok
+test_a_withdrawal_called_a_login (__main__.Contract.test_a_withdrawal_called_a_login)
+D-074: a login is cleared of its review by a code. The app is confused, or takes the action from the page. ... ok
+test_an_email_code_cleans_nothing_on_the_owners_device (__main__.Contract.test_an_email_code_cleans_nothing_on_the_owners_device)
+The thief has a copy of the owner's device number, and the mailbox. Their cursor jumps. Is that forgotten after a small action? ... ok
+test_what_was_sent_is_in_no_error_and_no_log (__main__.Contract.test_what_was_sent_is_in_no_error_and_no_log) ... ok
+test_which_accounts_exist (__main__.Contract.test_which_accounts_exist)
+The app asks for an unknown name too (user: null). Do the answers differ? ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 7.770s
+
+OK
+    a robot before the login: {"first name": "block", "second name": "block", "a code": "blocked"}
+    test requests, and the slowest real question meanwhile in seconds: [1641, 0.04]
+    what a test key reaches: {"a real session": "no_session", "an old address": 403}
+    one session, two users: {"code": 204, "login": "allow", "logged in": 204, "withdraw as the victim": "other_user", "log in as the victim too": "other_user", "control, withdraw as themselves": "allow"}
+    after an email code: {"email": 204, "language": "allow", "withdraw": "challenge", "withdraw, next visit": "challenge"}
+    other names for a withdrawal after the login: {"login": "after_login", "Login": "unknown_action", "log-in": "unknown_action", "withdraw ": "unknown_action", "unknown": "unknown_action"}
+    control, its own name: challenge
+    a jump, then an email code: {"control, the owner": "allow", "withdraw": "challenge", "email": 204, "language": "allow", "withdraw after it": "challenge"}
+    errors: ["unknown_action", "bad_value", "bad_value", "bad_value", "bad_value"]
+    login of a known and an unknown name: [{"decision": "challenge", "reasons": ["unknown_device"], "missing": [], "proofs": ["code", "passkey"], "test": false}, {"decision": "challenge", "reasons": ["unknown_device"], "missing": [], "proofs": ["code", "passkey"], "test": false}]

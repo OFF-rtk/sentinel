@@ -41,7 +41,11 @@ def post(path, body, key=KEY, timeout=60):
 
 def start_session(user, device="demo_laptop"):
     """The app starts a session for this user and device. A version before issue 21 can't, there the caller invents the ID."""
-    r = post("/sessions", {"user_id": user, "device_id": device})
+    for _ in range(10):
+        r = post("/sessions", {"user_id": user, "device_id": device})
+        if r.status_code != 429:  # since issue 44 an app starts 20 a second; this one waits, as an app has to
+            break
+        time.sleep(0.5)
     if r.status_code == 404:
         return new_id("s")
     if r.status_code != 201:
@@ -91,6 +95,28 @@ def sql(query):
     return _exec("postgres", "psql", "-U", "postgres", "-d", "sentinel", "-qAtc", query)
 
 
+def _has_apps():
+    """Since issue 44 every row and every name in Redis has its app. The copy's own is "first"."""
+    global _apps
+    if _apps is None:
+        _apps = sql("SELECT to_regclass('engine.apps') IS NOT NULL") == "t"
+    return _apps
+
+
+_apps = None
+
+
+def kept(kind, of):
+    """The name in the copy's Redis of what is kept about a session."""
+    return f"first:{kind}:{of}" if _has_apps() else f"{kind}:{of}"
+
+
+def of_device(kind, user, device):
+    """The names of what is kept about a user's device, in this version and before issue 44."""
+    one = lambda text: hashlib.sha256(text.encode()).hexdigest()
+    return [f"first:{kind}:{one(user)}:{one(device)}", f"{kind}:{one(json.dumps([user, device]))}"]
+
+
 def new_id(kind):
     return f"sectest_{kind}_{uuid.uuid4().hex[:8]}"
 
@@ -116,9 +142,9 @@ def ban(user):
 
 def forget_blocks(user):
     """Clears what an earlier step of a test left behind, so that it can't decide the next step."""
-    redis("DEL", f"blacklist:{user}", *(key + hashlib.sha256(json.dumps([user, d]).encode()).hexdigest()
-                                        for key in ("STRICT:", "STRIKES:")  # its name before the review of PR 38
-                                        for d in ("demo_laptop", "owners_device", "strangers_device", "other_device")))
+    redis("DEL", f"blacklist:{user}", *(name for kind in ("STRICT", "STRIKES")  # its name before the review of PR 38
+                                        for d in ("demo_laptop", "owners_device", "strangers_device", "other_device")
+                                        for name in of_device(kind, user, d)))
     if _has_blocks():
         sql(f"DELETE FROM engine.blocks WHERE user_id='{user}'")
 
@@ -195,7 +221,7 @@ def records(user):
 
 
 def session(s):
-    return json.loads(redis("GET", f"SESSION:{s}") or "{}")
+    return json.loads(redis("GET", kept("SESSION", s)) or "{}")
 
 
 def trained(seed=1, times=4):

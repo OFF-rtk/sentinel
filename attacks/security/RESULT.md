@@ -7,6 +7,27 @@ The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of iss
 
 Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
 
+**Issue 62** came after the newest whole run. On `e9b94dc`, `test_part_down.py` passed in 10 of 10 runs and `test_priv03_priv07_database_down.py` in one. The other files were not run again. Both failures of `test_part_down` below are explained and gone: `results/after-issue-62/after_an_outage.txt`.
+
+**The newest whole run** (issue 54, `dd88769`, 2026-12-28): 23 of 25 files pass, 105 of 108 tests. PRIV-16 fails as before. Outputs: `results/after-issue-54/`. The two others are in `test_part_down`, and neither comes from issue 54:
+- `test_postgres_stopped`: one 503 more, 1.5 seconds after Postgres was back. It happens without issue 54 too: over whole runs of the file in turns, the engine of issue 52 (`f0978d9`) failed 5 of 6 and that of issue 54 (`64f79ba`) 6 of 6 (`part_down_compared.txt`).
+  Cause, shown in issue 62: after a failure only one request tries Postgres, and the reading of the app keys took that turn. Nobody was let in by it (P-123).
+- `test_others_go_on_while_20_questions_wait`: a 429 for a new session. The test starts over 40 sessions in a short time, and an app may start 20 a second (P-124). Not seen again in 12 runs on each engine.
+
+Compared with issue 52's run, no answer of the engine changed. New are the 5 tests about lifts, and a line on the case page about the block.
+
+**The whole run before it** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
+Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
+After that run the review of PR 53 changed what a small action may change (P-108). On `4da2e35`, with those fixes, the 13 files about proof, travel, typing, the auditor and the apps ran again: 61 of 61 tests pass, outputs in `results/after-issue-52/after-review/`.
+The reviewer ran the other 11 files on `f0978d9` (the same code), with `test_v1_contract.py`: 47 of 50 tests pass. PRIV-16 fails as before; two of `test_part_down.py` failed once and are not from issue 52 (the review of PR 53 says why). Those outputs are not in the repo.
+After the second review's fixes (P-108, P-109), on `4491947`, the 7 files about proof and the contract ran again: 41 of 41 tests pass, outputs in `results/after-issue-52/after-second-review/`. The other 17 files were not run again on it.
+
+**The one before that** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
+- **12 tests more**: 4 for honest mouse lines (issue 42), 1 for what the model gets (issue 27), 1 for blocks from many sessions (issue 45), 6 for two apps (issue 44).
+- **PRIV-29 and A-2, other numbers of model calls** (6 instead of 2, and 7 instead of 14; PRIV-30: 1 instead of 2): the newer auditor (issues 27, 37 and 45). The run after issue 45 had the same numbers.
+- **The dashboard's case shows the line "App: first"** (issue 44), and its container used 63 of 384 MB instead of 98 (cause not looked for).
+- The rest is times, made-up names and counts that differ on every run. No answer of the engine changed.
+
 **27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** Issue 42 doesn't change the count: P-013 is better, but still not closed. "Closed" means that the attack we tried no longer works, not that no other way exists.
 Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
 
@@ -51,8 +72,63 @@ In the A-2 test the five harmless records now get a review too, 6 model calls in
 
 **The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
 
-**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), rare honest mouse lines that still count as a robot's (P-091), a mouse stroke over two batches (P-084),
-and starting sessions without a limit per second (until M2a). Nothing here says how often real people are stopped by mistake; M3 measures that.
+**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), rare honest mouse lines that still count as a robot's (P-091), a mouse stroke over two batches (P-084), and many accounts that together fill Redis (PRIV-22).
+Starting sessions without a limit per second is closed by issue 44: 20 a second for each app. Nothing here says how often real people are stopped by mistake; M3 measures that.
+
+## Between two apps (added with issue 44)
+Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.py` attacks with a good key of another app, on `f508bc4`.
+
+| Attack | Result |
+|---|---|
+| Use the first app's session: typing, a question, a proof | 404 each. Control: 200 for the first app |
+| Use a device that was proven in the first app, under the same user name | CHALLENGE |
+| Get blocked in one app, to hurt the same user name in the other | The owner in the first app: ALLOW |
+| SQL with the engine's login, for the other app or for none | 0 rows of the first app's block. For the first app: 1 |
+| 600 new sessions of one app at once | 40 started in 1.0 second (20 per second of the clock). The other app's slowest batch: 0.04 seconds |
+| Go on with a revoked key | Refused after 31 seconds; the app's other key goes on |
+| Look for a readable key in the table of keys and in all logs | None |
+| 40 requests whose body never ends, more than the app's 30 places (found by the review, P-103) | Before the fix the same app's login got no answer in 15 seconds. On `10dcca8`: 0.01 seconds, and the 40 are closed with a 408 after 10 seconds |
+
+The last row and a second run of the others are in `test_two_apps_after_review.txt` (Python's warnings about open sockets are left out). The rest of the study was not run again after the review.
+
+## The contract for apps, `/v1` (added with issue 52)
+Not one of the 33 holes: before issue 52 there was no `/v1`. `test_v1_contract.py`, on `95e8aed`; the row about the owner's own device on `4da2e35`. Output: `results/after-issue-52/`.
+
+| Attack | Result |
+|---|---|
+| Log in as yourself, then ask as the victim in the same session, or log in as them too | `other_user` both times. Control: the thief's own withdrawal is allowed |
+| Call a withdrawal `login` after the login, so that a code clears it (D-074) | `after_login`; `Login`, `log-in` and names outside the settings: `unknown_action`. No record |
+| The password and the mailbox are stolen: an email code, on the thief's device | The one action that takes email: allow. Withdraw: challenge, also on the next visit. The device isn't known |
+| The same thief with a copy of the owner's device number, whose cursor jumps: withdraw, then the email code and the small action, then withdraw | challenge, allow for the small one, and **challenge** again. Control: the owner is allowed |
+| A blocked robot tries another user name before the login, and a code | Block, and `blocked` |
+| Compare the login of a known and of an unknown name | The same answer |
+| 1,738 questions with a test key in a few seconds, asking for `allow` for a real user | No new row. The slowest real question of the same app meanwhile: 0.04 seconds. A real session: `no_session`; an old address: 403 |
+| Send a password as action, role, field name, key and outcome | It is in no error and not in the engine's log |
+
+**Found on the way and closed**: a test key put into `.env` as `SENTINEL_APP_KEY` would have taken the place of the first app's real key, without a word (P-106). Not attacked on the copy; shown by
+`test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed before.
+**Found by the review and closed**: before `2b0227c` an email code for a small action also cleaned the evidence for a big one (P-108). Shown by `engine/tests/v1/test_full_allow.py`, of which 22 tests failed on the code before; this attack file did not show it, because its thief had an unknown device.
+**What this doesn't show**: how long an app takes for an unknown name, which is up to the app.
+
+## Lifting a block (added with issue 54)
+Not one of the 33 holes: before issue 54 nobody could lift a block. `test_lift.py`, on `dd88769`. Output: `results/after-issue-54/test_lift.txt`.
+
+| Attack | Result |
+|---|---|
+| Lift without a login, with a made-up cookie, with a login that has ended | 401 each |
+| Lift as a viewer; as an admin, but sent from another page or from none | 403 each. Control, the admin on the page: 200 |
+| Ask the engine to lift it, with the app's key | 404: there is no such address |
+| SQL with the login of the engine or the auditor | Refused by the database |
+| SQL with the dashboard's own login | It can't change the row, and the function says `no_login` without an admin's open login |
+| Ten lifts at once | One 200, nine 409 |
+| A robot whose block was lifted goes on as a robot | ALLOW for the question right after the lift, BLOCK at its next robot's line |
+| Send a batch from before the lift again | 400 |
+
+**Not closed, and shown by the test**: whoever has the dashboard's database login can make themselves an admin and lift. D-086 is about that and is open.
+**What this doesn't show**: whether a person decides well. A lift frees whoever is in the session.
+
+## What the sections above don't show
+Somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
 
 ## Getting in without being checked
 
@@ -325,7 +401,10 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
 - **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
-- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. There is no test for it here.
+- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. Issue 45 added a test for the last of the three.
+- **After issue 45**: harder, not closed, and taken as **the price of the limit** of 5 reviews of blocks per user and minute (the coordinator's word, for the developer to confirm). New test, run on `35ea894`, `results/after-issue-45/`: 6 sessions of one user get blocked,
+  then the one that matters. At the first look 5 are reviewed and 2 wait, the real one among them, and its session stays blocked. Its review came after 68 seconds, and all 7 were done: nothing is lost.
+  Not tested here: blocked sessions of several other users, which the reviewer of PR 41 tried. Calculated, not run: each further 5 blocks of the same user cost about one more minute. Without the limit, a blocked user could cause any number of model calls.
 
 ## The AI reviewer
 
@@ -338,6 +417,7 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Files**: `test_priv09_what_the_ai_gets.py`
 - **After the fix**: `5271375` (issue 27), `results/after-issue-27/priv09.txt`: passes. The model gets listed facts in one marked block, and neither the private data nor the order.
   Joined with today's engine (issue 43): the same, `results/after-issue-43/`. The engine now refuses line breaks in the browser's name (422), so only the note still carries them.
+  After issue 45, which tells the model what each word means and why the engine blocked: the same, run on `35ea894`, `results/after-issue-45/`. The block's reason, `robot_mouse`, is in it now.
   For all 39 cases with a hidden instruction in `eval/auditor/` the request is the same, byte for byte, with and without the text. **Not shown**: what a real model answers, and
   whether an order of up to 60 letters in the name of an action would sway it.
 
@@ -385,6 +465,20 @@ and starting sessions without a limit per second (until M2a). Nothing here says 
 - **Suggested fix**: clear only what no policy can forbid.
 - **Files**: `eval/auditor/tests/test_quiet_records.py`, `auditor/api/tests/test_quiet_records.py`
 - **After the fix**: `f0bf7eb` (issue 37): all 68,304 reach a review. What a real model then recommends is not tested.
+- **After issue 45**: the same 68,304 still reach a review.
+
+### P-096: the auditor's model isn't told what the engine saw (found after the study)
+- **What we did**: not run against the copy. The words that the engine's code can write as signs were compared with those that the auditor explains, and the engine's own records of ordinary use were given to the auditor.
+- **Expected**: every word is explained, and a customer who logs in on a new phone and types the code costs no review.
+- **Actual**: 9 of 23 words had no explanation, `unknown_device` among them. 19 of 61 records were reviewed, 6 of them of a first login that ended well.
+- **Control**: a quiet second visit is cleared, before and after the fix.
+- **Commit**: `e433397`. `v2.1` has the same kind of gap for `error_rate_high` and `error_rate_low` (read, not run)
+- **How bad**: low. A review only recommends. But reviews without a reason cost money, and hide those that matter.
+- **Suggested fix**: one list, compared with the engine's code by a test.
+- **Files**: `eval/auditor/tests/test_signs.py`, `auditor/api/tests/test_first_login.py`, `eval/auditor/engine-records.json`
+- **After the fix**: `6afcf92` (issue 45): all 23 are explained. 13 of the 61 are reviewed, none of a first login. A login on a new device without the code is still reviewed, after 10 minutes.
+- **After the review of PR 49**: `04827f4`. With a stolen code, a program that only clicks was allowed five withdrawals, and all six records were cleared. Now a code clears only the login: 14 of the 61 are reviewed,
+  the withdrawal in a first visit on a phone among them.
 
 ## Overloading it
 

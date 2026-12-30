@@ -22,7 +22,7 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 
 **A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
 ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because
-the block may come from someone else's session. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
+the block may come from someone else's session. A block that a person lifted no longer counts here. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
 
 ### Trusted sessions
 From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
@@ -40,6 +40,22 @@ and not being the first one of an account (D-066).
   A BLOCK ends the proof: if the app keeps the session after the hour, it needs a new code.
 - **From then on** the device is known. Later sessions there need no proof.
 
+**At `/v1` the app says which proof it was**, and its settings which ones each action takes. A proof answers only for the actions that take it. It does all of the above only when **every** action of the app takes it;
+otherwise it makes no device known, forgives no strike and teaches nothing, or somebody with the owner's mailbox could withdraw money after an email code (D-096).
+
+**At `/v1` only a full allow changes what counts later**: one with a full proof in the last 5 minutes, or with a risk under 0.40, and without a proof that only some actions take. One function says so, `Rules.every_action` in
+`core/rules.py`; the place, trust, the end of the mode CHALLENGE, learning, jumps and missing batches all ask it ([the table](../../docs/api/settings.md#what-a-small-action-changes-for-a-big-one-nothing-that-makes-it-milder)).
+
+### Three levels, for `/v1`
+From which risk a proof is asked. Only this changes with a level: what is missing always asks for one, and what blocks always blocks (D-085, `core/rules.py`). `/evaluate` is always `normal`.
+
+| Session | `strict` | `normal` | `relaxed` |
+|---|---|---|---|
+| Mode NORMAL, known device | 0.40 | 0.50 | 0.60 |
+| Mode NORMAL, only a proof in this session | 0.40 | 0.50 | 0.50 |
+| Mode CHALLENGE | 0.40 | 0.40 | 0.40 |
+| Trusted, in either mode | 0.40 | 0.60 | 0.60 |
+
 ### What is missing asks for proof
 Missing information never counts as good (FR-007). Each of these sets the risk to at least 0.50 and gives a CHALLENGE. The name is in the
 record's anomaly vectors:
@@ -52,6 +68,8 @@ record's anomaly vectors:
 | `no_input` | Not one key or mouse event of this session arrived: there is no page, or its script is blocked |
 | `damaged_model` | The user's stored model is damaged, and the app hasn't reported a proof since |
 | `storage_unreachable` | Something the decision rests on couldn't be read or saved ([what then](architecture.md#when-redis-or-postgres-is-away)) |
+
+The auditor explains every word of the anomaly vectors to its model. **A new word needs a line in `auditor/api/agents/signs.py`**; a test compares both.
 
 Mouse events without typing on a known device are fine: a password manager looks like that. They earn no trust and teach nothing.
 
@@ -85,6 +103,22 @@ strike, at most 24 hours), a new session there gets CHALLENGE instead of ALLOW. 
 happened in it must not block the owner. Sessions without a device share nothing.
 
 A batch that the engine refused for the rate limit doesn't count as skipped.
+
+### After a person lifted a block
+Ignoring the block is not enough: what led to it is still in the session, and the next question would block again (P-092). So once for each lifted block the session starts over (D-099):
+
+| Forgotten | Stays |
+|---|---|
+| Strikes, mode, trust, ALLOWs in a row, proofs | Whose session it is, on which device, and whether its login worked |
+| Typing and mouse from before the lift. The typing is never learned | Batch numbers, so an old batch can't be sent again. That some input had come, so `no_input` isn't asked |
+| This session's part in making the device strict, in Redis and in Postgres, also for sessions that began meanwhile | Blocks and strikes of other sessions on the device, each until it ends or is lifted |
+| Every kept answer from before the lift, 60 seconds at `/evaluate` and 5 minutes at `/v1`: the same question is judged anew | All records, the block's row, the models, the known devices, other apps |
+
+- **A forbidden action stays forbidden**: asked again, it blocks again. A lift frees the session, not the action.
+- **A lift is no proof**: on a device that nobody has proven, the user is asked for a new one.
+- **What comes after the lift counts**: a new robot's line blocks again at once.
+- **Limits**: a session that wasn't used for 30 minutes has ended, so after a later lift the user starts a new one; its device is no longer strict because of the lifted block. If Redis failed at the moment of the block, what comes between
+  the lift and the next question is forgotten too, once.
 
 ## Logic & Gating
 

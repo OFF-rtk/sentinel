@@ -13,10 +13,11 @@ Paths are in the monorepo `OFF-rtk/sentinel`.
 | `README.md` | What Sentinel is, how to run it, the folders, the headline results | A component, port or start command changes; new results |
 | `docs/architecture/system-design.md` (diagrams in the page) | The goal for M1 to M5: parts, contracts, storage, trust, failure, milestones | Any part, connection, data store or trust boundary changes; a milestone's plan decides otherwise |
 | `specs/000-system/spec.md` | What the platform must do and why | What is being built changes (spec first, then code) |
+| `docs/api/README.md`, `errors.md`, `settings.md` | The contract for apps, `/v1` | Any address, field, word, limit or setting changes. `openapi.v1.json` is made by `python -m v1.saved_copy`; tests run the examples and compare the words |
 | `docs/case-study-draftkings-2022.md` | What Sentinel can show against the 2022 attack | A result changes, or a change affects any phase of the attack |
 
 The system design says where Sentinel is going; the engine and auditor docs say what runs now. When Sentinel becomes a
-platform in M2 (D-016), this level gains the published contract for connecting apps and the developer quickstart.
+platform in M2 (D-016), this level also gains the developer quickstart.
 
 ## Engine (`engine/`)
 
@@ -29,7 +30,7 @@ platform in M2 (D-016), this level gains the published contract for connecting a
 | `engine/docs/learning-safety.md` | When models learn, and poisoning defences | Learning rules or model storage change |
 | `engine/docs/storage.md` | Redis keys, database tables and logins (all services, `db/`), how a block starts and ends | Any key, table, schema or expiry changes |
 | `engine/assets/README.md` | The optional location file and how to add it | The file, its path or its download changes |
-| `engine/docs/api.md` | `/stream/*` and `/evaluate` contracts | Any request or response format changes |
+| `engine/docs/api.md` | `/stream/*` and `/evaluate`, the older addresses | Any request or response format changes |
 | `engine/docs/threat-model.md` | What is and isn't defended | A defence is added or removed, or the attacker levels change |
 | `engine/docs/testing.md` | Test strategy and what the tests guarantee | Test layout, CI or the eval harness changes (`engine/tests/README.md` lists the folders) |
 | `engine/docs/sentinel_middleware.md` | How a client integrates | The SDK or the integration flow changes (becomes the SDK guide in M2) |

@@ -21,15 +21,26 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 1a. Callers who are not the app
 *   **Attack**: sending events or questions straight to the engine, for any user, in any session.
-*   **What the code does**: without the app key every request but `/health` is refused, and nothing is stored. The app starts each session
+*   **What the code does**: without the key of an app every request but `/health` is refused, and nothing is stored. The app starts each session
     for one user and one device, and the engine refuses any other in it. No page in a browser may call.
 *   **Someone who reads Redis** sees marks for the keys that are down. To find a key they would have to send key ups into that same session and see
     which one fits. That needs the app key, which is not in Redis, and the session's own user (D-063, D-064).
+*   **A key for tests** gets fixed answers and reaches nothing real: no app is served, so a read or write of the storage is an error (`v1/trial.py`). Left in a real app it lets nobody in,
+    because its usual answer is CHALLENGE; put in `.env` as the first app's key, it changes nothing (P-106).
 *   **What the app must do**: check its own login on every request it passes on, and take the user, the device and the session from there, never
     from the page. The engine can't check this: it believes the user and the device the app names. An app that passes on a user name from the page
     lets anyone act as anyone. It must also never treat a refusal as "Sentinel is down" ([why](sentinel_middleware.md#a-refusal-is-not-a-missing-answer)).
 *   **What stays**: someone who is logged in to the app can still send invented events *through* it. The key shows which app asks, not that a
-    person typed (P-012). Whoever has the key can speak for every user, so it stays on the app's server.
+    person typed (P-012). Whoever has the key can speak for every user of that app, so it stays on the app's server.
+
+### 1b. One app reaching another one's data
+*   **Attack**: an app uses its own good key and another app's user, device or session names; or our own code forgets to ask for the right app.
+*   **What the code does**: the key decides the app, never the request. Every row and every name in Redis carries it, and Postgres checks a second time
+    ([how](storage.md#two-apps-in-one-database)). Each app has its own limits per second and at most 30 of the engine's 40 threads. The engine
+    is one process, though: an app that floods it, also with refused requests, makes the others' answers slower.
+*   **What stays**: someone who runs their own code as the engine can name any app. Two apps that both wait on a part that hangs can use up all threads. All apps share one
+    Redis: one that keeps starting sessions for new users can still fill it, more slowly.
+*   **A stolen key** works until the admin revokes it, and up to 60 seconds longer. While Postgres is away nobody can revoke one, but then no key works for longer than 60 seconds either.
 
 ### 2. Replay Attacks
 *   **Attack**: Recording a real human's session and replaying it later to bypass behavioral checks.
@@ -56,6 +67,9 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     before, and nothing is learned. Measured on 10 test accounts, all taught from one recording:
     [RESULT.md](../../attacks/security/RESULT.md).
 *   **What the app must do**: report only a real second proof, never the password. The engine believes it.
+*   **The user is exchanged after the login** (`/v1`): a session that starts before a login belongs to the first user who logs in or passes a proof in it, and to no other after that. Before it only
+    the login can be asked about, nothing is learned, and a block counts whatever name is tried next.
+*   **A thief with the mailbox** (`/v1`): a proof that only some actions take opens only those. The device becomes known only by a proof that every action of the app takes.
 *   **What stays**:
     *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
         and types like people in general.
@@ -77,7 +91,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
 *   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). A user has at most 20
-    sessions at a time. `POST /sessions` itself has no limit until M2a, so an app that passes on every login attempt, or very many accounts, can still fill Redis. Then
+    sessions at a time. An app may start 20 sessions a second (chosen, not measured), so one that passes on every login attempt, or very many accounts, can still fill Redis, only more slowly. Then
     nobody gets an ALLOW, attackers and owners alike. Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
 
@@ -92,7 +106,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
     Strikes and blocks of other sessions only turn ALLOW into CHALLENGE. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
-    device, so sessions on other devices can't push out the owner's. Typing and travel never block.
+    device, so sessions on other devices can't push out the owner's. Typing and travel never block. A question before a login doesn't count for the user it names, because anybody can name anybody.
 *   **What stays**:
     *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
         The owner's sessions there then get CHALLENGE instead of ALLOW until a code is typed: one code per login, no BLOCK. A login that already has a proof isn't asked.
@@ -115,6 +129,18 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 *   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
 *   **With Redis away** a blocked session stays BLOCK: the block is read from Postgres (issue 25, `engine/tests/test_part_down.py`).
 
+### 9. A false name for an action
+*   **Attack**: a withdrawal that reaches Sentinel as `Login`. After a code, also a stolen one, the Auditor clears a login without a review, clicks without movement included ([when](../../auditor/api/README.md#a-first-login-on-a-new-device)).
+*   **At `/v1`**: only the names in the app's settings count, `login` can't be asked about after the login, and no other name may look like it. An app can still call its withdrawal by the name of another action of its own.
+*   **At `/evaluate`**: nothing against it. `action_type` is a text of the app, which the engine only stores. The engine's own answer doesn't depend on it.
+*   **What the app has to do**: its server sets the name from what it is about to do, and never takes it from the page.
+
+### 10. Learning from the answers
+*   **Attack**: finding out which accounts exist, or what to change to be let in.
+*   **What the code does** (`/v1`): a login with a name that the app doesn't know gets the same form of answer as a real one on a new device. Reasons and errors are fixed words and never repeat what was sent.
+*   **What the app has to do**: not show the reasons, and take as long for an unknown name as for a real one.
+*   **What stays**: a real name whose device is known, or strict, gets another answer; that takes the owner's device number. Anybody can cause logins with invented names: 5 of an app's are reviewed per minute, the rest wait (P-107).
+
 ## Enforcement Pipeline
 
 When Sentinel issues a BLOCK:
@@ -123,6 +149,9 @@ When Sentinel issues a BLOCK:
 2.  **Audit log**: The evaluation result is written to Postgres in the same statement, for the Auditor (a trigger copies it into the queue `auditor.review_queue`).
 3.  **Agent review**: The Auditor's pipeline (Triage → Intel → Judge or CISO) reviews the event against the policies and recommends ALLOW or BLOCK. The language model gets listed facts in a marked block, no free text, address, name or email ([what a model gets](../../auditor/api/README.md#what-a-model-gets)). Whether a real model can still be swayed is not measured. Without a Groq key, or with an answer that isn't in the agreed form, the case waits for a person.
 4.  **No effect on the block**: whatever the AI answers, the block stays as the engine set it and ends after an hour.
+5.  **Only a person lifts it earlier**: an admin with an open login, through one function in Postgres that checks the login itself. The logins of the engine and the auditor can't call it.
+    *   **What stays**: whoever controls the dashboard's server, or has its database password, can use or make an admin's login, and lift blocks in that name (D-086, open).
+    *   A user who talks an admin into a lift gets a session that starts over: trust 0, no proof, and every rule holds again.
 
 ## Non-Goals
 
@@ -141,4 +170,4 @@ When Sentinel issues a BLOCK:
         device.
 *   **False Negative (Type II)**: An attacker is ALLOWED.
     *   Sentinel is one layer, next to passwords, a second factor and limits of the app. The Auditor also reviews allowed
-        records with a risk of 0.5 or more or with anomalies.
+        records with a risk of 0.5 or more or with anomalies, except a login on a new device that a code has proven.
