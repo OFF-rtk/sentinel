@@ -252,6 +252,7 @@ class TestOrchestratorWarmup:
         
         if len(human_keyboard_events) < 100:
             pytest.skip("Not enough keyboard events for test")
+        orchestrator.repo.start_session(f"{TEST_USER_PREFIX}{session_id}", f"{TEST_USER_PREFIX}{user_id}", None)
         
         # Send multiple batches
         batch_size = 50
@@ -279,6 +280,7 @@ class TestOrchestratorWarmup:
         
         if len(human_mouse_events) < 50:
             pytest.skip("Not enough mouse events for test")
+        orchestrator.repo.start_session(f"{TEST_USER_PREFIX}{session_id}", f"{TEST_USER_PREFIX}{user_id}", None)
         
         # Send batch
         payload = make_mouse_payload(session_id, user_id, 1, human_mouse_events[:50])
@@ -324,6 +326,7 @@ class TestOrchestratorFullFlow:
         
         for session_num in range(5):
             session_id = f"lifecycle_session_{ts_id}_{session_num}"
+            orchestrator.repo.start_session(f"{TEST_USER_PREFIX}{session_id}", f"{TEST_USER_PREFIX}{user_id}", None)
             now = time.time() * 1000
             
             print(f"\n--- Session {session_num + 1} ---")

@@ -51,7 +51,9 @@ Model updates use a version check and retries (`learn_with_retry`):
 3. Save back with an incremented count, using a conditional update that fails if another worker changed the model concurrently.
 4. On conflict, start again from step 1, at most 3 tries in all.
 
-An update that fails 3 times is not made. The same goes for one that starts while the same model is being updated.
+An update that fails 3 times is not made. One that starts while the same model is being updated waits for it, up to 3 seconds. A model that can't be read
+is never replaced by a new one, and the question it was needed for gets no ALLOW. A damaged one is replaced only after the app reported a proof
+([storage.md](storage.md#when-models-are-read-and-written)).
 
 ### 4. Learning Suspension
 A navigator risk of 0.85 or more suspends learning after an ALLOW for 30 seconds. Each new one starts the 30

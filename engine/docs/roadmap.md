@@ -8,6 +8,7 @@ Sentinel is currently in **v2.1.0**. What the remaster does next, and in which o
 - [x] **Redis-backed Rate Limiting**: limits per session and second, counted in Redis.
 - [x] **Blocks**: a BLOCK stops one session for an hour, never the user (issue 22). The Auditor recommends, and no longer confirms, lengthens or lifts one (issue 24).
 - [x] **Proven devices**: a device is known only after the app's own second proof, and only proven sessions teach the models (issue 23).
+- [x] **Parts that fail**: Redis or Postgres being down, slow or full gives a CHALLENGE or 503, never an ALLOW (issue 25).
 - [x] **Admin Dashboard**: a globe, a live feed, and a replay of each review.
 - [x] **Audit Logging**: Every `/evaluate` call produces a structured audit log entry in Postgres.
 - [x] **GeoIP Resolution**: IP → city/country via GeoLite2-City for audit logs and dashboard. Optional: the file is not in the repo.

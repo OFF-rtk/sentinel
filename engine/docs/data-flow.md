@@ -51,7 +51,7 @@ The feature vector is passed to multiple models:
 **File**: `core/orchestrator.py`
 
 The `SentinelOrchestrator` class manages the lifecycle:
-*   Retrieves the current `SessionState` from Redis (optimistic locking via WATCH/MULTI/EXEC).
+*   Retrieves the current `SessionState` from Redis, after taking the session's lock.
 *   Computes `NavigatorPolicyEngine` risk from the context of the request (such as a new device).
 *   Checks whether the device is known or this session has a proof. Without either there is no trust and no ALLOW.
 *   Evaluates hard-block priority chain: strikes ≥ 3 → mouse rule → forbidden action.
@@ -64,7 +64,7 @@ The `SentinelOrchestrator` class manages the lifecycle:
 *   **When**: after an ALLOW without any bad sign, on a known device or in a proven session. Never after a CHALLENGE, and never from an open run of
     strange windows ([learning-safety.md](learning-safety.md)).
 *   **What**: the typing model and the identity model learn the same new windows, each once.
-*   **Saving**: at once, with `learn_with_retry()`. A later BLOCK in the same session does not undo what was learned.
+*   **Saving**: right after the answer is recorded, with `learn_with_retry()`. If that fails, the answer stays and these windows are not learned. A later BLOCK in the same session does not undo what was learned.
 
 ## 6. Decision Output
 
@@ -89,8 +89,9 @@ When `POST /evaluate` is called:
 
 9.  A CHALLENGE becomes an ALLOW when the app reported a proof for this session in the last 5 minutes.
 10. Update trust score, strikes, and mode.
-11. After an ALLOW without a bad sign: both models learn the new windows. After any ALLOW: save the device's place.
+11. Save the session in Redis, in one transaction. After any ALLOW with it: the device's place. If that fails: CHALLENGE, except for a BLOCK.
 12. Save the audit record in the Postgres table `engine.audit_logs`. If that fails: 503, and no answer.
 13. On BLOCK: the same statement adds the block of this session to `engine.blocks`, for an hour.
-14. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
+14. After an ALLOW without a bad sign: both models learn the new windows.
+15. Return JSON: `{ "decision": "ALLOW|CHALLENGE|BLOCK", "risk": float, "mode": "NORMAL|CHALLENGE|BANNED", "ban_expires_in_seconds": int or null }`.
     The anomaly vectors are only in the audit log.

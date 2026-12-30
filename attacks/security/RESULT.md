@@ -1,6 +1,53 @@
 # Results: attacking Sentinel at `026b149`
 
-Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what these results can't show: [README.md](README.md). Nothing was fixed during the study. "After the fix" is filled in when a fix is merged and the same test passes.
+Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what these results can't show: [README.md](README.md). Nothing was fixed during the study. The state now is in the table "After the fixes". "After the fix" in each entry tells what each issue's own run showed at that time.
+
+## After the fixes
+The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of issues 19 to 25 in it: 20 of 21 test files pass, 81 of 82 tests. Outputs: `results/after-issue-25/`. The engine's own 775 tests passed in one run on the same commit.
+
+**27 of the 33 holes are closed, 6 are harder but not closed, 0 are as open as before.** "Closed" means that the attack we tried no longer works, not that no other way exists.
+Each entry below counts as one hole. Not counted: the takeover, which combines two of them, the real recording, and "a part that is full, stopped or frozen", which was added with issue 25.
+
+| Hole | What it was | Now | Test | Result on `e2ae2f3` |
+|---|---|---|---|---|
+| P-010, PRIV-12 | No authentication, any user ID | closed | `test_p010_priv12…` | 401 for all |
+| PRIV-12, second part | A repeated question ID returns an old answer | closed | `test_priv12_repeated_question` | 409 |
+| P-012 | Invented events; a new session clears the record | **harder** | `test_p012_forged_telemetry` | 0 of 10 withdrawals allowed on a device without a proof. On a proven device the engine still can't tell invented events from real ones |
+| PRIV-17 | Skipped batch numbers cost nothing | closed | `test_priv17_skipped_batches` | 0.5 strikes |
+| PRIV-20 | Leaving out the device gets a strange one trusted | closed | `test_priv20_to_priv28`, `test_priv20_priv35_takeover` | 403, and not saved as known |
+| PRIV-35 | Asking right after typing | **harder** | `test_trained_by_stranger…`, `test_real_recording` | Stranger 0 of 10, bot 0 of 10, owner 10 of 10. With a young model (80 windows) a stranger at the owner's proven device is still allowed (P-072) |
+| PRIV-23 | Keys never released count as typing | closed | `test_priv20_to_priv28` | 0 windows learned |
+| PRIV-28 | A date in the future wipes a bad score | closed | `test_priv20_to_priv28` | Score stays 1.0 |
+| PRIV-3 | Database down: an unknown device is trusted | closed | `test_priv03_priv07…`, `test_part_down` | 503 |
+| PRIV-1 | The typing model breaks at 50 windows | closed | `test_priv01_model_stops_at_50`, `test_priv01_small_batches` | Learns on, 0 errors |
+| PRIV-4 | It never learns who the user is | closed | `test_trained_by_stranger…` | 1 identity model stored. Not shown: that it tells people apart |
+| PRIV-24 | A failed challenge still teaches | closed | `test_priv20_to_priv28` | 0 windows learned |
+| PRIV-8 | Someone else's block locks the owner out | closed | `test_priv08_ban_locks_out_victim` | No BLOCK for the owner. Someone logged in as the owner who knows the device's name can still cost them one code per login for 24 hours |
+| P-013 | People who use the keyboard get banned | **harder** | `test_p013_priv02_priv18_signals` | 2 clicks with Enter no longer block. ALLOW here only because the session passed a proof just before; in a login without one they are a CHALLENGE. Together with one jump of the cursor they still block (P-078) |
+| PRIV-16 | Strangers keep analysts out of the dashboard | **harder** | `test_priv15_16_33_34_dashboard` | **This test still fails**: 429 from a new browser. 200 from one that logged in before |
+| PRIV-18 | An impossible mouse jump isn't noticed | closed | `test_p013_priv02_priv18_signals` | Score 1.0 |
+| PRIV-2 | Impossible travel can't be noticed | closed | `test_p013_priv02_priv18_signals`; `engine/tests/test_proof.py` for the travel | The last place is stored, and travel asks for proof. It is easy to avoid with many small steps: [threat model](../../engine/docs/threat-model.md) |
+| PRIV-21 | A hidden character keeps an action out of the log | closed | `test_priv20_to_priv28` | 422 |
+| PRIV-27 | A nonsense date avoids the block | closed | `test_priv20_to_priv28` | 422 |
+| A-2 | Five harmless requests hide an attack | closed | `test_priv29_31_32_a2_auditor` | The attack is reviewed first |
+| PRIV-29 | Junk requests hold up real reviews | **harder** | `test_priv29_31_32_a2_auditor` | 0 model calls before the attack's turn; 30 tries in a blocked session leave 1 record. But every new session can cause one more block, and those are reviewed first if they are older: with 6 blocked sessions of the same user the attack waited for the limit of 5 reviews a minute. A delay only: nothing is dropped, and the engine's block doesn't wait for a review |
+| P-011, PRIV-11, PRIV-19 | The AI's answer alone lifts and sets bans | closed | `test_p011_priv11_priv19_auditor` | No answer changes a ban. Not tested: a real language model |
+| PRIV-31 | An unclear AI answer lifts a ban | closed | `test_priv29_31_32_a2_auditor` | Ban kept, 3 of 3 |
+| PRIV-32 | Pardoned, then banned by your own retries | closed | `test_priv29_31_32_a2_auditor` | The block stays as the engine set it |
+| PRIV-7 | One slow database read holds up everyone | closed | `test_priv03_priv07…`, `test_part_down` | Slowest of 20 others 0.01 seconds, also with 20 questions waiting |
+| PRIV-25 | One big batch holds up everyone | closed | `test_priv22_25_30_size` | `/health` 0.05 seconds at most |
+| PRIV-22 | Long texts fill Redis, and bans stop working | **harder** | `test_priv22_25_30_size`, `test_part_down` | One account can't, and a full Redis lets nobody in. Many accounts can still fill it, and then owners aren't allowed either |
+| PRIV-30 | Big records stop the dashboard | closed | `test_priv22_25_30_size`, `test_priv30_auditor_big_records` | The engine refuses such records, so none reached it: 0.01 seconds, 98 of 384 MB. The auditor leaves them to a person |
+| PRIV-26 | A banned user has no speed limit | closed | `test_priv20_to_priv28` | 59 of 60 calls refused |
+| PRIV-6 | Typed text in the engine's log | closed | `test_priv06_typed_text_in_log` | Nothing found |
+| PRIV-15 | The page check can be skipped | closed | `test_priv15_16_33_34_dashboard` | Sent to the login |
+| PRIV-33 | A strange amount breaks a case | closed | `test_priv15_16_33_34_dashboard` | Both open |
+| PRIV-34 | "Don't remember me" gives a longer login | closed | `test_priv15_16_33_34_dashboard` | 12 hours |
+
+**The takeover** (PRIV-20 with PRIV-35, `test_takeover_10_accounts`): closed as tested. Stranger allowed 0 of 10, before 10 of 10; the owner 10 of 10.
+
+**Still open besides these**: blocks from many new sessions delay the review of a real attack (PRIV-29), a young model at the owner's own device (P-072), an honest person who can still cause a BLOCK with the mouse (P-078), a mouse stroke over two batches (P-084),
+and starting sessions without a limit per second (until M2a). Nothing here says how often real people are stopped by mistake; M3 measures that.
 
 ## Getting in without being checked
 
@@ -71,7 +118,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: with too little evidence, challenge instead of allowing, and don't learn from it.
 - **Files**: `test_trained_by_stranger_priv04_priv05.py`, `results/trained-by-stranger-output.txt`, `trained-by-stranger-priv04-priv05.md`
-- **After the fix**: closed as tested. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. The owners prove their device; the strangers here use that same device. Asking at once: stranger 0 of 10, bot 0 of 10. After 21 seconds: 0 and 0, the owner 10 of 10 (before: 2). 20 rounds of a stranger's typing taught the models nothing. These models have 362 to 399 windows. **Open for a young model**: see "One real recording" below.
+- **After the fix**: closed as tested. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. The owners prove their device; the strangers here use that same device. Asking at once: stranger 0 of 10, bot 0 of 10. After 21 seconds: 0 and 0, the owner 10 of 10 (before: 2). 20 rounds of a stranger's typing taught the models nothing: they grew by 17 to 20 windows, about as much as the one allowed question of the owner adds. These models have 362 to 399 windows. **Open for a young model**: see "One real recording" below.
 
 ### PRIV-20 with PRIV-35: taking over an account
 - **What we did**: a stranger with their own device and typing asked for a withdrawal straight away, then in a new session after 15 questions without a device ID. First on 1 account, then on 10 new ones with 10 different made-up strangers.
@@ -116,7 +163,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but it needs two failures together.
 - **Suggested fix**: tell "no data" from "could not read", and challenge on the second.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: closed as tested. Issue 22, `results/after-issue-22/`. With Postgres stopped nobody gets an answer: 503, because it can't be recorded. **Still open** (issue 25): a read of the known devices that fails while the record can still be saved is taken for a new user.
+- **After the fix**: closed as tested. Issue 22, `results/after-issue-22/`. With Postgres stopped nobody gets an answer: 503, because it can't be recorded. A single read that fails while the record can still be saved: closed in issue 25, commit `be339b0`. It gives a CHALLENGE. `engine/tests/test_part_down.py` lets every call to Redis and Postgres fail, once and from then on.
 
 ## Learning the wrong thing, or nothing
 
@@ -270,6 +317,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 - **After the fix**: `e48cab9` (issue 24), `results/after-issue-24/priv29-31-32-a2.txt`: passes. 0 model calls before the attack's turn; its review was done after 4.2 seconds.
 - **After issue 22**: closed for one session. Run on `ea6c8c0`, `results/after-issue-22/`. New test: a session gets blocked and asks 30 more times. Before (`before/`, on `073e0c2`): 30 records waited for review, and 5 were reviewed before a real attack. Now: 1 and 1. **Still possible**: each new session can cause one more block.
+- **After issue 25**: **harder, not closed**. The reviewer of PR 41 tried it on `ed50afc`, with fixed AI answers; each junk session sent one straight mouse line and got a BLOCK, then a real attack got one. 20 blocked sessions of 1 other user: 5 reviewed before the attack, then the attack. 5 each of 4 other users: all 20 before it, about 40 AI calls. 6 of the same user: 5 reviewed, and the attack was not reviewed in that run. It needs a login of the app. There is no test for it here.
 
 ## The AI reviewer
 
@@ -318,7 +366,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: run the handlers in threads, after ML-1 is fixed.
 - **Files**: `test_priv03_priv07_database_down.py`, `results/priv03-priv07-output.txt`, `priv03-priv07.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. `/health` 0.0 seconds, test unchanged. With 1 or 20 questions waiting for a stopped or frozen Postgres, the slowest of 20 other calls of each kind took 0.01 seconds on `e2ae2f3`, and 0.02 on `f543cdb`; just before the fix 3.96 with a stopped one, and more than 60 with a frozen one (`before/`, run on `c9d135f`). The run on `f543cdb` was on a laptop busy with other work (load 17, `f543cdb-busy-laptop/`); the last one had it almost to itself (load 2 to 4). A Postgres that is slow but within its 2 seconds still holds up others when more than 40 ask at once.
 
 ### PRIV-25: one big batch holds up everyone
 - **What we did**: sent one batch with more and more keystrokes and asked `/health` meanwhile.
@@ -341,6 +389,16 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
 - **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions.
+- **After the fix**: issue 25, commit `be339b0`, `results/after-issue-25/`: many sessions of one account are closed, many accounts are **harder, not closed**. After 300 sessions of one account Redis holds 20. Many accounts together can still fill it, but a full Redis no longer lets anyone in (next entry).
+
+### PRIV-22, second part: a part that is full, stopped or frozen (added with issue 25)
+- **What we did**: made Redis refuse every write, then stopped and froze Redis and Postgres (`docker stop`, `docker pause`), and each time sent questions and a batch of the owner, who was allowed just before.
+- **Expected**: never ALLOW, no batch answered with OK, an answer within 5 seconds.
+- **Actual** on `c9d135f`, just before the fix: with a full Redis 3 of 3 questions got ALLOW and the batch 204. With Postgres frozen no answer within 60 seconds. With Redis frozen CHALLENGE after 5.0 seconds.
+- **Control**: passes: with everything up the owner gets ALLOW, before and after.
+- **How bad**: high for the full Redis: signs were dropped, and the questions went on.
+- **Files**: `test_part_down.py`, `results/after-issue-25/before/` (the last test then counted all keys in Redis, not sessions)
+- **After the fix**: closed. Issue 25, commit `be339b0`, `results/after-issue-25/`. Redis full, stopped or frozen: CHALLENGE, and 503 for the batch. Postgres stopped or frozen: 503. The first question waits 1.0 to 2.5 seconds, the next ones are answered at once. When the part is back, the owner gets ALLOW without a restart.
   - Issue 21, PR 34, commit `8d48b77`: only the app can start a session, so a stranger can't. An unused session takes 768 bytes of Redis, one with 500 keystrokes 11 KB (3,000 and 150 sessions measured). How many the app starts isn't limited.
 
 ### PRIV-30: big records stop the dashboard

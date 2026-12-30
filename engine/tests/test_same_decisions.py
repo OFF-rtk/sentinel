@@ -52,6 +52,7 @@ laptops of the honest people were proven on an earlier day (HONEST in replay/ses
 - "travel-milton": London to Milton (Washington) in two minutes. The last place is saved now, so it is noticed.
 - "limits-*" above the upper limit: no risk alone blocks any more, so these made-up mouse scores (no mouse rule gives 0.95) are a CHALLENGE.
 - "mouse-only", "script", "old-batch": who doesn't type needs no extra proof on a known device.
+Changed by issue 25: no decision. Without a database a keyboard batch gets 503 instead of 204, because its typing can't be judged.
 """
 
 import io
@@ -228,7 +229,9 @@ def test_the_same_question_has_one_answer_and_now_one_record(runs):
 def test_without_a_database_nobody_gets_an_answer(runs):
     statuses = Counter((path, status) for _, path, status, _ in runs["down"]["answers"])
     assert {status for path, status in statuses if path == "/evaluate"} == {429, 503}
-    assert [a[:3] for a in runs["down"]["answers"] if a[1] != "/evaluate"] == [a[:3] for a in runs["new"]["answers"] if a[1] != "/evaluate"]
+    assert {status for path, status in statuses if path == "/stream/keyboard"} == {503}  # since issue 25
+    mouse = [[a[:3] for a in runs[run]["answers"] if a[1] == "/stream/mouse"] for run in ("down", "new")]
+    assert mouse[0] == mouse[1]
     assert not runs["down"]["contexts"] and not runs["down"]["models"]
 
 

@@ -227,7 +227,7 @@ def test_a_block_ends_the_proof_of_its_own_session(client, later, place):
     assert session.ask(before).json()["decision"] != "ALLOW"  # the answer from before the block is not given again
     assert state.orchestrator.context_processor.repo.get_last_place(user, "laptop") == kept_place
     place[0] = LONDON
-    state.repo.reset_mouse_state(session.id)  # what blocked is gone, only the block itself is left to judge
+    state.repo.client.delete(state.repo._mouse_key(session.id))  # what blocked is gone, only the block itself is left to judge
     later(61 * MINUTE)
     session.send("mouse", moves())
     assert [session.decision() for _ in range(3)] == ["CHALLENGE"] * 3
