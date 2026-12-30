@@ -1,0 +1,17 @@
+test_gap_adds_a_strike (__main__.SkippedBatches.test_gap_adds_a_strike) ... FAIL
+
+======================================================================
+FAIL: test_gap_adds_a_strike (__main__.SkippedBatches.test_gap_adds_a_strike)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv17_skipped_batches.py", line 20, in test_gap_adds_a_strike
+    self.assertGreaterEqual(after["strikes"], 0.5, "the gap wiped the collected typing and cost nothing")
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.0 not greater than or equal to 0.5 : the gap wiped the collected typing and cost nothing
+
+----------------------------------------------------------------------
+Ran 1 test in 0.394s
+
+FAILED (failures=1)
+    after batch 1: {"strikes": 0.0, "keystrokes counted": 20, "score": 0.0}
+    after batch 15 (HTTP 204): {"strikes": 0.0, "keystrokes counted": 3, "score": 0.0}

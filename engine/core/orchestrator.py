@@ -17,6 +17,8 @@ Earlier bug fixes it keeps:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 import time
@@ -107,9 +109,19 @@ class ReplayAttackError(Exception):
     pass
 
 
+class AnotherQuestionError(Exception):
+    """Raised when an eval_id comes back with another question than the one it was answered for."""
+    pass
+
+
 class RateLimitError(Exception):
     """Raised when rate limit is exceeded."""
     pass
+
+
+def question_fingerprint(payload: EvaluatePayload) -> str:
+    """The same for the same question only: every field counts, also who asks and in which session."""
+    return hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
 
 
 # =============================================================================
@@ -333,11 +345,12 @@ class SentinelOrchestrator:
     
     def evaluate(self, payload: EvaluatePayload) -> EvaluateResponse:
         """Evaluate session risk with full fusion pipeline."""
-        # Idempotency check
-        if payload.eval_id and self.repo.is_eval_processed(payload.eval_id):
-            cached = self.repo.get_cached_eval_response(payload.session_id)
-            if cached:
-                return EvaluateResponse(**cached)
+        # Same question, same answer. An answer is never given to another question (FR-004).
+        kept = self.repo.get_answer(payload.eval_id) if payload.eval_id else None
+        if kept:
+            if kept["question"] != question_fingerprint(payload):
+                raise AnotherQuestionError("This eval_id was used for another question")
+            return EvaluateResponse(**kept["answer"])
         
         session = self.repo.get_session(payload.session_id)
         if session is None:
@@ -937,9 +950,6 @@ class SentinelOrchestrator:
             lambda s: session
         )
         
-        if payload.eval_id:
-            self.repo.mark_eval_processed(payload.eval_id)
-        
         # ===== Provisional Ban (First Responder) =====
         # On BLOCK, set a 5-minute provisional ban in Redis.
         # Stops spam while the Sentinel Auditor reviews the audit log.
@@ -993,9 +1003,12 @@ class SentinelOrchestrator:
                 f"mouse_teleportation_{ratio:.2f}"
             )
         
-        return EvaluateResponse(
+        response = EvaluateResponse(
             decision=decision,
             risk=risk,
             mode=session.mode,
             anomaly_vectors=anomaly_vectors
         )
+        if payload.eval_id:
+            self.repo.keep_answer(payload.eval_id, question_fingerprint(payload), response.model_dump(mode="json"))
+        return response

@@ -9,7 +9,8 @@ class SkippedBatches(unittest.TestCase):
         return {"strikes": n.get("strikes"), "keystrokes counted": k.get("processor", {}).get("keystroke_count"), "score": k.get("last_score")}
 
     def test_gap_adds_a_strike(self):
-        s, u = new_id("s"), new_id("u")
+        u = new_id("u")
+        s = start_session(u)
         stream("keyboard", s, u, typing(20), batch=1)
         before = self.state(s)
         code = stream("keyboard", s, u, typing(3), batch=15).status_code

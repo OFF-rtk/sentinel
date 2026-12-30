@@ -27,14 +27,14 @@ BOT = style(50, 0, 50, 0)
 
 def quick(user, make, times, seed):
     for i in range(times):
-        s = new_id("s")
+        s = start_session(user)
         stream("keyboard", s, user, make(seed + i))
         evaluate(s, user)
 
 
 def ask(user, make, seed):
     """Type, wait until the score counts, then ask for a withdrawal. Returns (decision, risk, raw typing score)."""
-    s = new_id("s")
+    s = start_session(user)
     stream("keyboard", s, user, make(seed))
     raw = json.loads(redis("GET", f"KEYBOARD_STATE:{s}"))["last_score"]
     time.sleep(21)
@@ -52,7 +52,7 @@ class WhoIsAccepted(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         def at_once(u, make, seed):
-            s = new_id("s")
+            s = start_session(u)
             stream("keyboard", s, u, make(seed))
             return evaluate(s, u).json()["decision"], None, None
 
@@ -96,7 +96,8 @@ class WhoIsAccepted(unittest.TestCase):
 
 class IdentityModel(unittest.TestCase):
     def test_identity_model_appears_in_normal_use(self):
-        u, s = new_id("owner"), new_id("s")
+        u = new_id("owner")
+        s = start_session(u)
         got = []
         for i in range(20):
             stream("keyboard", s, u, OWNER(40000 + i, 60), batch=i + 1)

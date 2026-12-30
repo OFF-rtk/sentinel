@@ -17,7 +17,8 @@ They come from a baseline on a rebuilt real attack ([plan](docs/remaster-plan.md
 
 ## Run it
 
-You need Docker. No accounts and no keys. The first line is needed once; it makes local passwords.
+You need Docker. No accounts. The first line makes local passwords and the app key. It is needed once, and again when an
+update adds a setting; it then keeps what is there.
 
 ```bash
 bash scripts/create-env.sh

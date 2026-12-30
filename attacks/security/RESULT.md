@@ -13,7 +13,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high wherever the engine can be reached.
 - **Suggested fix**: service keys for the app's backend, which starts each session and binds it to one user.
 - **Files**: `test_p010_priv12_no_authentication.py`, `results/p010-priv12-output.txt`, `p010-priv12.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. 401 for all of them, also in a session that exists; the victim's model stayed at 0. Another user or device in a session gets 403 (`test_p012_forged_telemetry.py`). Whoever has the app key can still speak for every user of the app.
 
 ### PRIV-12, second part: a repeated question ID returns an old answer
 - **What we did**: got ALLOW for viewing a balance, sent 3 clicks without mouse movement, then asked for a withdrawal with the same `eval_id`.
@@ -24,7 +24,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high if the caller can choose `eval_id`, low if the app's backend always makes a new one.
 - **Suggested fix**: store each answer with a fingerprint of the question and refuse a mismatch.
 - **Files**: `test_priv12_repeated_question.py`, `results/priv12b-output.txt`, `priv12b.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. The withdrawal with the old `eval_id` is refused (409); with a new one it is still BLOCK.
 
 ### P-012: invented events are accepted, and a new session clears the record
 - **What we did**: (1) a script without a browser sent invented typing and mouse events and asked for a withdrawal, on 10 new users. (2) After 3 challenges, the 4th try used a new session ID.
@@ -35,7 +35,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high: it is the way around the whole detector. Only new users were tested here.
 - **Suggested fix**: sessions started by the app's backend, signed and numbered batches, strikes that follow the user or device.
 - **Files**: `test_p012_forged_telemetry.py`, `results/p012-output.txt`, `p012.md`
-- **After the fix**: 
+- **After the fix**: **still open** for someone who is logged in to the app. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. A session ID of one's own making gets 404, another user or device in a session 403 (two new tests). Invented events in a session the app started: still 10 of 10 ALLOW. The 4th try in a new session: still CHALLENGE (issue 22).
 
 ### PRIV-17: skipping batch numbers costs nothing
 - **What we did**: sent batch 1, then batch 15.
@@ -57,7 +57,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: treat a missing device ID as an unknown device, and never save a device without a passed extra check.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed for the device, open for the action. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. A session started without a device still got 15 ALLOW and trust 0.9 without one. The unknown device is then refused (403) and not saved as known. But the takeover test (PRIV-35) goes on without a device and is allowed: issue 23.
 
 ### PRIV-35: asking right after typing gets past the typing check
 - **What we did**: on 10 accounts, a stranger and a bot typed and asked at once, with the owner's device ID.
@@ -79,7 +79,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high. All accounts were taught from the same recording, so this isn't a rate for real people.
 - **Suggested fix**: the fixes of PRIV-20 and PRIV-35.
 - **Files**: `test_priv20_priv35_takeover.py`, `results/priv20-priv35-takeover-output.txt`, `test_takeover_10_accounts.py`, `results/takeover-10-accounts-output.txt`, the takeover video
-- **After the fix**: 
+- **After the fix**: **still open** (issue 23). Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. The stranger can no longer name their device in the middle of the session, so it is not saved as known. They just go on without a device: still 10 of 10 allowed.
 
 ### PRIV-23: keys pressed but never released count as typing
 - **What we did**: a new user pressed 50 keys without releasing any.
@@ -255,7 +255,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high.
 - **Suggested fix**: skip unknown sessions, and put the engine's blocks first.
 - **Files**: `test_priv29_31_32_a2_auditor.py`, `results/priv29-31-32-a2-output.txt`, `priv29-31-32-a2.md`
-- **After the fix**: 
+- **After the fix**: closed as tested: 0 model calls before the attack's turn. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. Questions in sessions nobody started were what got reviewed; they are refused now, and the test asks in started sessions. **Still possible**: someone with a session of the app can cause real BLOCK records, 10 a second, and a real attack may wait behind them. This test doesn't show that: its records have a risk near 0 and need no model call. That part belongs to issue 22, which records less of a blocked session and adds the test for it.
 
 ## The AI reviewer
 
@@ -325,7 +325,8 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: high, but Redis sat right at its limit, so a single try could still get through. It took five tries to show, see below.
 - **Suggested fix**: limit every text, list and body; don't answer OK when a write failed; keep bans apart from telemetry.
 - **Files**: `test_priv22_25_30_size.py`, `results/priv22-output.txt`
-- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions (issue 21).
+- **After the fix**: closed. Issue 20, PR 33, commits `9f4360b` and `fdc0db1`; run on `fdc0db1`, `results/after-issue-20/`. All 400 batches got 413, Redis held 5.8 of 96 MB, and the attack was still answered with BLOCK and a ban. Not covered: very many small sessions.
+  - Issue 21, PR 34, commit `8d48b77`: only the app can start a session, so a stranger can't. An unused session takes 768 bytes of Redis, one with 500 keystrokes 11 KB (3,000 and 150 sessions measured). How many the app starts isn't limited.
 
 ### PRIV-30: big records stop the dashboard
 - **What we did**: stored 25 records with 1, 4 and 6 MB of details and refreshed the feed once.
@@ -347,7 +348,7 @@ Run on 2026-12-27 on an isolated copy on one laptop. How to repeat it, and what 
 - **How bad**: medium.
 - **Suggested fix**: check the speed limit before the ban.
 - **Files**: `test_priv20_to_priv28.py`, `results/priv20-28-output.txt`, `priv20-to-priv28.md`
-- **After the fix**: 
+- **After the fix**: closed. Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. 50 of 60 calls refused, 10 records in 0.3 seconds, the same as for a user who is not banned.
 
 ## The dashboard, and privacy
 

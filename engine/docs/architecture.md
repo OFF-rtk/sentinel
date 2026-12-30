@@ -13,7 +13,7 @@ graph LR
     classDef storage fill:#fff,stroke:#333,stroke-width:2px,color:#000;
 
     %% 2. Nodes & Structure
-    Client["The app and its page"]:::client
+    Client["The app's backend"]:::client
 
     subgraph Orchestrator ["Sentinel Orchestrator (Stateless)"]
         direction TB
@@ -33,6 +33,7 @@ graph LR
 
     %% 3. Connections
     %% Thick arrows for main traffic
+    Client ==>|"POST /sessions"| API
     Client ==>|"POST /stream/*"| API
     Client ==>|"POST /evaluate"| API
 
@@ -44,7 +45,8 @@ graph LR
 ```
 
 ## Core Components
-- **Client:** the app that sends the events and asks for decisions. Not in this folder: today only the old demo app
+- **Client:** the backend of the app. It holds the app key, starts each session for one user and one device, passes on the events of its
+  page, and asks for decisions. A page never calls the engine itself (D-055). Not in this folder: today only the old demo app
   (`legacy/`) does it; an SDK comes in M2 ([how to send events](sentinel_middleware.md))
 - **Orchestrator (FastAPI):** Ingests streams, fuses signals, computes dynamic risk
 - **State Store (Redis):** sessions for 30 minutes after their last use, and the bans shared with the Auditor
@@ -83,5 +85,5 @@ be added without sending a user to the same one each time. How many requests tha
 ## When Redis is away
 
 Tried on 2026-12-27 (issue 6) with the Redis container stopped, one try each: `/evaluate` answered CHALLENGE with risk
-0.5 after about 7 seconds. Batches of events were still answered with 204, but not kept. When Redis was back, the
+0.5 after about 7 seconds. Batches of events were still answered with 204, but not kept; since issue 21 they get a 503, like `POST /sessions`. When Redis was back, the
 engine went on without a restart.

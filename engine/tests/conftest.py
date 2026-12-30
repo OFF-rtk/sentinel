@@ -8,6 +8,7 @@ Import these fixtures by simply including them as test function parameters.
 import csv
 import importlib.util
 import os
+import secrets
 import pytest
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -42,6 +43,34 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 SERVICES = ("engine", "auditor", "dashboard")
 
 load_dotenv(REPO / ".env")  # made by scripts/create-env.sh; variables that are already set win
+# A new key for each run, not the one in .env. Some tests import this file as `tests.conftest`, so Python loads it twice: the second
+# time must find the same key (P-053).
+APP_KEY = os.environ["SENTINEL_APP_KEY"] = os.environ.setdefault("SENTINEL_TEST_APP_KEY", secrets.token_hex(24))
+
+
+def app_client(device=None):
+    """
+    A client that behaves like an app: it sends the key, and a session the engine doesn't know yet is started first.
+    
+    The tests that use it choose the names of their sessions, so it starts them in the engine's storage and not with
+    POST /sessions. `device` is the session's device when its first request names none. tests/test_app_keys.py tests
+    the real way.
+    """
+    from fastapi.testclient import TestClient
+    from main import app, state
+
+    class AppClient(TestClient):
+        def post(self, url, **request):
+            reply = super().post(url, **request)
+            body = request.get("json")
+            if reply.status_code != 404 or not body:
+                return reply
+            user = body.get("user_id") or body["request_context"]["user_id"]
+            named = body.get("client_fingerprint") if url == "/evaluate" else {"device_id": device}
+            state.repo.start_session(body["session_id"], user, (named or {}).get("device_id"))
+            return super().post(url, **request)
+
+    return AppClient(app, raise_server_exceptions=False, headers={"Authorization": f"Bearer {APP_KEY}"})
 
 
 def local_address(name):

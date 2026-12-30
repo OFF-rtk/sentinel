@@ -13,7 +13,8 @@ class TypedTextInLog(unittest.TestCase):
             events += [{"key": c, "event_type": "DOWN", "timestamp": t}, {"key": c, "event_type": "UP", "timestamp": t + 90}]
             t += 200
         since = str(int(time.time()) - 1)
-        stream("keyboard", new_id("s"), new_id("u"), events)
+        u = new_id("u")
+        self.assertEqual(stream("keyboard", start_session(u), u, events).status_code, 204, "setup")
         time.sleep(1.5)
         log = subprocess.run(["docker", "logs", "--since", since, f"{PROJECT}-engine-1"], capture_output=True, text=True)
         text = log.stdout + log.stderr

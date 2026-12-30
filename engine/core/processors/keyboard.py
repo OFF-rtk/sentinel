@@ -67,7 +67,8 @@ class KeyDown:
     
     Its key up may come in a later batch, and must find it again. The key itself may not be stored (FR-016), so what is
     stored is a mark made with this running engine's secret, see `mark_of`. Whoever reads Redis and can also send events
-    into this same session can still find the key, by trying key ups. App keys close that (issue 21).
+    into this same session can still find the key, by trying key ups. So a session
+    takes events only with the app key and for its own user (D-064).
     """
     mark: str
     press_time: float

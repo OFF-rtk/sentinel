@@ -48,7 +48,8 @@ bash cleanup.sh "$SECTEST_STACK"
 
 - `setup.sh` clones the repo, removes the link to GitHub, checks out the attacked commit, changes the project name, ports and image names, writes new random passwords to the copy's own `.env`, builds and starts. It stops if a port or image of the normal stack is left in the settings.
 - **Other ports, or a second copy**: `export SECTEST_PROJECT=sentinel-sectest-<name> SECTEST_PORTS=<number>` before `setup.sh`, and keep both set for the tests and `cleanup.sh`. The number is added to every port of the normal stack; the default is 10000, which gives the addresses above. Keep it at 24000 or less: Linux uses ports from 32768 on for its own temporary connections. Let the numbers of two copies differ by 6000 or more: with some smaller differences, 5000 for example, one copy's engine wants the port of the other's dashboard.
-- **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. Some fixes, such as service keys, will need changes in `common.py` first, because its requests carry no key.
+- **To test a fix**: `SECTEST_COMMIT=<commit> bash setup.sh <repo> <copy>`. The tests work on the attacked version and on later ones: `common.py` reads the app key from the copy's `.env` and starts
+  sessions as the app does (since issue 21). A version without either gets no key and invented session IDs, as in the study.
 - **After `test_priv22_25_30_size.py`** the dashboard may have stopped (that is the result). Start it again: `cd "$SECTEST_STACK" && docker compose -p "${SECTEST_PROJECT:-sentinel-sectest}" up -d --wait --no-deps dashboard`.
 - No language model key is needed.
 
@@ -70,14 +71,14 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | File | What it does | Also needs |
 |---|---|---|
 | `setup.sh`, `cleanup.sh`, `run.sh` | Build the copy, remove it, run all tests | Docker |
-| `common.py` | Helpers: made-up typing and mouse events, engine calls, reading the copy's Redis and Postgres | Docker |
+| `common.py` | Helpers: made-up typing and mouse events, engine calls with the app key, starting sessions, reading the copy's Redis and Postgres | Docker |
 | `test_p010_priv12_no_authentication.py` | Calls without credentials; teaching a victim's model | |
 | `test_priv01_model_stops_at_50.py`, `test_priv01_small_batches.py` | The typing model at exactly 50 windows | |
 | `test_priv03_priv07_database_down.py` | Unknown device and `/health` while the database is stopped | stops the copy's Postgres |
 | `test_priv06_typed_text_in_log.py` | Looks for typed text in the engine's log | |
 | `test_priv08_ban_locks_out_victim.py` | Someone else's block and the owner's access | |
 | `test_p011_priv11_priv19_auditor.py`, `auditor_inside.py` | What the auditor does with a fixed AI answer | `SECTEST_STACK` |
-| `test_p012_forged_telemetry.py` | Invented events; a new session after challenges | |
+| `test_p012_forged_telemetry.py` | Invented events; a session of one's own making; another user or device in a session; a new session after challenges | |
 | `test_priv12_repeated_question.py` | An old answer reused for another question | |
 | `test_p013_priv02_priv18_signals.py` | Clicks made with Enter; impossible mouse jump; last location | |
 | `test_priv15_16_33_34_dashboard.py` | Page check, login limit, strange amount, login length | Firefox (opened without a window) |
@@ -106,11 +107,17 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 - **Needs**: a KDE computer (`kwin_wayland`), `Xwayland`, `dbus-run-session`, Firefox, `ffmpeg` and `ffprobe`, the X libraries `libX11` and `libXtst`, the font Noto Sans Bold in `/usr/share/fonts/google-noto/`, and free use of port 18200 (8200 + `SECTEST_PORTS`) and display `:77`.
 - `record.py` starts a virtual desktop with a new home folder and a new Firefox profile. It never shows the real desktop. It stops only what it started.
 - **Real**: Firefox, the mouse and key events, the engine's answers. **Built for the video**: the shop page (`page.html`), the balance, the buttons, the captions. A script moves the mouse and types. Both windows run on one computer with different device IDs, and the page calls the engine directly.
+- **Only for versions before issue 21**: the page calls the engine from the browser, without an app key. A video of a later version needs a small
+  backend in between.
 - Button positions are in `positions.json`, for a 1280 x 720 screen. Another Firefox version or font can move them: use `look` and correct them.
 - The script doesn't save a video whose outcome doesn't match its captions. For a video after a fix, change the last captions and that check first.
 
 ## Left out, or changed for this repo
 - **Left out**: the outputs of PRIV-22's first, third and fourth try, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.
 - **Changed after the runs in `results/`**: the project name and ports can be set from outside, `run.sh` compares with `expected-failures.txt`, and the video notes name this folder. The tests stop when a folder or port isn't the copy's.
+- **Since issue 21**, every test asks with the copy's app key and in sessions it started for a user and a device; what each test proves is the same.
+  `test_p010_priv12_no_authentication.py` asks without the key, in sessions that exist, so a refusal can only come from the missing key. In
+  `test_priv12_repeated_question.py` and PRIV-20's test a refusal (403, 409) counts as not allowed. In the takeover tests a session that
+  started without a device goes on without one, because naming the stranger's device in the middle is refused now.
 - **Two tests differ from their saved output**: `test_real_recording.py` reads the same file in another way (`results/real-recording-output.txt` shows the old line). PRIV-27's test now accepts a refusal (422) with nothing stored; before, it also wanted a record, which the spec doesn't ask for (FR-012, FR-013). It still fails on `026b149`.
 - **Changed with issue 19**, because typing goes on from batch to batch now: PRIV-28 sends the same typing twice, and only the date of the last batch differs. It tries three people, and stops as "setup" when one has no bad score to clear. Over 30 made-up people, tried without a running copy, the date cleared the score in 29 on `026b149` and in 27 after issue 19; the others had nothing to clear. PRIV-17 shows the counted keystrokes instead of the waiting events.

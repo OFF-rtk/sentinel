@@ -118,6 +118,7 @@ The headline claim is only made if the numbers support it:
 | 2026-12-27 | Limits for genuine users set: at most 5% challenged and 0.5% blocked (D-027). |
 | 2026-12-27 | Cash-outs stopped by the app's own rules are counted apart from those stopped by Sentinel (system spec, US5). |
 | 2026-12-27 | The attack study on `026b149` is in the repo (`attacks/security/`): a logged-in stranger is accepted as the owner on 10 of 10 test accounts. Not a rate for real people. M1 fixes it, and the same test is run again. |
+| 2026-12-28 | Issue 21: only the app's backend may ask, in sessions it starts for one user and device. The thief of the case is logged in to the app, so this alone doesn't stop them: the takeover test still fails until issue 23. |
 
 ---
 

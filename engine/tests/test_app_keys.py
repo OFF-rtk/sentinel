@@ -1,0 +1,306 @@
+"""
+Only known apps ask, each session has one owner, and an answer fits one question (FR-001, FR-002, FR-004, US3).
+
+Everything goes through the real API, Redis and Postgres. The typing is made up.
+"""
+
+import copy
+import json
+import logging
+import os
+import subprocess
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisIsAway
+
+from conftest import APP_KEY, REPO
+from main import app, state
+from tests.test_bad_input import changed, empty_redis, moves, new_id, question, stored, typing  # noqa: F401 (empty_redis runs by itself)
+
+pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
+
+KEY = {"Authorization": f"Bearer {APP_KEY}"}
+
+
+@pytest.fixture(scope="module")
+def client():
+    """Without the key: each test says which one it sends."""
+    with TestClient(app, raise_server_exceptions=False) as client:
+        yield client
+
+
+def start(client, user, device="laptop"):
+    reply = client.post("/sessions", json={"user_id": user, "device_id": device}, headers=KEY)
+    assert reply.status_code == 201, reply.text
+    return reply.json()["session_id"]
+
+
+def batch(session, user, events, number=1):
+    return {"session_id": session, "user_id": user, "batch_id": number, "events": events}
+
+
+def ask(session, user, device="laptop", **more):
+    body = changed(question(session_id=session, **more), "request_context.user_id", user)
+    body["client_fingerprint"] = None if device is None else {"device_id": device}
+    return body
+
+
+def requests_of(session, user):
+    return {"/sessions": {"user_id": user, "device_id": "laptop"}, "/stream/keyboard": batch(session, user, typing(3)),
+            "/stream/mouse": batch(session, user, moves()), "/evaluate": ask(session, user)}
+
+
+# --- The app key (FR-001) ----------------------------------------------------------
+
+WRONG = {
+    "no header": {},
+    "another key": {"Authorization": "Bearer " + "0" * len(APP_KEY)},
+    "the key without its last letter": {"Authorization": f"Bearer {APP_KEY[:-1]}"},
+    "the key and more": {"Authorization": f"Bearer {APP_KEY}0"},
+    "an empty key": {"Authorization": "Bearer "},
+    "another scheme": {"Authorization": f"Basic {APP_KEY}"},
+    "the key alone": {"Authorization": APP_KEY},
+    "another header": {"X-Api-Key": APP_KEY},
+    "letters outside ASCII": {"Authorization": "Bearer clé".encode()},
+}
+
+
+@pytest.mark.parametrize("path", ["/sessions", "/stream/keyboard", "/stream/mouse", "/evaluate"])
+@pytest.mark.parametrize("headers", WRONG.values(), ids=WRONG)
+def test_without_the_key_nothing_is_answered_or_stored(client, database, path, headers):
+    user = new_id("user")
+    body = requests_of(start(client, user), user)[path]
+    before = stored(database)
+    reply = client.post(path, json=body, headers=headers)
+    assert reply.status_code == 401
+    assert reply.headers["www-authenticate"] == "Bearer"
+    assert stored(database) == before
+    assert client.post(path, json=body, headers=KEY).is_success  # the same request with the key
+
+
+def test_a_key_in_the_address_does_not_count(client):
+    """It would stand in the access log."""
+    reply = client.post(f"/sessions?key={APP_KEY}&authorization=Bearer%20{APP_KEY}", json={"user_id": new_id("user")})
+    assert reply.status_code == 401
+
+
+def test_two_keys_in_one_request_are_refused(client):
+    reply = client.post("/sessions", json={"user_id": new_id("user")}, headers=[("Authorization", KEY["Authorization"]), ("Authorization", "Bearer x")])
+    assert reply.status_code == 401
+
+
+def test_only_health_answers_without_a_key(client):
+    assert client.get("/health").status_code == 200
+    for path in ("/", "/docs", "/openapi.json", "/redoc", "/no-such-page"):
+        assert client.get(path, follow_redirects=False).status_code == 401, path
+
+
+def test_a_stranger_is_refused_before_the_body_is_judged(client):
+    """Otherwise the size and shape of what the engine takes could be tried out without a key."""
+    assert client.post("/evaluate", content=b"{").status_code == 401
+    assert client.post("/evaluate", content=b"x" * 3_000_000).status_code == 401
+
+
+def test_the_key_is_compared_in_constant_time(client, monkeypatch):
+    import hmac
+    real, compared = hmac.compare_digest, []
+    monkeypatch.setattr(hmac, "compare_digest", lambda a, b: compared.append((a, b)) or real(a, b))
+    for headers in (KEY, {"Authorization": "Bearer x"}):
+        client.post("/sessions", json={"user_id": new_id("user")}, headers=headers)
+    assert len(compared) == 2
+    assert len({len(value) for pair in compared for value in pair}) == 1  # the length of a guess doesn't show either
+    assert APP_KEY not in str(compared)
+
+
+def test_the_key_is_in_no_log_answer_or_storage(client, database, caplog, capfd):
+    user = new_id("user")
+    with caplog.at_level(logging.DEBUG):
+        session = start(client, user)
+        replies = [client.post(path, json=body, headers=headers).text for path, body in requests_of(session, user).items()
+                   for headers in (KEY, {"Authorization": APP_KEY}, {"Authorization": f"Bearer {APP_KEY}x"})]
+        replies.append(client.post("/evaluate", json={"session_id": 1}, headers=KEY).text)
+    out = capfd.readouterr()
+    for text in (caplog.text, out.out, out.err, str(replies), str(stored(database)), str(vars(state))):
+        assert APP_KEY not in text
+
+
+@pytest.mark.parametrize("key", [None, "", "tiny-key"], ids=["no key", "an empty key", "a short key"])
+def test_the_engine_does_not_start_without_a_good_key(tmp_path, key):
+    env = {k: v for k, v in os.environ.items() if k != "SENTINEL_APP_KEY"} | ({} if key is None else {"SENTINEL_APP_KEY": key})
+    code = "import main\nfrom fastapi.testclient import TestClient\nwith TestClient(main.app): print('started')"
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env={**env, "PYTHONPATH": str(REPO / "engine")},
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode != 0 and "started" not in done.stdout
+    assert "SENTINEL_APP_KEY" in done.stderr
+    assert not key or key not in done.stderr
+
+
+def test_a_browser_gets_no_permission_to_call(client):
+    page = {"Origin": "https://shop.example"}
+    asked = client.options("/evaluate", headers={**page, "Access-Control-Request-Method": "POST"})
+    answered = client.post("/sessions", json={"user_id": new_id("user")}, headers={**page, **KEY})
+    for reply in (asked, answered, client.get("/health", headers=page)):
+        assert not [name for name in reply.headers if name.startswith("access-control-")]
+
+
+# --- One session, one owner (FR-002) -------------------------------------------------
+
+def test_the_engine_names_each_session(client):
+    user = new_id("user")
+    sessions = {start(client, user) for _ in range(20)}
+    assert len(sessions) == 20
+    assert all(len(s) >= 32 for s in sessions)
+    chosen = client.post("/sessions", json={"user_id": user, "session_id": "mine"}, headers=KEY).json()["session_id"]
+    assert chosen != "mine"
+
+
+@pytest.mark.parametrize("body", [{}, {"user_id": ""}, {"user_id": "a\x00b"}, {"user_id": "x" * 5000}, {"user_id": "u", "device_id": "a\nb"},
+                                  {"user_id": "u", "device_id": "x" * 5000}], ids=lambda b: str(b)[:30])
+def test_a_bad_start_is_refused(client, database, body):
+    before = stored(database)
+    reply = client.post("/sessions", json=body, headers=KEY)
+    assert reply.status_code == 422
+    assert "input" not in reply.text and "xxxxx" not in reply.text  # what was sent is not repeated (D-063)
+    assert stored(database) == before
+
+
+def test_a_session_nobody_started_is_refused(client, database):
+    user = new_id("user")
+    before = stored(database)
+    for path, body in requests_of(new_id("own_name"), user).items():
+        if path != "/sessions":
+            assert client.post(path, json=body, headers=KEY).status_code == 404, path
+    assert stored(database) == before
+
+
+def test_another_user_in_a_session_is_refused(client, database):
+    owner, other = new_id("owner"), new_id("other")
+    session = start(client, owner)
+    before = stored(database)
+    for path, body in requests_of(session, other).items():
+        if path != "/sessions":
+            assert client.post(path, json=body, headers=KEY).status_code == 403, path
+    assert stored(database) == before
+    for path, body in requests_of(session, owner).items():
+        assert client.post(path, json=body, headers=KEY).is_success, path
+
+
+def test_nobody_else_can_find_a_held_key_by_trying_key_ups(client):
+    """Whoever reads Redis sees when a key up fits a held key (D-063). So only the session's own app and user may send one."""
+    owner = new_id("owner")
+    session = start(client, owner)
+
+    def send(kind, user=owner, headers=KEY, number=1, at=1000.0):
+        body = batch(session, user, [{"key": "a", "event_type": kind, "timestamp": at}], number)
+        return client.post("/stream/keyboard", json=body, headers=headers).status_code
+
+    def kept():
+        return state.repo.client.get(f"KEYBOARD_STATE:{session}")
+
+    assert send("DOWN") == 204
+    held = kept()
+    assert len(json.loads(held)["processor"]["downs"]) == 1
+    assert send("UP", headers={}, number=2, at=1100.0) == 401
+    assert send("UP", user=new_id("other"), number=2, at=1100.0) == 403
+    assert kept() == held
+    assert send("UP", number=2, at=1100.0) == 204  # the same key up from its owner fits
+    assert json.loads(kept())["processor"]["downs"] == []
+
+
+@pytest.mark.parametrize("started, asked", [("laptop", "phone"), ("laptop", None), ("laptop", ""), (None, "phone")])
+def test_another_device_in_a_session_is_refused(client, database, started, asked):
+    user = new_id("user")
+    session = start(client, user, started)
+    before = stored(database)
+    assert client.post("/evaluate", json=ask(session, user, asked), headers=KEY).status_code == 403
+    assert stored(database) == before
+    assert client.post("/evaluate", json=ask(session, user, started), headers=KEY).status_code == 200
+
+
+def test_the_owner_stays_the_owner_while_the_session_is_used(client):
+    user = new_id("user")
+    session = start(client, user)
+    for number in range(1, 4):
+        assert client.post("/stream/keyboard", json=batch(session, user, typing(30, seed=number), number), headers=KEY).status_code == 204
+        assert client.post("/stream/mouse", json=batch(session, user, moves(), number), headers=KEY).status_code == 204
+        assert client.post("/evaluate", json=ask(session, user), headers=KEY).status_code == 200
+    assert client.post("/evaluate", json=ask(session, new_id("other")), headers=KEY).status_code == 403
+    assert client.post("/evaluate", json=ask(session, user, "phone"), headers=KEY).status_code == 403
+
+
+def test_two_sessions_of_one_user_are_apart(client):
+    user = new_id("user")
+    home, phone = start(client, user), start(client, user, "phone")
+    assert client.post("/evaluate", json=ask(home, user), headers=KEY).status_code == 200
+    assert client.post("/evaluate", json=ask(phone, user, "phone"), headers=KEY).status_code == 200
+    assert client.post("/evaluate", json=ask(phone, user), headers=KEY).status_code == 403
+
+
+# --- An answer fits one question (FR-004) ---------------------------------------------
+
+OTHER_QUESTIONS = [
+    ("business_context.action_type", "view_balance"), ("business_context.resource_target", "another_account"),
+    ("business_context.transaction_details", {"amount": 9000.0, "currency": "EUR", "note": "rent"}),
+    ("request_context.endpoint", "/transfer"), ("request_context.ip_address", "203.0.113.9"), ("mfa_status", "none"),
+]
+
+
+def test_the_same_question_gets_the_same_answer(client):
+    """Also when other questions came in between: before, the last answer of the session was given."""
+    user = new_id("user")
+    session = start(client, user)
+    first = ask(session, user)
+    answer = client.post("/evaluate", json=first, headers=KEY).json()
+    assert answer["decision"] == "CHALLENGE"
+    while client.post("/evaluate", json=ask(session, user), headers=KEY).json()["decision"] != "BLOCK":
+        pass
+    state.repo.client.delete(f"blacklist:{user}")  # the ban is answered first, whatever was asked
+    assert client.post("/evaluate", json=first, headers=KEY).json() == answer
+
+
+@pytest.mark.parametrize("where, value", OTHER_QUESTIONS, ids=[w for w, _ in OTHER_QUESTIONS])
+def test_an_old_answer_is_not_given_to_another_question(client, database, where, value):
+    user = new_id("user")
+    first = ask(start(client, user), user)
+    assert client.post("/evaluate", json=first, headers=KEY).status_code == 200
+    before = stored(database)
+    assert client.post("/evaluate", json=changed(first, where, value), headers=KEY).status_code == 409
+    assert stored(database) == before
+
+
+def test_an_old_answer_is_not_given_to_another_session_or_user(client):
+    user, other = new_id("user"), new_id("other")
+    first = ask(start(client, user), user)
+    assert client.post("/evaluate", json=first, headers=KEY).status_code == 200
+    for who in (user, other):
+        again = changed(copy.deepcopy(first), "request_context.user_id", who) | {"session_id": start(client, who)}
+        assert client.post("/evaluate", json=again, headers=KEY).status_code == 409
+
+
+# --- Limits, and Redis away ------------------------------------------------------------
+
+def test_a_banned_user_is_limited_too(client, database):
+    """Without it, one session writes BLOCK records without end, and other reviews wait behind them (PRIV-26, PRIV-29)."""
+    user = new_id("user")
+    session = start(client, user)
+    state.repo.client.set(f"blacklist:{user}", "test", ex=60)
+    codes = [client.post("/evaluate", json=ask(session, user), headers=KEY).status_code for _ in range(40)]
+    assert codes[0] == 200 and codes.count(429) >= 10
+
+
+def test_with_redis_away_nobody_is_allowed_and_nothing_is_lost_in_silence(client, monkeypatch):
+    user = new_id("user")
+    session = start(client, user)
+
+    def away(*args, **kwargs):
+        raise RedisIsAway("away")
+
+    monkeypatch.setattr(state.repo.client, "execute_command", away)
+    for path, body in requests_of(session, user).items():
+        reply = client.post(path, json=body, headers=KEY)
+        if path == "/evaluate":
+            assert (reply.status_code, reply.json()["decision"]) == (200, "CHALLENGE")
+        else:
+            assert reply.status_code == 503, path

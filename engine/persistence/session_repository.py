@@ -9,7 +9,7 @@ Key Schemas:
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
     RATE:{session_id}:{second}   → Rate limit counter
-    EVAL_DEDUP:{eval_id}         → Idempotency marker
+    EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
 from __future__ import annotations
@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 @dataclass
 class SessionState:
     """Session state stored in Redis."""
+    user_id: Optional[str] = None  # Who the app started it for. None: nobody started it, so nobody may use it
+    device_id: Optional[str] = None
     mode: str = "NORMAL"
     strikes: float = 0.0
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
@@ -165,6 +167,18 @@ class SessionRepository:
         except (RedisError, json.JSONDecodeError) as e:
             logger.error(f"Failed to get session {session_id}: {e}")
             return None
+    
+    def start_session(self, session_id: str, user_id: str, device_id: Optional[str]) -> None:
+        """Store a new session for one user and one device. Raises RedisError: the app must know that it didn't work."""
+        now = time.time() * 1000.0
+        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now)
+        self.client.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
+    
+    def get_started_session(self, session_id: str) -> Optional[SessionState]:
+        """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""
+        data = self.client.get(self._session_key(session_id))
+        session = SessionState.from_dict(json.loads(data)) if data else None  # type: ignore[arg-type]
+        return session if session and session.user_id is not None else None
     
     def get_or_create_session(self, session_id: str) -> SessionState:
         """Get existing session or create new with defaults."""
@@ -425,32 +439,18 @@ class SessionRepository:
     # Idempotency
     # -------------------------------------------------------------------------
     
-    def is_eval_processed(self, eval_id: str) -> bool:
-        """Check if eval_id was already processed."""
-        if not eval_id:
-            return False
+    def get_answer(self, eval_id: str) -> Optional[Dict[str, Any]]:
+        """What keep_answer() stored for this eval_id, or None."""
         try:
-            return self.client.exists(self._eval_dedup_key(eval_id)) > 0  # type: ignore[operator]
+            data = self.client.get(self._eval_dedup_key(eval_id))
+            return json.loads(data) if data else None  # type: ignore[arg-type]
         except RedisError as e:
             logger.warning(f"Idempotency check failed: {e}")
-            return False
+            return None
     
-    def mark_eval_processed(self, eval_id: str) -> None:
-        """Mark eval_id as processed with 60s TTL."""
-        if not eval_id:
-            return
+    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any]) -> None:
+        """Keep an answer for 60 seconds, with the fingerprint of the question it was given to."""
         try:
-            self.client.setex(self._eval_dedup_key(eval_id), 60, "1")
+            self.client.setex(self._eval_dedup_key(eval_id), 60, json.dumps({"question": question, "answer": answer}))
         except RedisError as e:
-            logger.warning(f"Failed to mark eval processed: {e}")
-    
-    def get_cached_eval_response(self, session_id: str) -> Optional[Dict[str, Any]]:
-        """Get last evaluation response for idempotent replay."""
-        session = self.get_session(session_id)
-        if session and session.last_decision:
-            return {
-                "decision": session.last_decision,
-                "risk": session.last_risk,
-                "mode": session.mode
-            }
-        return None
+            logger.warning(f"Failed to keep an answer: {e}")

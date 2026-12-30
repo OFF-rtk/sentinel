@@ -10,9 +10,8 @@ All test users and sessions use unique timestamps for isolation.
 
 import time
 import pytest
-from fastapi.testclient import TestClient
 
-from main import app
+from conftest import app_client
 
 pytestmark = pytest.mark.usefixtures("local_stack")
 
@@ -28,8 +27,8 @@ def unique_id(prefix: str) -> str:
 
 @pytest.fixture(scope="module")
 def client():
-    """TestClient for FastAPI app with lifespan context."""
-    with TestClient(app, raise_server_exceptions=False) as client:
+    """A client with the app's key, for the app with its lifespan context."""
+    with app_client() as client:
         yield client
 
 

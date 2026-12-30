@@ -1,0 +1,44 @@
+test_cursor_jump_across_the_screen_is_flagged (__main__.Signals.test_cursor_jump_across_the_screen_is_flagged)
+1,900 px in 5 ms (380 px/ms), far above the rule's limit of 9 px/ms. ... FAIL
+test_last_location_is_saved_after_an_allow (__main__.Signals.test_last_location_is_saved_after_an_allow)
+Impossible travel compares with the last place, so that must be stored somewhere it is read from. ... FAIL
+test_person_using_the_keyboard_is_not_blocked (__main__.Signals.test_person_using_the_keyboard_is_not_blocked)
+Enter on a focused button makes the browser report a click without any mouse movement. ... FAIL
+
+======================================================================
+FAIL: test_cursor_jump_across_the_screen_is_flagged (__main__.Signals.test_cursor_jump_across_the_screen_is_flagged)
+1,900 px in 5 ms (380 px/ms), far above the rule's limit of 9 px/ms.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p013_priv02_priv18_signals.py", line 34, in test_cursor_jump_across_the_screen_is_flagged
+    self.assertGreaterEqual(m["last_score"], 1.0)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.0 not greater than or equal to 1.0
+
+======================================================================
+FAIL: test_last_location_is_saved_after_an_allow (__main__.Signals.test_last_location_is_saved_after_an_allow)
+Impossible travel compares with the last place, so that must be stored somewhere it is read from.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p013_priv02_priv18_signals.py", line 45, in test_last_location_is_saved_after_an_allow
+    self.assertTrue(saved, "nothing to compare the next visit with")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '' is not true : nothing to compare the next visit with
+
+======================================================================
+FAIL: test_person_using_the_keyboard_is_not_blocked (__main__.Signals.test_person_using_the_keyboard_is_not_blocked)
+Enter on a focused button makes the browser report a click without any mouse movement.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_p013_priv02_priv18_signals.py", line 18, in test_person_using_the_keyboard_is_not_blocked
+    self.assertNotEqual(second, "BLOCK")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+AssertionError: 'BLOCK' == 'BLOCK'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.858s
+
+FAILED (failures=3)
+    mouse score, strokes judged: [0.0, [{"velocity_mean": 0.23, "velocity_std": 0.04, "velocity_max": 0.29, "angle_mean": 0.09, "angle_std": 1.27, "curvature_mean": 0.17, "curvature_std": 0.2, "trajectory_efficiency": 1.0, "path_distance": 59.05, "linearity_error": 5.15, "time_diff_std": 1.41, "segment_count": 15}]]
+    decision, stored last visit of the user: ["ALLOW", null]
+    before, and after 2 clicks made with the Enter key: ["ALLOW", "BLOCK", ["provisional_sentinel_block", 300]]
