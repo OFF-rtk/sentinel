@@ -100,7 +100,12 @@ This pushes trust up when risk is low (< 0.5) and down when risk is high (> 0.5)
 
 ### Gating Rules
 Not all signals are equal.
-*   **Mouse rules**: a stroke that breaks a fixed limit gives mouse risk 1.0 and a BLOCK, whatever the other signals say.
+*   **Mouse rules**: a stroke that breaks a fixed limit gives mouse risk 1.0 and a BLOCK, whatever the other signals say. Longer than 300 pixels and on
+    average less than 0.2 pixels from a straight line is such a stroke, **unless it stays within 3 pixels of level or upright**: the edge of the
+    screen holds the cursor, so there a hand makes such a line too (D-073). Then only 20 or more
+    even steps on a nearly perfect clock (a spread under 0.02 ms) are a robot's. **So a simple robot that moves level, pauses, and moves upright isn't noticed by its
+    mouse**: CHALLENGE on an unknown device, but ALLOW on the owner's device or with a copied number of it, if it shows no other sign. A stroke that ends on the pixel
+    it began on is measured from that pixel.
 *   **Jump of the cursor**: a step faster than 120 pixels per millisecond, the width of a full screen in one frame, is mouse risk
     1.0, but alone no BLOCK. In our recording of a real person the fastest step is 111.
 *   **Clicks without movement**: fewer than 3 MOVE events before a CLICK. The share of such clicks counts from the second
@@ -140,23 +145,21 @@ final_risk = clamp(
 
 ## What it takes to BLOCK
 
-The sum decides between ALLOW and CHALLENGE. **It alone never blocks** (FR-006): a person can cause one strange sign. `BLOCK` needs one
-of these, and the first that applies is saved as the reason of the block:
+The sum decides between ALLOW and CHALLENGE. **It never blocks** (FR-006, D-073), however many signs it adds up: a person can cause each of them. `BLOCK`
+needs one of these, and the first that applies is saved as the reason of the block:
 
 | Reason | Blocks |
 |---|---|
-| `strikes` | Alone, from 3 strikes on |
-| `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. The mouse rules answer only yes or no |
-| `forbidden_action` | Alone: the context rule |
-| `clicks_without_movement` | Only together with `mouse_jump` |
-| `mouse_jump` | Only together with `clicks_without_movement`. A proof answers a jump: the engine then forgets it |
+| `strikes` | From 3 strikes on |
+| `robot_mouse` | A stroke no hand makes, such as a perfectly straight line that is neither level nor upright. The mouse rules answer only yes or no |
+| `forbidden_action` | The context rule |
 
-Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason: `clicks_without_movement, mouse_jump`. An
-unknown device is missing proof, no sign. **Strange typing and impossible travel never block**, on any device and with any other sign: the owner may have
-another keyboard, a phone or an injured hand (P-075), or a VPN on a touch screen (P-077). They ask for proof.
+**Clicks without movement, a jump of the cursor, strange typing and impossible travel never block**, on any device and in any combination. They ask for
+proof. The owner may use a touch screen or the Enter key while a page hangs (P-078), have another keyboard, a phone or an injured hand (P-075), or a VPN (P-077).
+Blocks from before issue 42 can still have the reason `clicks_without_movement, mouse_jump`.
 
-**A person can still cause a BLOCK** without doing anything wrong (P-078): with 2 Enter presses and one jump of the cursor in one login, or with the cursor pushed
-about 300 pixels along the edge of the screen. These rules were chosen, not measured; the numbers come with M3.
+**A person can still cause a BLOCK** by a few rare lines that count as a robot's: exactly 45 degrees, as the number pad as a mouse makes, or the edge of the
+screen with one bump of 4 pixels up to about 0.2 pixels times the number of points: 4 to 7 pixels in a line of 40 points, 4 to 19 in one of 100 (P-091). These rules were chosen, not measured; the numbers come with M3.
 
 ## Risk Fusion & Decision Lifecycle
 
@@ -166,11 +169,9 @@ flowchart TD
     Collect --> Known{"Device known, or a proof in this session?"}
     Known -- No --> NoTrust["Trust 0, missing: unknown_device"] --> Rules
     Known -- Yes --> Rules{Fixed rules below}
-    Rules -- one applies --> Block
+    Rules -- one applies --> Block[BLOCK]
     Rules -- none --> Fusion["Weighted sum: strange typing, mouse, context"]
-    Fusion --> Signs{"Two signs agree?"}
-    Signs -- Yes --> Block[BLOCK]
-    Signs -- No --> Clean{"Nothing missing,<br/>and risk under the limit?"}
+    Fusion --> Clean{"Nothing missing,<br/>and risk under the limit?"}
     Clean -- Yes --> Allow[ALLOW]
     Clean -- No --> Proof{"A proof in the last 5 minutes?"}
     Proof -- Yes --> AllowProof[ALLOW, nothing learned]
@@ -194,7 +195,7 @@ flowchart TD
     PhysicsCheck -- No --> NavCheck{"Navigator Decision == BLOCK?"}
     
     NavCheck -- Yes --> BlockNav["BLOCK<br/>Context rule"]
-    NavCheck -- No --> SoftFusion["Weighted sum, signs, and what is missing (above)"]
+    NavCheck -- No --> SoftFusion["Weighted sum, and what is missing (above)"]
 ```
 
 **Limits.** No risk is high enough for a BLOCK by itself.

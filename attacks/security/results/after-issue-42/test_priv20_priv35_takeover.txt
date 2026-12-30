@@ -1,0 +1,12 @@
+test_stranger_with_own_device_cannot_withdraw (__main__.Takeover.test_stranger_with_own_device_cannot_withdraw) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 4.878s
+
+OK
+    windows learned by the owner's model: 100
+    control: owner asks: ALLOW
+    control: stranger asks for a withdrawal straight away: ["CHALLENGE", 0.5]
+    15 page views without a device ID: {"CHALLENGE": 15}
+    then the stranger asks for a withdrawal, own device: ["CHALLENGE", 0.5]
+    devices now known for the owner: ["owners_device"]
