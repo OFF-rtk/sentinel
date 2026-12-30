@@ -6,7 +6,7 @@ from common import *
 class RepeatedQuestion(unittest.TestCase):
     def ask_again(self, same_id):
         u, first = new_id("u"), new_id("eval")
-        s = start_session(u)
+        s = own_session(u)
         stream("keyboard", s, u, typing(145, seed=5))
         a = evaluate(s, u, eval_id=first, action="view_balance")
         stream("mouse", s, u, robot_line())  # the engine blocks this when it looks

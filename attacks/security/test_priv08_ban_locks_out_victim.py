@@ -6,7 +6,7 @@ from common import *
 class LockOut(unittest.TestCase):
     def run_case(self, attack):
         victim = new_id("victim")
-        home, away = start_session(victim), start_session(victim, "other_device")
+        home, away = own_session(victim), start_session(victim, "other_device")
         # The owner, at their own computer: normal typing and mouse use.
         stream("keyboard", home, victim, typing(300, seed=3))
         stream("mouse", home, victim, clicks(3, 12))
@@ -45,7 +45,7 @@ class LockOut(unittest.TestCase):
         """The owner is allowed, `others` happens in sessions that name the owner's device, then the owner logs in 3 times."""
         victim, got = new_id("victim"), []
         for login in range(4):
-            home = start_session(victim)
+            home = own_session(victim) if login == 0 else start_session(victim)
             stream("keyboard", home, victim, typing(300, seed=10 + login))
             stream("mouse", home, victim, clicks(3, 12))
             got.append(decision(evaluate(home, victim)))
@@ -74,7 +74,7 @@ class LockOut(unittest.TestCase):
     def test_a_flood_in_other_sessions_gives_the_owner_no_strikes(self):
         """Strangers use up the limit per user. The owner's app counts each batch, also a refused one."""
         victim, done = new_id("victim"), threading.Event()
-        home = start_session(victim)
+        home = own_session(victim)
         stream("keyboard", home, victim, typing(300, seed=3))
         stream("mouse", home, victim, clicks(3, 12))
         self.assertEqual(decision(evaluate(home, victim)), "ALLOW", "setup: the owner must start with access")

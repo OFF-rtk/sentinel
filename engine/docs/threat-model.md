@@ -38,17 +38,37 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 3. Mimicry / Generative Bots
 *   **Attack**: Advanced AI (e.g., generative adversarial networks) treating mouse generation as a pathfinding problem to "look human."
 *   **Characteristics**: Smooth curves, variable timing.
-*   **What the code does**: the identity model is meant to compare the typing with that user's, not with people in
-    general. Its effect is not proven (P-003).
+*   **What the code does**: both models compare the typing with that user's, and a long strange run asks for proof. How well that tells
+    people apart is not proven (P-003).
 
 ### 4. Model Poisoning
-*   **Attack**: An attacker slowly changes their behavior over weeks to "train" the model to accept malicious patterns.
-*   **What the code does**: it learns only under conditions ([learning-safety.md](learning-safety.md)).
+*   **Attack**: teaching the owner's model someone else's typing, at once or slowly.
+*   **What the code does**: it learns only on a proven device or in a proven session, only after an ALLOW without a bad sign, and never from a run of
+    strange typing ([learning-safety.md](learning-safety.md)).
 
-### 5. Environment Manipulation
-*   **Attack**: using another device than the user's.
-*   **What the code does**: `NavigatorPolicyEngine` raises the risk for a new device. For a user without a remembered
-    context the first device is trusted (TOFU). An unknown user agent is only noted in the audit log.
+### 5. Taking over an account
+*   **Attack**: someone logged in as the owner, for example with a stolen password, on their own device, tries to move money or to become trusted.
+*   **What the code does**: a device is known only after the app's own second proof. Until then the answer is never ALLOW, whatever is typed, left out or asked
+    before, and nothing is learned. Measured on 10 test accounts, all taught from one recording:
+    [RESULT.md](../../attacks/security/RESULT.md).
+*   **What the app must do**: report only a real second proof, never the password. The engine believes it.
+*   **What stays**:
+    *   Whoever also gets the second proof (a stolen code, a tricked owner) is the owner to the engine. So is whoever sits at the owner's known device
+        and types like people in general.
+    *   Someone who uses the same session within 5 minutes after the owner's proof is answered by it. After that they are judged as on any known device, also
+        when the device is strict.
+    *   **Impossible travel is easy to avoid.** With a copied number, 20 steps of 95 miles, a second apart, got 20 ALLOWs (reviewer of PR 40, `81fe86b`): each is
+        under the 100 miles that don't count, and each moves the last place. From 3,000 miles away, 12 hours without the owner are enough. A VPN near the
+        owner does it at once. Far away *and* clicking without movement was a BLOCK for a while and is a CHALLENGE now, because the owner can cause both.
+    *   **A copied device number.** With the password and that number, someone is at the owner's device as far as the engine can tell: ALLOW on the first
+        question, and a young model learns from them (P-072). So the number must be random, made by the app's server, and out of reach of scripts in the page
+        ([guide](sentinel_middleware.md#41a-start-a-session)). The engine can't see whether the app does that, nor whether a code was used twice, was
+        made for another login, or came from a second factor that the thief set up a minute ago.
+    *   A bot on the owner's own device is allowed until about 145 keys look strange **in one session**. Whoever logs in again before that is never stopped
+        by typing: 64 of 64 sessions with 100 or 140 keys were allowed, 0 of 64 with 300
+        ([how measured](../../specs/002-security-fixes/issues/23-proof/results.md#logging-in-again-before-the-run-is-long-enough)). A bot that only moves the
+        mouse is always allowed there.
+    *   An unknown user agent is only noted in the audit log.
 
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
@@ -59,28 +79,28 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 7. Locking the owner out
 *   **Attack**: getting blocked on purpose under someone else's user ID.
 *   **What the code does**: a block stops only its own session. The limit per user never refuses the first request of a session in a second.
-    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE; they don't change the limit for a BLOCK. Batches refused because someone else used up the limit give no strikes. A device
-    the owner has used stays known, however many others are added.
+    Strikes and blocks of other sessions only turn ALLOW into CHALLENGE. Batches refused because someone else used up the limit give no strikes. Only a proof adds a
+    device, so sessions on other devices can't push out the owner's. Typing and travel never block.
 *   **What stays**:
     *   Whoever is logged in as the owner *and* knows the name of the owner's device can make that device strict for 24 hours.
-        The owner's sessions there then get CHALLENGE instead of ALLOW, no BLOCK.
-    *   On a device the owner never used, or without a device name, typing can block. The typing model learns from every session of the
-        user, so someone else's typing can add to that. Issue 23 changes what the model learns from.
+        The owner's sessions there then get CHALLENGE instead of ALLOW until a code is typed: one code per login, no BLOCK. A login that already has a proof isn't asked.
+    *   The same person can move the device's last place. The owner at home may then be asked for a code, never blocked for it: at
+        most one per visit in the try of the reviewer of PR 40 (`81fe86b`), none while the owner logs in every 20 minutes.
     *   With several sessions sending all the time, someone logged in as the owner can use up the limit per user. The owner's app then loses
         typing data: 188 of 390 batches in the test of the reviewer of PR 38 (`9822a91`). The owner was still allowed.
 
 ### 8. Getting around a block
 *   **Attack**: starting a new session after a BLOCK.
-*   **What the code does**: on the same device, CHALLENGE instead of ALLOW for 24 hours.
-*   **What stays**: whoever gives another device name, or none, isn't strict. After a BLOCK, with good typing (reviewer of PR 38, `9822a91`):
+*   **What the code does**: on the same device, CHALLENGE instead of ALLOW for 24 hours. On any other device, a proof as always. After a BLOCK, with
+    good typing (before: reviewer of PR 38, `9822a91`; now: `test_after_a_block_another_device_name_or_none_never_gets_an_allow`):
 
-    | New session | New user | User with a known device |
+    | New session | New user, before → now | User with a known device, before → now |
     |---|---|---|
-    | Same device | CHALLENGE | CHALLENGE |
-    | Another device name | **ALLOW** | CHALLENGE |
-    | No device | **ALLOW** | **ALLOW** |
+    | Same device | CHALLENGE → CHALLENGE | CHALLENGE → CHALLENGE |
+    | Another device name | **ALLOW** → CHALLENGE | CHALLENGE → CHALLENGE |
+    | No device | **ALLOW** → CHALLENGE | **ALLOW** → CHALLENGE |
 
-    How a device is judged is issue 23's work.
+*   **What stays**: whoever names another device that the *user has proven* is not strict there. That takes a copy of its number, see 5.
 *   **With Redis away** a blocked session gets CHALLENGE instead of BLOCK, because the block in Postgres isn't read then. Issue 25 closes this.
 
 ## Enforcement Pipeline
@@ -105,8 +125,8 @@ When Sentinel issues a BLOCK:
 ## Failure Modes
 
 *   **False Positive (Type I)**: A legitimate user is challenged or blocked.
-    *   A medium risk gives a CHALLENGE, not a BLOCK. What the challenge is, is up to the app; the old demo app asks the
-        user to type a phrase. New users get challenges until their typing is learned.
+    *   A medium risk gives a CHALLENGE, not a BLOCK. What the challenge is, is up to the app: its own second proof. Every user meets it once per
+        device.
 *   **False Negative (Type II)**: An attacker is ALLOWED.
     *   Sentinel is one layer, next to passwords, a second factor and limits of the app. The Auditor also reviews allowed
         records with a risk of 0.5 or more or with anomalies.

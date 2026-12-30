@@ -1,0 +1,20 @@
+test_control_unknown_device_is_challenged_with_database_up (__main__.DatabaseDown.test_control_unknown_device_is_challenged_with_database_up) ... ok
+test_health_answers_quickly_while_a_question_waits (__main__.DatabaseDown.test_health_answers_quickly_while_a_question_waits) ... FAIL
+test_unknown_device_is_not_trusted_with_database_down (__main__.DatabaseDown.test_unknown_device_is_not_trusted_with_database_down) ... ok
+
+======================================================================
+FAIL: test_health_answers_quickly_while_a_question_waits (__main__.DatabaseDown.test_health_answers_quickly_while_a_question_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv03_priv07_database_down.py", line 58, in test_health_answers_quickly_while_a_question_waits
+    self.assertLess(took, 1)
+    ~~~~~~~~~~~~~~~^^^^^^^^^
+AssertionError: 1.8 not less than 1
+
+----------------------------------------------------------------------
+Ran 3 tests in 14.530s
+
+FAILED (failures=1)
+    database up, unknown device: CHALLENGE
+    /health while one question waits for the database, seconds: 1.8
+    database down, unknown device: refused, HTTP 503

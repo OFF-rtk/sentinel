@@ -21,19 +21,53 @@ A session is in one of two modes. They are not steps of trust; they say how stri
 `/evaluate` answers `BANNED` as mode for a try in a blocked session.
 
 **A strict device**: for 24 hours after a block, every session of the same user on the same device gets CHALLENGE where it would get
-ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because both also set the limit for a
-BLOCK, and the block may come from someone else's session.
+ALLOW, and the answer says mode `CHALLENGE`. Nothing else changes: the session keeps its own mode and trust, because
+the block may come from someone else's session. A proof answers it for the whole login, so one code is enough; the next login there is asked again.
 
 ### Trusted sessions
-From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode: the limits are wider, the typing risk counts ×0.8
-and the identity weight ×0.6. An identity risk of 0.9 or more, or a BLOCK, sets the trust back to zero.
+From a trust score of 0.75 on (`TRUSTED_THRESHOLD`), in either mode, and only on a known device: the limits are wider. Strange typing or a
+BLOCK sets the trust back to zero. Trust grows only when there was new typing that looked ordinary, and is zero on a device nobody has proven.
 
-### Cold start
-- While a user's typing model has learned fewer than 50 windows, an ALLOW becomes a CHALLENGE unless the session has new
-  typing windows ([learning-safety.md](learning-safety.md)).
-- **Typing risk counts only partly at first**: it is multiplied by `√(time × count)`, where time is seconds since the
-  first typing window / 20 and count is windows / 15 (`KEYBOARD_TIME_MATURITY`, `KEYBOARD_COUNT_MATURITY`), each at
-  most 1.
+### Proof: how a device becomes known
+The app says that the user passed its own second proof ([api.md](api.md#report-the-apps-own-proof)). Nothing else makes a device known: not trust, not time,
+and not being the first one of an account (D-066).
+
+- **For 5 minutes** the proof answers every CHALLENGE of its session (`PROOF_ANSWERS_FOR`), so one code covers several actions. It never
+  answers a BLOCK. A jump of the cursor that it answered is forgotten, else that one jump would ask for a code every 5 minutes (P-074). A robot's
+  stroke is not forgotten.
+- **For the whole session** it answers what comes from the device itself and would only ask again and again: clicks without movement
+  (touch, the Enter key), typing that can't be read, and no input at all. It also answers that the device is strict.
+  A BLOCK ends the proof: if the app keeps the session after the hour, it needs a new code.
+- **From then on** the device is known. Later sessions there need no proof.
+
+### What is missing asks for proof
+Missing information never counts as good (FR-007). Each of these sets the risk to at least 0.50 and gives a CHALLENGE. The name is in the
+record's anomaly vectors:
+
+| Name | When |
+|---|---|
+| `unknown_device` | The device isn't known, or the session has none, and this session has no proof |
+| `strict_device` | The device had a block in the last 24 hours, and this session has no proof |
+| `unreadable_typing` | 50 keys or more came since the last usable window, but too few were complete presses for one (P-041) |
+| `no_input` | Not one key or mouse event of this session arrived: there is no page, or its script is blocked |
+
+Mouse events without typing on a known device are fine: a password manager looks like that. They earn no trust and teach nothing.
+
+### Strange typing
+The typing model gives each window a score, its place among the scores learned before. **A single high score says nothing**: an owner's own windows are above 0.75
+about one time in four, by definition (P-039). What counts is a run:
+
+- 20 windows in a row with 0.75 or more (`STRANGE_RUN`, `STRANGE_SCORE`), about 145 keys. One ordinary window ends the run.
+- The run doesn't fade. Asking quickly or waiting doesn't change it (PRIV-35).
+- A model judges only from 100 learned windows on (`JUDGES_FROM`).
+- The same rule holds for the identity model, over the windows that wait to be learned. Its effect is not proven (P-003).
+
+Typing risk is then 1, else 0. In our one recording of a person the longest such run of the owner is 16 windows, so the margin is thin;
+16 of 16 made-up other typists reached 20 against a model that had learned the whole recording. That is the best case: over 20 models that knew less it was 60%
+([research](../../specs/002-security-fixes/issues/23-proof/research.md)). Neither is a rate for real people. M3 measures.
+
+The run belongs to one session. Whoever logs in again before about 145 keys starts a new one and is never stopped by typing
+([numbers](../../specs/002-security-fixes/issues/23-proof/results.md#logging-in-again-before-the-run-is-long-enough)).
 
 ### Strikes
 With 3 or more strikes the answer is BLOCK. Every 10 seconds take away 0.5, at most 3 per evaluation.
@@ -41,8 +75,7 @@ With 3 or more strikes the answer is BLOCK. Every 10 seconds take away 0.5, at m
 | What | Strikes |
 |---|---|
 | BLOCK | 2 |
-| CHALLENGE with strange typing on an unknown device | 1 |
-| Any other CHALLENGE: missing proof, one sign, or strange typing on a known device | 0 |
+| Any CHALLENGE: missing proof, strange typing, or one sign | 0 |
 | More than 10 batch numbers skipped | 0.5 |
 
 Only a session's own strikes can block it. They follow the user on one device in another way: until they have faded (20 seconds per
@@ -79,10 +112,8 @@ Not all signals are equal.
     | `viewer` | `admin` |
     | `analyst` | `secret` |
 
-*   **Identity**: meant to notice typing that is not the user's. Its effect is not proven. It needs at least 3 typing
-    windows in the session. Its confidence is what it learned:
-    windows / 150 (`IDENTITY_MODEL_SAMPLES_REQUIRED`), at most 1. With a confidence of 0.6 or more, a risk of 0.95 or more
-    is a BLOCK on an unknown device, and a CHALLENGE on a known one. With less, a risk of 0.98 or more is a CHALLENGE, once the session has had an ALLOW.
+*   **Impossible travel**: the speed between this device's last allowed place and this one, 500 mph = risk 1.0. Under 100 miles it doesn't
+    count, because the place of an address is often that wrong. The last place is kept for 25 hours. It asks for proof and never blocks. Needs the [location file](../assets/README.md).
 
 ## Weighted SUM Fusion Formula
 
@@ -92,8 +123,7 @@ The final risk score uses a **Weighted SUM Fusion** approach. Each component's r
 final_risk = clamp(
     keyboard_risk × W_kb +
     mouse_risk × W_ms +
-    navigator_risk × W_nav +
-    identity_risk × confidence × W_id × √confidence,
+    navigator_risk × W_nav,
     0.0, 1.0
 )
 ```
@@ -103,10 +133,8 @@ final_risk = clamp(
 | Keyboard  | 0.70            | 0.85              |
 | Mouse     | 0.90            | 1.00              |
 | Navigator | 1.00            | 1.00              |
-| Identity  | 0.65            | 0.85              |
 
-*Keyboard risk is the typing risk after the reduction above. Mouse risk is `max(rules, share of clicks without
-movement)`. In a trusted session, keyboard counts ×0.8 and identity ×0.6.*
+*Keyboard risk is 1 for strange typing of either model, else 0. Mouse risk is `max(rules, share of clicks without movement)`.*
 
 ## What it takes to BLOCK
 
@@ -118,41 +146,36 @@ of these, and the first that applies is saved as the reason of the block:
 | `strikes` | Alone, from 3 strikes on |
 | `robot_mouse` | Alone: a stroke no hand makes, such as a perfectly straight line. The mouse rules answer only yes or no |
 | `forbidden_action` | Alone: the context rule |
-| `typing` | Alone on an unknown device, when it contradicts the user's identity model, or its weighted risk passes the limit for BLOCK. On a known device never: the typing model is too strict with its own user (P-039) |
-| `clicks_without_movement` | Only with another sign |
-| `mouse_jump` | Only with another sign |
-| `impossible_travel` | Only with another sign. A VPN looks the same |
+| `clicks_without_movement` | Only together with `mouse_jump` |
+| `mouse_jump` | Only together with `clicks_without_movement`. A proof answers a jump: the engine then forgets it |
 
-Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason, as in `clicks_without_movement, typing`. An
-unknown device is missing proof, no sign. These rules were chosen, not measured; the numbers come with M3.
+Two signs agree when each has a weighted risk of 0.50 or more. Then both are the reason: `clicks_without_movement, mouse_jump`. An
+unknown device is missing proof, no sign. **Strange typing and impossible travel never block**, on any device and with any other sign: the owner may have
+another keyboard, a phone or an injured hand (P-075), or a VPN on a touch screen (P-077). They ask for proof.
+
+**A person can still cause a BLOCK** without doing anything wrong (P-078): with 2 Enter presses and one jump of the cursor in one login, or with the cursor pushed
+about 300 pixels along the edge of the screen. These rules were chosen, not measured; the numbers come with M3.
 
 ## Risk Fusion & Decision Lifecycle
 
 ```mermaid
 flowchart TD
-    Start[Evaluate Request] --> Collect[Collect Latest Risks]
-    
-    Collect --> TeleportCheck[Share of clicks without movement]
-    TeleportCheck --> KeyboardGate[Apply Keyboard Confidence Gating]
-    KeyboardGate --> IdentityRisk[Compute Identity Risk]
-    
-    IdentityRisk --> Rules{Fixed rules below}
-    Rules -- one applies --> Done[BLOCK or CHALLENGE]
-    Rules -- none --> TrustAdjust[Trusted session: other limits and weights]
-    TrustAdjust --> Fusion[Weighted SUM Fusion]
-    
-    Fusion --> RiskScore[Final Risk Score]
-    
-    RiskScore --> DecisionGate{Decision Thresholds}
-    
-    DecisionGate -- Low Risk --> Cold{"Typing model below 50 windows,<br/>and no new typing?"}
-    Cold -- No --> Allow[ALLOW]
-    Cold -- Yes --> Challenge
-    DecisionGate -- Higher Risk --> Challenge[CHALLENGE]
-    DecisionGate -- "Two signs agree, or one that is no accident" --> Block[BLOCK]
-    
-    Allow --> AllowPost["Learning, if allowed<br/>Audit log"]
-    Challenge --> ChallengePost["Mode CHALLENGE, a strike only for strange typing on an unknown device<br/>Typing learned only below 50 windows<br/>Audit log"]
+    Start[Evaluate Request] --> Collect[Read the session, typing and mouse state]
+    Collect --> Known{"Device known, or a proof in this session?"}
+    Known -- No --> NoTrust["Trust 0, missing: unknown_device"] --> Rules
+    Known -- Yes --> Rules{Fixed rules below}
+    Rules -- one applies --> Block
+    Rules -- none --> Fusion["Weighted sum: strange typing, mouse, context"]
+    Fusion --> Signs{"Two signs agree?"}
+    Signs -- Yes --> Block[BLOCK]
+    Signs -- No --> Clean{"Nothing missing,<br/>and risk under the limit?"}
+    Clean -- Yes --> Allow[ALLOW]
+    Clean -- No --> Proof{"A proof in the last 5 minutes?"}
+    Proof -- Yes --> AllowProof[ALLOW, nothing learned]
+    Proof -- No --> Challenge[CHALLENGE]
+
+    Allow --> AllowPost["Both models learn the new ordinary windows<br/>The last place is saved<br/>Audit log"]
+    Challenge --> ChallengePost["Mode CHALLENGE, nothing learned, no strike<br/>Audit log"]
     Block --> BlockPost["2 strikes, trust to zero<br/>This session is blocked for an hour<br/>Block and audit log, saved together"]
 ```
 
@@ -169,28 +192,13 @@ flowchart TD
     PhysicsCheck -- No --> NavCheck{"Navigator Decision == BLOCK?"}
     
     NavCheck -- Yes --> BlockNav["BLOCK<br/>Context rule"]
-    NavCheck -- No --> IdentityCheck{"Identity Risk >= 0.95<br/>AND Confidence >= 0.6?"}
-    
-    IdentityCheck -- Yes --> BlockIdentity["Unknown device: BLOCK<br/>Known device: CHALLENGE"]
-    IdentityCheck -- No --> ImmatureGuard{"Identity Risk >= 0.98<br/>AND Confidence < 0.6,<br/>after a first ALLOW?"}
-    
-    ImmatureGuard -- Yes --> ChallengeImmature["CHALLENGE<br/>Immature Identity Guard"]
-    ImmatureGuard -- No --> SoftFusion[Proceed to Weighted SUM Fusion]
-    
-    SoftFusion --> MaxRisk[Compute Final Risk]
-    
-    MaxRisk --> DecisionGate{Final Risk}
-    
-    DecisionGate -- Low --> Allow[ALLOW]
-    DecisionGate -- Higher --> Challenge[CHALLENGE]
-    DecisionGate -- "Two signs agree, or one that is no accident" --> BlockSoft[BLOCK]
+    NavCheck -- No --> SoftFusion["Weighted sum, signs, and what is missing (above)"]
 ```
 
-**Limits:**
-The last column is only for `typing` on an unknown device; else a higher risk is a CHALLENGE too.
+**Limits.** No risk is high enough for a BLOCK by itself.
 
-| Mode      | ALLOW         | CHALLENGE        | BLOCK        |
-|-----------|---------------|------------------|--------------|
-| NORMAL    | risk < 0.50   | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
-| CHALLENGE | risk < 0.40   | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| Trusted session, either mode | risk < 0.60   | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Mode      | ALLOW         | CHALLENGE    |
+|-----------|---------------|--------------|
+| NORMAL    | risk < 0.50   | risk ≥ 0.50  |
+| CHALLENGE | risk < 0.40   | risk ≥ 0.40  |
+| Trusted session on a known device, either mode | risk < 0.60   | risk ≥ 0.60 |

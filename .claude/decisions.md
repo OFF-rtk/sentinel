@@ -664,7 +664,7 @@ developer), **Open** (not decided).
   *Known limit*: someone logged in as the owner who also knows the device's name can make it strict.
 - **Nothing in another session may block the owner** (US1/4). So a batch refused for the limit is no skipped batch, and a device that Redis
   dropped is looked up in Postgres. A strict device only turns ALLOW into CHALLENGE; the session's mode and trust stay, because they also set the limit
-  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop). *Still open*: typing on a device the owner never used can block, and the model learns from all sessions (issue 23).
+  for a BLOCK (the second review showed the owner's CHALLENGE become a BLOCK on a new laptop; since D-066 no risk alone blocks). What a session may still do to others is in D-066.
 - **A jump of the cursor** is a step faster than 120 px/ms: the width of a 1,920-pixel screen in one frame of 16 ms. *Rejected*: 9 px/ms, the old
   rule's number (207 steps of our recording of a real person are faster; the fastest has 111).
 - **Tries while blocked**: one answer and one record per 10 seconds, not for review; else a 429. *Rejected*: a record for each (one session could
@@ -677,6 +677,52 @@ developer), **Open** (not decided).
   404. The guide's client starts none after a BLOCK. *Rejected*: only telling apps so in the guide (one that forgets gets around the block).
 - **Old bans** in Redis are never read any more. One that exists when the new version starts has no effect and expires by itself.
 - **No record, no answer**: 503 when Postgres is away. The cost: the app needs its own rule for that case.
+
+## D-066: How a device becomes known, what strange typing is, and what a proof answers
+- **Proposed**: agent, 2026-12-28 (issue 23), within the approved plan of M1 (D-056, D-058). **Status**: Proposed; accepted when the PR is merged.
+  Replaces in D-065: typing never blocks and gives no strike, on any device; it asks for proof. The numbers are chosen; M3 can change them.
+- **Typing never blocks** (P-075): a real owner on a new phone or keyboard types differently. *Rejected*: a strike per strange answer on an unknown device, as this PR first did (a
+  BLOCK at the fourth question). *The price*: a typing bot there gets CHALLENGE for ever and no BLOCK. It gets no ALLOW and teaches nothing.
+- **A device is known only after `POST /sessions/{id}/proof`**, the first one of an account too. *Rejected*: trusting the first device (a thief may be
+  first); trust as proof (PRIV-20); copying the devices known so far (remembered without proof, some a thief's). *The price*: everybody proves once per device.
+- **A proof answers every CHALLENGE of its session for 5 minutes**, never a BLOCK: the app sends one code for several actions. *Rejected*: one
+  action per proof (a code for each step); the whole session (someone who takes it over later is let in).
+- **What the device itself causes stays answered for the session**: clicks without movement, unreadable typing, no input. Else a touch user is asked every 5 minutes.
+- **Missing information asks for proof** (FR-007): unknown or no device, unreadable typing, no event at all. Mouse events without typing on a known device are
+  fine (password managers), but earn no trust.
+- **Strange typing is 20 windows in a row at 0.75 or more**, judged from 100 learned windows on. An owner's window is that high one time in four, so one says nothing.
+  *Rejected, measured on one recording*: the highest score, fading (owner asked in 59% of questions); only the far tail (4%, but only 3% of others noticed);
+  runs of 10 (owner 5%); weighing it by how much was typed (PRIV-35).
+  The choice between 10 and 20 was made on the same recording that shows the result, so that result is no independent check. M3 has to give one.
+  *Not taken, worth trying in M4*: comparing each feature with the owner's average noticed 90% of others and the owner never. It is a new detector, and one
+  recording can't justify one.
+- **Learning only after an ALLOW without a bad sign**, on a known device or in a proven session. Both models learn the same windows once; an open strange run
+  waits; what was typed before a proof is dropped. *Rejected*: learning from challenged typing "to know the user sooner" (PRIV-24).
+  *Known limit*: at the owner's proven device, a model under 100 windows learns from anyone (P-072).
+- **The last place is kept per device for 25 hours, in Redis.** *Rejected*: per user (two devices in two places are no travel); Postgres (it is only a hint).
+  *Rejected*: saving the place only with a proof (then nobody with a copied number would seem to travel once the owner's last proof is a day old).
+- **Impossible travel asks for proof and never counts towards a BLOCK** (P-077). Replaces in D-065: it was one of the signs of which two block. An owner on a touch screen whose
+  address moved has both signs in every login and could never type a code. *Rejected*: counting only a place that a proven session saved, as this PR did for a while (the
+  owner's own place locks them out just the same). *The price*: a far-away stranger with a copied number who clicks without movement gets CHALLENGE, no BLOCK.
+- **On a strict device, one code is enough for a login.** *Chosen for the developer by the coordinator, 2026-12-28; the developer has to confirm it*, because they want one code, typed
+  once. Before: a code every 5 minutes, 10 an hour, for 24 hours. The device stays strict for every other login. *The price*: whoever takes over that login after the code is
+  no longer asked every 5 minutes, but judged as on any known device; and a login proven before someone else's block isn't asked at all. A block of the login itself ends its proof. *Rejected*: lifting strict for the whole
+  device after a code (the owner's code would let the stranger in too).
+- **For the developer to choose: may a jump and clicks without movement still block together?** They are the last pair, and a person can cause both (P-078). *The other way*: they only ask
+  for proof. The bot that does it then gets CHALLENGE for ever instead of a BLOCK, and its device isn't strict. The agent recommends that way. The same question, for M3: a cursor pushed
+  along the edge of the screen blocks alone. Kept as they are: they are rules of D-065, not of this issue.
+- **A proof ends a jump of the cursor**, also one in the 5 minutes it covers (P-074). *Rejected*: keeping it (10 codes an hour for one jump); forgetting all mouse evidence (a
+  robot's line would be answered too).
+- **Models learned before this version are set aside**, and every user's start again (P-073). *Rejected*: keeping them (a stranger may have taught them, and the owner can't correct
+  that); deleting them (can't be undone); keeping only some (nothing in them says who typed). *What users notice*: one code per device, which they need anyway. *The
+  price*: nobody's typing is judged until they have typed about 550 keys, so P-072 holds for everybody that long.
+- **For the developer to choose: who may teach a young model.** Today: any clean session on a proven device. *The other way*: under 100 windows, only a session with its own proof. The
+  reviewer of PR 40 measured it: a stranger with the owner's device number taught nothing in 10 sessions (29 → 29 windows). But the owner's model grows only in those sessions
+  too: with 100 keys per visit it stayed at 11, with 200 at 31, with 300 at 51; with the whole recording it went from 142 to 678 in 5 visits. An app that asks for a code at each login pays
+  nothing. Any other either never gets a judging model or asks for a code in about 10 visits of 100 keys. Kept as it is, because the developer wants little friction.
+- **For M4**: a strange run belongs to one session, so logging in again before 145 keys starts it again. Carrying it over per device would close that, but lets a stranger's run
+  meet the owner.
+- **The network-type sign is removed**: nothing ever gave it data.
 
 ## D-067: How a review ends, in what order, and the login limit of a known browser
 - **Proposed**: agent, 2026-12-27, issue 24, within the approved plan (D-060). **Status**: Proposed; accepted by merging its PR.

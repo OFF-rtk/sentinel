@@ -58,6 +58,7 @@ class WhoIsAccepted(unittest.TestCase):
 
         def account(i):
             old, new = new_id("owner"), new_id("new")
+            own_session(old)  # the owner's device, proven once. The new account's never is
             quick(old, OWNER, 20, 1000 * i)
             row = {"windows": windows_learned(old)}
             with ThreadPoolExecutor(3) as p:
@@ -97,7 +98,7 @@ class WhoIsAccepted(unittest.TestCase):
 class IdentityModel(unittest.TestCase):
     def test_identity_model_appears_in_normal_use(self):
         u = new_id("owner")
-        s = start_session(u)
+        s = own_session(u)
         got = []
         for i in range(20):
             stream("keyboard", s, u, OWNER(40000 + i, 60), batch=i + 1)

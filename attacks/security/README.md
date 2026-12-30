@@ -59,10 +59,13 @@ bash cleanup.sh "$SECTEST_STACK"
 
 ### Seeding: users, taught accounts and logins
 There is no separate seeder. Each test makes its own users with random names (`sectest_...`), so tests don't disturb each other.
-- `trained()` in `common.py` makes a user with a known device and a typing model past 50 windows: 4 sessions of 145 made-up keystrokes, each followed by an allowed question.
+- `trained()` in `common.py` makes a user with a known device (the app's proof, since issue 23) and a typing model past 50 windows: 4 sessions of 145 made-up keystrokes, each followed by an allowed question.
 - `owner_account()` in `test_priv20_priv35_takeover.py` teaches an account from the typing recording and makes `owners_device` known.
+- `own_session()` in `common.py` starts a session of the real owner, who passed the app's second proof on that device. Older versions have no such address, so there it does
+  nothing more than start a session. A stranger in these tests never gets one.
 - The dashboard tests create a login for `analyst@example.com` with the copy's own `set-password.mjs`. The password is random and never printed.
-- IP addresses are from the range reserved for examples (`203.0.113.0/24`).
+- IP addresses are from the range reserved for examples (`203.0.113.0/24`), except one in the last-place test: an address that MaxMind's test file puts in London. `setup.sh` copies
+  that file, with invented places, from `engine/tests/assets/location/` when the version has it.
 
 ### The typing recording
 `engine/tests/assets/human_keyboard_recording.csv` is already public in the repo, with the developer's agreement. It is the only recording of a person used here. These need it: `test_real_recording.py`, `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` and the takeover video. To use your own typing, record it with `engine/tests/assets/generators/record_keystrokes.py` (it needs `evdev` and `sudo`, and it stores what you type, so type nothing private), then `export SECTEST_RECORDING=<your file>`. The tests teach the account with the first 1,200 key events (600 keystrokes) and ask with the rest, so record about 1,000 keystrokes, like the one in the repo.
@@ -90,7 +93,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_trained_by_stranger_priv04_priv05.py` | Who the typing model accepts, 10 accounts | takes minutes: it waits 21 seconds per case |
 | `test_real_recording.py` | The same with one real person's typing | `SECTEST_STACK`, the recording |
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
-| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22 | |
+| `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22, 2 since issue 23 | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
 | `videos/` | The two videos, each with a note on what is real in it | |
 | `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
@@ -133,3 +136,10 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
   - PRIV-3 counts a refusal (503) as not trusted.
   - `results/after-issue-22/before/` is a run of the changed tests on `2b4f156` (issue 21), and of the two auditor tests on `073e0c2` (issues 21 and 24
     together, just before this fix). The first full run was on `125f734`; the tests touched after it were run again on `ea6c8c0`.
+- **Changed with the fix of issue 23**, because a device is known only after the app's own proof:
+  - PRIV-8: in the tests from the review of PR 38 the owner proves their device first. What they check is the same.
+  - The owners in the tests pass that proof once (`own_session()`); strangers, bots and made-up new accounts never do. Without it the owner would be asked for
+    more proof, and a test could pass because nobody gets in at all.
+  - `known_devices()` reads the proven devices from Postgres, or the old list where a version has that one.
+  - PRIV-2's test sends an address with a place, and also looks under the new key for the last place.
+  - PRIV-23's control asks on a known device, so that only the typing decides. "No typing" is asked on an unknown one.

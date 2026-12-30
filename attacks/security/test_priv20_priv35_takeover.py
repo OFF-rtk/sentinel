@@ -13,7 +13,7 @@ EV = [{"key": r["key"], "event_type": r["event_type"], "timestamp": float(r["tim
 def owner_account():
     u = new_id("owner")
     for i in range(4):
-        s = start_session(u, "owners_device")
+        s = start_session(u, "owners_device") if i else own_session(u, "owners_device")
         stream("keyboard", s, u, EV[i * 300:(i + 1) * 300])
         evaluate(s, u, device="owners_device")
     return u
@@ -45,7 +45,7 @@ class Takeover(unittest.TestCase):
         control = self.withdraw(u, warm_up=False)[1:]
         forget_blocks(u)
         steps, decision, risk = self.withdraw(u, warm_up=True)
-        known = redis("SMEMBERS", f"PROFILE:{u}:devices").split()
+        known = known_devices(u)
         show("windows learned by the owner's model", windows_learned(u))
         show("control: owner asks", owner)
         show("control: stranger asks for a withdrawal straight away", control)

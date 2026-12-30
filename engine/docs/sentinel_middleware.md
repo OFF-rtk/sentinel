@@ -208,6 +208,15 @@ Content-Type: application/json
 **Request Body**: `{"user_id": "user_123", "device_id": "device_abc123"}`. Leave `device_id` out if you don't know it; every question of the
 session must then leave it out too.
 
+**The device number is a key, so treat it like one.** The engine trusts it more than anything the user types.
+
+- Your **server** makes it: long and random, for example `secrets.token_urlsafe(32)`, once per browser.
+- It lives in a cookie that scripts in the page can't read: `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **Never** a browser fingerprint, a user agent, a counter, or a value the page sends: others can guess or repeat those.
+- **What a stolen one does**: with the password *and* a copy of the number, someone gets ALLOW on the first question, and while the user's typing model is young
+  (under 100 windows) it learns from them. The engine can't see that a number was copied. It may notice strange typing after about 145 keys in one
+  session, and a sudden change of place if the [location file](../assets/README.md) is there. Someone careful avoids both, so protect the number.
+
 **Response** (201 Created): `{"session_id": "ses_..."}`
 
 ---
@@ -261,6 +270,19 @@ Content-Type: application/json
 ```
 
 **Response**: `204 No Content` (success, no body)
+
+---
+
+### 4.3a Report the App's Own Proof
+
+```http
+POST /sessions/{session_id}/proof
+Content-Type: application/json
+```
+
+**Request Body**: `{"user_id": "user_123"}`. Send it after your own second proof passed, see [6.2](#62-on-your-backend-ask-and-act-on-the-answer).
+
+**Response**: `204 No Content`. In a blocked session: 409, and the block stays.
 
 ---
 
@@ -353,7 +375,7 @@ Content-Type: application/json
 | `role` | string | ✅ | User role (e.g., "admin", "customer") |
 | `mfa_status` | string | ✅ | MFA status ("verified", "not_verified") |
 | `session_start_time` | float | ✅ | Session start timestamp (ms) |
-| `client_fingerprint` | object | ❌ | Optional device fingerprint |
+| `client_fingerprint` | object | ❌ | Holds `device_id`: your server's [device number](#41a-start-a-session), no fingerprint. Needed when the session has one |
 | `eval_id` | string | ❌ | Optional ID for idempotency |
 
 ### 5.5 Request Context
@@ -459,17 +481,32 @@ def withdraw(request, client):
     if decision == "ALLOW":
         return do_withdrawal(request)
     if decision == "CHALLENGE":
-        # Your own check, such as a one-time code. When it passes, go on: it has answered the challenge.
-        # Don't ask the engine again here, see below.
-        return do_withdrawal(request) if own_check_passed(request) else "Not confirmed"
+        # Your own second proof, such as a one-time code. Tell the engine when it passed, then ask again.
+        if not own_check_passed(request):
+            return "Not confirmed"
+        client.prove()
+        decision = decide(client, action_type="withdraw", **details_of(request))
+        if decision == "ALLOW":
+            return do_withdrawal(request)
     if decision == "BLOCK":
         end_login(request)
         return "Blocked"
     return "This isn't possible right now. Please try again later."  # HOLD, and anything unexpected
 ```
 
-**Why the sample doesn't ask again after the app's own check**: without new typing, a new user gets CHALLENGE again. Ask again only
-after the user has typed something new.
+**What the proof does** (`POST /sessions/{session_id}/proof`): the session's device is known from then on, and for 5 minutes the proof answers every
+CHALLENGE of this session. So one code is enough for several actions. A missing proof never becomes an ALLOW: when `prove` fails, the second question
+gets CHALLENGE again and the withdrawal is not done. A proof never answers a BLOCK.
+
+- **Report only a real second proof**, made just now: a code, a passkey, an authenticator app. Never the password alone, and never "they are logged in":
+  whoever has the password would be trusted as the owner.
+- **Setting up a second factor is no proof.** A thief with the password can set up their own. Only a factor the owner had *before this login* counts. The same
+  goes for a phone number or email that was changed in this login.
+- **A code works once**, only for the user and the login it was made for, and only for a few minutes. Else someone's own code could prove a login as somebody else.
+  The engine sees none of this: it believes your `POST`.
+- **Ask again with a new `eval_id`** after the proof. The old one still gets its CHALLENGE for 60 seconds.
+- **Every user proves once per device**, the first device of a new account too. After that, normal work on that device needs none.
+- **Without a second proof in your app**, a new device stays at CHALLENGE. Let it look, but not move money.
 
 ---
 
@@ -478,7 +515,7 @@ after the user has typed something new.
 The block belongs to this session and lasts an hour. The user's other sessions go on.
 
 - **End the login**, as `withdraw` does. The user may log in again: that starts a new session. On the same device it gets CHALLENGE instead of ALLOW
-  for 24 hours. What happened in the old session can't block the new one by itself.
+  for 24 hours; one code from your own check is enough for that login. What happened in the old session can't block the new one by itself.
 - **Tell the user** what happened and what to do, for example: "For your security we signed you out. Log in again. We may ask you to confirm it's you. If that
   doesn't work, contact support." Don't show the reason or a countdown: they help whoever was meant to be stopped.
 - **How long**: always an hour from the BLOCK. The first BLOCK answer has no `ban_expires_in_seconds` (it is `null`); later ones, with mode `BANNED`, have it.
@@ -499,7 +536,7 @@ The block belongs to this session and lasts an hour. The user's other sessions g
 | `401` | No valid app key | Check the setting; nothing was stored |
 | `403` | The session belongs to another user or device, or a blocked session has ended ("This session is blocked", for a batch) | Don't send it again. Blocked: see [6.3](#63-after-a-block). Else find out why your app mixed them up, or who tried |
 | `404` | No such session, or it has ended | After a BLOCK: nothing, see [6.3](#63-after-a-block). Else start a new one with `POST /sessions`, count its batches from 1, and send the request once more |
-| `409` | This `eval_id` was used for another question | Use a new `eval_id` for each question |
+| `409` | This `eval_id` was used for another question, or a proof for a blocked session | Use a new `eval_id` for each question. A block stays: see [6.3](#63-after-a-block) |
 | `400` | Bad Request | `batch_id` is not higher than the last one: see [Sending again](#sending-again) |
 | `413` | Body over 1 MB | Send smaller batches |
 | `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
@@ -536,7 +573,8 @@ A session ends 30 minutes after its last use, for example during a long phone ca
 2. counts its batches from 1 again. The old numbers would look like a gap, which clears the typing collected so far,
 3. sends the refused batch or question once more, so nothing typed is lost.
 
-The page doesn't have to know. The new session starts without the trust of the old one, so the next answer may be a CHALLENGE. Do this only while your own
+The page doesn't have to know. The new session starts without the trust and the proof of the old one, so the next answer may be a CHALLENGE. A known
+device stays known. Do this only while your own
 login is still valid, and never after a BLOCK: then the user logs in again.
 
 ### Sending again
@@ -704,6 +742,14 @@ class SentinelClient:
             logging.warning("Sentinel did not take a batch: %s", error)
             return False
 
+    def prove(self) -> bool:
+        """The user has just passed your app's own second proof. If the engine doesn't take it, the next answer is still a CHALLENGE."""
+        try:
+            return self._in_session(lambda: self._post(f"/sessions/{self.session_id}/proof", {"user_id": self.user_id})).status_code == 204
+        except (NoAnswer, Refused) as error:
+            logging.warning("Sentinel did not take the proof: %s", error)
+            return False
+
     def evaluate(self, *, ip_address: str, user_agent: str, endpoint: str, method: str, service: str, action_type: str,
                  resource_target: str, role: str = "user", mfa_status: str = "not_verified") -> str:
         def send() -> httpx.Response:
@@ -790,7 +836,11 @@ curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
     "mfa_status": "verified",
     "session_start_time": 1707244800000
   }' | jq .
-# Expected: "decision": "CHALLENGE", because nothing was typed long enough to learn from
+# Expected: "decision": "CHALLENGE", because nobody has proven this session
+
+# 5. Say that the user passed your own second proof, then ask again: ALLOW
+curl -X POST "http://127.0.0.1:8100/sessions/$SESSION/proof" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" -d '{"user_id": "user_1"}'
 ```
 
 ### 10.2 Integration Test Checklist
@@ -809,12 +859,13 @@ curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
 | Your app, after a BLOCK and 30 minutes | Still blocked, no new session |
 | Valid keyboard stream | 204 No Content |
 | Valid mouse stream | 204 No Content |
-| Evaluate a new session without any batch | CHALLENGE, risk near 0 for a new user |
-| Evaluate with a few keys typed | CHALLENGE, risk near 0 |
+| Evaluate in a session without proof, on a device that isn't known | CHALLENGE, risk 0.5 or more, whatever was typed |
+| The same after `POST /sessions/{id}/proof` | ALLOW for 5 minutes, unless something else is wrong |
+| Your app, when its own second proof fails | No proof is sent, and the action is not done |
 | Invalid batch_id (replay) | 400 Bad Request |
 | Missing required field, or a value outside the [limits](api.md#3-limits) | 422 Unprocessable Entity |
 | Rate limit exceeded | 429 Too Many Requests |
-| Evaluate after enough typing (50 keystrokes in the session, and 5 since the last ALLOW) | ALLOW when the risk is under 0.5 |
+| Evaluate on a known device, after ordinary use | ALLOW when the risk is under 0.5 |
 
 ### 10.3 Load Testing
 
@@ -825,25 +876,24 @@ No load test exists yet; it comes with M5. Sending the same request many times o
 
 ## Appendix A: Decision Thresholds
 
-| Mode | ALLOW | CHALLENGE | BLOCK |
-|------|-------|-----------|-------|
-| NORMAL | risk < 0.50 | 0.50 ≤ risk < 0.85 | risk ≥ 0.85 |
-| CHALLENGE | risk < 0.40 | 0.40 ≤ risk < 0.75 | risk ≥ 0.75 |
-| Trust score 0.75 or more, either mode | risk < 0.60 | 0.60 ≤ risk < 0.92 | risk ≥ 0.92 |
+| Mode | ALLOW | CHALLENGE |
+|------|-------|-----------|
+| NORMAL | risk < 0.50 | risk ≥ 0.50 |
+| CHALLENGE | risk < 0.40 | risk ≥ 0.40 |
+| Known device and trust score 0.75 or more, either mode | risk < 0.60 | risk ≥ 0.60 |
+
+No risk alone gives a BLOCK. [What does](decision-engine.md#what-it-takes-to-block).
 
 ## Appendix B: Warm-Up Requirements
 
-Below these numbers a signal counts only partly, and new users get a CHALLENGE:
-
 | Metric | Needed | Description |
 |--------|---------|-------------|
-| Typing windows learned for this user | 50 | Until then, an action without new typing gets a CHALLENGE |
-| Typing windows in the session | 15 | For the typing risk to count fully |
-| Time since the first typing window | 20 seconds | For the typing risk to count fully |
-| Typing windows learned by the identity model | 150 | Meant for the identity risk to count fully; its effect is not proven |
+| The app's own proof | Once per device | Until then every action gets a CHALLENGE, and nothing is learned |
+| Typing windows learned for this user | 100 | Before that, typing is learned but not judged |
+| Strange typing windows in a row | 20 | About 145 keys in one session. Fewer have no effect |
 
 The first window of a session is ready after 50 keystrokes, then one every 5. The size of the batches makes no difference
-(P-037). Learning 50 windows takes about 300 keystrokes in one session.
+(P-037). Learning 100 windows takes about 550 keystrokes in one session.
 
 ## Appendix C: API reference
 

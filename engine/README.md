@@ -68,7 +68,7 @@ How far each defence goes, and what is not covered: [docs/threat-model.md](docs/
 The same behaviour is judged differently at second 1 than at minute 10.
 
 **Key ideas**
-- Until the typing model has learned enough, every action without new typing gets a challenge
+- An unknown device gets a challenge until the app reports its own second proof. Nothing is learned before
 - Fixed rules first (strikes, mouse, context), then the learned signals
 - Trust changes slowly and fades when nothing happens
 - Risks are added up: a weighted sum, never above 1
@@ -112,6 +112,7 @@ uv venv --python 3.11 && uv pip install -r requirements.txt
 ## API Overview
 Only the app's backend calls the engine, with the app key from `.env`.
 - `/sessions` — Starts a session for one user and one device
+- `/sessions/{id}/proof` — The user passed the app's own second proof: this device is known now
 - `/stream/*` — High-frequency async telemetry ingestion
 - `/evaluate` — Synchronous risk decision for sensitive actions
 

@@ -122,6 +122,9 @@ class KeyboardProcessor:
         self._key_presses: List[KeyPress] = [KeyPress(*p) for p in state.get("presses", [])]
         # Per event: is it an error key going down (True), another key going down (False), or a key going up (None)?
         self._recent_events: List[Optional[bool]] = list(state.get("recent_events", []))
+        self._repeats: List[int] = list(state.get("repeats", []))  # numbers of the keystrokes a held key made by itself
+        # The last WINDOW_SIZE keystrokes can't be judged, and no held key is the reason: many key ups never came (P-041)
+        self.unreadable: bool = state.get("unreadable", False)
     
     def state(self) -> Dict[str, Any]:
         """What the next batch needs, ready for JSON. Its size is limited, and it doesn't say which keys were typed."""
@@ -130,6 +133,8 @@ class KeyboardProcessor:
             "downs": [[d.mark, d.press_time, d.keystroke] for d in self._downs],
             "presses": [[p.press_time, p.release_time, p.keystroke] for p in self._key_presses],
             "recent_events": self._recent_events,
+            "repeats": self._repeats,
+            "unreadable": self.unreadable,
         }
     
     def process_event(self, event: KeyboardEvent) -> Optional[Dict[str, float]]:
@@ -152,6 +157,9 @@ class KeyboardProcessor:
             # A held key repeats its DOWN but goes up once, so its first DOWN counts
             waiting = next((d for d in self._downs if self._is_key(d, event.key)), None)
             press_time = waiting.press_time if waiting else event.timestamp
+            if waiting and waiting.keystroke == self._keystroke_count - 1:
+                self._repeats.append(self._keystroke_count)
+            self._repeats = [n for n in self._repeats if n > self._keystroke_count - WINDOW_SIZE]
             # A key that has waited for a whole window lost its UP: forget it
             self._downs = [d for d in self._downs
                            if d is not waiting and self._keystroke_count - d.keystroke < WINDOW_SIZE]
@@ -180,8 +188,11 @@ class KeyboardProcessor:
             (self._keystroke_count - WINDOW_SIZE) % WINDOW_STRIDE == 0
         )
         
-        if should_emit and event.event_type == KeyEventType.DOWN and self._enough_complete_presses():
-            return self._extract_features_from_window()
+        if should_emit and event.event_type == KeyEventType.DOWN:
+            complete = self._complete_presses()
+            self.unreadable = complete + len(self._repeats) < MIN_COMPLETE_PRESSES
+            if complete >= MIN_COMPLETE_PRESSES:
+                return self._extract_features_from_window()
         
         return None
     
@@ -190,11 +201,10 @@ class KeyboardProcessor:
             return down.key == key
         return down.mark == mark_of(self._session_id, down.keystroke, key)
     
-    def _enough_complete_presses(self) -> bool:
-        """Are the last WINDOW_SIZE keystrokes really typing, not only keys that went down?"""
+    def _complete_presses(self) -> int:
+        """How many of the last WINDOW_SIZE keystrokes are really typing, not only keys that went down?"""
         oldest = self._keystroke_count - WINDOW_SIZE
-        complete = sum(p.keystroke > oldest and p.dwell_time >= 0 for p in self._key_presses)
-        return complete >= MIN_COMPLETE_PRESSES
+        return sum(p.keystroke > oldest and p.dwell_time >= 0 for p in self._key_presses)
     
     def _extract_features_from_window(self) -> Dict[str, float]:
         """Extract features from the last WINDOW_SIZE keypresses."""

@@ -20,7 +20,6 @@ from persistence.model_store import ModelStore, ModelType
 from persistence.repository import SentinelStateRepository
 
 NOBODY_HOME = "postgresql://sentinel_engine:x@127.0.0.1:1/sentinel"
-PLACE = {"city": "London", "country": "GB", "coords": [51.5, -0.1]}
 
 
 @pytest.fixture
@@ -72,38 +71,44 @@ def evaluation(details=None):
 
 class TestKnownDevices:
     def test_unknown_user(self, on):
-        assert SentinelStateRepository().get_trusted_context("new") is None
+        assert SentinelStateRepository().get_known_devices("new") == []
 
-    def test_saved_and_read_back_without_redis(self, on, memory):
+    def test_saved_once_and_read_back_without_redis(self, on, memory):
         repo = SentinelStateRepository()
-        repo.save_trusted_context("u1", "laptop", "10.0.0.1", PLACE)
-        repo.save_trusted_context("u1", "phone", "10.0.0.2", PLACE)
-        repo.save_trusted_context("u1", "phone", "10.0.0.3", None)
-        assert repo.get_trusted_context("u1")["source"] == "redis"
-
+        for device in ("laptop", "phone", "laptop"):
+            repo.save_known_device("u1", device)
         memory.flushall()
-        assert repo.get_trusted_context("u1") == {
-            "known_devices": ["laptop", "phone"], "last_ip": "10.0.0.3", "last_geo_data": {}, "source": "postgres",
-        }
-        assert memory.smembers("PROFILE:u1:devices") == {"laptop", "phone"}
+        assert repo.get_known_devices("u1") == ["phone", "laptop"]
+        assert repo.get_known_devices("u2") == []
 
-    def test_empty_device(self, on, memory):
+    def test_the_newest_20_stay(self, on):
         repo = SentinelStateRepository()
-        repo.save_trusted_context("u1", "", "10.0.0.1", PLACE)
-        assert repo.get_trusted_context("u1") is None
-        repo.save_trusted_context("u1", "", "10.0.0.1", PLACE)
-        assert repo.get_trusted_context("u1")["known_devices"] == [""]
+        for n in [*range(20), 0, 20, 21]:  # d0 was proven again, so d1 and d2 are the oldest
+            repo.save_known_device("u1", f"d{n}")
+        assert repo.get_known_devices("u1") == [f"d{n}" for n in [*range(3, 20), 0, 20, 21]]
 
-    def test_two_saves_at_once_keep_both_devices(self, on, owner):
+    def test_two_saves_at_once_keep_both_devices(self, on):
         repo = SentinelStateRepository()
-        threads = [threading.Thread(target=repo.save_trusted_context, args=("u1", f"d{n}", "10.0.0.1", PLACE))
-                   for n in range(12)]
+        threads = [threading.Thread(target=repo.save_known_device, args=("u1", f"d{n}")) for n in range(12)]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
-        saved = owner.execute("SELECT known_devices FROM engine.user_context WHERE user_id = 'u1'").fetchone()[0]
-        assert sorted(saved) == sorted(f"d{n}" for n in range(12))
+        assert sorted(repo.get_known_devices("u1")) == sorted(f"d{n}" for n in range(12))
+
+
+class TestLastPlace:
+    def test_one_place_for_each_user_and_device(self, off, memory):
+        repo = SentinelStateRepository()
+        assert repo.get_last_place("u1", "laptop") is None
+        repo.save_last_place("u1", "laptop", (51.5, -0.1))
+        repo.save_last_place("u1", "laptop", (47.3, -122.3))
+        repo.save_last_place("u1", "phone", (51.5, -0.1))
+        assert repo.get_last_place("u1", "laptop").coords == (47.3, -122.3)
+        assert repo.get_last_place("u1", "phone").coords == (51.5, -0.1)
+        assert repo.get_last_place("u2", "laptop") is None
+        for key in memory.keys("*"):
+            assert "u1" not in key and 0 < memory.ttl(key) <= 25 * 3600
 
 
 class TestModels:
@@ -201,9 +206,9 @@ class TestTrouble:
         """Only a lost record raises, the other answers are the ones in the trace, and it doesn't take long."""
         began = time.monotonic()
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()
-        repo.save_trusted_context("u1", "laptop", "10.0.0.1", PLACE)
-        assert memory.smembers("PROFILE:u1:devices") == {"laptop"}
-        assert repo.get_trusted_context("u2") is None
+        with pytest.raises(psycopg.Error):  # the app must know that a proof was not kept
+            repo.save_known_device("u1", "laptop")
+        assert repo.get_known_devices("u1") == []
         assert store.load_model("u1") is None
         assert store.save_model("u1", "x", 1) is False
         assert store.learn_with_retry("u1", ModelType.HST, lambda m: None, list) is False
@@ -216,8 +221,7 @@ class TestTrouble:
     def test_no_address(self, off, caplog):
         repo, store, audit = SentinelStateRepository(), ModelStore(), AuditLogger()
         assert caplog.text.count("DATABASE_URL is not set") == 3
-        repo.save_trusted_context("u1", "laptop", "10.0.0.1", PLACE)
-        assert repo.get_trusted_context("u2") is None
+        assert repo.get_known_devices("u1") == []
         assert store.load_model("u1") is None
         assert store.save_model("u1", "x", 1) is False
         assert store.get_sample_count("u1") == 0

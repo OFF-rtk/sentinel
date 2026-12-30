@@ -12,40 +12,37 @@ In a naive online system, every new data point updates the model.
 
 ## The Rules
 
-The engine learns only from windows of typing that belong to an accepted decision, with one exception at the start. The
-price: it gets to know some users more slowly.
+The engine learns only from a person who has proven to be the owner, and only from typing that looks ordinary. The price: it gets to know some users
+more slowly.
 
-### 1. HST Learning (Anomaly Baseline)
-The HST (Half-Space Trees) model learns what "normal" typing looks like. It has a **cold-start-aware mode gate**:
+### 1. When it learns
+All of this must be true:
 
-```
-Fewer than 50 windows learned: after ALLOW or CHALLENGE, in any mode
-After that:                    after ALLOW, in NORMAL mode
-```
+- the device is known, or this session has the app's proof ([decision-engine.md](decision-engine.md#proof-how-a-device-becomes-known));
+- the answer is an ALLOW without any bad sign: nothing missing, and the risk under the limit. **An ALLOW given only because of a fresh proof teaches
+  nothing**, and neither does a CHALLENGE (PRIV-24);
+- the session is in `NORMAL` mode. A young model, with fewer than 50 windows, may also learn in mode `CHALLENGE`;
+- learning is not suspended (point 4).
 
-At the start, an action without a new window of typing gets a CHALLENGE, so that there is typing to learn from. This goes
-on until the model has learned 50 windows, which takes about 300 keystrokes in one session, in batches of any size (P-037).
+**Typing from before a proof is dropped.** Else someone could type first, let the owner prove, and have their own typing learned.
 
-The risk of a window is its place among the scores of the windows learned before. The first 50 windows have no scores that
-count, so until window 51 is learned the raw score is the risk (PRIV-1). The model then judges its own user strictly
-(P-039).
+**Windows that look strange wait.** While a run of high scores is open, its windows are not learned. An ordinary window ends the run, and then they are
+learned with it. So nobody teaches the first part of a run before it is long enough to count.
 
-After an ALLOW, nothing is learned while learning is suspended (point 4).
+### 2. Two models, the same samples
+The typing model (Half-Space Trees) and the identity model learn the same new windows, each once (FR-009, FR-011). Until issue 23 the identity model never
+learned anything (PRIV-4). The effect of the identity model is not proven: no test or number shows it yet (P-003).
 
-### 2. Identity Learning (Per-User Profile)
-This model is meant to learn how one user types. Its effect is not proven: no test or number shows it yet (P-003). It may
-learn only when all of this is true:
+The risk of a window is its place among the scores learned before. The first 50 windows have no scores that count (PRIV-1), and a model judges
+only from 100 on.
 
-```
-ShouldLearn = (Mode == "NORMAL") ∧
-              (LearningNotSuspended) ∧
-              (NavigatorRisk < 0.5) ∧
-              (TrustScore ≥ 0.65) ∧
-              (ConsecutiveAllows ≥ 5) ∧
-              (ContextStable for 30s)
-```
+**Models from before these rules don't count.** Migration `0010` moved them to `engine.user_behavior_models_before_proof`, because some of them were taught by a
+stranger, and then the owner looks strange and can't correct it (P-073). Every user's models start again with their first proven session.
 
-It learns at most the latest 5 windows.
+**What stays open**: a model with fewer than 100 windows judges nobody, so whoever uses the owner's proven device, or a copy of its number, teaches it (P-072).
+**After the update that is every user**, until they have typed about 550 keys. Someone there who types like people in general is allowed and learned
+too. A bot there gets 2 answers per session before it is noticed, and is never noticed when it logs in again before about 145 keys; in our test it taught
+the model nothing then ([threat-model.md](threat-model.md)).
 
 ### 3. Concurrent Safety
 Model updates use a version check and retries (`learn_with_retry`):

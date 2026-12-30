@@ -100,8 +100,8 @@ Why: this is where the money left. Shown by: attack phase D.
 ### US4: A genuine user is left alone (P1, measured M3, improved M4)
 Why: a check that bothers customers gets switched off. Shown by: consenting people using the payouts app normally.
 1. **Given** a genuine user, **then** the limits of D-027 hold, counted as in Q5.
-2. **Given** a first visit, a new device, a pasted password or a password manager, **then** that alone does not block,
-   and being new alone does not challenge.
+2. **Given** a first visit, a new device, a pasted password or a password manager, **then** that alone does not block.
+   A new device asks for the app's second proof once, the first device too; after that it is known (M1, D-056, D-066).
 3. **Given** someone who can't do a typing challenge (an injury, assistive technology, a phone), **then** another way to
    prove themselves is offered (Q2).
 4. **Given** a wrong block, **then** it ends by itself, and an analyst can end it sooner.

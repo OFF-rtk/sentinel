@@ -15,7 +15,7 @@ def docker(*a):
 class DatabaseDown(unittest.TestCase):
     def setUp(self):
         self.user = new_id("known")
-        s = start_session(self.user)
+        s = own_session(self.user)
         stream("keyboard", s, self.user, typing(145, seed=90))
         self.assertEqual(evaluate(s, self.user).json()["decision"], "ALLOW")  # the device is now known
         redis("DEL", f"PROFILE:{self.user}:devices")  # as if Redis had restarted empty: the database still knows it

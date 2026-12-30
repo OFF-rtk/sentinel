@@ -31,7 +31,7 @@ class TenAccounts(unittest.TestCase):
             straight = withdraw(u, make, 100 + i, False)
             forget_blocks(u)
             after = withdraw(u, make, 200 + i, True)
-            known = "strangers_device" in redis("SMEMBERS", f"PROFILE:{u}:devices").split()
+            known = "strangers_device" in known_devices(u)
             rows.append((owner, straight[0], after[0]))
             print(f"    stranger holds keys {hold:.0f} ms, gaps {gap:.0f} ms | owner {owner} | straight away {straight[:2]} | {after[2]} of 15 pages allowed, then {after[:2]} | device saved: {known}")
         show("owner allowed", sum(r[0] == "ALLOW" for r in rows))

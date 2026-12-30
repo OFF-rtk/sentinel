@@ -6,6 +6,7 @@ A refusal by the engine must never become an ALLOW. Only when there is no answer
 
 import json
 import re
+import time
 
 import httpx
 import pytest
@@ -141,6 +142,24 @@ def test_another_device_in_the_session_is_not_allowed(guide, client):
     client.stream("keyboard", typing(3))
     client.device_id = "phone"
     assert guide["decide"](client, **question()) == "HOLD"
+
+
+def test_the_owner_proves_once_and_goes_on(guide, client):
+    """One code for several actions, and none in the next session on this device."""
+    client.stream("mouse", [{"x": 10, "y": 10, "event_type": "MOVE", "timestamp": time.time() * 1000}])
+    assert guide["decide"](client, **question("withdraw")) == "CHALLENGE"
+    assert client.prove()
+    assert [guide["decide"](client, **question(action)) for action in ("withdraw", "change_email")] == ["ALLOW", "ALLOW"]
+    end(client.session_id)
+    client.stream("mouse", [{"x": 10, "y": 10, "event_type": "MOVE", "timestamp": time.time() * 1000}])
+    assert guide["decide"](client, **question("withdraw")) == "ALLOW"
+
+
+def test_a_proof_does_not_end_a_block(guide, client):
+    assert client.stream("mouse", line())
+    assert guide["decide"](client, **question()) == "BLOCK"
+    assert not client.prove()
+    assert guide["decide"](client, **question()) == "BLOCK"
 
 
 def test_after_a_block_the_client_starts_no_new_session(guide, client):

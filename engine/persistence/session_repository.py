@@ -58,14 +58,9 @@ class SessionState:
     
     # Trust system fields
     trust_score: float = 0.0
-    last_context_change_ts: float = 0.0
+    proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
     
-    # Keyboard confidence fields
     keyboard_window_count: int = 0
-    keyboard_first_window_ts: float = 0.0
-    
-    # Identity cold-start
-    identity_ready: bool = False
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -80,8 +75,9 @@ class KeyboardState:
     """Keyboard behavioral state stored in Redis."""
     completed_windows: List[Dict[str, Any]] = field(default_factory=list)
     processor: Dict[str, Any] = field(default_factory=dict)  # KeyboardProcessor.state(): what the next batch needs
-    last_score: float = 0.0
-    last_batch_at: float = 0.0  # When the last batch came, by the engine's clock
+    last_score: float = 0.0  # The worst score, which fades. Only for the records: `strange_run` is what counts
+    strange_run: int = 0  # How many of the latest windows in a row look strange. It doesn't fade
+    score_at: float = 0.0  # Until when last_score has faded, by the engine's clock
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -104,6 +100,11 @@ class MouseState:
     total_clicks: int = 0
     teleportation_clicks: int = 0
     only_jumped: bool = False  # The score comes from jumps of the cursor alone, not from the shape of a stroke
+    
+    def forget_jump(self) -> None:
+        """A proof answered it. What the strokes themselves showed stays: a proof never answers a robot's line."""
+        if self.only_jumped:
+            self.last_score, self.only_jumped = max((s["score"] for s in self.completed_strokes), default=0.0), False
     
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -220,6 +221,41 @@ class SessionRepository:
     
     def _refused_key(self, session_id: str, kind: str) -> str:
         return f"REFUSED_BATCH:{session_id}:{kind}"
+    
+    def prove_session(self, session: SessionState, session_id: str) -> bool:
+        """
+        The user of this session passed a second proof. False when that could not be stored.
+        
+        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. What was typed before may be
+        someone else's, so it is dropped and never learned.
+        """
+        def proven(s: SessionState) -> SessionState:
+            s.proven_at = time.time() * 1000.0
+            s.mode, s.strikes, s.strict_until, s.consecutive_allows = "NORMAL", 0.0, 0.0, 0
+            return s
+        
+        try:
+            self.client.delete(self._keyboard_key(session_id))
+            if session.user_id and session.device_id:
+                self.client.delete(self._strict_key(session.user_id, session.device_id))
+        except RedisError as e:
+            logger.error(f"Failed to prove a session: {e}")
+            return False
+        self.forget_jump(session_id)
+        return self.update_session_atomic(session_id, proven) is not None
+    
+    def forget_jump(self, session_id: str) -> None:
+        """A jump that a proof answered must not ask for the next code too."""
+        mouse_state = self.get_mouse_state(session_id)
+        if mouse_state.only_jumped:
+            mouse_state.forget_jump()
+            self._save_mouse_state(session_id, mouse_state)
+    
+    def _save_mouse_state(self, session_id: str, mouse_state: MouseState) -> None:
+        try:
+            self.client.setex(self._mouse_key(session_id), self.SESSION_TTL, json.dumps(mouse_state.to_dict()))
+        except RedisError as e:
+            logger.error(f"Failed to save mouse state {session_id}: {e}")
     
     def get_started_session(self, session_id: str) -> Optional[SessionState]:
         """The session, or None when the app never started it or it has ended. Raises RedisError: that is neither."""

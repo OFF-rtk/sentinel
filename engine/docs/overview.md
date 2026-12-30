@@ -14,11 +14,11 @@ session, or logs in with a stolen password, is trusted just as long.
 The app sends the engine the times of key presses, mouse positions and clicks. Before a sensitive action it asks for a
 decision, and enforces the answer itself.
 
-1. **Start**: the engine knows nothing about this session. Until it has learned 50 typing windows of a user, it answers
-   CHALLENGE to every action that has no new typing, and learns from what is typed then.
+1. **Start**: on a device it doesn't know, the engine answers CHALLENGE until the app reports that the user passed its own second proof. From then on
+   the device is known, and the engine learns how its user types.
 2. **In between**: low risk raises trust a little each time, high risk lowers it.
-3. **Trusted session**: from a trust score of 0.75 on, typing counts less and the limits are wider. A block sets
-   trust back to zero. So should a strong mismatch with the user's own typing, but that is not proven yet (P-003).
+3. **Trusted session**: from a trust score of 0.75 on, the limits are wider. A block or a long run of strange typing sets trust back to zero. How well
+   the typing models tell people apart is not proven yet (P-003).
 
 Modes, weights and limits: [decision-engine.md](decision-engine.md).
 
@@ -26,10 +26,10 @@ Modes, weights and limits: [decision-engine.md](decision-engine.md).
 
 ### vs. a CAPTCHA
 A CAPTCHA is a test the user has to do. Sentinel uses what the user types and does anyway, and asks for something extra
-only when it answers CHALLENGE. New users get those challenges until their typing is learned.
+only when it answers CHALLENGE, at least once per device.
 
 ### vs. Device Fingerprinting
-A fingerprint describes the machine. Sentinel looks at behaviour, and uses the device only as one more signal.
+A fingerprint describes the machine. Sentinel looks at behaviour, and a device counts only after its user has proven to be the owner on it.
 
 ### vs. One Score at Login
 Sentinel computes a new risk for each action, so a session that started well can still be stopped later.

@@ -42,7 +42,7 @@ tests/
 ├── schemas/          # Schema validation tests
 ├── persistence/      # Storage on real Postgres (integration)
 ├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub, the attack study's guards (integration)
-├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py and lost_key_up.py are run by hand
+├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py, lost_key_up.py, strange_runs.py and visits.py are run by hand
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_app_keys.py         # Only known apps ask, one owner per session, one question per answer (integration)
@@ -51,6 +51,7 @@ tests/
 ├── test_version.py          # One version number, in the code and the docs
 ├── test_bad_input.py        # Bad requests are refused, typed text is stored nowhere (integration)
 ├── test_blocks.py           # A block stops one session and is saved with its record (integration)
+├── test_proof.py            # A stranger does not become the owner; the owner gets in with one proof (integration)
 ├── test_learning.py         # The typing model keeps learning, in batches of any size (integration)
 ├── test_same_decisions.py   # This version against tag v2.1 (integration)
 └── test_orchestrator.py  # Orchestrator tests (integration)

@@ -24,11 +24,11 @@ class NavigatorPolicyEngine:
     
     Anomaly Vectors:
         - "impossible_travel" if velocity > MAX_VELOCITY
-        - "infra_mismatch" if device_ip_mismatch == 1.0
         - "policy_violation" if policy_violation == 1.0
+        - "unknown_device" if is_new_device == 1.0
     
     Risk Score:
-        max(velocity_risk, infra_risk, policy_risk, device_risk)
+        max(velocity_risk, policy_risk, device_risk)
     """
     
     # Thresholds (STRICT)
@@ -43,12 +43,8 @@ class NavigatorPolicyEngine:
         Args:
             metrics: Dictionary of context metrics including:
                 - geo_velocity_mph: Travel speed between locations
-                - device_ip_mismatch: 1.0 if desktop + VPN/hosting
                 - policy_violation: 1.0 if role violates access
                 - is_new_device: 1.0 if device is unknown
-                - ip_reputation: 0.0-1.0 reputation score
-                - simultaneous_sessions: Active session count
-                - time_since_last_seen: Seconds since last activity
         
         Returns:
             SentinelAnalysis with decision, risk_score, and anomaly_vectors.
@@ -57,7 +53,6 @@ class NavigatorPolicyEngine:
         
         # Extract metrics with safe defaults
         geo_velocity = float(metrics.get("geo_velocity_mph", 0.0))
-        device_ip_mismatch = float(metrics.get("device_ip_mismatch", 0.0))
         policy_violation = float(metrics.get("policy_violation", 0.0))
         is_new_device = float(metrics.get("is_new_device", 0.0))
         
@@ -69,9 +64,8 @@ class NavigatorPolicyEngine:
         if geo_velocity > self.MAX_VELOCITY:
             anomaly_vectors.append("impossible_travel")
         
-        # Infrastructure mismatch detection
-        if device_ip_mismatch == 1.0:
-            anomaly_vectors.append("infra_mismatch")
+        if is_new_device == 1.0:
+            anomaly_vectors.append("unknown_device")
         
         # Policy violation detection
         if policy_violation == 1.0:
@@ -89,9 +83,6 @@ class NavigatorPolicyEngine:
         # Velocity risk: normalize to 0-1 (500 mph = 1.0)
         velocity_risk = min(geo_velocity / self.MAX_VELOCITY, 1.0)
         
-        # Infrastructure risk: direct value
-        infra_risk = device_ip_mismatch
-        
         # Policy risk: direct value
         policy_risk = policy_violation
         
@@ -104,7 +95,6 @@ class NavigatorPolicyEngine:
         # Final risk score: maximum of all risk components
         risk_score = max(
             velocity_risk,
-            infra_risk,
             policy_risk,
             device_risk
         )
