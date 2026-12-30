@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import InvestigationPage from "@/app/(analyst)/investigate/[id]/page";
 import ErrorPage from "@/app/(analyst)/error";
+import InspectorPanel from "@/components/dashboard/investigate/InspectorPanel";
 import LogFeed from "@/components/dashboard/LogFeed";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }) }));
@@ -58,12 +59,23 @@ test("a case that waits for a person says so, with the reason", async () => {
   await openCase(() => Response.json({ log: strange, traces, review }));
   expect(text()).toContain("Waits for a person");
   expect(text()).toContain("The AI's answer could not be read");
+  expect(text()).not.toContain("The AI saw"); // it recommended nothing
 });
 
 test("a recommendation is shown as one, and not as something that was done", async () => {
   await openCase(() => Response.json({ log: strange, traces, review: { outcome: "RECOMMENDED", recommendation: "ALLOW", reason: "fine" } }));
   expect(text()).toContain("The AI recommends ALLOW");
   expect(text()).toContain("changed nothing");
+  expect(text()).toContain("The AI saw no free text, such as a note or the recipient");
+});
+
+test("a step shows what the model gets, line by line", async () => {
+  const sent = "The rules.\n\n<record>\n{\"amount\": 1}\n</record>";
+  const node = { id: "n", position: { x: 0, y: 0 }, data: { role: "judge", status: "THINKING", fullOutput: { msg: "Deliberating...", for_the_model: sent } } };
+  await act(async () => root.render(<InspectorPanel selectedNode={node} onClose={() => {}} />));
+  expect(text()).toContain("What the model gets");
+  expect([...document.querySelectorAll("pre")].map((block) => block.textContent)).toContain(sent);
+  expect(document.querySelector("record")).toBeNull();
 });
 
 test("a case shown in part says so", async () => {

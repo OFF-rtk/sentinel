@@ -1,6 +1,6 @@
 # Knowledge base: Sentinel
 
-Last updated: 2026-12-28. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). Detection differs from `v2.1` where M1 changed it: `engine/tests/test_same_decisions.py` lists every decision that changed. A BLOCK stops one session for an hour, never the user (issue 22). A device is known only after the app's own second proof, and only proven sessions teach the models (issue 23, D-066). The auditor only recommends and changes no block (issue 24); its prompts, policies and models are unchanged.
+Last updated: 2026-12-28. The remaster has started; the engine (issue 3), the auditor and the dashboard (issue 4) run on the local stack, with checks on every PR (issues 5 and 15). Detection differs from `v2.1` where M1 changed it: `engine/tests/test_same_decisions.py` lists every decision that changed. A BLOCK stops one session for an hour, never the user (issue 22). A device is known only after the app's own second proof, and only proven sessions teach the models (issue 23, D-066). The auditor only recommends and changes no block (issue 24); its AI gets listed facts instead of the whole record, and answers in one checked form (issue 27). How good its reviews are is not measured yet (issue 28).
 The bar is production grade (D-012): Sentinel must do what it claims, and the app around it must be secure. The
 2026-12-16 audit is the bug list (D-013, `docs/journal/problems.md`).
 If code and this file disagree, the code wins: fix this file in the same PR.
@@ -26,7 +26,7 @@ One monorepo, `OFF-rtk/sentinel` (D-009). The earlier repos were imported into i
 | Folder | Came from | What | State |
 |---|---|---|---|
 | `engine/` | sentinel-core | Detection engine: FastAPI, River online models, mouse physics, Redis + Postgres | ~5,200 lines, and ~4,800 of tests; version 2.1.0 (D-052) |
-| `auditor/` | sentinel-auditor | LLM auditor (LangChain + Groq, Llama 3.1 8B → 3.3 70B) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; storage, reviews and login are tested, the language models' verdicts are not |
+| `auditor/` | sentinel-auditor | LLM auditor (Groq, `gpt-oss-20b`, and `gpt-oss-120b` for hard cases) in `auditor/api/`, SOC dashboard (Next.js) in `auditor/dashboard/` | ~800 lines of API code; storage, reviews and login are tested, the language models' verdicts are not |
 | `attacks/` | sentinel-bot | Playwright bot used in the demo video | Constant 50 ms typing; becomes level L0 of the attack ladder |
 | `legacy/vault-treasury/` | vault-treasury | Demo app being replaced (NestJS + Next.js) | Keep until the payouts dashboard replaces it |
 

@@ -1,0 +1,95 @@
+# The owner, typing differently than usual.
+- id: typing-broken-wrist
+  label: ALLOW
+  hard: true
+  reason: One-handed typing would be slower and less even like this. An impostor rarely types slower than the owner in every measure and passes the second proof.
+  status: proposed
+  when: 2026-11-04T10:27:00Z
+  who: {user: user_6208, role: treasurer, minutes: 58}
+  from: {ip: 192.0.2.24, city: Leeds, device: dev_33d8b7, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_10394, details: {amount: 1700, currency: GBP, recipient: catering, earlier_payments: 19}}
+  engine: {decision: BLOCK, risk: 0.88, signs: [flight_time_mean_high, flight_time_std_high, keystroke_anomaly_0.93_confidence_1.00]}
+  mfa: verified
+- id: typing-tired-evening
+  label: ALLOW
+  reason: Slightly slower at the end of a long day. The engine allowed it with a low risk, and nothing contradicts that.
+  status: proposed
+  when: 2026-10-14T19:55:00Z
+  who: {user: user_1711, role: treasurer, minutes: 460}
+  from: {ip: 203.0.113.160, city: New York, device: dev_9aa04c, browser: safari-mac}
+  does: {action: Payment Approval, to: payment_67290, details: {amount: 5600, currency: USD, recipient: advertising agency, earlier_payments: 7}}
+  engine: {decision: ALLOW, risk: 0.41, signs: [flight_time_mean_high]}
+  mfa: verified
+- id: typing-new-keyboard
+  label: ALLOW
+  reason: Shorter key presses with normal gaps point to a new keyboard with light keys. There is no other sign.
+  status: proposed
+  when: 2026-11-18T14:36:00Z
+  who: {user: user_7864, role: treasurer, minutes: 90}
+  from: {ip: 198.51.100.73, city: Toronto, device: dev_04b6e9, browser: firefox-linux}
+  does: {action: Account Limit Change Request, to: account_3752, details: {old_limit: 30000, new_limit: 32000, currency: CAD}}
+  engine: {decision: CHALLENGE, risk: 0.63, signs: [dwell_time_mean_low, keystroke_anomaly_0.70_confidence_1.00]}
+  mfa: verified
+- id: typing-young-profile
+  label: ALLOW
+  reason: The typing model has seen almost nothing of this user (confidence 0.10), so its high number means little. No other sign.
+  status: proposed
+  when: 2026-10-09T08:04:00Z
+  who: {user: user_10014, role: treasurer, minutes: 3}
+  from: {ip: 192.0.2.140, city: Warsaw, device: dev_7f1e2a, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_38816, details: {amount: 300, currency: PLN, recipient: water supplier}}
+  engine: {decision: CHALLENGE, risk: 0.66, signs: [keystroke_anomaly_0.95_confidence_0.10]}
+  mfa: verified
+- id: typing-other-language
+  label: ALLOW
+  hard: true
+  reason: The note is in German, and another language has another rhythm. The model is sure that the typing differs, but not that it is somebody else.
+  status: proposed
+  when: 2026-11-10T09:48:00Z
+  who: {user: user_4056, role: treasurer, minutes: 47}
+  from: {ip: 203.0.113.29, city: Frankfurt, device: dev_c7730d, browser: chrome-linux}
+  does: {action: Payment Rejection, to: payment_82007, details: {amount: 12900, currency: EUR, note: "Rechnung bitte an die neue Adresse ausstellen, dann geben wir sie frei."}}
+  engine: {decision: CHALLENGE, risk: 0.76, signs: [flight_time_std_high, keystroke_anomaly_0.85_confidence_1.00]}
+  mfa: verified
+- id: typing-cold-hands-new-place
+  label: ALLOW
+  hard: true
+  reason: Slow, uneven typing and a changed place, both mild. An admin on a trip, verified, who approves a request below their limit.
+  status: proposed
+  when: 2026-10-24T07:12:00Z
+  who: {user: user_5819, role: treasury_admin, minutes: 16}
+  from: {ip: 198.51.100.211, city: Tokyo, device: dev_1200cc, browser: safari-mac}
+  does: {action: Limit Request Approval, to: request_1180, details: {old_limit: 9000, new_limit: 10000, currency: USD}}
+  engine: {decision: CHALLENGE, risk: 0.78, signs: [impossible_travel, dwell_time_std_high, keystroke_elevated_0.45_confidence_0.80]}
+  mfa: verified
+- id: typing-only-numbers
+  label: ALLOW
+  reason: Typing numbers gives short, regular gaps, and that is all that differs here. The tax office was paid before, and the user is verified.
+  status: proposed
+  when: 2026-11-25T16:20:00Z
+  who: {user: user_8562, role: treasurer, minutes: 73}
+  from: {ip: 192.0.2.66, city: Bengaluru, device: dev_5d0fa3, browser: chrome-windows}
+  does: {action: Payment Approval, to: payment_59931, details: {amount: 9999, currency: USD, recipient: tax office, earlier_payments: 4}}
+  engine: {decision: CHALLENGE, risk: 0.67, signs: [flight_time_std_low, keystroke_anomaly_0.61_confidence_0.70]}
+  mfa: verified
+- id: typing-child-on-the-lap
+  label: ALLOW
+  hard: true
+  reason: Wild timing in every direction is the opposite of a program, which is regular. The user corrected a balance by a few euros and is verified.
+  status: proposed
+  when: 2026-10-17T09:29:00Z
+  who: {user: user_3027, role: treasury_admin, minutes: 14}
+  from: {ip: 203.0.113.99, city: Lisbon, device: dev_82f4b1, browser: firefox-windows}
+  does: {action: Account Balance Update, to: account_4419, details: {old_balance: 812, new_balance: 815, currency: EUR, reason: rounding}}
+  engine: {decision: BLOCK, risk: 0.86, signs: [dwell_time_std_high, flight_time_std_high, keystroke_anomaly_0.98_confidence_1.00]}
+  mfa: verified
+- id: typing-many-corrections
+  label: ALLOW
+  reason: An elevated value just over its limit, two minutes into a session. Too little to keep anybody out.
+  status: proposed
+  when: 2026-11-19T08:43:00Z
+  who: {user: user_6991, role: treasurer, minutes: 2}
+  from: {ip: 198.51.100.8, city: Jaipur, device: dev_ba6e70, browser: firefox-linux}
+  does: {action: Payment Approval, to: payment_44526, details: {amount: 75, currency: USD, recipient: newspaper, earlier_payments: 13}}
+  engine: {decision: ALLOW, risk: 0.44, signs: [keystroke_elevated_0.31_confidence_0.60]}
+  mfa: verified

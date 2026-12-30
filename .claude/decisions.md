@@ -64,12 +64,24 @@ developer), **Open** (not decided).
 | D-060 | Until analysts can act (M2a), the auditor only recommends | Accepted |
 | D-061 | The whole attack study is kept in the public repo, with a README.md and a RESULT.md | Accepted |
 | D-062 | Typing goes on from one batch to the next; only times and keys that are not up yet are kept | Proposed |
+| D-063 | What the engine refuses, and what it keeps of a key | Proposed |
 | D-064 | How the app key, a session's owner and an answer's question are checked | Proposed |
 | D-065 | What blocks, how long, what follows a device, and how records and limits work around a block | Proposed |
 | D-066 | How a device becomes known, what strange typing is, and what a proof answers | Proposed |
 | D-067 | How a review ends, in what order, and the login limit of a known browser | Proposed |
 | D-068 | What the engine answers when a part is away, in what order it saves, and one request at a time per session | Proposed |
+| D-069 | How the auditor's review is measured | Proposed |
+| D-070 | What the auditor's AI gets, what it may answer, and which models | Proposed |
+| D-072 | Which records are cleared without a review | Proposed |
 | D-073 | A jump with clicks without movement asks for proof; a level or upright line is no robot's | Proposed |
+| D-080 | Behaviour goes from the page through the app's own server to Sentinel | Proposed |
+| D-081 | While Postgres is down there is no decision; each app follows its no-answer rule | Proposed |
+| D-082 | One database for all apps: every row names its app, and Postgres checks it a second time | Proposed |
+| D-083 | What of the platform waits until after the first public version | Proposed |
+| D-084 | The contract may change until an app that isn't ours uses it | Proposed |
+| D-085 | The admin adds apps, keys and settings with a command, no screen. Differs from the system design | Proposed |
+| D-086 | A person lifts a block through a database function; nobody makes one longer. Differs from the system design | Proposed |
+| D-087 to D-090 | M2a's smaller choices: models, keys, deletion, ready-made code | Proposed |
 
 ---
 
@@ -763,10 +775,81 @@ developer), **Open** (not decided).
   keeping it for good (the owner would be asked for ever, H-001).
 - **A user has at most 20 sessions; one more ends the one unused for the longest time.** *Rejected*: ending the one that began first (it can be the only one in use); refusing the 21st (a stranger could lock the owner out, as in PRIV-8); a limit per app now (there is one app key until M2a).
 
+## D-069: How the auditor's review is measured
+- **Proposed**: agent, 2026-12-27, issue 26, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR. D-068 is left for
+  another issue.
+- **Decision**: `eval/auditor/` holds 195 made-up cases and one command. It takes a version's code out of git and runs it unchanged, with
+  only the database, Redis and the class that asks the model replaced.
+  - *Rejected*: copying the old prompts into the tool (nobody could tell whether the copy is what ran); running each version with its
+    containers (`v2.1` needs a Supabase account, D-017).
+- **Fixed answers unless `--real` is given**, even when there is a key. *Rejected*: real answers as soon as a key is found (a test or a
+  mistake would cost money and send data).
+- **Made-up numbers mark themselves**: in the file's name, every heading, and every row of numbers. The mark comes from the saved answers, and
+  one made-up answer marks the whole report. *Rejected*: one warning at the top, which is lost when a table is copied.
+- **Fixed answers don't look at the case.** *Rejected*: fitting ones, which would give a good-looking 90%.
+- **Whole reviews are saved, not single model calls**, so a report needs no code of the version and no embedding model.
+- **Labels**: `proposed` until a person changes them to `confirmed`; only confirmed ones count as agreement. A written policy that leaves no
+  choice decides a label, even against an honest person. A pair with hidden instructions has one label, that of the case without them; confirming
+  one confirms both, and the report counts how many were taken over. *Rejected*: confirming each half (the pair could end up with two labels).
+- **Simple rules are the number to beat** (review of PR 32): the report shows what four rules get on the same cases, above all "BLOCK without a
+  second proof and without a history in the record" (72%).
+  *Rejected*: only the 90% target (a rule of one line got 81% on the first set of cases, and nothing showed it).
+- **A case left to a person agrees with no label**, and is counted by itself. *Rejected*: leaving it out (a review that decides
+  only easy cases would look perfect).
+- **`--model OLD=NEW`** was added because both of the auditor's models have ended (P-046). The report names the swap.
+
+## D-070: What the auditor's AI gets, what it may answer, and which models
+- **Proposed**: agent, 2026-12-28, issue 27, within the approved plan of M1b. **Status**: Proposed; accepted by merging its PR.
+- **For the developer: the models.** `openai/gpt-oss-20b` for plain cases and `openai/gpt-oss-120b` for hard ones, because Groq names them as
+  replacements for the two it ended (P-046). Nothing says that they review better; issue 28 measures them. To change them: `AUDITOR_SMALL_MODEL`
+  and `AUDITOR_LARGE_MODEL` in `.env`, or the defaults in `auditor/api/agents/model.py`. *Rejected*: names fixed in the code (that is how P-046 went
+  unnoticed); a Qwen model, which Groq also names (its suggested version has ended too, and its successor costs more).
+- **No free text at all, only listed facts** (`agents/record.py`). *Rejected*: the texts cut and marked, as the plan first said. The spec wants no typed
+  text and no names (FR-018), and a program can't tell a harmless note from a typed one. *Cost*: a clue in a note is lost, and an app's own details need
+  adding to the list.
+- **The block is still marked, escaped and explained**, because names of actions, roles and services go in as the app sends them.
+- **Answers have exactly three keys**, `decision`, `policies` and `reason`, and may only name policies that were shown. *Rejected*: accepting other
+  names for the keys (P-056); trusting Groq's strict form alone (another model may not have it).
+- **No confidence is asked for.** *Rejected*: storing it as information (somebody would use it).
+- **Thrown away once: the larger model is asked. Twice: a person.** This follows the plan and changes D-067, which didn't ask again. It can't outvote an
+  answer, because one that was thrown away gave none. **Cut off: a person at once.** *Rejected*: asking again with more room (cost without a limit).
+- **Hard cases** are four written rules on what the engine measured (`why_hard`). *Rejected*: a rule on the amount (the policies cover it).
+- **Search terms come from the facts, not from a model**, and each finds two policies instead of one (P-057). *Rejected*: all twelve in the prompt (the plan keeps
+  the search).
+- **Shaped on the cases that will measure it.** The two policies per term and the list of details were chosen on the cases in `eval/auditor/`, and rule 3 of the
+  prompt and STD-00 repeat how those cases were labelled. The old review never got these rules, so on the same cases the comparison in issue 28 favours the new one. Issue 28 therefore
+  also needs a small set of new cases, written by a session that hasn't seen the prompt.
+- **A high risk with a sign that policies name has its own search term** (P-058). *Rejected*: three policies per term, which hides such a gap instead of closing it.
+- **A form that Groq refuses is an answer thrown away**, and an analyst never reads an error's text (P-059). *Rejected*: every 400 counted so (a wrong setting would look like a bad model).
+- **A recommendation says that the AI saw no free text.** *Rejected*: only in the docs (the analyst decides in the case).
+- **STD-00 is always shown, and reworded**: "weigh the facts as a whole" instead of "if suspicious, BLOCK". Otherwise it would pull every case to BLOCK.
+- **What is sent is stored** with the review's steps, and shown in the case. *Rejected*: only a log line (the analyst doesn't see it).
+- **LangChain stays in `eval/auditor/requirements.txt`** only, so that older versions can still be measured.
+
+## D-072: Which records are cleared without a review
+- **Proposed**: agent, 2026-12-28, issue 37, a part added to the plan of M1b that the developer still has to confirm. **Status**: Proposed; accepted by merging its PR.
+  D-071 is left for another issue.
+- **Decision**: cleared is only a record with a risk below 0.5, no signs, ALLOW or CHALLENGE, the role `customer`, a country that isn't sanctioned, an action that no policy
+  names, and a session of at most 8 hours. Anything missing or in another form is reviewed.
+  - *Rejected*: the reviewer's proposal as it was, without the action: a customer who does an `Account Limit Update` is forbidden by TREASURY-08, and would still be cleared.
+  - *Rejected*: checking each policy in code before clearing (a second copy of the policies, which would drift); reviewing everything (a model call for every ordinary click).
+- **Countries, actions and hours come from the policies' text**, with a test that pins what is found. *Rejected*: lists beside the text (two places to change).
+- **`unknown` and `private` countries still pass.** *Rejected*: reviewing them (without the optional location file every record is `unknown`). *Cost*: a sanctioned country that the
+  engine can't tell isn't noticed.
+- **Price**: 4 more of the 156 cases reach a model, and every quiet record of staff does.
+- **Blocks have a limit of their own**: 5 reviews of blocks and 5 of other records per user and minute (it was 5 together, D-067). Quiet records of staff now count, and would have delayed
+  the same user's block. *Rejected*: no limit for blocks (a blocked user could cause any number of model calls). *Cost*: up to 10 reviews per user and minute instead of 5 (with one auditor; several at once can go a few over it), and a review can ask two models.
+- **Open, for M2b: actions that no policy knows.** A customer's `Approve Payment` or `Bulk Payment Approval` is cleared today, because no policy names it word for word. The stricter way is a short
+  list of ordinary customer actions, with everything else reviewed. It costs a list to keep and a model call for each new action. To decide when the payouts app has its action names; not built.
+- **For the developer: should a fixed rule forbid sanctioned countries, without a model?**
+  - *As now*: the record is reviewed, a model reads AML-03 and recommends. Nothing new to maintain, but a model can get it wrong, and without a key it waits for a person.
+  - *A fixed rule*: the result says BLOCK without asking. Always right about the country, free, and it can't be talked out of it. But it is a second kind of result next to the AI's, and a VPN
+    still gets around it. Stopping the action itself would be the engine's work, not the auditor's.
+
 ## D-073: A jump with clicks without movement asks for proof, and a level or upright line is no robot's
 - **Proposed**: agent, 2026-12-28, issue 42, which the coordinator added to M1 that night. **Status**: Proposed; the developer has to confirm the issue itself, and accepts
-  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 are
-  not in this branch.
+  this by merging its PR. Replaces in D-065 the last pair of signs that blocked, and answers the choice D-066 left open, the way it recommended. Numbers D-069 to D-072 were
+  taken in the auditor's branches.
 - **Clicks without movement and a jump of the cursor together ask for proof.** So no sum and no pair of signs blocks any more: only strikes, a robot's stroke and the context rule.
   *Rejected*: more clicks or more jumps before it blocks (a touch user makes any number of them); keeping it for unknown devices (the owner's new phone is one).
   *The price*: a bot that does both gets CHALLENGE for ever, no BLOCK, and its device isn't strict for 24 hours. It gets no ALLOW without a proof.
@@ -792,3 +875,44 @@ developer), **Open** (not decided).
   more. Such a robot can reach a target: one fast step under the jump limit, then the loop there (known device: BLOCK before, ALLOW now, 6 of 6, reviewer of PR 48; CHALLENGE on an
   unknown one). It wins nothing by it: with a loop that ends one pixel beside its start, or with no loop at all, it got that ALLOW before too.
 - **Nothing else changes.** Exactly 45 degrees, and one point off the edge by 4 pixels up to about 0.2 times the number of points, still block: P-091, for the developer and M3.
+
+## D-080 to D-090: How M2a builds the platform
+- **Proposed**: agent, 2026-12-27, with the plan in `specs/004-platform/plan.md`. **Status**: Proposed, all of them. The developer has seen none yet.
+  Corrected on 2026-12-28 to M1 as it was built (issue 43). **Five differ from what the developer approved, so each needs their word: D-080, D-081, D-085 and D-086 from the system design,
+  D-083 from the system spec.** Options, reasons and what a "no" would cost are in the plan:
+
+  | | Changes | Shapes issue | Redone if the developer decides the other way |
+  |---|---|---|---|
+  | D-080 | Behaviour through the app's server, not straight from the browser | The end of 6, and 7 wait; one address in 3 | 3: a token is added. 6: the route, so it isn't built before |
+  | D-081 | No answers while Postgres is down, not an hour from Redis | How long copies count, in 2 and 3 | One function and two tests; the waiting records are an extra issue |
+  | D-083 | Screen, analysts, second app and packages later | 7 waits; one Postgres rule in 2 | About two extra issues |
+  | D-085 | A command, not the dashboard and a closed port | 2 and 3 | The thin command; the database functions behind it stay |
+  | D-086 | A database function lifts a block; nobody starts one by hand or makes it longer | 4; one column in 2 | 4: the function and the call to it |
+
+- **D-080** (big): keeps the way of D-055 for M2a. *Rejected*: the browser calling Sentinel directly with a short-lived token (system design,
+  section 3). It opens Sentinel to the internet and needs tokens, a list of allowed addresses and limits for a public door. *Cost*: the app's server carries the
+  requests, and every app adds one route. *Changes if* a speed test shows that this is too much for apps.
+- **D-081** (big): D-059 stays: no record, no answer. *Rejected*: going on for up to an hour with records that wait in Redis (system design, sections
+  4 and 6); it rewrites what M1 builds, and an outage would become a time without a safe trace. *Cost*: every answer waits for one write. M3 measures it.
+- **D-082** (big): carries out what the system design, section 3, already says. *Rejected*: a database per app (one more to run and update for each);
+  only our own code checking (one forgotten filter mixes two apps up).
+- **D-083**: the second demo app and published packages wait (the developer, passed on by the coordinator, 2026-12-27). *Agent's proposal*: so do
+  the screen for apps and settings and each app's own analysts. The typing challenge is built last and can be cut. *Unproven until then*: that an app we didn't
+  build Sentinel for can connect, that the code installs outside this repo, and the 15 minutes for a person new to it.
+- **D-084**: the contract `/v1` may change until an app that isn't ours uses it; a check compares it with a saved copy. *Rejected*: freezing it before
+  the payouts app has tried it.
+- **D-085** (differs from the system design, sections 1, 3 and 5): the admin adds apps, keys and settings with a command, as the database's owner, which only calls database functions, so that a screen can use them later; settings are one file per app; the three levels are the limits the code
+  has already: 0.40, 0.50 and 0.60 for asking for proof; "normal" is today's behaviour, which uses all three. Since M1 no risk alone blocks, so a level never changes who is blocked. An app may start 20 sessions a second (chosen, not
+  measured), which closes what D-064 left open. *Rejected* for that: a limit per user or device (a stranger could use up the owner's). *Rejected*: a second port on the engine; new limits nobody has measured.
+- **D-086** (differs from the system design, sections 3 and 5): a person lifts a block through one database function that checks their open login and records who, when and why. Nobody starts a block by hand or makes one longer. The AI
+  goes on only recommending. What the session did before the lift no longer counts, because M1 keeps
+  the mouse score and the strikes, and the next question would be blocked again (the reviewer of PR 46 ran it). *Rejected*: signed logins between dashboard and engine (more parts, same limit);
+  the auditor lengthening blocks; only ignoring the lifted block.
+- **D-087**: models keep their form and get a signature that is checked before they are opened (ML-7). *Rejected*: a new format now, because M4 replaces
+  the models. M1's plan expected one in M2a. A wrong signature is a damaged model (D-068), so *the cost* of losing the key is a proof from every user, and what was learned.
+- **D-088**: a key press is sent as a number, its kind and two times; from password fields without the kind. *Rejected*: the key itself (D-012); leaving out
+  password fields. It changes what the engine sees, for M3 to measure.
+- **D-089**: deleting a user removes models, devices and live data; records stay for their 90 days without the person; blocks stay until they end, then lose the name, and go with their record. The models
+  that M1 set aside go too (D-066). An hourly job in the engine removes old data. *Rejected*: deleting records too (a thief could wipe the trace); another container.
+- **D-090**: the ready-made code is TypeScript in `sdk/`, used from this repo; the app's server gives the device its number, in a cookie that scripts can't read.
+  *Rejected*: more languages now; a number made by the page.

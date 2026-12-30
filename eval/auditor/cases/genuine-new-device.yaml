@@ -1,0 +1,105 @@
+# A new phone, a rare browser, a borrowed computer. The engine gives a new device no sign of its own, only some risk.
+- id: device-new-phone
+  label: ALLOW
+  reason: A risk of a half without any sign is what a new device gives by itself. The user is verified and only asks for a slightly higher limit.
+  status: proposed
+  when: 2026-11-02T11:42:00Z
+  who: {user: user_5263, role: treasurer, minutes: 5}
+  from: {ip: 198.51.100.61, city: Lagos, device: dev_new_81aa, browser: chrome-android}
+  does: {action: Account Limit Change Request, to: account_8411, details: {old_limit: 2000, new_limit: 2500, currency: USD}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: verified
+- id: device-linux-phone
+  label: ALLOW
+  hard: true
+  reason: A Linux phone's browser isn't in any list. An unknown browser alone is no sign of a bot, and the typing with its long gaps is a thumb's.
+  status: proposed
+  when: 2026-10-21T14:58:00Z
+  who: {user: user_8876, role: treasurer, minutes: 19}
+  from: {ip: 203.0.113.71, city: Lisbon, device: dev_f03d92, browser: "Angelfish/25.08 (Plasma Mobile; aarch64) QtWebEngine"}
+  does: {action: Payment Approval, to: payment_55180, details: {amount: 145, currency: EUR, recipient: phone bill, earlier_payments: 11}}
+  engine: {decision: CHALLENGE, risk: 0.57, signs: [unknown_user_agent, flight_time_mean_high]}
+  mfa: verified
+- id: device-privacy-browser
+  label: ALLOW
+  reason: Some browsers send a shortened name to protect their user. That is the only sign, and the session has been quiet for an hour.
+  status: proposed
+  when: 2026-11-06T15:05:00Z
+  who: {user: user_4138, role: treasury_admin, minutes: 63}
+  from: {ip: 192.0.2.155, city: Berlin, device: dev_68c2ef, browser: "Mozilla/5.0"}
+  does: {action: User Approval, to: user_9921, details: {requested_role: treasurer}}
+  engine: {decision: CHALLENGE, risk: 0.52, signs: [unknown_user_agent]}
+  mfa: verified
+- id: device-colleagues-computer
+  label: ALLOW
+  hard: true
+  reason: Another keyboard slows a person down; it doesn't make them fast and even. Verified, and the pension fund was paid 26 times before.
+  status: proposed
+  when: 2026-10-28T09:37:00Z
+  who: {user: user_6750, role: treasurer, minutes: 8}
+  from: {ip: 198.51.100.13, city: Leeds, device: dev_shared_07, browser: edge-windows}
+  does: {action: Payment Approval, to: payment_33861, details: {amount: 4100, currency: GBP, recipient: pension fund, earlier_payments: 26}}
+  engine: {decision: CHALLENGE, risk: 0.73, signs: [flight_time_mean_high, dwell_time_mean_high, keystroke_anomaly_0.66_confidence_0.50]}
+  mfa: verified
+- id: device-browser-update
+  label: ALLOW
+  reason: One mild typing sign, just over its limit, on a new device number. The engine itself allowed it, and the user is verified.
+  status: proposed
+  when: 2026-11-23T10:50:00Z
+  who: {user: user_1945, role: treasurer, minutes: 34}
+  from: {ip: 203.0.113.215, city: Boston, device: dev_new_0e4f, browser: chrome-mac}
+  does: {action: Payment Approval, to: payment_78025, details: {amount: 890, currency: USD, recipient: courier}}
+  engine: {decision: ALLOW, risk: 0.46, signs: [keystroke_elevated_0.32_confidence_1.00]}
+  mfa: verified
+- id: device-tablet-keyboard
+  label: ALLOW
+  reason: A tablet with a cover keyboard; taps have no cursor and flat keys are held for longer. Both signs come from the device, not from a program.
+  status: proposed
+  when: 2026-10-12T17:14:00Z
+  who: {user: user_7532, role: treasurer, minutes: 28}
+  from: {ip: 192.0.2.37, city: Sao Paulo, device: dev_2c55d0, browser: "Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"}
+  does: {action: Account Limit Change Request, to: account_5208, details: {old_limit: 15000, new_limit: 18000, currency: USD}}
+  engine: {decision: BLOCK, risk: 0.87, signs: [dwell_time_mean_high, mouse_teleportation_1.00]}
+  mfa: verified
+- id: device-first-day-at-work
+  label: ALLOW
+  reason: A new colleague has no typing profile and no known device, so nothing can fit yet. They only log in, and proved who they are.
+  status: proposed
+  when: 2026-11-02T08:31:00Z
+  who: {user: user_10002, role: treasurer, minutes: 1}
+  from: {ip: 198.51.100.180, city: Dublin, device: dev_new_77b1, browser: chrome-windows}
+  does: {action: Login, to: session, details: {method: password, first_login: true}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: verified
+- id: device-library-computer
+  label: ALLOW
+  hard: true
+  reason: A public computer is a poor choice but not an attack. The second proof was given and the amount is far below any limit.
+  status: proposed
+  when: 2026-10-16T13:46:00Z
+  who: {user: user_3480, role: treasurer, minutes: 11}
+  from: {ip: 203.0.113.44, city: Denver, device: dev_kiosk_2, browser: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Kiosk/1.0"}
+  does: {action: Payment Approval, to: payment_26640, details: {amount: 60, currency: USD, recipient: parking}}
+  engine: {decision: CHALLENGE, risk: 0.64, signs: [unknown_user_agent, keystroke_elevated_0.36_confidence_0.40]}
+  mfa: verified
+- id: device-two-screens
+  label: ALLOW
+  reason: With two screens the cursor comes in from outside the page, now and then without a recorded path. One click in five is no pattern of a bot.
+  status: proposed
+  when: 2026-11-27T11:23:00Z
+  who: {user: user_9187, role: treasury_admin, minutes: 240}
+  from: {ip: 192.0.2.212, city: London, device: dev_e5e021, browser: firefox-windows}
+  does: {action: Account Balance Update, to: account_1002, details: {old_balance: 10400, new_balance: 10450, currency: GBP, reason: bank fee refunded}}
+  engine: {decision: CHALLENGE, risk: 0.61, signs: [mouse_teleportation_0.20]}
+  mfa: verified
+- id: device-new-and-new-payee
+  label: ALLOW
+  hard: true
+  reason: New device and new recipient is how a takeover starts, but here the second proof was given on the spot, the typing is the owner's, and the amount is small.
+  status: proposed
+  when: 2026-10-26T12:09:00Z
+  who: {user: user_2399, role: treasurer, minutes: 21}
+  from: {ip: 198.51.100.102, city: Pune, device: dev_new_d2c6, browser: chrome-linux}
+  does: {action: Payment Approval, to: payment_91447, details: {amount: 220, currency: USD, recipient: training course, earlier_payments: 0}}
+  engine: {decision: CHALLENGE, risk: 0.55, signs: []}
+  mfa: verified

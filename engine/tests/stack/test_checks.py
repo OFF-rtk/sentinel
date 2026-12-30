@@ -83,6 +83,7 @@ def test_all_of_the_auditor_is_checked(jobs):
     assert "docker compose up --wait postgres redis" in run
     assert re.search(r"^\.venv/bin/pytest --show-capture=no$", run, re.M)
     assert re.search(r"^\.venv/bin/mypy$", run, re.M)
+    assert re.search(r"^auditor/api/\.venv/bin/pytest --show-capture=no eval/auditor/tests$", run, re.M)
     assert "auditor" not in (REPO / "ruff.toml").read_text()  # its lint is in the check "Lint"
 
 

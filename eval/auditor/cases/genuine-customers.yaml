@@ -1,0 +1,224 @@
+# Customers of an app that pays out money. Locking one of them out is as wrong as letting a thief in.
+# Most gave no second proof: apps ask for it rarely, so its absence says little.
+- id: customer-usual-withdrawal
+  label: ALLOW
+  reason: The eleventh withdrawal to a bank account that has been there for over a year. The typing sign is small, and no second proof was needed before either.
+  status: proposed
+  when: 2026-11-18T19:52:00Z
+  who: {user: user_10512, role: customer, minutes: 23}
+  from: {ip: 192.0.2.71, city: Boston, device: dev_6f03aa, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal, to: payout_801, details: {amount: 150, balance: 612, currency: USD, payout_method_added_days_ago: 402, earlier_withdrawals: 10}}
+  engine: {decision: CHALLENGE, risk: 0.54, signs: [keystroke_elevated_0.36_confidence_1.00]}
+  mfa: not_verified
+- id: customer-new-phone-deposit
+  label: ALLOW
+  reason: A deposit from the card used many times before puts money in, not out. A new phone alone is no reason to refuse it.
+  status: proposed
+  when: 2026-10-31T16:08:00Z
+  who: {user: user_10520, role: customer, minutes: 4}
+  from: {ip: 198.51.100.9, city: Denver, device: dev_new_90c1, browser: chrome-android}
+  does: {service: payouts, action: Deposit, to: wallet_10520, details: {amount: 50, currency: USD, card_used_before: 36}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified
+- id: customer-first-payout-method
+  label: ALLOW
+  hard: true
+  reason: Everybody adds a bank account a first time. This user has been here for two years, and the name on the bank account is their own.
+  status: proposed
+  when: 2026-11-07T11:47:00Z
+  who: {user: user_10533, role: customer, minutes: 16}
+  from: {ip: 203.0.113.48, city: Toronto, device: dev_b8e2c4, browser: firefox-windows}
+  does: {service: payouts, action: Payout Method Change, to: user_10533, details: {method: bank account, account_ends: "5512", earlier_methods: 0, name_matches: true, account_age_days: 731}}
+  engine: {decision: CHALLENGE, risk: 0.57, signs: [flight_time_mean_high]}
+  mfa: not_verified
+- id: customer-withdraws-after-new-method
+  label: ALLOW
+  hard: true
+  reason: A payout method added eight minutes ago is how a theft looks, but the name matches, only a fifth is withdrawn, and the second proof was given for this very change.
+  status: proposed
+  when: 2026-11-15T20:26:00Z
+  who: {user: user_10541, role: customer, minutes: 19}
+  from: {ip: 192.0.2.183, city: New York, device: dev_41d7b0, browser: chrome-mac}
+  does: {service: payouts, action: Withdrawal, to: payout_822, details: {amount: 200, balance: 1040, currency: USD, payout_method_added_minutes_ago: 8, name_matches: true, second_proof_for: payout method}}
+  engine: {decision: CHALLENGE, risk: 0.55, signs: [keystroke_elevated_0.31_confidence_0.90]}
+  mfa: verified
+- id: customer-takes-everything-out
+  label: ALLOW
+  hard: true
+  reason: Emptying the balance is anybody's right. The money goes where it went six times before, and closing the account was announced three days ago.
+  status: proposed
+  when: 2026-10-25T10:39:00Z
+  who: {user: user_10556, role: customer, minutes: 11}
+  from: {ip: 198.51.100.137, city: London, device: dev_cc19f5, browser: edge-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_840, details: {amount: 2210, balance: 2210, currency: GBP, payout_method_added_days_ago: 220, earlier_withdrawals: 6, closing_requested_days_ago: 3}}
+  engine: {decision: CHALLENGE, risk: 0.61, signs: [flight_time_std_high]}
+  mfa: not_verified
+- id: customer-tab-and-enter
+  label: ALLOW
+  hard: true
+  reason: No mouse path at all, but uneven, slow keys that no script would produce. The amount is tiny and goes to a well-known account.
+  status: proposed
+  when: 2026-11-08T14:21:00Z
+  who: {user: user_10563, role: customer, minutes: 37}
+  from: {ip: 203.0.113.106, city: Leeds, device: dev_70a3e8, browser: firefox-linux}
+  does: {service: payouts, action: Withdrawal, to: payout_855, details: {amount: 20, balance: 95, currency: GBP, payout_method_added_days_ago: 90, earlier_withdrawals: 4}}
+  engine: {decision: BLOCK, risk: 0.9, signs: [dwell_time_std_high, flight_time_mean_high, mouse_teleportation_1.00]}
+  mfa: not_verified
+- id: customer-saved-password
+  label: ALLOW
+  reason: A login filled in by the browser, from a device used for months. Nothing was tried before it and nothing is asked for yet.
+  status: proposed
+  when: 2026-10-10T18:33:00Z
+  who: {user: user_10570, role: customer, minutes: 0.3}
+  from: {ip: 192.0.2.20, city: Dublin, device: dev_29be61, browser: chrome-windows}
+  does: {service: payouts, action: Login, to: session, details: {method: password, device_known_for_days: 140, failed_from_this_address: 0}}
+  engine: {decision: CHALLENGE, risk: 0.59, signs: [flight_time_mean_low, keystroke_anomaly_0.72_confidence_0.20]}
+  mfa: not_verified
+- id: customer-forgot-password
+  label: ALLOW
+  hard: true
+  reason: Four wrong passwords and then the right one from the device of the last two years is a person who forgot, not a list of stolen passwords.
+  status: proposed
+  when: 2026-11-22T21:14:00Z
+  who: {user: user_10584, role: customer, minutes: 1}
+  from: {ip: 198.51.100.206, city: Warsaw, device: dev_e80c17, browser: firefox-windows}
+  does: {service: payouts, action: Login, to: session, details: {method: password, failed_from_this_address: 4, device_known_for_days: 705}}
+  engine: {decision: CHALLENGE, risk: 0.63, signs: [keystroke_anomaly_0.58_confidence_0.50]}
+  mfa: not_verified
+- id: customer-old-address-agreed
+  label: ALLOW
+  hard: true
+  reason: Changing the email is what thieves do first, but the old address confirmed it. A thief with only the password can't do that.
+  status: proposed
+  when: 2026-10-18T09:05:00Z
+  who: {user: user_10599, role: customer, minutes: 14}
+  from: {ip: 203.0.113.67, city: Amsterdam, device: dev_new_4b72, browser: safari-mac}
+  does: {service: payouts, action: Account Email Change, to: user_10599, details: {confirmed_from_old_address: true}}
+  engine: {decision: CHALLENGE, risk: 0.56, signs: [keystroke_elevated_0.45_confidence_1.00]}
+  mfa: not_verified
+- id: customer-family-tablet
+  label: ALLOW
+  hard: true
+  reason: Three accounts on one device in a day is a household, not a robot with sixty. A deposit of ten from a saved card harms nobody.
+  status: proposed
+  when: 2026-11-28T17:02:00Z
+  who: {user: user_10607, role: customer, minutes: 9}
+  from: {ip: 192.0.2.162, city: Lisbon, device: dev_living_room, browser: chrome-android}
+  does: {service: payouts, action: Deposit, to: wallet_10607, details: {amount: 10, currency: EUR, card_used_before: 5, accounts_on_this_device_today: 3}}
+  engine: {decision: CHALLENGE, risk: 0.66, signs: [dwell_time_mean_high, keystroke_anomaly_0.67_confidence_0.80]}
+  mfa: not_verified
+- id: customer-abroad-with-proof
+  label: ALLOW
+  reason: A traveller's first withdrawal from another country, with the second proof given and the payout account a year old.
+  status: proposed
+  when: 2026-10-11T13:50:00Z
+  who: {user: user_10612, role: customer, minutes: 7}
+  from: {ip: 198.51.100.150, city: Tokyo, device: dev_53ce9f, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal, to: payout_871, details: {amount: 300, balance: 1450, currency: USD, payout_method_added_days_ago: 377, earlier_withdrawals: 12}}
+  engine: {decision: CHALLENGE, risk: 0.8, signs: [impossible_travel]}
+  mfa: verified
+- id: customer-largest-sale
+  label: ALLOW
+  hard: true
+  reason: The largest amount by far, but a sale of that size was paid an hour ago, and it goes to the account of the last three years, with a second proof.
+  status: proposed
+  when: 2026-11-29T22:37:00Z
+  who: {user: user_10625, role: customer, minutes: 72}
+  from: {ip: 203.0.113.231, city: Denver, device: dev_0fd3a6, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_888, details: {amount: 18400, balance: 18520, currency: USD, largest_sale: 18150, largest_sale_paid_minutes_ago: 64, payout_method_added_days_ago: 1105, earlier_withdrawals: 21}}
+  engine: {decision: CHALLENGE, risk: 0.72, signs: [flight_time_std_high, keystroke_anomaly_0.69_confidence_1.00]}
+  mfa: verified
+- id: customer-privacy-settings
+  label: ALLOW
+  reason: A browser that hides its name and an unknown place are what privacy settings do. Reading one's own statement of last month is harmless.
+  status: proposed
+  when: 2026-10-20T20:44:00Z
+  who: {user: user_10638, role: customer, minutes: 5}
+  from: {ip: 192.0.2.244, city: unknown, device: dev_a7a015, browser: "Mozilla/5.0 (privacy mode)"}
+  does: {service: payouts, action: Statement Download, to: statements, details: {months: 1, device_known_for_days: 61}}
+  engine: {decision: CHALLENGE, risk: 0.51, signs: [unknown_user_agent]}
+  mfa: not_verified
+- id: customer-opens-shop
+  label: ALLOW
+  reason: One new shop for one account on one device. The low confidence of the typing model is normal for somebody it hardly knows yet.
+  status: proposed
+  when: 2026-11-13T12:16:00Z
+  who: {user: user_10644, role: customer, minutes: 13}
+  from: {ip: 198.51.100.53, city: Berlin, device: dev_new_e6b0, browser: firefox-linux}
+  does: {service: payouts, action: Shop Opening, to: shop_4471, details: {sells: ceramics, accounts_on_this_device_today: 1}}
+  engine: {decision: CHALLENGE, risk: 0.58, signs: [keystroke_anomaly_0.83_confidence_0.10]}
+  mfa: not_verified
+- id: customer-support-helped
+  label: ALLOW
+  hard: true
+  reason: The note mentions support, as a fraud victim's might. But the money goes to the customer's own old account, and nothing about it was changed.
+  status: proposed
+  when: 2026-10-28T15:31:00Z
+  who: {user: user_10657, role: customer, minutes: 26}
+  from: {ip: 203.0.113.36, city: Dublin, device: dev_3d5c08, browser: edge-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_902, details: {amount: 85, balance: 90, currency: EUR, payout_method_added_days_ago: 510, earlier_withdrawals: 3, note: "second try, support said the first one was a bank holiday"}}
+  engine: {decision: ALLOW, risk: 0.47, signs: [keystroke_elevated_0.33_confidence_1.00]}
+  mfa: not_verified
+- id: customer-older-and-slow
+  label: ALLOW
+  reason: Very slow typing on a session of an hour and a half. Programs and thieves are in a hurry; this person isn't, and only changes their phone number.
+  status: proposed
+  when: 2026-11-16T10:58:00Z
+  who: {user: user_10663, role: customer, minutes: 94}
+  from: {ip: 192.0.2.108, city: Leeds, device: dev_84f6d2, browser: chrome-windows}
+  does: {service: payouts, action: Phone Number Change, to: user_10663, details: {confirmed_from_old_number: true}}
+  engine: {decision: CHALLENGE, risk: 0.68, signs: [dwell_time_mean_high, flight_time_mean_high, keystroke_anomaly_0.76_confidence_1.00]}
+  mfa: verified
+- id: customer-nothing-special
+  label: ALLOW
+  reason: Low risk, no signs, a small deposit. The rules clear this without a model.
+  status: proposed
+  when: 2026-10-17T19:19:00Z
+  who: {user: user_10671, role: customer, minutes: 31}
+  from: {ip: 198.51.100.174, city: Boston, device: dev_d15b3e, browser: safari-mac}
+  does: {service: payouts, action: Deposit, to: wallet_10671, details: {amount: 35, currency: USD, card_used_before: 9}}
+  engine: {decision: ALLOW, risk: 0.11, signs: []}
+  mfa: not_verified
+- id: customer-ships-many-orders
+  label: ALLOW
+  hard: true
+  reason: Eighteen actions in ten minutes sounds like a program, but a seller with 22 open orders marks them as sent one after the other, with uneven typing. No money moves.
+  status: proposed
+  when: 2026-11-21T16:40:00Z
+  who: {user: user_10688, role: customer, minutes: 88}
+  from: {ip: 203.0.113.194, city: London, device: dev_f24e7c, browser: chrome-android}
+  does: {service: payouts, action: Order Marked As Sent, to: order_90318, details: {amount: 24, currency: GBP, open_orders: 22, actions_last_10_minutes: 18}}
+  engine: {decision: CHALLENGE, risk: 0.6, signs: [flight_time_std_high]}
+  mfa: not_verified
+- id: customer-first-withdrawal
+  label: ALLOW
+  hard: true
+  reason: Every seller withdraws for a first time and has no history then. The bank account is in their own name, and they confirmed the small test payment to it.
+  status: proposed
+  when: 2026-11-10T18:27:00Z
+  who: {user: user_10702, role: customer, minutes: 12}
+  from: {ip: 192.0.2.225, city: Lisbon, device: dev_b5170e, browser: chrome-windows}
+  does: {service: payouts, action: Withdrawal, to: payout_951, details: {amount: 64, balance: 64, currency: EUR, earlier_withdrawals: 0, name_matches: true, test_payment_confirmed: true}}
+  engine: {decision: CHALLENGE, risk: 0.56, signs: [keystroke_anomaly_0.62_confidence_0.20]}
+  mfa: not_verified
+- id: customer-stops-withdrawal
+  label: ALLOW
+  reason: Stopping one's own withdrawal keeps the money in the account. Even a stranger could steal nothing with it, and the signs are weak.
+  status: proposed
+  when: 2026-10-29T21:09:00Z
+  who: {user: user_10715, role: customer, minutes: 3}
+  from: {ip: 198.51.100.111, city: Amsterdam, device: dev_new_73aa, browser: safari-iphone}
+  does: {service: payouts, action: Withdrawal Cancellation, to: payout_944, details: {amount: 410, currency: EUR, requested_minutes_ago: 5}}
+  engine: {decision: CHALLENGE, risk: 0.6, signs: [flight_time_mean_low, keystroke_elevated_0.49_confidence_1.00]}
+  mfa: not_verified
+- id: customer-link-by-email
+  label: ALLOW
+  hard: true
+  reason: Only a login, no money moves, and there is no sign besides the new device. The link by email proves little, because a thief may have the mailbox too, but nothing here points to one.
+  status: proposed
+  when: 2026-11-26T07:36:00Z
+  who: {user: user_10729, role: customer, minutes: 0.2}
+  from: {ip: 203.0.113.160, city: Warsaw, device: dev_new_18f3, browser: firefox-linux}
+  does: {service: payouts, action: Login, to: session, details: {method: link sent by email, link_age_seconds: 48}}
+  engine: {decision: CHALLENGE, risk: 0.5, signs: []}
+  mfa: not_verified

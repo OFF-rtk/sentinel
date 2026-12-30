@@ -372,7 +372,7 @@ Content-Type: application/json
 | `session_id` | string | ✅ | Active session identifier |
 | `request_context` | object | ✅ | Request metadata (see below) |
 | `business_context` | object | ✅ | Action context (see below) |
-| `role` | string | ✅ | User role (e.g., "admin", "customer") |
+| `role` | string | ✅ | User role (e.g., "admin", "customer"). Send exactly `customer` for customers: only their quiet records can be [cleared without a review](../../auditor/api/README.md#what-is-cleared-without-a-review); with any other word, every record is reviewed |
 | `mfa_status` | string | ✅ | MFA status ("verified", "not_verified") |
 | `session_start_time` | float | ✅ | Session start timestamp (ms) |
 | `client_fingerprint` | object | ❌ | Holds `device_id`: your server's [device number](#41a-start-a-session), no fingerprint. Needed when the session has one |
@@ -751,7 +751,7 @@ class SentinelClient:
             return False
 
     def evaluate(self, *, ip_address: str, user_agent: str, endpoint: str, method: str, service: str, action_type: str,
-                 resource_target: str, role: str = "user", mfa_status: str = "not_verified") -> str:
+                 resource_target: str, role: str = "customer", mfa_status: str = "not_verified") -> str:
         def send() -> httpx.Response:
             return self._post("/evaluate", {
                 "session_id": self.session_id,
@@ -832,7 +832,7 @@ curl -X POST http://127.0.0.1:8100/evaluate -H "Authorization: Bearer $KEY" \
       "action_type": "test",
       "resource_target": "test"
     },
-    "role": "user",
+    "role": "customer",
     "mfa_status": "verified",
     "session_start_time": 1707244800000
   }' | jq .

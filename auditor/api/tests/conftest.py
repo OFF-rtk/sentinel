@@ -1,10 +1,12 @@
 """The auditor's tests run on the local stack (compose.yaml), in a database of their own. No hosted service, no keys."""
 
 import importlib.util
+import json
 import os
 import sys
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import psycopg
@@ -80,7 +82,8 @@ def evaluate():
     """What the engine does after /evaluate: add one audit record, with its own login."""
     def add(user="maker", risk=0.9, decision="BLOCK", signs=("mouse_teleportation_1.00",)):
         event = f"evt_{uuid.uuid4()}"
-        payload = {"event_id": event, "actor": {"user_id": user},
+        payload = {"event_id": event, "actor": {"user_id": user, "role": "customer", "session_age_seconds": 120},
+                   "network_context": {"geo_location": {"country": "NL"}}, "action_context": {"action_type": "Withdrawal"},
                    "sentinel_analysis": {"risk_score": risk, "decision": decision, "anomaly_vectors": list(signs)}}
         query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)",
               (event, psycopg.types.json.Jsonb(payload)), "engine")
@@ -105,3 +108,42 @@ def fake_embeddings(monkeypatch):
     from agents import intel, policies
     for module in (intel, policies):
         monkeypatch.setattr(module, "get_embeddings", FakeEmbeddings)
+
+
+class Provider:
+    """Stands in for Groq's client: gives the fixed answers one after the other, and keeps every request."""
+
+    def __init__(self):
+        self.requests, self.answers = [], []
+
+    def __call__(self, **settings):  # groq.Groq(...)
+        return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=self.create)))
+
+    def create(self, **request):
+        self.requests.append(request)
+        answer = self.answers[min(len(self.requests), len(self.answers)) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        text, finish = answer if isinstance(answer, tuple) else (answer, "stop")
+        message = SimpleNamespace(content=text)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish)])
+
+    @property
+    def asked(self):
+        return [request["model"] for request in self.requests]
+
+
+def verdict(decision="BLOCK", policies=("STD-00",), reason="clear", **more):
+    """An answer in the agreed form."""
+    return json.dumps({"decision": decision, "policies": list(policies), "reason": reason, **more})
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    import groq
+
+    from agents import model
+    stand_in = Provider()
+    monkeypatch.setattr(groq, "Groq", stand_in)
+    monkeypatch.setattr(model, "GROQ_API_KEY", "test-key")
+    return stand_in

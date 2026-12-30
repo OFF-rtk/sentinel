@@ -1,0 +1,10 @@
+{
+  "source": "https://console.groq.com/docs/models, read on 2026-12-27. US dollars per million tokens: read, written",
+  "models": {
+    "openai/gpt-oss-20b": {"input": 0.17, "output": 0.36},
+    "openai/gpt-oss-120b": {"input": 0.33, "output": 0.71},
+    "qwen/qwen3.8-27b": {"input": 0.80, "output": 4.00},
+    "llama-3.1-8b-instant": {"input": 0.05, "output": 0.08, "note": "price before Groq ended it for normal keys on 2026-08-16, from price lists of others"},
+    "llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79, "note": "price before Groq ended it for normal keys on 2026-08-16, from price lists of others"}
+  }
+}
