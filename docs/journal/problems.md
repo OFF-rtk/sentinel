@@ -19,23 +19,32 @@ Entry format:
 
 ## Open
 
+## P-091: Other honest lines still count as a robot's
+- **Status**: Open for the lines under "still a BLOCK". Two parts are fixed in issue 42 (D-073).
+- **Found**: 2026-12-28, by the agent of issue 42, looking for other ways to a perfectly straight or even line (`engine/tests/replay/honest_lines.py`, made-up lines over 300 px).
+- **Fixed, a hand that leaves the edge of the screen by up to 3 pixels**: with 1 or 2 of 40 points 1 to 3 pixels off, or 4 points 1 pixel off, it was 10 of 10 BLOCK. Now 0 of 10.
+- **Fixed, a loop that ends exactly on the pixel it began on**: 10 of 10 BLOCK, however shaky; now 0 of 10. The code measures the distance from the line between the first and the last
+  point, and gave 0, perfectly straight, when they are the same. A mistake, as nothing can be straight there. The reviewer of PR 48 showed how a person does it: out of a corner of the screen and
+  back, which holds the cursor on one pixel, or up and down the edge with a bump (8 of 8 BLOCK each).
+- **Still a BLOCK**, on every device:
+  - **Exactly 45 degrees**: 10 of 10. *How likely*: by hand hardly, as every point must be on the line; at 44 degrees it is 0 of 10. With the number pad as a mouse, an assistive
+    tool, it is what its diagonal keys do: likely for the few who use it, with more than 300 px in one go. Not measured.
+  - **Along the edge with one bump of more than 3 pixels.** The rule uses an average, so a longer push hides a bigger bump: up to about 0.2 pixels times the number of points. One point off, in 3 of
+    3 lines: 4 to 7 pixels with 40 points, 4 to 11 with 60, 4 to 19 with 100, 4 to 29 with 150. The reviewer also got it with 3 points in a row 4 to 6 pixels off, in a line of 100.
+    *How likely*: unknown. 100 points are under 2 seconds of pushing.
+  - **The number pad along the screen with a very fine browser clock** (0.005 ms; not with 0.1 ms).
+- **Looked at, not measured**: a remote desktop and a page that hung give jumps, which only ask for proof now. A touch screen gives taps without a line. A trackpad can make a level
+  line, which is fine now. A small screen seldom has room for 300 px.
+- **Fix**: none yet for the open ones. Possible: judge 45 degrees by its steps and times, and count how many points are off instead of the average. Both change what the rules see for robots
+  too, so they need their own tests.
+- **Lesson**: an average hides one point. And a special case that returns 0 must say what 0 means to the one who reads it: here it meant "robot".
+
 ## P-084: A mouse stroke that runs over two batches loses its start
 - **Status**: Open, for M3, because it changes what the mouse rules see.
 - **Found**: 2026-12-28, by the agent of issue 25, reading `engine/core/orchestrator.py:329`. Not shown by a test.
 - **What we saw**: the events of a stroke that isn't finished are kept for the next batch, but the next batch overwrites them with its own.
   So the stroke is judged without its first part. `v2.1` did the same.
 - **Fix**: none yet. Adding the kept events changes strokes, scores and possibly decisions, so it needs measuring first.
-
-## P-078: An honest person can still cause a BLOCK with the mouse
-- **Status**: Open. A choice for the developer (D-066); M3 measures how often real people do it.
-- **Found**: 2026-12-28, agent, looking through all reasons for a BLOCK after P-077.
-- **What we saw** (`engine/tests/replay/visits.py honest`, `d5e4bb2`, made-up events, on a known device):
-  - 2 clicks without movement (Enter on a button, or taps) and one jump of the cursor in the same login: BLOCK. Either alone: CHALLENGE. A jump can come from a page that hung, a
-    remote desktop, or Windows moving the cursor to a button.
-  - The cursor pushed 350 pixels or more along the edge of the screen: 15 of 15 BLOCK, because the line is perfectly straight. If it moves sideways by a pixel: 0 of 15.
-- **Cause**: the rules ask "can a hand do this?", and forget what a screen, a keyboard or another program adds. Both rules are older than issue 23 (D-065 and the straight line of `v2.1`).
-- **How bad**: this login ends and the device is strict for 24 hours. The next login gets in with one code, so it is no lockout for good, unless the person does it again.
-- **Fix**: none yet. Possible: let the pair ask for proof, as travel does now; and don't judge a line in which x or y never changes. A bot that jumps and clicks would then get CHALLENGE for ever, no ALLOW.
 
 ## P-072: At the owner's own device, a stranger can still teach a young model
 - **Status**: Open. M3 measures how much typing a model needs; M4 can change the rule.
@@ -273,6 +282,19 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-078: An honest person could cause a BLOCK with the mouse
+- **Status**: Fixed in issue 42 for the two cases below (D-073). Rarer lines are P-091.
+- **Found**: 2026-12-28, agent, looking through all reasons for a BLOCK after P-077.
+- **What we saw** (`engine/tests/replay/visits.py honest`, `d5e4bb2` and again `752db15`, made-up events, on a known device):
+  - 2 clicks without movement (Enter on a button, or taps) and one jump of the cursor in the same login: BLOCK. Either alone: CHALLENGE. A jump can come from a page that hung, a
+    remote desktop, or Windows moving the cursor to a button.
+  - The cursor pushed 350 pixels or more along the edge of the screen: 15 of 15 BLOCK, because the line is perfectly straight. If it moves sideways by a pixel: 0 of 15.
+- **Cause**: the rules ask "can a hand do this?", and forget what a screen, a keyboard or another program adds. Both rules are older than issue 23 (D-065 and the straight line of `v2.1`).
+- **How bad**: that login ended and the device was strict for 24 hours. The next login got in with one code, so it was no lockout for good, unless the person did it again.
+- **Fix**: the pair asks for proof, and a line that stays within 3 pixels of level or upright is no longer judged by its straightness alone.
+- **How we know it's fixed**: the same script: the pair C for 2 to 5 clicks, the edge 15 of 15 ALLOW. Tests in `engine/tests/test_blocks.py` and `test_proof.py`.
+- **Lesson**: ask for every rule that blocks "how could an honest person cause this?" before it ships.
 
 ## P-085: Two tests of an outage tested nothing in the whole run
 - **Status**: Fixed in issue 25, before review ended.

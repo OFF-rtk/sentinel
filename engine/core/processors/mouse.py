@@ -16,7 +16,7 @@ Features extracted:
 - angle_mean, angle_std
 - curvature_mean, curvature_std
 - trajectory_efficiency
-- path_distance, linearity_error, time_diff_std
+- path_distance, linearity_error, one_axis, time_diff_std
 """
 
 import math
@@ -283,6 +283,11 @@ class MouseProcessor:
         # Linearity error (perpendicular distance from ideal straight line)
         linearity_error = self._calculate_linearity_error(segments)
         
+        # Level or upright? The edge of the screen holds the cursor, so there the straightest line is a hand's (P-078). The hand may leave
+        # the edge by as much as the smallest step that counts as movement (P-091)
+        points = [point for seg in segments for point in (seg.start_point, seg.end_point)]
+        one_axis = any(max(values) - min(values) <= MIN_SEGMENT_DISTANCE for values in zip(*points))
+        
         return {
             "velocity_mean": self._mean(velocities),
             "velocity_std": self._std(velocities),
@@ -294,6 +299,7 @@ class MouseProcessor:
             "trajectory_efficiency": efficiency,
             "path_distance": path_distance,
             "linearity_error": linearity_error,
+            "one_axis": float(one_axis),
             "time_diff_std": time_diff_std,
             "segment_count": len(segments),
         }
@@ -307,7 +313,7 @@ class MouseProcessor:
         distance = |cross(end - start, point - start)| / |end - start|
         
         Returns:
-            Mean perpendicular distance in pixels (linearity error).
+            Mean perpendicular distance in pixels (linearity error). When start and end are the same point, the mean distance from it.
             Returns 0.0 if fewer than 3 points (no intermediate points).
         """
         if len(segments) < 2:
@@ -329,7 +335,8 @@ class MouseProcessor:
         line_length = np.linalg.norm(line_vec)
         
         if line_length < 1e-9:
-            return 0.0  # Degenerate case: start == end
+            # It ends where it began, for example in a corner of the screen. No line to compare with, so: how far from that point (P-091)
+            return float(np.mean([math.dist(point, points[0]) for point in points[1:-1]]))
         
         # Calculate perpendicular distances for intermediate points
         distances: List[float] = []

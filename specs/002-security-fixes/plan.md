@@ -112,6 +112,7 @@ change, and why.
 | 6 (#23) | **A stranger does not become the owner** | FR-007 to 009, 011, 022, SC-002, SC-003 | 5 |
 | 7 (#24) | **The AI recommends, fixed rules decide** (auditor and dashboard) | FR-019 to 021 | 1 |
 | 8 (#25) | **A part that is down is not a way in** | FR-017, 018, SC-005 | 6 |
+| 9 (#42) | **Honest movements are not taken for a robot** (added 2026-12-28, for the developer to confirm) | FR-023, SC-003 | 8 |
 
 FR-023 and SC-001 belong to every issue. Every fix adds its result after the fix, its commit and its PR to `RESULT.md`. Issues 2 to 6 and 8 change the same engine files, so they run one after the other. Issue 7 runs beside
 them. Until issue 5 is merged, the engine's own 5-minute ban stays.
@@ -178,6 +179,15 @@ them. Until issue 5 is merged, the engine's own 5-minute ban stays.
 - **Acceptance**: Redis stopped: CHALLENGE, never ALLOW; Postgres stopped: 503; others answered within 1 second while one waits; two requests at once
   lose nothing; must not: a stopped part gives an ALLOW.
 - **You check**: stop Redis, ask, start it again.
+- **Labels**: `type:fix`, `area:engine`
+
+### 9. Honest movements are not taken for a robot
+**Added 2026-12-28, for the developer to confirm.** The coordinator created issue 42 after the review of PR 40 (P-078). The rest of M1 doesn't need it.
+- **What**: clicks without movement together with a jump of the cursor ask for proof; a line within 3 pixels of level or upright (the edge of the screen) is not judged as a robot's.
+  Added after the review: a loop that ends on its first pixel, as a corner of the screen makes, isn't either.
+- **Acceptance**: neither case ends in a BLOCK; after one code the owner goes on; the robots of the fixed sessions and of the attack study still never get an ALLOW from an unknown
+  device; every changed decision is listed; must not: a new way for a stranger to get an ALLOW.
+- **You check**: push the mouse along the edge of the screen, then ask: no BLOCK.
 - **Labels**: `type:fix`, `area:engine`
 
 ## Risks
