@@ -97,7 +97,7 @@ There is no separate seeder. Each test makes its own users with random names (`s
 | `test_priv20_priv35_takeover.py`, `test_takeover_10_accounts.py` | The combined takeover, once and on 10 accounts | `SECTEST_STACK`, the recording |
 | `expected-failures.txt` | The tests that fail while their hole is open: 43 on `026b149`, one of them a control (the owner with made-up typing); 32 since issue 24, 11 since issue 22, 2 since issue 23, 1 since issue 25 | |
 | `recording/` (`record.py`, `page.html`, `positions.json`) | Makes the videos | see below |
-| `videos/` | The two videos, each with a note on what is real in it | |
+| `videos/` | The two videos from before the fixes and the same two after them (`...-after.mp4`), each with a note on what is real in it | |
 | `results/` | What each test printed; `rerun-from-nothing/` is the second run. `after-issue-<number>/` is a run after that fix. Only folder names were made relative | |
 | `p0*.md`, `priv*.md`, `trained-by-stranger-*.md` | Notes written right after each test. RESULT.md is the summary | |
 
@@ -112,11 +112,14 @@ REC_TMP=<temporary folder> python3 -B recording/record.py look <folder>/x.mp4   
 ```
 - **Needs**: a KDE computer (`kwin_wayland`), `Xwayland`, `dbus-run-session`, Firefox, `ffmpeg` and `ffprobe`, the X libraries `libX11` and `libXtst`, the font Noto Sans Bold in `/usr/share/fonts/google-noto/`, and free use of port 18200 (8200 + `SECTEST_PORTS`) and display `:77`.
 - `record.py` starts a virtual desktop with a new home folder and a new Firefox profile. It never shows the real desktop. It stops only what it started.
-- **Real**: Firefox, the mouse and key events, the engine's answers. **Built for the video**: the shop page (`page.html`), the balance, the buttons, the captions. A script moves the mouse and types. Both windows run on one computer with different device IDs, and the page calls the engine directly.
-- **Only for versions before issue 21**: the page calls the engine from the browser, without an app key. A video of a later version needs a small
-  backend in between.
+- **Real**: Firefox, the mouse and key events, the engine's answers. **Built for the video**: the shop page (`page.html`), the balance, the buttons, the captions, and the line that names a code (no code is sent). A script moves the mouse and types. Both windows run on one computer with different device IDs.
+- **Between page and engine** (since issue 47): `record.py` is also the app's backend, as small as it can be. It starts the sessions and passes the page's requests on
+  with the app key, which never reaches the browser. It keeps every answer of the engine for the check at the end.
+- **The kit in this folder makes the videos after the fixes**, for `e5d0640`. The first two were made with the kit as it is in commit `e5d0640` itself, on the
+  attacked version `026b149`: take `recording/` from there to make them again.
 - Button positions are in `positions.json`, for a 1280 x 720 screen. Another Firefox version or font can move them: use `look` and correct them.
-- The script doesn't save a video whose outcome doesn't match its captions. For a video after a fix, change the last captions and that check first.
+- The script saves no video when one answer of the engine differs from what the captions say, in order, or when a batch is refused. It also reads the block,
+  the known devices and the trust from the copy. On `026b149` it refuses both scenes. When a later fix changes an answer, change the captions and `expected` together.
 
 ## Left out, or changed for this repo
 - **Left out**: the outputs of PRIV-22's first, third and fourth try, which were not kept (RESULT.md describes them). Every other file of the study's folder is here.

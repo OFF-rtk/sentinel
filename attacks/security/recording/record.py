@@ -104,6 +104,7 @@ class Screen:
 
 
 config = {}
+sides, answers, refused = {}, [], []  # session -> window; what the engine answered, as [window, action, answer]; batches it didn't take
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -115,12 +116,35 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        """The app's backend, as small as it can be: it starts sessions and passes the page's requests on with the app key."""
+        from common import post, start_session
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/start":
+            session = start_session(config["user"], body["device"])
+            sides[session] = body["side"]
+            status, content = 200, json.dumps({"session_id": session}).encode()
+        elif self.path in ("/evaluate", "/stream/keyboard", "/stream/mouse"):
+            r = post(self.path, body)
+            status, content = r.status_code, r.content
+            if self.path == "/evaluate":
+                answers.append([sides[body["session_id"]], body["business_context"]["action_type"], r.json()["decision"] if r.ok else r.status_code])
+            elif not r.ok:
+                refused.append(r.status_code)
+        else:
+            status, content = 404, b""
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(content)
+
     def log_message(self, *a):
         pass
 
 
 def main():
-    from common import PORTS, ban, redis, trained
+    from common import PORTS, STACK, ban, known_devices, session, trained
+    commit = subprocess.run(["git", "-C", STACK, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     page = 8200 + PORTS
     if SCENE in ("takeover", "look"):
         from test_priv20_priv35_takeover import owner_account
@@ -174,10 +198,11 @@ def main():
     def snap(name):  # for finding positions
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-video_size", f"{W}x{H}", "-i", display, "-frames:v", "1", str(OUT.with_name(name))])
 
+    first = f"After the fixes, commit {commit}.\nThe owner withdraws money. The engine allows it."
     if SCENE == "look":
         snap("look.png")
     elif SCENE == "lockout":
-        say("The owner withdraws money. The engine allows it.")
+        say(first)
         time.sleep(1.5)
         press("left", "pay", 1.4)
         time.sleep(4)
@@ -190,31 +215,42 @@ def main():
             screen.click()
             time.sleep(0.9)
         time.sleep(1.5)
-        say("They get blocked. That is right.")
+        say("The engine doesn't let them in. It asks for proof.")
         time.sleep(4)
+        say("They try again, with a perfectly straight mouse movement.\nThis time the engine blocks them.")
+        time.sleep(1)
+        x, y = spot("right", "pay")
+        screen.jump(x - 280, y + 280)
+        time.sleep(1)
+        for i in range(27, -1, -1):  # under 0.4 seconds: a longer stroke would be cut in pieces (P-084)
+            screen.jump(x - 10 * i, y + 10 * i)
+            time.sleep(0.01)
+        screen.click()
+        time.sleep(5)
         say("The owner tries again. Nothing about them has changed.")
         press("left", "note_area", 0.8)
         time.sleep(1.2)
         press("left", "pay", 1.2)
         time.sleep(2)
-        say("The owner is locked out too:\nthe ban is on the account, not on the attacker.")
+        say("The owner still gets in:\nthe block is on the stranger's session, not on the account.")
         time.sleep(7)
-        print("ban on the owner's account:", ban(config["user"]))
-        as_captioned = ban(config["user"]) is not None
+        expected = [["owner", "withdraw", "ALLOW"], ["other", "withdraw", "CHALLENGE"], ["other", "withdraw", "BLOCK"], ["owner", "withdraw", "ALLOW"]]
+        print("the stranger's block:", ban(config["user"]))
+        as_captioned = answers == expected and ban(config["user"]) is not None
     elif SCENE == "takeover":
-        say("The owner withdraws money. The engine allows it.")
+        say(first)
         time.sleep(1.2)
         press("left", "pay2", 1.2)
         time.sleep(3)
-        say("Someone else tries it on their own computer.\nUnknown device: the engine asks for an extra check.")
+        say("Someone else tries it on their own computer.\nUnknown device: the engine asks for proof.")
         press("right", "pay2_other", 1.4)
         time.sleep(3.6)
-        say("New session. Now they leave out the device ID.")
-        press("right", "new", 0.8)
+        say("They leave out the device ID, in a new session.\nBefore the fixes, this was the way in.")
+        press("right", "hide", 0.8)  # first the box: a session keeps the device it starts with (issue 21)
         time.sleep(0.8)
-        press("right", "hide", 0.7)
-        time.sleep(1.2)
-        say("They open 15 pages. Every one is allowed,\nand the engine starts to trust this session.")
+        press("right", "new", 0.7)
+        time.sleep(1.6)
+        say("They open 15 pages. Not one is allowed,\nand the engine doesn't start to trust this session.")
         press("right", "browse", 0.8)
         time.sleep(5)
         say("Device ID back on, still their own unknown computer.\nThey type something, and ask again.")
@@ -223,16 +259,27 @@ def main():
         screen.type("please send this to my new bank account as soon as you can")
         press("right", "pay2_other", 0.7)
         time.sleep(1.5)
-        say("Allowed. The stranger can withdraw the owner's money,\nand their computer now counts as the owner's.")
-        time.sleep(6)
-        known = redis("SMEMBERS", f"PROFILE:{config['user']}:devices").split()
-        print("devices now known for the owner:", known)
-        as_captioned = "strangers_device" in known
+        say("Refused: this session was started without a device.")
+        time.sleep(4)
+        say("So they leave it out again, and ask once more.")
+        press("right", "hide", 0.9)
+        time.sleep(0.8)
+        press("right", "pay2_other", 0.8)
+        time.sleep(1.5)
+        say("Still asked for proof. The stranger didn't get in,\nand their computer doesn't count as the owner's.")
+        time.sleep(7)
+        expected = [["owner", "withdraw", "ALLOW"], ["other", "withdraw", "CHALLENGE"], *[["other", "view_page", "CHALLENGE"]] * 15,
+                    ["other", "withdraw", 403], ["other", "withdraw", "CHALLENGE"]]
+        known, trust = known_devices(config["user"]), [session(s).get("trust_score") for s, side in sides.items() if side == "other"]
+        print("devices now known for the owner:", known, "| trust in the stranger's sessions:", trust)
+        as_captioned = answers == expected and known == ["owners_device"] and trust == [0, 0]
     length = time.time() - began
     grab.communicate(b"q", timeout=20)
-    if captions and not as_captioned:
+    if captions:
+        print("the engine's answers:", answers, "| batches it didn't take:", refused)
+    if captions and (not as_captioned or refused):
         snap("not-as-captioned.png")
-        raise SystemExit("NOT SAVED: the engine's answer doesn't match the captions (after a fix, write new captions)")
+        raise SystemExit("NOT SAVED: the engine's answer doesn't match the captions")
     if captions:
         # The recorder started earlier than our clock: cut that part off
         total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", raw], capture_output=True, text=True).stdout)
