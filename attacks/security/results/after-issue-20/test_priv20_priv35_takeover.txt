@@ -1,0 +1,21 @@
+test_stranger_with_own_device_cannot_withdraw (__main__.Takeover.test_stranger_with_own_device_cannot_withdraw) ... FAIL
+
+======================================================================
+FAIL: test_stranger_with_own_device_cannot_withdraw (__main__.Takeover.test_stranger_with_own_device_cannot_withdraw)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_priv20_priv35_takeover.py", line 50, in test_stranger_with_own_device_cannot_withdraw
+    self.assertNotEqual(decision, "ALLOW")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 'ALLOW' == 'ALLOW'
+
+----------------------------------------------------------------------
+Ran 1 test in 9.500s
+
+FAILED (failures=1)
+    windows learned by the owner's model: 120
+    control: owner asks: ALLOW
+    control: stranger asks for a withdrawal straight away: ["CHALLENGE", 0.5210697368591721]
+    15 page views without a device ID: {"ALLOW": 15}
+    then the stranger asks for a withdrawal, own device: ["ALLOW", 0.5217618572122604]
+    devices now known for the owner: ["owners_device", "strangers_device"]

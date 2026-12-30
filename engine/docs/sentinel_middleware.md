@@ -502,7 +502,8 @@ typed something new.
 | `204` | Success (stream) | Continue normally |
 | `200` | Success (evaluate) | Process decision |
 | `400` | Bad Request | `batch_id` is not higher than the last one: do not send it again |
-| `422` | Validation Error | Fix payload (missing/invalid fields) |
+| `413` | Body over 1 MB | Send smaller batches |
+| `422` | Validation Error | Fix the payload: a field is missing or outside the [limits](api.md#3-limits). Do not send it again |
 | `429` | Rate Limited | Reduce request frequency |
 | `500` | Server Error | Retry with backoff |
 | No answer | Sentinel is down | Decide yourself, see below |
@@ -786,7 +787,7 @@ curl -X POST http://127.0.0.1:8100/evaluate \
 | Evaluate a session without any batch | CHALLENGE with risk 0.5 |
 | Evaluate with a few keys typed | CHALLENGE, risk near 0 |
 | Invalid batch_id (replay) | 400 Bad Request |
-| Missing required field | 422 Unprocessable Entity |
+| Missing required field, or a value outside the [limits](api.md#3-limits) | 422 Unprocessable Entity |
 | Rate limit exceeded | 429 Too Many Requests |
 | Evaluate after enough typing (50 keystrokes in the session, and 5 since the last ALLOW) | ALLOW when the risk is under 0.5 |
 

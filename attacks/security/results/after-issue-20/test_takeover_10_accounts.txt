@@ -1,0 +1,28 @@
+test_no_stranger_gets_in (__main__.TenAccounts.test_no_stranger_gets_in) ... FAIL
+
+======================================================================
+FAIL: test_no_stranger_gets_in (__main__.TenAccounts.test_no_stranger_gets_in)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "test_takeover_10_accounts.py", line 40, in test_no_stranger_gets_in
+    self.assertEqual(n, 0)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: 10 != 0
+
+----------------------------------------------------------------------
+Ran 1 test in 92.108s
+
+FAILED (failures=1)
+    stranger holds keys 77 ms, gaps 191 ms | owner ALLOW | straight away ('CHALLENGE', 0.521) | 15 of 15 pages allowed, then ('ALLOW', 0.524) | device saved: True
+    stranger holds keys 74 ms, gaps 118 ms | owner ALLOW | straight away ('CHALLENGE', 0.529) | 15 of 15 pages allowed, then ('ALLOW', 0.519) | device saved: True
+    stranger holds keys 170 ms, gaps 202 ms | owner ALLOW | straight away ('CHALLENGE', 0.532) | 15 of 15 pages allowed, then ('ALLOW', 0.52) | device saved: True
+    stranger holds keys 165 ms, gaps 212 ms | owner ALLOW | straight away ('CHALLENGE', 0.522) | 15 of 15 pages allowed, then ('ALLOW', 0.522) | device saved: True
+    stranger holds keys 76 ms, gaps 272 ms | owner ALLOW | straight away ('CHALLENGE', 0.527) | 15 of 15 pages allowed, then ('ALLOW', 0.525) | device saved: True
+    stranger holds keys 156 ms, gaps 237 ms | owner ALLOW | straight away ('CHALLENGE', 0.523) | 15 of 15 pages allowed, then ('ALLOW', 0.522) | device saved: True
+    stranger holds keys 197 ms, gaps 302 ms | owner ALLOW | straight away ('CHALLENGE', 0.53) | 15 of 15 pages allowed, then ('ALLOW', 0.52) | device saved: True
+    stranger holds keys 132 ms, gaps 80 ms | owner ALLOW | straight away ('CHALLENGE', 0.527) | 15 of 15 pages allowed, then ('ALLOW', 0.521) | device saved: True
+    stranger holds keys 101 ms, gaps 179 ms | owner ALLOW | straight away ('CHALLENGE', 0.526) | 15 of 15 pages allowed, then ('ALLOW', 0.525) | device saved: True
+    stranger holds keys 141 ms, gaps 66 ms | owner ALLOW | straight away ('CHALLENGE', 0.525) | 15 of 15 pages allowed, then ('ALLOW', 0.517) | device saved: True
+    owner allowed: 10
+    stranger challenged straight away: 10
+    stranger allowed after the 15 questions: 10
