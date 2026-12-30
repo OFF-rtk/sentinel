@@ -659,6 +659,19 @@ def run_hook(payload, plugin=PLUGIN):
     return done.returncode, done.stderr.decode()
 
 
+def home_with_token_script(tmp_path, monkeypatch, script):
+    """An empty home folder, with a made-up script for the App's token unless `script` is None. The real one is only on the
+    developer's laptop, so a test that runs it fails on GitHub (P-169)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    if script is not None:
+        token = home / ".config/sentinel-agent/token.sh"
+        token.parent.mkdir(parents=True)
+        token.write_text(f"#!/bin/sh\n{script}\n")
+        token.chmod(0o755)
+
+
 def call(tool, command, folder=None):
     """What Claude Code sends the hook. `cwd` is the folder the command will run in."""
     return json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command},
@@ -724,12 +737,16 @@ def test_the_real_hook_blocks(command):
     BOT + "gh pr close 5",
 ])
 def test_the_real_hook_lets_through(command, repos, tmp_path, monkeypatch):
-    gh = tmp_path / "bin/gh"  # answers as if the bot is signed in, so that the test needs no account
-    gh.parent.mkdir()
-    gh.write_text("#!/bin/sh\necho a-login\n")
-    gh.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
+    home_with_token_script(tmp_path, monkeypatch, "echo made-up-word")
     assert run_hook(call("Bash", command, repos.sentinel)) == (0, "")
+
+
+@pytest.mark.parametrize("script", [None, "exit 0", "echo made-up-word; exit 1"])
+def test_the_real_hook_blocks_a_write_when_the_app_gives_no_token(script, repos, tmp_path, monkeypatch):
+    """No script at all, one that prints nothing, and one that fails."""
+    home_with_token_script(tmp_path, monkeypatch, script)
+    code, reason = run_hook(call("Bash", BOT + "gh pr close 5", repos.sentinel))
+    assert code == 2 and "gives no token" in reason and "made-up-word" not in reason
 
 
 def test_hook_blocks_when_it_cannot_read_its_input():

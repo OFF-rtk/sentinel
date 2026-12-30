@@ -353,6 +353,15 @@ Entry format:
 
 ## Fixed
 
+## P-169: A test of the guard passed only on the developer's laptop
+- **Status**: Fixed in issue 165 (verified by the method's tests with an empty home folder: 663 passed).
+- **Found**: 2026-12-30, by GitHub's check "Method tests" on PR 166, at `df33255`. On the laptop all 660 tests had passed.
+- **What we saw**: `test_the_real_hook_lets_through` failed for the one command that writes as the App. The guard refused it as "signed-out". With an empty home folder the laptop shows the same: 1 failed, 659 passed.
+- **Cause**: the guard runs `~/.config/sentinel-agent/token.sh` to see whether the App gives a token. That file exists only on the laptop. The test still faked `gh`, which the guard asked before D-160, and so ran the real script.
+- **Fix**: only the tests changed, not the guard. The test gets its own home folder with a script that prints a made-up word. A new test runs the real hook with no script, one that prints nothing and one that fails: all three are refused.
+- **How we know it's fixed**: 663 tests pass with an empty home folder and with the normal one.
+- **Lesson**: a test makes every file it needs. Tests that touch the home folder also run once with an empty one before the push.
+
 ## P-167: The flood tool measured with the memory of the run before
 - **Status**: Fixed in issue 78 (the part has its right size from the first second in `results/after-issue-78/test_flood_before_login.txt`, also in the second test).
 - **Found**: 2026-12-29, by the agent of issue 78: with 4 MB for Redis an app's part grew to 2.3 MB instead of 0.7, Redis was full after 20 seconds, and users who were logged in got a 503.
