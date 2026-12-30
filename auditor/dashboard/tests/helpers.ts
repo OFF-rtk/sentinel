@@ -31,17 +31,17 @@ export const cookieOf = (response: Response) =>
 export const request = (url: string, cookie = "", init: RequestInit = {}) =>
   new Request(SITE + url, { ...init, headers: { cookie, origin: SITE, "content-type": "application/json" } });
 
-export async function addRecord(event: string, createdAt: string) {
-  await owner.query("INSERT INTO engine.audit_logs (event_id, created_at, payload) VALUES ($1, $2, $3)", [
-    event, createdAt, { event_id: event, sentinel_analysis: { risk_score: 0.9 } }]);
+export async function addRecord(event: string, createdAt: string, app = "first") {
+  await owner.query("INSERT INTO engine.audit_logs (app, event_id, created_at, payload) VALUES ($1, $2, $3, $4)", [
+    app, event, createdAt, { event_id: event, sentinel_analysis: { risk_score: 0.9 } }]);
 }
 
 /** A record with any content, for example one the engine should never have accepted. */
 export async function addPayload(event: string, payload: object, createdAt = "2026-02-01T00:00:00Z") {
-  await owner.query("INSERT INTO engine.audit_logs (event_id, created_at, payload) VALUES ($1, $2, $3)",
+  await owner.query("INSERT INTO engine.audit_logs (app, event_id, created_at, payload) VALUES ('first', $1, $2, $3)",
     [event, createdAt, { event_id: event, ...payload }]);
 }
 
-export const addReview = (event: string, outcome: string, recommendation: string | null = null, engine: string | null = null) => owner.query(
-  "INSERT INTO auditor.reviews (event_id, user_id, outcome, recommendation, reason, engine_decision) VALUES ($1, 'maker', $2, $3, 'a reason', $4)",
-  [event, outcome, recommendation, engine]);
+export const addReview = (event: string, outcome: string, recommendation: string | null = null, engine: string | null = null, app = "first") => owner.query(
+  "INSERT INTO auditor.reviews (app, event_id, user_id, outcome, recommendation, reason, engine_decision) VALUES ($5, $1, 'maker', $2, $3, 'a reason', $4)",
+  [event, outcome, recommendation, engine, app]);

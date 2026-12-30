@@ -5,23 +5,23 @@ Redis-based session state management. Two rules hold for all of it (issue 25):
 - An error is an error. A read or write that fails raises RedisError and is never taken for "nothing there" or "done" (FR-017)
 - Who changes a session has its lock, reads it after that, and writes everything in one transaction (FR-018)
 
-Key Schemas:
+Key Schemas. Every name starts with the app: {app}:SESSION:{session_id} and so on (FR-003)
     SESSION:{session_id}         → Session state JSON
     KEYBOARD_STATE:{session_id}  → Keyboard buffer JSON
     MOUSE_STATE:{session_id}     → Mouse buffer JSON
-    STRICT:{hash}                → Until when a user's next sessions on one device are asked for more proof
+    STRICT:{hash of the user}:{hash of the device} → Until when a user's next sessions on one device are asked for more proof, and because of which session
     REFUSED_BATCH:{session_id}:{kind} → The highest batch number that was over the limit
-    EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second} → Rate limit counters
+    EVAL_RATE, STREAM_RATE:{session_id}:{second}, USER_...:{user_id}:{second}, APP_...:{second} → Rate limit counters
     LOCK:{session_id}            → Which request works on this session now
-    USER_SESSIONS:{user_id}      → The user's sessions, at most 20
+    USER_SESSIONS:{user_id}      → The user's sessions, at most 20. Not those before a login
     EVAL_DEDUP:{eval_id}         → The answer given, and a fingerprint of its question
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
+import math
 import secrets
 import threading
 import time
@@ -30,7 +30,8 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from redis.exceptions import RedisError, WatchError
-from .connection import get_redis_client
+from .apps import current_app
+from .connection import get_redis_client, name_of, one_of
 
 
 logger = logging.getLogger(__name__)
@@ -53,9 +54,15 @@ class SessionState:
     """Session state stored in Redis."""
     user_id: Optional[str] = None  # Who the app started it for. None: nobody started it, so nobody may use it
     device_id: Optional[str] = None
+    open: bool = False  # Started before a login (/v1): it has no user yet, and gets one by a login that works or a proof
+    logged_in: bool = True  # False until the app says that the login worked
+    started_ts: float = 0.0
     mode: str = "NORMAL"
     strikes: float = 0.0  # Only this session's own
     strict_until: float = 0.0  # Strikes of earlier sessions on this device ask for more proof until then
+    strict_by: Dict[str, Tuple[float, int]] = field(default_factory=dict)  # Which sessions those were: until when, and their `lift` at that time
+    was_blocked: bool = False  # Since the last lift. Then each batch asks whether a person lifted the block, also long after the last BLOCK
+    lift: int = 0  # The id of the last block of this session that a person lifted, once what led to it is forgotten
     last_activity_ts: float = 0.0      # Any activity (stream/eval)
     last_verified_ts: float = 0.0       # Evaluate only (for trust decay)
     last_keyboard_batch_id: int = 0
@@ -74,6 +81,15 @@ class SessionState:
     trust_score: float = 0.0
     damaged_model: bool = False  # Typing came that could not be judged, because the stored model is damaged
     proven_at: float = 0.0  # When the app last said that the user passed a second proof here. 0: never
+    proofs: Dict[str, float] = field(default_factory=dict)  # The same for each kind, also for one that not every action takes (/v1)
+    
+    # Behaviour that came through /v1
+    last_batch: str = ""  # A fingerprint, to know the same batch when it comes again
+    missed_batches: int = 0  # Since the last question
+    input_before_login: bool = False  # It is dropped when the session gets its user, but not missing when the login is asked
+    input_before_lift: bool = False  # The same for what is dropped when a person lifted the session's block
+    silent_since_login: bool = False  # Nothing came since the login. What came before says nothing about this user
+    typing_model_version: Optional[int] = None  # Of the user's model that the last typing was compared with
     
     keyboard_window_count: int = 0
     
@@ -83,6 +99,18 @@ class SessionState:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> SessionState:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+
+def is_strict(parts: Dict[str, Tuple[float, int]], until: float, lifted: Dict[str, int]) -> bool:
+    """
+    Whether strikes of an earlier session on a device still count. What a session did before its block was lifted doesn't.
+    
+    parts: SessionState.strict_by. until: its strict_until, for a session saved by an engine that didn't know whose strikes they were.
+    """
+    now = time.time() * 1000.0
+    if not parts:
+        return now < until
+    return any(now < end and lifted.get(session, 0) <= lift for session, (end, lift) in parts.items())
 
 
 @dataclass
@@ -145,10 +173,12 @@ class SessionRepository:
     """
     
     SESSION_TTL: int = 1800  # 30 minutes
+    NOTES_PER_SESSION: int = 20  # Reports that are not settled
     MAX_RETRIES: int = 5
     LOCK_WAIT: float = 1.0  # seconds a request waits for the one before it in the same session
     LOCK_LASTS: float = 10.0  # seconds until the lock of a request that died ends by itself
     SESSIONS_PER_USER: int = 20  # one more ends the one that was not used for the longest time
+    STRICT_BY: int = 20  # sessions whose strikes a device remembers, those that count for the longest time
     STREAM_RATE_LIMIT: int = 20  # per second
     EVAL_RATE_LIMIT: int = 10   # per second
     USER_STREAM_RATE_LIMIT: int = 60  # per second, all sessions of a user together
@@ -167,19 +197,22 @@ class SessionRepository:
     # -------------------------------------------------------------------------
     
     def _session_key(self, session_id: str) -> str:
-        return f"SESSION:{session_id}"
+        return name_of("SESSION", session_id)
     
     def _keyboard_key(self, session_id: str) -> str:
-        return f"KEYBOARD_STATE:{session_id}"
+        return name_of("KEYBOARD_STATE", session_id)
     
     def _mouse_key(self, session_id: str) -> str:
-        return f"MOUSE_STATE:{session_id}"
+        return name_of("MOUSE_STATE", session_id)
     
     def _lock_key(self, session_id: str) -> str:
-        return f"LOCK:{session_id}"
+        return name_of("LOCK", session_id)
     
     def _eval_dedup_key(self, eval_id: str) -> str:
-        return f"EVAL_DEDUP:{eval_id}"
+        return name_of("EVAL_DEDUP", eval_id)
+    
+    def _list_key(self, user_id: Optional[str]) -> str:
+        return name_of("USER_SESSIONS", str(user_id))
     
     # -------------------------------------------------------------------------
     # One request at a time for each session (FR-018)
@@ -267,7 +300,7 @@ class SessionRepository:
                 if before[self._session_key(session_id)][0] is None:
                     raise SessionEnded("The session ended meanwhile")
                 now = dict(writes)
-                strict = self._strict_entry(session.strikes, before[strict_key][0]) if strict_key else None
+                strict = self._strict_entry(session_id, session, before[strict_key][0]) if strict_key else None
                 if strict_key and strict:
                     now[strict_key] = strict
                 pipe.multi()
@@ -276,9 +309,11 @@ class SessionRepository:
                         pipe.setex(key, *value)
                     else:
                         pipe.delete(key)
+                pipe.expire(self._tries_key(session_id), self.SESSION_TTL)
                 # The list must last as long as the sessions in it, else 20 in use would no longer count (the limit in start_session)
-                pipe.sadd(f"USER_SESSIONS:{session.user_id}", session_id)
-                pipe.expire(f"USER_SESSIONS:{session.user_id}", self.SESSION_TTL)
+                if not session.open:
+                    pipe.sadd(self._list_key(session.user_id), session_id)
+                    pipe.expire(self._list_key(session.user_id), self.SESSION_TTL)
                 try:
                     pipe.execute()
                     return lambda: self._take_back(lock, session_id, now, before)
@@ -327,15 +362,20 @@ class SessionRepository:
         starts many could else lock the owner out. An owner whose session ends that way starts a new one, as after 30 minutes.
         """
         now = time.time() * 1000.0
-        session = SessionState(user_id=user_id, device_id=device_id, last_activity_ts=now, last_strike_decay_ts=now,
-                               strict_until=self._strict_until(user_id, device_id))
-        list_key = f"USER_SESSIONS:{user_id}"
+        session = SessionState(user_id=user_id, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now)
+        self._take_strictness(session)
+        list_key = self._list_key(user_id)
         with self.client.pipeline() as pipe:
             pipe.sadd(list_key, session_id)
             pipe.expire(list_key, self.SESSION_TTL)
             pipe.setex(self._session_key(session_id), self.SESSION_TTL, json.dumps(session.to_dict()))
             pipe.smembers(list_key)
             others = sorted(pipe.execute()[-1] - {session_id})
+        self._end_unused(list_key, others)
+    
+    def _end_unused(self, list_key: str, others: List[str]) -> None:
+        """The user has one session more than `others`. End those that are too many."""
+        with self.client.pipeline() as pipe:
             for other in others:
                 pipe.pttl(self._session_key(other))
             left = dict(zip(others, pipe.execute())) if others else {}  # every use sets it to 30 minutes again
@@ -347,29 +387,129 @@ class SessionRepository:
                 pipe.srem(list_key, *ended)
                 pipe.execute()
     
+    def start_open_session(self, session_id: str, device_id: Optional[str]) -> None:
+        """A session before any login (/v1). Nobody's limit of 20 holds for it, only the app's own per second."""
+        now = time.time() * 1000.0
+        self._save_session(session_id, SessionState(
+            open=True, logged_in=False, device_id=device_id, started_ts=now, last_activity_ts=now, last_strike_decay_ts=now))
+    
+    def give_to(self, session_id: str, user_id: str, logged_in: bool) -> Callable[[], None]:
+        """
+        An open session belongs to this user from now on; one that is theirs already only notes the login. Call it with the lock.
+        Returns a function that takes it back. When it stays, call end_unused().
+        
+        What was typed before is dropped, so it is never learned: nobody can say whose it was. Only that it could not be read stays,
+        until typing comes that can, or a full proof: a proof that isn't full must not take it away.
+        """
+        session = self.get_open_session(session_id, before_login=True)
+        session.silent_since_login = session.silent_since_login or logged_in and not session.logged_in
+        if not session.open:
+            session.logged_in = session.logged_in or logged_in
+            return self.save(session_id, session)
+        typed = self.get_keyboard_state(session_id).processor
+        session.input_before_login = session.input_before_lift or bool(typed.get("keystroke_count"))
+        session.input_before_lift = False
+        left = (self.SESSION_TTL, json.dumps(KeyboardState(processor={"unreadable": True}).to_dict())) if typed.get("unreadable") else None
+        session.open, session.user_id, session.logged_in = False, user_id, logged_in
+        self._take_strictness(session)
+        return self.save(session_id, session, also={self._keyboard_key(session_id): left})
+    
+    # Every report that can change a session (a login, a proof) is noted when it comes, before anything can fail, until it is settled:
+    # its change is made and Postgres has it. So one that is sent again is known, wherever its first try ended: a proof is as old as
+    # that try, and one from before a lift stays ended (D-099). The notes last exactly as long as the session, see save()
+    
+    def _tries_key(self, session_id: str) -> str:
+        return name_of("FIRST_TRIES", session_id)
+    
+    def note_first_try(self, session_id: str, report: str, now: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Note this report, unless it is noted already: then this gives that note. None: this is its first try, as far as is known.
+        
+        now: when it came, and the session's lift. `taken_back` in a note: Postgres may have the report although its change was undone.
+        A session has room for 20. After that one more note, "", says since which lift some have none: such a report counts as that old for a lift.
+        """
+        key = self._tries_key(session_id)
+        with self.client.pipeline() as pipe:
+            pipe.hget(key, report)
+            pipe.hget(key, "")
+            pipe.hlen(key)
+            earlier, no_room, count = pipe.execute()
+            if earlier:
+                return json.loads(earlier)
+            note = json.dumps({**now, "taken_back": False})
+            full = no_room is not None or count >= self.NOTES_PER_SESSION
+            name = "" if full else report
+            pipe.hsetnx(key, name, note)
+            pipe.expire(key, self.SESSION_TTL)
+            pipe.hget(key, name)
+            new, _, stored = pipe.execute()
+        if full:
+            return {**now, "lift": json.loads(stored)["lift"], "taken_back": False}
+        return None if new else json.loads(stored)
+    
+    def taken_back(self, session_id: str, report: str) -> Optional[Dict[str, Any]]:
+        """The note of a report whose change was undone and that still has to bring it. Call it with the lock."""
+        stored = self.client.hget(self._tries_key(session_id), report)
+        note = json.loads(stored) if stored else {}  # type: ignore[arg-type]
+        return note if note.get("taken_back") else None
+    
+    def note_taken_back(self, session_id: str, report: str, first: Dict[str, Any]) -> None:
+        """Never raises: the reason for taking it back is what the app has to hear."""
+        try:
+            if self.client.hexists(self._tries_key(session_id), report):
+                self.client.hset(self._tries_key(session_id), report, json.dumps({**first, "taken_back": True}))
+        except RedisError as e:
+            logger.error(f"A report was taken back without a note: {e}")
+    
+    def forget_first_try(self, session_id: str, report: str) -> None:
+        """The report is settled. Never raises: a note that stays does no harm."""
+        try:
+            self.client.hdel(self._tries_key(session_id), report)
+        except RedisError as e:
+            logger.warning(f"The note of a settled report stays: {e}")
+    
+    def end_unused(self, session_id: str, user_id: str) -> None:
+        """This session is one of the user's now, so another one may be too many."""
+        list_key = self._list_key(user_id)
+        self._end_unused(list_key, sorted(self.client.smembers(list_key) - {session_id}))  # type: ignore[operator]
+    
     # Strikes follow the device, never the user (FR-003). They ask for proof there and never block: any session can name the
-    # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade.
+    # owner's device, and what happened in it must not block the owner (US1/4). So only the time is kept in which they fade, for each
+    # session apart: when a person lifts the block of one, only its part ends (issue 54).
     
     def _strict_key(self, user_id: str, device_id: str) -> str:
-        return "STRICT:" + hashlib.sha256(json.dumps([user_id, device_id]).encode()).hexdigest()
+        return name_of("STRICT", *one_of(user_id, device_id))
     
     def _keys_of(self, session_id: str) -> List[str]:
         return [self._session_key(session_id), self._keyboard_key(session_id), self._mouse_key(session_id),
-                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse")]
+                self._refused_key(session_id, "keyboard"), self._refused_key(session_id, "mouse"), self._tries_key(session_id)]
     
-    def _strict_until(self, user_id: Optional[str], device_id: Optional[str]) -> float:
-        """Until when a new session on this device is asked for more proof, or 0."""
-        until = self.client.get(self._strict_key(user_id, device_id)) if user_id and device_id else None
-        return float(until) if until else 0.0  # type: ignore[arg-type]
+    def _take_strictness(self, session: SessionState) -> None:
+        """A session on this device begins: until when it is asked for more proof, and because of whom."""
+        session.strict_by = self.strict_by(session.user_id, session.device_id)
+        session.strict_until = max((until for until, _ in session.strict_by.values()), default=0.0)
     
-    def _strict_entry(self, strikes: float, before: Any) -> Optional[Tuple[int, str]]:
-        """
-        After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds.
-        None when an earlier session left more.
-        """
-        lasts = min(int(strikes * 20), self.STRICT_TTL)
-        until = time.time() * 1000.0 + lasts * 1000.0
-        return (lasts, str(until)) if lasts > 0 and until > float(before or 0) else None
+    def strict_by(self, user_id: Optional[str], device_id: Optional[str]) -> Dict[str, Tuple[float, int]]:
+        """The earlier sessions whose strikes ask this user for more proof on this device: until when, and their `lift`."""
+        return self._strict_parts(self.client.get(self._strict_key(user_id, device_id))) if user_id and device_id else {}
+    
+    @staticmethod
+    def _strict_parts(stored: Any) -> Dict[str, Tuple[float, int]]:
+        """Whose strikes still count on a device. Until issue 54 it was one number for all, which counts as nobody's: no lift ends it."""
+        parts = json.loads(stored) if stored else {}
+        if not isinstance(parts, dict):
+            parts = {"": (parts, 0)}
+        now = time.time() * 1000.0
+        return {session: (until, lift) for session, (until, lift) in parts.items() if until > now}
+    
+    def _strict_entry(self, session_id: str, session: SessionState, before: Any) -> Optional[Tuple[int, str]]:
+        """After a session got a strike: the next ones on this device are strict until it has faded, half a strike per 10 seconds."""
+        lasts, now = min(int(session.strikes * 20), self.STRICT_TTL), time.time() * 1000.0
+        if lasts <= 0:
+            return None
+        parts = {**self._strict_parts(before), session_id: (now + lasts * 1000.0, session.lift)}
+        longest = sorted(parts.items(), key=lambda part: part[1][0])[-self.STRICT_BY:]
+        return max(math.ceil((longest[-1][1][0] - now) / 1000.0), 1), json.dumps(dict(longest))
     
     def remember_refused_batch(self, session_id: str, kind: str, batch_id: int) -> None:
         """A batch over the limit came, so its number is not a skipped one. Else a flood in another session would give strikes here."""
@@ -381,39 +521,72 @@ class SessionRepository:
         return int(self.client.get(self._refused_key(session_id, kind)) or 0)  # type: ignore[arg-type]
     
     def _refused_key(self, session_id: str, kind: str) -> str:
-        return f"REFUSED_BATCH:{session_id}:{kind}"
+        return name_of("REFUSED_BATCH", session_id, kind)
     
     def drop_typing(self, session_id: str) -> None:
         """What was typed before a proof may be someone else's, so it is never learned."""
         self.client.delete(self._keyboard_key(session_id))
     
-    def prove_session(self, session_id: str) -> bool:
+    def prove_session(self, session_id: str, kind: Optional[str] = None, full: bool = True, at: Optional[float] = None) -> Optional[Callable[[], None]]:
         """
-        The user of this session passed a second proof. False: the session has ended.
+        The user of this session passed a second proof. Returns a function that takes it back, or None: the session has ended.
         
-        The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor.
+        What was typed before is dropped. The strikes end, those of earlier sessions on this device too, and so does a jump of the cursor. Not after a proof that isn't
+        full, because not every action of the app takes it: it only answers for those that do (/v1).
+        at: when it was passed, for one that is sent again. It never makes a newer proof older.
         """
         session = self.get_session(session_id)
         if session is None:
-            return False
-        session.proven_at = time.time() * 1000.0
-        session.mode, session.strikes, session.strict_until, session.consecutive_allows = "NORMAL", 0.0, 0.0, 0
+            return None
+        at = time.time() * 1000.0 if at is None else at
+        if kind:
+            session.proofs[kind] = max(at, session.proofs.get(kind, 0.0))
+        if not full:
+            return self.save(session_id, session)
+        session.proven_at = max(at, session.proven_at)
+        session.mode, session.strikes, session.consecutive_allows = "NORMAL", 0.0, 0
+        session.strict_until, session.strict_by = 0.0, {}
         mouse = self.get_mouse_state(session_id)
         jumped = mouse.only_jumped
         if jumped:
             mouse.forget_jump()  # a jump that a proof answered must not ask for the next code too
-        self.save(session_id, session, mouse=mouse if jumped else None,
-                  also={self._strict_key(session.user_id or "", session.device_id or ""): None})
+        return self.save(session_id, session, mouse=mouse if jumped else None,
+                         also={self._strict_key(session.user_id or "", session.device_id or ""): None, self._keyboard_key(session_id): None})
+    
+    def start_over(self, session_id: str, lift: int) -> bool:
+        """
+        A person lifted this session's block: forget what led to it, or the next question would block again (P-092). Call it with the lock.
+        
+        lift: the id of that block. Once for each: what comes after the lift counts. Returns whether it did something.
+        What stays: whose session it is, batch numbers (an old batch can't be sent again), strikes of other sessions on the device,
+        the user's models and known devices. What was typed before is dropped without being learned.
+        """
+        session = self.get_session(session_id)
+        if session is None or lift <= session.lift:
+            return False
+        session.lift = lift
+        session.input_before_lift = session.input_before_lift or self.any_input(self.get_keyboard_state(session_id), self.get_mouse_state(session_id))
+        session.mode, session.strikes, session.last_strike_decay_ts = "NORMAL", 0.0, time.time() * 1000.0
+        session.consecutive_allows, session.challenge_entered_ts, session.trust_score = 0, 0.0, 0.0
+        session.proven_at, session.proofs = 0.0, {}
+        session.keyboard_window_count, session.missed_batches, session.last_decision, session.was_blocked = 0, 0, None, False
+        self.save(session_id, session, also={self._keyboard_key(session_id): None, self._mouse_key(session_id): None})
         return True
     
-    def get_started_session(self, session_id: str) -> Optional[SessionState]:
-        """The session, or None when the app never started it or it has ended."""
-        data = self._read(self._session_key(session_id))
-        return SessionState.from_dict(data) if data and data.get("user_id") is not None else None
+    @staticmethod
+    def any_input(keyboard: KeyboardState, mouse: MouseState) -> bool:
+        """Whether one key or mouse event of the session arrived."""
+        return bool(keyboard.processor.get("keystroke_count") or mouse.pending_events or mouse.completed_strokes or mouse.total_clicks)
     
-    def get_open_session(self, session_id: str) -> SessionState:
+    def get_started_session(self, session_id: str, before_login: bool = False) -> Optional[SessionState]:
+        """The session, or None when the app never started it or it has ended. One without a user only counts with before_login."""
+        data = self._read(self._session_key(session_id))
+        usable = data and (data.get("user_id") is not None or before_login and data.get("open"))
+        return SessionState.from_dict(data) if data and usable else None
+    
+    def get_open_session(self, session_id: str, before_login: bool = False) -> SessionState:
         """The session, to change it. Raises SessionEnded: only start_session() makes one."""
-        session = self.get_started_session(session_id)
+        session = self.get_started_session(session_id, before_login)
         if session is None:
             raise SessionEnded("The session ended meanwhile")
         return session
@@ -440,27 +613,46 @@ class SessionRepository:
     # Rate Limiting
     # -------------------------------------------------------------------------
     
-    def check_stream_rate_limit(self, session_id: str, user_id: str) -> bool:
+    def check_stream_rate_limit(self, session_id: str, user_id: Optional[str]) -> bool:
         """20 batches a second per session, 60 per user."""
         return self._check_rate_limit("STREAM_RATE", session_id, self.STREAM_RATE_LIMIT, user_id, self.USER_STREAM_RATE_LIMIT)
     
-    def check_eval_rate_limit(self, session_id: str, user_id: str) -> bool:
+    def check_eval_rate_limit(self, session_id: str, user_id: Optional[str]) -> bool:
         """10 questions a second per session, 30 per user."""
         return self._check_rate_limit("EVAL_RATE", session_id, self.EVAL_RATE_LIMIT, user_id, self.USER_EVAL_RATE_LIMIT)
     
-    def _check_rate_limit(self, prefix: str, session_id: str, limit: int, user_id: str, user_limit: int) -> bool:
+    def _check_rate_limit(self, prefix: str, session_id: str, limit: int, user_id: Optional[str], user_limit: int) -> bool:
         """
         Count one request, and say if it is within both limits.
         
         The limit of the user never refuses the first request of a session in a second: else a stranger with a few sessions
-        on the account could use it up, and lock the owner out.
+        on the account could use it up, and lock the owner out. Before a login there is no user.
         """
-        count = self._count(f"{prefix}:{session_id}")
-        return count <= limit and (self._count(f"USER_{prefix}:{user_id}") <= user_limit or count == 1)
+        count = self._count(prefix, session_id)
+        return count <= limit and (user_id is None or self._count(f"USER_{prefix}", user_id) <= user_limit or count == 1)
     
-    def _count(self, name: str) -> int:
+    # An app's own limits. They are asked first, because a refusal must cost as little as possible: other apps wait for the same engine
+    
+    def app_may_send_behaviour(self) -> bool:
+        return self._count("APP_STREAM_RATE") <= current_app().behaviour_per_second
+    
+    def app_may_ask(self) -> bool:
+        return self._count("APP_EVAL_RATE") <= current_app().questions_per_second
+    
+    def app_may_start_a_session(self) -> bool:
+        return self._count("APP_SESSION_RATE") <= current_app().sessions_per_second
+    
+    def app_may_report(self) -> bool:
+        """As many as questions, counted apart."""
+        return self._count("APP_REPORT_RATE") <= current_app().questions_per_second
+    
+    def app_may_prove(self) -> bool:
+        """As many proofs as new sessions: a login has at most one of each."""
+        return self._count("APP_PROOF_RATE") <= current_app().sessions_per_second
+    
+    def _count(self, kind: str, *of: str) -> int:
         """How many times this was counted in this second."""
-        key = f"{name}:{int(time.time())}"
+        key = name_of(kind, *of, str(int(time.time())))
         count = self.client.incr(key)
         if count == 1:
             self.client.expire(key, 2)  # Auto-cleanup
@@ -474,13 +666,13 @@ class SessionRepository:
         """What keep_answer() stored for this eval_id, or None."""
         return self._read(self._eval_dedup_key(eval_id))
     
-    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any]) -> None:
+    def keep_answer(self, eval_id: str, question: str, answer: Dict[str, Any], inside: Dict[str, Any], seconds: int = 60) -> None:
         """
-        Keep an answer for 60 seconds, with the fingerprint of the question it was given to.
+        Keep an answer, with the fingerprint of the question it was given to and what else is known about it.
         
         Never raises: the answer has its record by now and will be given. Without this, the same question is judged again.
         """
         try:
-            self.client.setex(self._eval_dedup_key(eval_id), 60, json.dumps({"question": question, "answer": answer}))
+            self.client.setex(self._eval_dedup_key(eval_id), seconds, json.dumps({"question": question, "answer": answer, "inside": inside}))
         except RedisError as e:
             logger.warning(f"Failed to keep an answer: {e}")

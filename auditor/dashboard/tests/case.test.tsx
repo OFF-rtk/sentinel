@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 
 const odd = { a: 1 };
 const strange = {
-  id: "1", event_id: "evt_1", created_at: "2026-12-27T10:00:00Z", cut: null,
+  id: "1", app: "shop", event_id: "evt_1", created_at: "2026-12-27T10:00:00Z", cut: null,
   payload: {
     event_id: "evt_1", actor: { user_id: odd, role: odd, session_age_seconds: odd },
     action_context: { service: odd, action_type: odd, resource_target: odd, details: { amount: odd, currency: odd } },

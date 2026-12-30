@@ -1,11 +1,19 @@
 """
-An installation with data gets this version: what the engine remembered or learned without a proof no longer counts (review of PR 40).
+An installation with data gets this version. A database of its own, first built by the migrations of an older version, then filled, then updated.
+The engine runs on it.
 
-A database of its own, first built by the migrations before that change, then filled, then updated. The engine runs on it.
+- What the engine remembered or learned without a proof no longer counts (review of PR 40)
+- What M1 kept, with one app and no name for it, is the first app's (issue 44)
 """
 
+import base64
+import gzip
+import hashlib
+import json
 import os
+import pickle
 import shutil
+import zlib
 
 import psycopg
 import pytest
@@ -21,7 +29,7 @@ from persistence.model_store import ModelType
 from tests.replay.sessions import keyboard_recording
 from tests.test_app_keys import KEY
 from tests.test_bad_input import empty_redis, new_id, typing  # noqa: F401 (empty_redis runs by itself)
-from tests.test_blocks import App
+from tests.test_blocks import App, records
 from tests.test_proof import learned, no_rate_limit, prove  # noqa: F401 (no_rate_limit runs by itself)
 
 pytestmark = [pytest.mark.usefixtures("local_stack"), pytest.mark.integration]
@@ -39,11 +47,12 @@ def started(client, empty_redis):  # noqa: F811
 
 
 @pytest.fixture
-def old(client, tmp_path, monkeypatch):
-    """The engine on a database as it was before models had to come from proven sessions. Gives the owner's address."""
+def old(request, client, tmp_path, monkeypatch):
+    """The engine on a database that has only the first migrations: 9, before models had to come from proven sessions, or as many as the test
+    asks for. Gives the owner's address."""
     name, admin = f"sentinel_update_{os.getpid()}", local_address("ADMIN_DATABASE_URL")
     passwords = {s: os.environ[f"{s.upper()}_DB_PASSWORD"] for s in SERVICES}
-    for file in sorted((REPO / "db" / "migrations").glob("*.sql"))[:9]:
+    for file in sorted((REPO / "db" / "migrations").glob("*.sql"))[:getattr(request, "param", 9)]:
         shutil.copy(file, tmp_path)
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(f"CREATE DATABASE {name}")
@@ -59,18 +68,22 @@ def old(client, tmp_path, monkeypatch):
             conn.execute(f"DROP DATABASE {name} WITH (FORCE)")
 
 
-def teach(user, seeds):
-    """As versions before this did: anyone's typing, without a proof."""
+def teach(address, user, seeds):
+    """As versions before this did: anyone's typing, without a proof. Written as they wrote it: this one names an app, which the table doesn't know."""
     windows = []
     for seed in seeds:
         processor = KeyboardProcessor()
         windows += [w for e in typing(300, seed=seed) if (w := processor.process_event(KeyboardEvent(**e)))]
 
-    def learn(model):
-        for window in windows:
-            model.learn_one(window)
-    for kind in ModelType:
-        assert state.orchestrator.model_store.learn_with_retry(user, kind, learn, KeyboardAnomalyModel, len(windows))
+    model = KeyboardAnomalyModel()
+    for window in windows:
+        model.learn_one(window)
+    blob = pickle.dumps(model)
+    with psycopg.connect(address) as conn:
+        for kind in ModelType:
+            conn.execute("INSERT INTO engine.user_behavior_models (user_id, model_type, model_blob, feature_window_count, checksum, model_version) "
+                         "VALUES (%s, %s, %s, %s, %s, 1)",
+                         (user, kind.value, base64.b64encode(zlib.compress(blob)).decode(), len(windows), hashlib.sha256(blob).hexdigest()))
     return len(windows)
 
 
@@ -81,9 +94,9 @@ def rows(address, table):
 
 def test_a_model_that_a_stranger_taught_neither_judges_nor_learns_after_the_update(client, old):
     user = new_id("owner")
-    taught = teach(user, range(7))
-    assert taught > 300 and learned(user) == (taught, taught)
+    taught = teach(old, user, range(7))
     before = rows(old, "user_behavior_models")
+    assert taught > 300 and [row[3] for row in before] == [taught, taught]
 
     load_migrate().migrate(old, {})
 
@@ -106,3 +119,75 @@ def test_a_model_that_a_stranger_taught_neither_judges_nor_learns_after_the_upda
 def test_the_engine_cannot_reach_the_models_that_were_set_aside(database):
     with psycopg.connect(database["engine"]) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("SELECT * FROM engine.user_behavior_models_before_proof")
+
+
+# --- From one app to many (issue 44) -------------------------------------------------------
+
+BEFORE_APPS = REPO / "engine/tests/assets/before_apps.sql.gz"  # made by M1's own code: replay/fill_before_apps.py
+APP_TABLES = ("engine.user_context", "engine.user_behavior_models", "engine.user_behavior_models_before_proof", "engine.audit_logs", "engine.blocks",
+              "auditor.review_queue", "auditor.reviews", "auditor.agent_traces")
+
+
+SINCE_V1 = ("settings_number", "typing_model_version")  # beside each record (issue 52)
+
+
+def content(conn, without=()):
+    """Every row of the tables that belong to an app."""
+    return {t: sorted(json.dumps({k: v for k, v in row.items() if k not in without}, sort_keys=True)
+                      for (row,) in conn.execute(f"SELECT to_jsonb(t) FROM {t} t")) for t in APP_TABLES}
+
+
+def load(conn):
+    conn.execute("SET session_replication_role = replica")  # else the trigger fills the queue a second time
+    conn.execute("\n".join(line for line in gzip.decompress(BEFORE_APPS.read_bytes()).decode().splitlines() if not line.startswith("\\")))
+    conn.execute("RESET ALL")
+    # The owner looks at a filled database, whose block has just begun
+    conn.execute("UPDATE engine.blocks SET created_at = now(), ends_at = now() + interval '1 hour'")
+
+
+@pytest.mark.parametrize("old", [10], indirect=True)
+def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
+    migrate, key = load_migrate().migrate, hashlib.sha256(b"the key from the settings, as in M1").digest()
+    with psycopg.connect(old, autocommit=True) as conn:
+        load(conn)
+        before = content(conn)
+        assert [len(before[t]) for t in APP_TABLES] == [1, 2, 0, 3, 1, 1, 1, 1], "the file doesn't hold what it should"
+        assert migrate(old, {}, first_key=key)
+        assert content(conn, without=("app", "lifted_at", *SINCE_V1)) == before  # nothing is lost or changed
+        assert conn.execute("SELECT DISTINCT settings_number, typing_model_version FROM engine.audit_logs").fetchall() == [(None, None)]
+        for table in APP_TABLES:
+            assert conn.execute(f"SELECT DISTINCT app FROM {table}").fetchall() == ([("first",)] if before[table] else []), table
+
+        after, keys = content(conn), "SELECT app, key_hash, revoked_at, created_at FROM engine.app_keys"
+        kept = conn.execute(keys).fetchall()
+        assert [k[:3] for k in kept] == [("first", key, None)]
+        assert migrate(old, {}, first_key=key) == []  # a second time: nothing happens
+        assert (content(conn), conn.execute(keys).fetchall()) == (after, kept)
+
+        # And the engine goes on with it: the owner's device is known and the model learns on, the blocked session stays blocked
+        count = learned("old_owner")
+        assert min(count) > 0
+        assert App(client, "old_owner").like_a_person(seed=2).decision() == "ALLOW"
+        assert learned("old_owner") > count
+        assert App(client, "old_stranger").like_a_person().decision() == "CHALLENGE"
+        robot = App(client, "old_robot")
+        [robot.id] = conn.execute("SELECT session_id FROM engine.blocks").fetchone()
+        assert robot.ask().json()["mode"] == "BANNED"
+        assert [r[1] for r in records(conn, "old_robot")] == ["BLOCK", "BLOCK"]
+
+
+@pytest.mark.parametrize("old", [10], indirect=True)
+@pytest.mark.parametrize("breaks", ["0014_app_on_every_row.sql", "0016_contract.sql"])
+def test_an_update_that_fails_leaves_m1s_database_as_it_was(old, tmp_path, breaks):
+    """With 0016 broken: as the updates before it left it."""
+    folder, until = tmp_path / "broken", tmp_path / "until"
+    shutil.copytree(REPO / "db" / "migrations", folder)
+    shutil.copytree(folder, until, ignore=lambda _, names: [n for n in names if n >= breaks])
+    (folder / breaks).write_text((folder / breaks).read_text() + "\nSELECT nonsense;")
+    with psycopg.connect(old, autocommit=True) as conn:
+        load(conn)
+        load_migrate().migrate(old, {}, folder=until)
+        before = content(conn)
+        with pytest.raises(psycopg.Error):
+            load_migrate().migrate(old, {}, folder=folder)
+        assert content(conn) == before

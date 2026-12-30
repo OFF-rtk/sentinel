@@ -22,6 +22,7 @@ export default function MetadataPanel({ log }: { log: LogEntry | null }) {
                     </div>
                     <div>
                         <div className="text-lg font-bold text-white tracking-tight">{text(actor?.user_id, "Unknown")}</div>
+                        <div className="text-xs text-zinc-400 font-mono break-all">App: {log.app}</div>
                         <div className="flex gap-2 mt-1">
                             <span className="text-[9px] text-zinc-400 font-bold bg-zinc-800 px-1.5 py-0.5 rounded border border-zinc-700 uppercase">
                                 {text(actor?.role)}

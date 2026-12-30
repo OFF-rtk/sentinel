@@ -3,6 +3,9 @@ Sentinel Database Connection
 
 Runs one SQL statement at a time on the Postgres in DATABASE_URL, for the storage classes in this folder.
 Any Postgres works; nothing here depends on who hosts it.
+
+Each statement is a transaction of its own that first names the app it is for. Postgres then shows and takes only rows of that app,
+whatever the statement asks for (db/migrations/0014_app_on_every_row.sql), and forgets the app at the end of the transaction.
 """
 
 import os
@@ -11,11 +14,13 @@ from queue import Empty, Full, LifoQueue
 from typing import Any, Dict, List, Optional
 
 import psycopg
+from psycopg import sql as compose
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from psycopg.types.json import JsonbDumper
 
+from .apps import current_app
 from .pause import Pause
 
 NoAnswer = psycopg.errors._WaitTimeout  # what wait() raises. The library has no public name for it
@@ -48,39 +53,64 @@ class Database:
         self.pause = Pause()
 
     def execute(self, sql: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Run one statement, saved as soon as it is done. Returns its rows; raises psycopg.Error."""
+        """
+        Run one statement for the app that is served now, saved as soon as it is done. Returns its rows; raises psycopg.Error.
+        
+        %(app)s in the statement is that app. Raises LookupError when no app is served.
+        """
+        app = current_app().app
+        return self._run(sql, {"app": app, **params}, app)
+
+    def execute_for_no_app(self, sql: str) -> List[Dict[str, Any]]:
+        """For what is read before the app is known: the apps and their keys. No row of any app can be seen this way."""
+        return self._run(sql, {}, "")
+
+    def _run(self, sql: str, params: Dict[str, Any], app: str) -> List[Dict[str, Any]]:
         if not self.pause.may_try():
             raise psycopg.OperationalError("Postgres could not be reached a moment ago")
         try:
-            conn = self._take()
+            conn = self._take(app)
         except psycopg.Error:
             self.pause.failed()
             raise
         self.pause.worked()
         try:
             cursor = conn.execute(sql, params)
-            return cursor.fetchall() if cursor.description else []
+            rows = cursor.fetchall() if cursor.description else []
+            conn.execute("COMMIT")
+            return rows
         except NoAnswer:
             self.pause.failed()
+            raise
+        except psycopg.Error:
+            self._roll_back(conn)
             raise
         finally:
             self._give_back(conn)
 
-    def _take(self) -> Connection:
-        """An open connection: one kept from before if it still works, otherwise a new one."""
+    @staticmethod
+    def _roll_back(conn: Connection) -> None:
+        try:
+            conn.execute("ROLLBACK")
+        except psycopg.Error:
+            conn.close()
+
+    def _take(self, app: str) -> Connection:
+        """An open connection in a transaction for this app: one kept from before if it still works, otherwise a new one."""
+        begin = compose.SQL("BEGIN; SET LOCAL sentinel.app = {}").format(app)  # both in one trip
         while True:
             try:
-                conn = self._idle.get_nowait()
+                conn, kept = self._idle.get_nowait(), True
             except Empty:
-                return self._connect()
+                conn, kept = self._connect(), False
             try:
-                conn.execute("SELECT 1")  # the database may have restarted since
+                conn.execute(begin)
                 return conn
-            except NoAnswer:  # the other kept ones would hang too
+            except psycopg.Error as e:
                 conn.close()
-                raise
-            except psycopg.Error:
-                conn.close()
+                if not kept or isinstance(e, NoAnswer):  # NoAnswer: the other kept ones would hang too
+                    raise
+                # else the database has restarted since this connection was used
 
     def _give_back(self, conn: Connection) -> None:
         if not conn.closed and conn.pgconn.transaction_status == TransactionStatus.IDLE:
