@@ -26,6 +26,8 @@ export type Review = {
 
 export type LogEntry = {
   id: string;
+  /** Which app the record is from. The same user name in another app is another person */
+  app: string;
   event_id: string;
   created_at: string;
   payload: LogPayload;

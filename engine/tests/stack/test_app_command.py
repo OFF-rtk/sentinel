@@ -1,0 +1,88 @@
+"""The admin's command for apps, keys and limits (US1.1, D-085). It only calls database functions, and a key is shown once."""
+
+import hashlib
+import os
+import re
+import subprocess
+import sys
+
+import psycopg
+import pytest
+
+from conftest import REPO
+
+
+@pytest.fixture
+def command(database):
+    def run(*words):
+        return subprocess.run([sys.executable, REPO / "db" / "apps.py", *map(str, words)], capture_output=True, text=True, timeout=30,
+                              env={**os.environ, "ADMIN_DATABASE_URL": database["owner"]})
+    return run
+
+
+@pytest.fixture
+def owner(database):
+    """The apps of this file are gone afterwards."""
+    with psycopg.connect(database["owner"], autocommit=True) as conn:
+        yield conn
+        conn.execute("DELETE FROM engine.app_keys WHERE app <> 'first'")
+        conn.execute("DELETE FROM engine.apps WHERE app <> 'first'")
+
+
+def key_in(done):
+    assert done.returncode == 0, done.stderr
+    [key] = re.findall(r"\bsentinel_[\w-]{40,}", done.stdout)
+    return key
+
+
+def test_a_new_app_gets_a_key_that_is_shown_once(command, owner):
+    key = key_in(command("add", "shop"))
+    [(name, kept, from_settings, revoked)] = owner.execute("SELECT app, key_hash, from_settings, revoked_at FROM engine.app_keys WHERE app = 'shop'")
+    assert (name, from_settings, revoked) == ("shop", False, None)
+    assert kept == hashlib.sha256(key.encode()).digest()
+    assert key not in str(owner.execute("SELECT to_jsonb(k)::text FROM engine.app_keys k").fetchall())
+    listed = command("list")
+    assert "shop" in listed.stdout and key not in listed.stdout and kept.hex() not in listed.stdout
+
+
+def test_a_second_key_and_a_revoked_one(command, owner):
+    first, second = key_in(command("add", "shop")), key_in(command("key", "shop"))
+    assert first != second
+    keys = owner.execute("SELECT id, created_at, revoked_at FROM engine.app_keys WHERE app = 'shop' ORDER BY id").fetchall()
+    assert [k[2] for k in keys] == [None, None] and all(k[1] for k in keys)
+    done = command("revoke", keys[0][0])
+    assert done.returncode == 0 and "60 seconds" in done.stdout
+    when = "SELECT revoked_at FROM engine.app_keys WHERE app = 'shop' ORDER BY id"
+    [(revoked,), (other,)] = owner.execute(when).fetchall()
+    assert revoked and other is None
+    again = command("revoke", keys[0][0])
+    assert again.returncode != 0
+    assert owner.execute(when).fetchone() == (revoked,)  # the first time stays
+
+
+def test_limits_change_one_by_one(command, owner):
+    command("add", "shop")
+    assert command("limits", "shop", "--questions", 7).returncode == 0
+    read = "SELECT behaviour_per_second, questions_per_second, sessions_per_second, limits_set_at IS NOT NULL FROM engine.apps WHERE app = 'shop'"
+    assert owner.execute(read).fetchone() == (300, 7, 20, True)
+    assert command("limits", "shop", "--behaviour", 1, "--sessions", 2).returncode == 0
+    assert owner.execute(read).fetchone() == (1, 7, 2, True)
+
+
+@pytest.mark.parametrize("words, says", [
+    (("add", "first"), "exists"), (("add", "Bad Name"), "name"), (("add", "a:b"), "name"), (("add", "x" * 41), "name"), (("key", "nobody"), "no app"),
+    (("revoke", 999999), "no key"), (("limits", "nobody", "--sessions", 1), "no app"), (("limits", "first", "--sessions", 0), "limit"), (("limits", "first"), "limit"),
+])
+def test_a_mistake_is_explained_and_changes_nothing(command, owner, words, says):
+    everything = lambda: owner.execute("SELECT to_jsonb(a)::text FROM engine.apps a UNION ALL SELECT to_jsonb(k)::text FROM engine.app_keys k ORDER BY 1").fetchall()
+    before = everything()
+    done = command(*words)
+    assert done.returncode != 0 and says in done.stderr.lower() and "Traceback" not in done.stderr
+    assert "sentinel_" not in done.stdout  # no key that doesn't work
+    assert everything() == before
+
+
+def test_the_command_only_calls_functions():
+    """So that a screen can do the same later, without copying anything (D-085)."""
+    text = (REPO / "db" / "apps.py").read_text()
+    assert not re.search(r"\b(INSERT|UPDATE|DELETE)\b", text)

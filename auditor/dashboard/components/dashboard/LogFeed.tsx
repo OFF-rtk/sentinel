@@ -97,7 +97,10 @@ export default function LogFeed({ logs, waiting, onWaiting }:
 
                                 {/* Row 4: User & Score */}
                                 <div className="flex justify-between items-center text-[10px] text-zinc-500 border-t border-zinc-800/50 pt-1.5 mt-1">
-                                    <span className="truncate max-w-[80px]">{text(payload.actor?.user_id, "unknown")}</span>
+                                    <span className="min-w-0 mr-2">
+                                        <span className="block truncate max-w-[110px] text-zinc-400" title={log.app}>{log.app}</span>
+                                        <span className="block truncate max-w-[110px]">{text(payload.actor?.user_id, "unknown")}</span>
+                                    </span>
 
                                     <div className="flex items-center gap-1">
                                         <span>RISK:</span>

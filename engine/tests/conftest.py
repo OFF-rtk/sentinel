@@ -6,10 +6,12 @@ Import these fixtures by simply including them as test function parameters.
 """
 
 import csv
+import hashlib
 import importlib.util
 import os
 import secrets
 import pytest
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,6 +25,7 @@ from core.models.keyboard import KeyboardAnomalyModel
 from core.models.mouse import PhysicsMouseModel, MouseSessionTracker
 from core.models.navigator import NavigatorPolicyEngine
 from core.schemas.inputs import KeyboardEvent, KeyEventType, MouseEvent, MouseEventType
+from persistence import apps
 
 
 # =============================================================================
@@ -46,6 +49,11 @@ load_dotenv(REPO / ".env")  # made by scripts/create-env.sh; variables that are 
 # A new key for each run, not the one in .env. Some tests import this file as `tests.conftest`, so Python loads it twice: the second
 # time must find the same key (P-053).
 APP_KEY = os.environ["SENTINEL_APP_KEY"] = os.environ.setdefault("SENTINEL_TEST_APP_KEY", secrets.token_hex(24))
+
+# Many tests look into the engine's storage themselves, outside of any request. There they are the first app, whose key APP_KEY is.
+# In a request the engine sets the app from the key. test_apps.py tests that without this there is no app.
+FIRST_APP = apps.App("first", 100_000, 100_000, 100_000)
+apps._serving = ContextVar("app", default=FIRST_APP)
 
 
 def app_client(device=None):
@@ -108,7 +116,9 @@ def database():
     try:
         addresses = {"owner": with_database(owner, name)}
         passwords = {s: os.environ[f"{s.upper()}_DB_PASSWORD"] for s in SERVICES}
-        load_migrate().migrate(addresses["owner"], passwords)
+        load_migrate().migrate(addresses["owner"], passwords, first_key=hashlib.sha256(APP_KEY.encode()).digest())
+        with psycopg.connect(addresses["owner"]) as conn:  # the tests ask faster than an app. test_apps.py is about these limits
+            conn.execute("SELECT engine.set_limits('first', 100000, 100000, 100000)")
         for service in SERVICES:
             addresses[service] = with_database(owner, name, f"sentinel_{service}", passwords[service])
         yield addresses

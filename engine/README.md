@@ -95,7 +95,7 @@ From the top of the repo (the first line is needed once):
 bash scripts/create-env.sh
 docker compose up --build --wait
 ```
-API available at `http://127.0.0.1:8100`, for callers with the app key ([how](docs/api.md#who-may-call)). Postgres is on port 5433 and Redis on 6380,
+API available at `http://127.0.0.1:8100`, for callers with the key of an app ([how](docs/api.md#who-may-call)). Postgres is on port 5433 and Redis on 6380,
 all open to this computer only. Stop it with `docker compose down`; the data stays.
 
 Locations are "unknown" until you [add the location file](assets/README.md).
@@ -110,7 +110,7 @@ uv venv --python 3.11 && uv pip install -r requirements.txt
 ```
 
 ## API Overview
-Only the app's backend calls the engine, with the app key from `.env`.
+Only the app's backend calls the engine, with a key of its app. The first app's key is in `.env`; [more apps and keys](docs/storage.md#apps-keys-and-limits).
 - `/sessions` — Starts a session for one user and one device
 - `/sessions/{id}/proof` — The user passed the app's own second proof: this device is known now
 - `/stream/*` — High-frequency async telemetry ingestion

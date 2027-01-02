@@ -97,7 +97,7 @@ class Signals(unittest.TestCase):
         u = new_id("u")
         s = start_session(u)
         stream("mouse", s, u, jump())
-        m = json.loads(redis("GET", f"MOUSE_STATE:{s}"))
+        m = json.loads(redis("GET", kept("MOUSE_STATE", s)))
         show("mouse score, strokes judged", [m["last_score"], [{k: round(v, 2) for k, v in x["features"].items()} for x in m["completed_strokes"]]])
         self.assertGreaterEqual(m["last_score"], 1.0)
 
@@ -107,7 +107,7 @@ class Signals(unittest.TestCase):
         s = own_session(u)
         stream("keyboard", s, u, typing(145, seed=79))
         d = evaluate(s, u, ip_address="81.2.69.142").json()["decision"]  # London in the location file that setup.sh adds
-        saved = redis("GET", f"SESSION:{u}") or redis("GET", "LAST_PLACE:" + hashlib.sha256(json.dumps([u, "demo_laptop"]).encode()).hexdigest())
+        saved = next(filter(None, (redis("GET", name) for name in (f"SESSION:{u}", *of_device("LAST_PLACE", u, "demo_laptop")))), "")
         show("decision, stored last visit of the user", [d, saved or None])
         self.assertEqual(d, "ALLOW", "setup")
         self.assertTrue(saved, "nothing to compare the next visit with")

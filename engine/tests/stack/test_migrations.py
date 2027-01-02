@@ -11,6 +11,8 @@ ALLOWED = {
         "engine.user_behavior_models": "SELECT INSERT UPDATE DELETE",
         "engine.audit_logs": "INSERT",
         "engine.blocks": "SELECT INSERT",  # and one column to update, see test_blocks.py
+        "engine.apps": "SELECT",
+        "engine.app_keys": "SELECT",
     },
     "auditor": {
         "auditor.agent_traces": "SELECT INSERT",
@@ -60,7 +62,8 @@ def test_a_login_is_really_refused(database):
 def test_a_new_audit_record_waits_for_its_review(database):
     """The engine only adds its record, as before; the auditor finds it in the queue (issue 4)."""
     with psycopg.connect(database["engine"]) as conn:
-        conn.execute("INSERT INTO engine.audit_logs (event_id, payload) VALUES ('evt_queue', '{\"a\": 1}')")
+        conn.execute("SET sentinel.app = 'first'")
+        conn.execute("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES ('first', 'evt_queue', '{\"a\": 1}')")
     with psycopg.connect(database["auditor"]) as conn:
         assert conn.execute("DELETE FROM auditor.review_queue RETURNING payload").fetchall() == [({"a": 1},)]
     with psycopg.connect(database["owner"]) as conn:

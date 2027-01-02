@@ -71,8 +71,10 @@ def clean(database):
                 conn.execute(f"TRUNCATE {table}")
 
 
-def query(sql, params=(), login="owner"):
+def query(sql, params=(), login="owner", app="first"):
     with psycopg.connect(ADDRESS[login], autocommit=True) as conn:
+        if login == "engine":  # it writes only for the app that it serves
+            conn.execute("SELECT set_config('sentinel.app', %s, false)", (app,))
         cursor = conn.execute(sql, params)
         return cursor.fetchall() if cursor.description else []
 
@@ -80,13 +82,13 @@ def query(sql, params=(), login="owner"):
 @pytest.fixture
 def evaluate():
     """What the engine does after /evaluate: add one audit record, with its own login."""
-    def add(user="maker", risk=0.9, decision="BLOCK", signs=("mouse_teleportation_1.00",)):
+    def add(user="maker", risk=0.9, decision="BLOCK", signs=("mouse_teleportation_1.00",), app="first", says=()):
         event = f"evt_{uuid.uuid4()}"
         payload = {"event_id": event, "actor": {"user_id": user, "role": "customer", "session_age_seconds": 120},
                    "network_context": {"geo_location": {"country": "NL"}}, "action_context": {"action_type": "Withdrawal"},
-                   "sentinel_analysis": {"risk_score": risk, "decision": decision, "anomaly_vectors": list(signs)}}
-        query("INSERT INTO engine.audit_logs (event_id, payload) VALUES (%s, %s)",
-              (event, psycopg.types.json.Jsonb(payload)), "engine")
+                   "sentinel_analysis": {"risk_score": risk, "decision": decision, "anomaly_vectors": list(signs)}, **dict(says)}
+        query("INSERT INTO engine.audit_logs (app, event_id, payload) VALUES (%s, %s, %s)",
+              (app, event, psycopg.types.json.Jsonb(payload)), "engine", app)
         return event
     return add
 

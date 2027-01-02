@@ -4,7 +4,7 @@ import { MAX_WHOLE, SUMMARY } from "@/lib/records";
 
 // The open page asks every 2 seconds, so a very large record is sent as its summary and its beginning
 const CASE_FILE = `
-  SELECT l.id, l.event_id, l.created_at,
+  SELECT l.id, l.app, l.event_id, l.created_at,
     CASE WHEN whole.characters <= ${MAX_WHOLE} THEN l.payload ELSE (SELECT summary FROM ${SUMMARY} AS s) END AS payload,
     CASE WHEN whole.characters > ${MAX_WHOLE} THEN jsonb_build_object('characters', whole.characters, 'start', whole.start) END AS cut
   FROM engine.audit_logs l
@@ -17,12 +17,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (refused) return refused;
 
   const { id } = await params;
-  const [logs, traces, reviews] = await Promise.all([
-    pool.query(CASE_FILE, [id]),
-    pool.query("SELECT id, event_id, agent_role, status, output, created_at FROM auditor.agent_traces "
-      + "WHERE event_id = $1 ORDER BY id", [id]),
-    pool.query("SELECT outcome, recommendation, reason FROM auditor.reviews WHERE event_id = $1", [id]),
-  ]);
+  const logs = await pool.query(CASE_FILE, [id]);
   if (!logs.rowCount) return Response.json({ error: "No such record" }, { status: 404, headers: NO_STORE });
+  const ofRecord = [id, logs.rows[0].app];
+  const [traces, reviews] = await Promise.all([
+    pool.query("SELECT id, event_id, agent_role, status, output, created_at FROM auditor.agent_traces "
+      + "WHERE event_id = $1 AND app = $2 ORDER BY id", ofRecord),
+    pool.query("SELECT outcome, recommendation, reason FROM auditor.reviews WHERE event_id = $1 AND app = $2", ofRecord),
+  ]);
   return Response.json({ log: logs.rows[0], traces: traces.rows, review: reviews.rows[0] ?? null }, { headers: NO_STORE });
 }

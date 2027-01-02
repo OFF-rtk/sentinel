@@ -164,7 +164,7 @@ def test_a_question_while_a_part_fails_at_any_moment(client, owner, wanted, part
         if part == "redis" and session.id in blocked:
             assert reply.status_code == 200, when
         # The part is back. A lock that was left when Redis went away ends by itself after 10 seconds, see below
-        state.repo.client.delete(f"LOCK:{session.id}")
+        state.repo.client.delete(f"first:LOCK:{session.id}")
         again = session.ask(session.question(eval_id=new_id("eval")))
         if wanted == "BLOCK":
             assert again.status_code == 429 or again.json()["decision"] == "BLOCK", when
@@ -224,7 +224,7 @@ def query(sql, kind=None):
 
 
 READS = {
-    "the session": redis_read(b"\nSESSION:"), "the typing": redis_read(b"KEYBOARD_STATE:"), "the mouse": redis_read(b"MOUSE_STATE:"),
+    "the session": redis_read(b":SESSION:"), "the typing": redis_read(b"KEYBOARD_STATE:"), "the mouse": redis_read(b"MOUSE_STATE:"),
     "the last place": redis_read(b"LAST_PLACE:"), "a kept answer": redis_read(b"EVAL_DEDUP:"),
     "the known devices": query(repository.SELECT_DEVICES), "how much was learned": query(model_store.SELECT_COUNT),
     "the identity model": query(model_store.SELECT_MODEL, ModelType.IDENTITY),
@@ -328,7 +328,7 @@ def test_a_user_has_a_limited_number_of_sessions_and_nobody_is_locked_out(client
     sessions = [App(client, user, f"device-{n}").send("mouse", moves()) for n in range(25)]
     there = [bool(state.repo.get_session(s.id)) for s in sessions]
     assert there == [False] * 5 + [True] * 20  # the oldest end, a new one is never refused
-    assert state.repo.client.exists(*(f"MOUSE_STATE:{s.id}" for s in sessions)) == 20
+    assert state.repo.client.exists(*(f"first:MOUSE_STATE:{s.id}" for s in sessions)) == 20
     assert sessions[0].ask().status_code == 404
     assert blocked.ask().json()["mode"] == "BANNED"  # starting many sessions ends no block
     assert state.repo.get_session(neighbour)
@@ -340,24 +340,24 @@ def test_the_session_in_use_is_not_the_one_that_ends(client):
     mine = App(client, user).send("mouse", moves())
     for n in range(25):
         other = App(client, user, f"device-{n}")
-        state.repo.client.delete(f"SESSION:{other.id}")  # it ended long ago
+        state.repo.client.delete(f"first:SESSION:{other.id}")  # it ended long ago
     assert mine.ask().status_code == 200
     for n in range(25):  # all of these go on
         App(client, user, f"other-{n}")
         time.sleep(0.002)  # Redis counts in milliseconds
         mine.send("mouse", moves())
     assert mine.ask().status_code == 200
-    assert state.repo.client.scard(f"USER_SESSIONS:{user}") <= 20
+    assert state.repo.client.scard(f"first:USER_SESSIONS:{user}") <= 20
 
 
 def test_the_limit_holds_for_sessions_in_use_for_a_long_time(client):
     """The list of a user's sessions ended 30 minutes after the last start, the sessions in use lived on, and 20 more could be started."""
     user, everyone = new_id("user"), []
-    name, r = f"USER_SESSIONS:{user}", state.repo.client
+    name, r = f"first:USER_SESSIONS:{user}", state.repo.client
     for _ in range(3):
         everyone += [App(client, user) for _ in range(20)]
         r.expire(name, 5)  # 30 minutes without a start are nearly over
-        alive = [s for s in everyone if r.exists(f"SESSION:{s.id}")]
+        alive = [s for s in everyone if r.exists(f"first:SESSION:{s.id}")]
         assert len(alive) == 20 and r.scard(name) == 20
         for number, session in enumerate(alive):
             session.send("mouse", moves()) if number % 2 else session.ask()
@@ -384,8 +384,8 @@ def test_a_question_that_ends_in_a_503_changes_nothing(client, owner, wanted, is
         session.like_a_person()
     else:
         session.send("keyboard", robot(145)).send("mouse", moves())
-    keys = [f"{kind}:{session.id}" for kind in ("SESSION", "KEYBOARD_STATE", "MOUSE_STATE")]
-    device_keys = lambda: {k for k in state.repo.client.scan_iter("*") if k.split(":")[0] in ("STRIKES", "STRICT", "LAST_PLACE")}
+    keys = [f"first:{kind}:{session.id}" for kind in ("SESSION", "KEYBOARD_STATE", "MOUSE_STATE")]
+    device_keys = lambda: {k for k in state.repo.client.scan_iter("*") if k.split(":")[1] in ("STRIKES", "STRICT", "LAST_PLACE")}
     before, devices = state.repo.client.mget(keys), device_keys()
     body = session.question(eval_id=new_id("eval"))
     owner.execute(REFUSE)
@@ -516,7 +516,7 @@ def test_what_a_proof_ends_stays_ended(client, monkeypatch, first):
     after = state.repo.get_session(session.id)
     assert (after.strikes, after.strict_until, after.mode) == (0, 0, "NORMAL") and after.proven_at > 0
     assert not state.repo.get_mouse_state(session.id).only_jumped
-    assert not list(state.repo.client.scan_iter("STRICT:*"))
+    assert not list(state.repo.client.scan_iter("*STRICT:*"))
     assert session.decision(session.question(eval_id=new_id("eval"))) == "ALLOW"
 
 
@@ -566,9 +566,9 @@ def test_a_session_that_was_ended_meanwhile_does_not_come_back(client, monkeypat
     session = App(client, new_id("user")).send("mouse", moves())
     begun = slow(monkeypatch, state.repo, "get_mouse_state")
     sent, _ = both(lambda: client.post("/stream/mouse", json=batch(session.id, session.user, moves(), 9)),
-                   lambda: state.repo.client.delete(f"SESSION:{session.id}"), begun)
+                   lambda: state.repo.client.delete(f"first:SESSION:{session.id}"), begun)
     assert sent.status_code == 404
-    assert not state.repo.client.exists(f"SESSION:{session.id}")
+    assert not state.repo.client.exists(f"first:SESSION:{session.id}")
 
 
 @pytest.mark.parametrize("kind, events", [("mouse", moves), ("keyboard", lambda: typing(20))])
@@ -579,13 +579,13 @@ def test_a_batch_never_makes_a_session(client, monkeypatch, kind, events):
 
     @contextmanager
     def ends_just_before(self, session_id):
-        self.client.delete(f"SESSION:{session_id}")
+        self.client.delete(f"first:SESSION:{session_id}")
         with lock(self, session_id):
             yield
     monkeypatch.setattr(SessionRepository, "locked", ends_just_before)
     assert client.post(f"/stream/{kind}", json=batch(session.id, session.user, events())).status_code == 404
     assert not state.repo.client.exists(*state.repo._keys_of(session.id))
-    assert not state.repo.client.exists("USER_SESSIONS:None")
+    assert not list(state.repo.client.scan_iter("*USER_SESSIONS:None"))
 
 
 def test_two_sessions_teach_at_once_and_nothing_is_lost(client, monkeypatch):
@@ -604,7 +604,7 @@ def test_a_lock_that_nobody_ends_holds_only_its_session_and_ends_by_itself(clien
     user = new_id("user")
     known(user)
     session, other = App(client, user).like_a_person(), App(client, user).like_a_person()
-    name = f"LOCK:{session.id}"
+    name = f"first:LOCK:{session.id}"
     state.repo.client.set(name, "a request that is gone", px=1500)
     begun = time.monotonic()
     assert client.post("/stream/mouse", json=batch(session.id, user, moves(), 2)).status_code == 503
@@ -625,14 +625,14 @@ def test_who_lost_the_lock_writes_nothing(client, owner, monkeypatch):
     real = state.orchestrator.context_processor.process
 
     def meanwhile(request):
-        state.repo.client.set(f"LOCK:{session.id}", "another request")
+        state.repo.client.set(f"first:LOCK:{session.id}", "another request")
         return real(request)
     monkeypatch.setattr(state.orchestrator.context_processor, "process", meanwhile)
-    before = state.repo.client.get(f"SESSION:{session.id}")
+    before = state.repo.client.get(f"first:SESSION:{session.id}")
     assert session.decision() == "CHALLENGE"
     assert [r[1] for r in records(owner, user)] == ["CHALLENGE"]
-    assert state.repo.client.get(f"SESSION:{session.id}") == before
-    assert state.repo.client.get(f"LOCK:{session.id}") == "another request"  # nor does it end the other one's lock
+    assert state.repo.client.get(f"first:SESSION:{session.id}") == before
+    assert state.repo.client.get(f"first:LOCK:{session.id}") == "another request"  # nor does it end the other one's lock
 
 
 # --- A part that hangs: it takes the call and never answers (US7/2, SC-005) ----------------
@@ -772,7 +772,7 @@ def test_a_crowd_that_waits_does_not_stop_the_others_for_long(client, relays, cr
         return took
 
     tries, take = [], Database._take
-    monkeypatch.setattr(Database, "_take", lambda self: tries.append(1) or take(self))
+    monkeypatch.setattr(Database, "_take", lambda self, app: tries.append(1) or take(self, app))
     crowded(1, 200)  # the first one also opens connections
     healthy = crowded(2, 200)
     relays["postgres"].hangs = True

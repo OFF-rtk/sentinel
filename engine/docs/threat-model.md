@@ -21,7 +21,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 
 ### 1a. Callers who are not the app
 *   **Attack**: sending events or questions straight to the engine, for any user, in any session.
-*   **What the code does**: without the app key every request but `/health` is refused, and nothing is stored. The app starts each session
+*   **What the code does**: without the key of an app every request but `/health` is refused, and nothing is stored. The app starts each session
     for one user and one device, and the engine refuses any other in it. No page in a browser may call.
 *   **Someone who reads Redis** sees marks for the keys that are down. To find a key they would have to send key ups into that same session and see
     which one fits. That needs the app key, which is not in Redis, and the session's own user (D-063, D-064).
@@ -29,7 +29,16 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
     from the page. The engine can't check this: it believes the user and the device the app names. An app that passes on a user name from the page
     lets anyone act as anyone. It must also never treat a refusal as "Sentinel is down" ([why](sentinel_middleware.md#a-refusal-is-not-a-missing-answer)).
 *   **What stays**: someone who is logged in to the app can still send invented events *through* it. The key shows which app asks, not that a
-    person typed (P-012). Whoever has the key can speak for every user, so it stays on the app's server.
+    person typed (P-012). Whoever has the key can speak for every user of that app, so it stays on the app's server.
+
+### 1b. One app reaching another one's data
+*   **Attack**: an app uses its own good key and another app's user, device or session names; or our own code forgets to ask for the right app.
+*   **What the code does**: the key decides the app, never the request. Every row and every name in Redis carries it, and Postgres checks a second time
+    ([how](storage.md#two-apps-in-one-database)). Each app has its own limits per second and at most 30 of the engine's 40 threads. The engine
+    is one process, though: an app that floods it, also with refused requests, makes the others' answers slower.
+*   **What stays**: someone who runs their own code as the engine can name any app. Two apps that both wait on a part that hangs can use up all threads. All apps share one
+    Redis: one that keeps starting sessions for new users can still fill it, more slowly.
+*   **A stolen key** works until the admin revokes it, and up to 60 seconds longer. While Postgres is away nobody can revoke one, but then no key works for longer than 60 seconds either.
 
 ### 2. Replay Attacks
 *   **Attack**: Recording a real human's session and replaying it later to bypass behavioral checks.
@@ -77,7 +86,7 @@ measured yet**: "aimed at" is not "stops". The measured attacks come with M3 ([p
 ### 6. Bad Input
 *   **Attack**: requests made to break something: hidden characters, nonsense dates, huge texts or batches.
 *   **What the code does**: refuses them before anything is stored ([limits](api.md#3-limits)). A user has at most 20
-    sessions at a time. `POST /sessions` itself has no limit until M2a, so an app that passes on every login attempt, or very many accounts, can still fill Redis. Then
+    sessions at a time. An app may start 20 sessions a second (chosen, not measured), so one that passes on every login attempt, or very many accounts, can still fill Redis, only more slowly. Then
     nobody gets an ALLOW, attackers and owners alike. Refused requests don't count for the rate limit: it belongs to a
     session, and a refused request has none that can be trusted. Counting them would let someone use up another's limit.
 
