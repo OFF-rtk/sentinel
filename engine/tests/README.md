@@ -43,6 +43,7 @@ tests/
 ├── persistence/      # Storage on real Postgres (integration)
 ├── stack/            # Migrations, compose.yaml, settings script, the checks on GitHub, the attack study's guards (integration)
 ├── replay/           # Fixed sessions and fakes for test_same_decisions.py; batch_sizes.py, lost_key_up.py, strange_runs.py, visits.py, honest_lines.py and question_cost.py are run by hand; fill_before_apps.py made assets/before_apps.sql.gz; ordinary_use.py writes the records the auditor counts its model calls on
+├── v1/               # The contract /v1: each address, sessions before a login, batches, settings, test keys, the saved copy and the examples in docs/api, the records (integration)
 ├── conftest.py       # Shared fixtures
 ├── test_api.py       # API endpoint tests (integration)
 ├── test_app_keys.py         # Only known apps ask, one owner per session, one question per answer (integration)

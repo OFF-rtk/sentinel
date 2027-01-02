@@ -29,6 +29,7 @@ COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 # Copy application code. assets/ is mounted instead: the location file in it is optional and not ours to pack.
 COPY core/ core/
 COPY persistence/ persistence/
+COPY v1/ v1/
 COPY main.py .
 
 # Create non-root user for security

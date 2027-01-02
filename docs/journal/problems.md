@@ -19,6 +19,16 @@ Entry format:
 
 ## Open
 
+## P-107: Logins with invented names can fill the auditor's queue
+- **Status**: Partly fixed in issue 52. Open: the queue keeps what is over the limit.
+- **Found**: 2026-12-28, by the agent of issue 52, after the coordinator asked how large it is. Tested with fixed answers instead of a model.
+- **What we saw**: anybody can try to log in with invented names, without an account. An app may ask 50 questions a second, so 3,000 a minute, and each is a challenge that needs a review. The model was asked for only 5 a minute, because `/v1` gives
+  all of them one name. But the auditor first looked at each record to see whether a code was typed, 57 ms each: a case behind 3,000 of them waited 172 seconds, with one auditor.
+- **Fixed**: nobody can type a code for a name that isn't there, so the auditor doesn't look. The same case now waits 0.9 seconds. Test: `test_logins_with_unknown_names_share_the_limit_of_one_user` in `auditor/api/tests/test_first_login.py`.
+- **Still open**: 5 of up to 3,000 a minute are reviewed; the rest stay in the queue for good. Blocks and other users aren't delayed by them, but the table grows. The same holds for real names, 5 a minute for each: there the first look (57 ms) comes back too.
+- **Possible**: one review for many such records, or an end for records that waited too long. Needs an issue. The app's own limit on logins helps most (M2b).
+- **Lesson**: a limit on the expensive step isn't a limit on the queue in front of it.
+
 ## P-097: The auditor's cases no longer look like what the engine writes
 - **Status**: Open, for issue 28. The cases and their labels were not changed.
 - **Found**: 2026-12-28, by the agent of issue 45, comparing the 156 cases with the engine's code and 61 of its records.
@@ -327,6 +337,34 @@ Entry format:
 ---
 
 ## Fixed
+
+## P-109: A report could be confirmed without its effect
+- **Status**: Fixed in issue 52, before the merge (verified by `test_a_report_whose_saving_got_no_answer_works_when_sent_again` in `engine/tests/v1/test_full_allow.py`, which failed first).
+- **Found**: 2026-12-28, by the second review of PR 53.
+- **What we saw**: Postgres kept a report, but its answer got lost on the way. The engine put the session back and told the app to try again, as it should. The same report then got a 204, because it was there already, and the login or the proof was
+  still missing in the session. Sending it again never helped.
+- **Fix**: a note in Redis says that this report was taken back. Sent again, it brings its change, once.
+- **Lesson**: "no answer" from a database is not "it didn't happen". A test that only refuses to save can't show that; one has to save and then lose the answer.
+
+## P-108: A small action could clean the evidence for a big one
+- **Status**: Fixed in issue 52, before the merge (verified by `engine/tests/v1/test_full_allow.py`).
+- **Found**: 2026-12-28, by the reviewer of PR 53, reading the code; the agent of issue 52 then found five more of the same kind.
+- **What we saw**: a thief with the password and the mailbox. The email code opens only "change language", as planned, and the device stays unknown. But on a device that is already known, the code or its allow also removed strange typing and a jump of
+  the cursor, moved the last place, ended the mode with lower limits, raised trust and taught the typing models. After that "withdraw" had less against it than before. An allow of the relaxed level did a part of the same. And the auditor took the
+  small allow as proof for a login that never got one.
+- **Also found by the reviewer**: a login didn't notice a strict device; silence after a login was not noticed; a proof counted although its report could not be saved.
+- **Found in the second review** (`f0978d9`): one sign was still lost. Typing that could not be read, from before the login, was dropped when an email code gave the session its user. The test compared only sessions that start with a user; now it also
+  compares those that don't.
+- **Cause**: M1 had one kind of proof and one limit, so "allowed" meant "allowed for everything". The contract changed that, and only the obvious places were changed with it.
+- **Fix**: one function says whether an allow would have been one for every action. Everything that grows or forgets asks it.
+- **Lesson**: when a word gets a second meaning, look at every place that uses it. And test the rule (never milder), not only the cases we thought of.
+
+## P-106: A test key in `.env` would have replaced the first app's real key
+- **Status**: Fixed in issue 52, before it could happen (verified by `test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed first).
+- **Found**: 2026-12-28, by the agent of issue 52, while merging the fix of P-104 with the new test keys. Neither branch had the problem alone.
+- **What we saw**: the start took the test key for a new key of the first app and revoked the real one. Every login of that app would have got the fixed answer of a test key.
+- **Fix**: a test key there changes nothing, and `migrate` prints a warning.
+- **Lesson**: when two branches meet, read what each new kind of thing does in the other's rules. The merge itself had no conflict there.
 
 ## P-104: A key in `.env` could stop the first app without a word
 - **Status**: Fixed in issue 44, before the merge (verified by `test_the_key_in_the_settings_is_never_changed_silently` and `test_the_key_in_the_settings_in_every_order` in `engine/tests/test_app_keys.py`).

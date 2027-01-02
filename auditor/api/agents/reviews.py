@@ -10,6 +10,7 @@ from .record import NOT_KNOWN
 
 MAX_TRIES = 3
 MAX_PER_USER = 5  # reviews by the AI per user of an app in 60 seconds, counted apart for blocks and for the rest; what is over it waits
+NO_ACCOUNT = "sentinel:no-account"  # logins with a name that the app doesn't know (engine/v1/forms.py). Nobody can type a code for them
 CODE_LOOKS = (60, 600)  # seconds after a first login on a new device: was the code typed? After the last one it is reviewed as any other
 MAX_FOR_MODELS = 64_000  # characters of a record; a normal one has about 1,000
 

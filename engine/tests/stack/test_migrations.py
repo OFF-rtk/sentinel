@@ -13,6 +13,8 @@ ALLOWED = {
         "engine.blocks": "SELECT INSERT",  # and one column to update, see test_blocks.py
         "engine.apps": "SELECT",
         "engine.app_keys": "SELECT",
+        "engine.app_settings": "SELECT",
+        "engine.outcomes": "INSERT",  # and to see whether a report came before: three columns
     },
     "auditor": {
         "auditor.agent_traces": "SELECT INSERT",

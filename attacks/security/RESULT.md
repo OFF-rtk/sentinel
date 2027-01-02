@@ -7,7 +7,13 @@ The whole study ran once more on 2026-12-28, on `e2ae2f3`, with every fix of iss
 
 Issue 42 came after that run. With it, on `eb6f0d2`, only the 8 files about the mouse, the signals and the takeover ran again, and all pass (`results/after-issue-42/`); the engine's 820 tests passed in one run on `eb6f0d2`, with the same engine code.
 
-**The newest whole run** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
+**The newest whole run** (issue 52, `95e8aed`, 2026-12-28, with issue 44 after its review in it): 23 of 24 files pass, 101 of 102 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-52/`.
+Compared with issue 44's run: 8 tests more (7 for `/v1`, 1 for bodies that never end). Otherwise only times, made-up names and counts differ. No answer of the engine changed.
+After that run the review of PR 53 changed what a small action may change (P-108). On `4da2e35`, with those fixes, the 13 files about proof, travel, typing, the auditor and the apps ran again: 61 of 61 tests pass, outputs in `results/after-issue-52/after-review/`.
+The reviewer ran the other 11 files on `f0978d9` (the same code), with `test_v1_contract.py`: 47 of 50 tests pass. PRIV-16 fails as before; two of `test_part_down.py` failed once and are not from issue 52 (the review of PR 53 says why). Those outputs are not in the repo.
+After the second review's fixes (P-108, P-109), on `4491947`, the 7 files about proof and the contract ran again: 41 of 41 tests pass, outputs in `results/after-issue-52/after-second-review/`. The other 17 files were not run again on it.
+
+**The whole run before it** (issue 44, `f508bc4`, 2026-12-28, with issues 42 to 45 in it): 22 of 23 files pass, 93 of 94 tests. The same one fails as before, PRIV-16. Outputs: `results/after-issue-44/`. Every difference from the run on `e2ae2f3`:
 - **12 tests more**: 4 for honest mouse lines (issue 42), 1 for what the model gets (issue 27), 1 for blocks from many sessions (issue 45), 6 for two apps (issue 44).
 - **PRIV-29 and A-2, other numbers of model calls** (6 instead of 2, and 7 instead of 14; PRIV-30: 1 instead of 2): the newer auditor (issues 27, 37 and 45). The run after issue 45 had the same numbers.
 - **The dashboard's case shows the line "App: first"** (issue 44), and its container used 63 of 384 MB instead of 98 (cause not looked for).
@@ -76,7 +82,27 @@ Not one of the 33 holes: before issue 44 there was only one app. `test_two_apps.
 
 The last row and a second run of the others are in `test_two_apps_after_review.txt` (Python's warnings about open sockets are left out). The rest of the study was not run again after the review.
 
-**What this doesn't show**: somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
+## The contract for apps, `/v1` (added with issue 52)
+Not one of the 33 holes: before issue 52 there was no `/v1`. `test_v1_contract.py`, on `95e8aed`; the row about the owner's own device on `4da2e35`. Output: `results/after-issue-52/`.
+
+| Attack | Result |
+|---|---|
+| Log in as yourself, then ask as the victim in the same session, or log in as them too | `other_user` both times. Control: the thief's own withdrawal is allowed |
+| Call a withdrawal `login` after the login, so that a code clears it (D-074) | `after_login`; `Login`, `log-in` and names outside the settings: `unknown_action`. No record |
+| The password and the mailbox are stolen: an email code, on the thief's device | The one action that takes email: allow. Withdraw: challenge, also on the next visit. The device isn't known |
+| The same thief with a copy of the owner's device number, whose cursor jumps: withdraw, then the email code and the small action, then withdraw | challenge, allow for the small one, and **challenge** again. Control: the owner is allowed |
+| A blocked robot tries another user name before the login, and a code | Block, and `blocked` |
+| Compare the login of a known and of an unknown name | The same answer |
+| 1,738 questions with a test key in a few seconds, asking for `allow` for a real user | No new row. The slowest real question of the same app meanwhile: 0.04 seconds. A real session: `no_session`; an old address: 403 |
+| Send a password as action, role, field name, key and outcome | It is in no error and not in the engine's log |
+
+**Found on the way and closed**: a test key put into `.env` as `SENTINEL_APP_KEY` would have taken the place of the first app's real key, without a word (P-106). Not attacked on the copy; shown by
+`test_the_key_in_the_settings_is_never_changed_silently` in `engine/tests/test_app_keys.py`, which failed before.
+**Found by the review and closed**: before `2b0227c` an email code for a small action also cleaned the evidence for a big one (P-108). Shown by `engine/tests/v1/test_full_allow.py`, of which 22 tests failed on the code before; this attack file did not show it, because its thief had an unknown device.
+**What this doesn't show**: how long an app takes for an unknown name, which is up to the app.
+
+## What the two sections above don't show
+Somebody who runs their own code as the engine can name any app ([threat model](../../engine/docs/threat-model.md)).
 
 ## Getting in without being checked
 

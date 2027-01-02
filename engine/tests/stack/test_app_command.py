@@ -14,8 +14,8 @@ from conftest import REPO
 
 @pytest.fixture
 def command(database):
-    def run(*words):
-        return subprocess.run([sys.executable, REPO / "db" / "apps.py", *map(str, words)], capture_output=True, text=True, timeout=30,
+    def run(*words, text=None):
+        return subprocess.run([sys.executable, REPO / "db" / "apps.py", *map(str, words)], input=text, capture_output=True, text=True, timeout=30,
                               env={**os.environ, "ADMIN_DATABASE_URL": database["owner"]})
     return run
 
@@ -25,6 +25,8 @@ def owner(database):
     """The apps of this file are gone afterwards."""
     with psycopg.connect(database["owner"], autocommit=True) as conn:
         yield conn
+        if conn.execute("SELECT to_regclass('engine.app_settings')").fetchone()[0]:
+            conn.execute("DELETE FROM engine.app_settings")
         conn.execute("DELETE FROM engine.app_keys WHERE app <> 'first'")
         conn.execute("DELETE FROM engine.apps WHERE app <> 'first'")
 
@@ -86,3 +88,51 @@ def test_the_command_only_calls_functions():
     """So that a screen can do the same later, without copying anything (D-085)."""
     text = (REPO / "db" / "apps.py").read_text()
     assert not re.search(r"\b(INSERT|UPDATE|DELETE)\b", text)
+
+
+# --- Test keys and settings (issue 52, FR-005, FR-010) --------------------------------------
+
+LOGIN = '"login": {"strictness": "normal", "without_answer": "hold", "proofs": ["code"]}'
+
+
+def test_a_test_key_looks_like_one(command, owner):
+    command("add", "shop")
+    done = command("key", "shop", "--test")
+    [key] = re.findall(r"\bsentinel_test_[\w-]{40,}", done.stdout)
+    assert owner.execute("SELECT test FROM engine.app_keys WHERE key_hash = %s", (hashlib.sha256(key.encode()).digest(),)).fetchone() == (True,)
+    assert owner.execute("SELECT count(*) FROM engine.app_keys WHERE app = 'shop' AND test").fetchone() == (1,)
+    assert "for tests" in command("list").stdout
+
+
+def test_settings_get_a_number_and_the_old_ones_stay(command, owner):
+    command("add", "shop")
+    for number in (1, 2):
+        done = command("settings", "shop", text="{\"actions\": {%s}}" % LOGIN)
+        assert done.returncode == 0 and f"number {number}" in done.stdout, done.stderr
+    assert owner.execute("SELECT number, settings #>> '{actions,login,proofs,0}' FROM engine.app_settings WHERE app = 'shop' ORDER BY 1").fetchall() == [(1, "code"), (2, "code")]
+    assert "settings 2" in command("list").stdout
+
+
+ACTION = LOGIN.split(": ", 1)[1]
+
+
+@pytest.mark.parametrize("text, says", [
+    ("nothing", "json"), ("[]", "actions"), ("{}", "actions"), ('{"actions": {}}', "actions"), ('{"actions": {%s}, "more": 1}' % LOGIN, "actions"),
+    ('{"actions": {"log in": %s}}' % ACTION, "login"), ('{"actions": {"Login": %s}}' % ACTION, "login"),
+    ('{"actions": {"a_b": %s, "A b": %s}}' % (ACTION, ACTION), "alike"), ('{"actions": {"a@b": %s}}' % ACTION, "name"),
+    ('{"actions": {"%s": %s}}' % ("a" * 61, ACTION), "name"), ('{"actions": {"pay": "strict"}}', "pay"),
+    ('{"actions": {"pay": %s}}' % ACTION.replace("normal", "hard"), "strictness"), ('{"actions": {"pay": %s}}' % ACTION.replace("hold", "allow"), "without_answer"),
+    ('{"actions": {"pay": %s}}' % ACTION.replace("code", "password"), "proofs"), ('{"actions": {"pay": %s}}' % ACTION.replace('["code"]', "[]"), "proofs"),
+    ('{"actions": {"pay": %s}}' % ACTION.replace('["code"]', '"code"'), "proofs"), ('{"actions": {"pay": %s}}' % ACTION.replace("strictness", "strictnes"), "pay"),
+    ('{"actions": {"pay": %s}}' % ACTION.replace("}", ', "x": 1}'), "pay"),
+])
+def test_wrong_settings_are_explained_and_not_kept(command, owner, text, says):
+    command("add", "shop")
+    done = command("settings", "shop", text=text)
+    assert done.returncode != 0 and says in done.stderr.lower() and "Traceback" not in done.stderr, done.stderr
+    assert owner.execute("SELECT count(*) FROM engine.app_settings").fetchone() == (0,)
+
+
+def test_settings_for_an_app_that_is_not_there(command):
+    done = command("settings", "nobody", text="{\"actions\": {%s}}" % LOGIN)
+    assert done.returncode != 0 and "no app" in done.stderr

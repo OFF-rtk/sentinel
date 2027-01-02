@@ -245,3 +245,22 @@ def test_the_model_calls_on_the_engines_own_records_are_counted(worker):
     assert len(asked) == now.total()
     assert {r["step"] for event, r in events if outcome(event) == "RECOMMENDED" and "first login" in r["use"]} == {"Withdrawal after the code"}  # taps
     assert (before.total(), now.total()) == (19, 14)
+
+
+# --- Names that the app doesn't know (/v1: "user": null, issue 52)
+
+NO_ACCOUNT = "sentinel:no-account"  # as in engine/v1/forms.py, where nobody else can have it
+
+
+def test_logins_with_unknown_names_share_the_limit_of_one_user(fake_embeddings, provider):
+    """Anybody can cause them. Whatever number comes, 5 are reviewed in a minute, and the case behind them doesn't wait for the others."""
+    import main
+    assert f'NO_ACCOUNT = "{NO_ACCOUNT}"' in (Path(__file__).resolve().parents[3] / "engine" / "v1" / "forms.py").read_text()
+    provider.answers = [verdict("ALLOW")]
+    flood = [asked_for_a_code(session=f"ses_{n}", user=NO_ACCOUNT) for n in range(40)]
+    case, looks = asked_for_a_code(payload=WITHDRAWAL, session="ses_real"), 0
+    while main.review_next_record():
+        looks += 1
+    assert looks == 6  # nobody can type a code for them, so there is no look whether somebody did
+    outcomes = Counter(outcome(event) for event in flood)
+    assert outcomes["waits"] == 35 and outcome(case) != "waits"

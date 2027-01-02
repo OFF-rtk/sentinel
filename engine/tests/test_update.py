@@ -128,6 +128,9 @@ APP_TABLES = ("engine.user_context", "engine.user_behavior_models", "engine.user
               "auditor.review_queue", "auditor.reviews", "auditor.agent_traces")
 
 
+SINCE_V1 = ("settings_number", "typing_model_version")  # beside each record (issue 52)
+
+
 def content(conn, without=()):
     """Every row of the tables that belong to an app."""
     return {t: sorted(json.dumps({k: v for k, v in row.items() if k not in without}, sort_keys=True)
@@ -150,7 +153,8 @@ def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
         before = content(conn)
         assert [len(before[t]) for t in APP_TABLES] == [1, 2, 0, 3, 1, 1, 1, 1], "the file doesn't hold what it should"
         assert migrate(old, {}, first_key=key)
-        assert content(conn, without=("app", "lifted_at")) == before  # nothing is lost or changed
+        assert content(conn, without=("app", "lifted_at", *SINCE_V1)) == before  # nothing is lost or changed
+        assert conn.execute("SELECT DISTINCT settings_number, typing_model_version FROM engine.audit_logs").fetchall() == [(None, None)]
         for table in APP_TABLES:
             assert conn.execute(f"SELECT DISTINCT app FROM {table}").fetchall() == ([("first",)] if before[table] else []), table
 
@@ -173,13 +177,16 @@ def test_everything_that_m1_kept_becomes_the_first_apps(client, old):
 
 
 @pytest.mark.parametrize("old", [10], indirect=True)
-def test_an_update_that_fails_leaves_m1s_database_as_it_was(old, tmp_path):
-    folder = tmp_path / "broken"
+@pytest.mark.parametrize("breaks", ["0014_app_on_every_row.sql", "0016_contract.sql"])
+def test_an_update_that_fails_leaves_m1s_database_as_it_was(old, tmp_path, breaks):
+    """With 0016 broken: as the updates before it left it."""
+    folder, until = tmp_path / "broken", tmp_path / "until"
     shutil.copytree(REPO / "db" / "migrations", folder)
-    last = sorted(folder.glob("*.sql"))[-1]
-    last.write_text(last.read_text() + "\nSELECT nonsense;")
+    shutil.copytree(folder, until, ignore=lambda _, names: [n for n in names if n >= breaks])
+    (folder / breaks).write_text((folder / breaks).read_text() + "\nSELECT nonsense;")
     with psycopg.connect(old, autocommit=True) as conn:
         load(conn)
+        load_migrate().migrate(old, {}, folder=until)
         before = content(conn)
         with pytest.raises(psycopg.Error):
             load_migrate().migrate(old, {}, folder=folder)

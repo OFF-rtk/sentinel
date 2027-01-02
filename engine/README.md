@@ -47,6 +47,7 @@ engine/
 │   ├── schemas/        # What the API takes and returns
 │   ├── orchestrator.py # Combines the risks and decides
 │   └── version.py      # The version number, only here
+├── v1/                 # The contract for apps: forms, errors, addresses, test keys
 ├── persistence/        # Redis and Postgres
 ├── assets/             # Place for the optional location file
 ├── docs/               # The documents listed below
@@ -116,7 +117,7 @@ Only the app's backend calls the engine, with a key of its app. The first app's 
 - `/stream/*` — High-frequency async telemetry ingestion
 - `/evaluate` — Synchronous risk decision for sensitive actions
 
-> Full API reference: [docs/api.md](docs/api.md)
+> For new apps: [the contract `/v1`](../docs/api/README.md). The older addresses: [docs/api.md](docs/api.md)
 
 ## Testing
 We use pytest for unit and integration testing.

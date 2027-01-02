@@ -40,6 +40,22 @@ and not being the first one of an account (D-066).
   A BLOCK ends the proof: if the app keeps the session after the hour, it needs a new code.
 - **From then on** the device is known. Later sessions there need no proof.
 
+**At `/v1` the app says which proof it was**, and its settings which ones each action takes. A proof answers only for the actions that take it. It does all of the above only when **every** action of the app takes it;
+otherwise it makes no device known, forgives no strike and teaches nothing, or somebody with the owner's mailbox could withdraw money after an email code (D-096).
+
+**At `/v1` only a full allow changes what counts later**: one with a full proof in the last 5 minutes, or with a risk under 0.40, and without a proof that only some actions take. One function says so, `Rules.every_action` in
+`core/rules.py`; the place, trust, the end of the mode CHALLENGE, learning, jumps and missing batches all ask it ([the table](../../docs/api/settings.md#what-a-small-action-changes-for-a-big-one-nothing-that-makes-it-milder)).
+
+### Three levels, for `/v1`
+From which risk a proof is asked. Only this changes with a level: what is missing always asks for one, and what blocks always blocks (D-085, `core/rules.py`). `/evaluate` is always `normal`.
+
+| Session | `strict` | `normal` | `relaxed` |
+|---|---|---|---|
+| Mode NORMAL, known device | 0.40 | 0.50 | 0.60 |
+| Mode NORMAL, only a proof in this session | 0.40 | 0.50 | 0.50 |
+| Mode CHALLENGE | 0.40 | 0.40 | 0.40 |
+| Trusted, in either mode | 0.40 | 0.60 | 0.60 |
+
 ### What is missing asks for proof
 Missing information never counts as good (FR-007). Each of these sets the risk to at least 0.50 and gives a CHALLENGE. The name is in the
 record's anomaly vectors:

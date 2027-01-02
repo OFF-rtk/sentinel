@@ -177,7 +177,7 @@ def test_another_key_in_the_settings_takes_the_place_of_the_one_before(database)
 
 def test_the_key_in_the_settings_is_never_changed_silently(database):
     """The admin hears it when the first app's key stops, and a key that can't be the first app's stops nothing."""
-    keys = {name: secrets.token_hex(24) for name in ("old", "new", "of another app", "revoked")}
+    keys = {name: secrets.token_hex(24) for name in ("old", "new", "of another app", "revoked", "for tests")}
     digest = {name: hashlib.sha256(key.encode()).digest() for name, key in keys.items()}
 
     def start_with(name):
@@ -200,6 +200,9 @@ def test_the_key_in_the_settings_is_never_changed_silently(database):
             assert works("old") and works("of another app")
             assert "revoked" in start_with("revoked")
             assert works("old") and not works("revoked")
+            owner.execute("SELECT engine.add_test_key('first', %s)", (digest["for tests"],))
+            assert "for tests" in start_with("for tests")  # else every real login would get a fixed answer
+            assert works("old")
             assert "Warning" in start_with("new")  # it takes the place of the one before
             assert works("new") and not works("old")
         finally:

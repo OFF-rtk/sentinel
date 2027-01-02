@@ -12,6 +12,7 @@ Deep dives:
 Implementation:
 - [`data-flow.md`](data-flow.md)
 - [`storage.md`](storage.md)
+- [`docs/api/`](../../docs/api/README.md): the contract `/v1`, for new apps
 - [`api.md`](api.md)
 - [`sentinel_middleware.md`](sentinel_middleware.md) — How a client sends events and asks for a decision
 - [`testing.md`](testing.md)
