@@ -1,0 +1,25 @@
+Both saved videos, on e5d0640 (what record.py printed):
+
+the stranger's block: ('robot_mouse', 3583)
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'withdraw', 'BLOCK'], ['owner', 'withdraw', 'ALLOW']] | batches it didn't take: []
+recorded priv08-owner-locked-out-after.mp4 40.0 seconds
+
+devices now known for the owner: ['owners_device'] | trust in the stranger's sessions: [0.0, 0.0]
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'withdraw', 403], ['other', 'withdraw', 'CHALLENGE']] | batches it didn't take: []
+recorded takeover-unknown-device-after.mp4 49.5 seconds
+
+The takeover's first take, on e5d0640, same answers. Not kept: the laptop was a little too busy when it began (load 4.01, our limit was 4).
+
+devices now known for the owner: ['owners_device'] | trust in the stranger's sessions: [0.0, 0.0]
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'view_page', 'CHALLENGE'], ['other', 'withdraw', 403], ['other', 'withdraw', 'CHALLENGE']] | batches it didn't take: []
+recorded the first take, 49.6 seconds
+
+The same script on the attacked version, 026b149: no video saved.
+
+the stranger's block: ('provisional_sentinel_block', 273)
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'BLOCK'], ['other', 'withdraw', 'BLOCK'], ['owner', 'withdraw', 'BLOCK']] | batches it didn't take: []
+NOT SAVED: the engine's answer doesn't match the captions
+
+devices now known for the owner: ['owners_device', 'strangers_device'] | trust in the stranger's sessions: [0.0, 0.8944110045048757]
+the engine's answers: [['owner', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'CHALLENGE'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'view_page', 'ALLOW'], ['other', 'withdraw', 'ALLOW'], ['other', 'withdraw', 'ALLOW']] | batches it didn't take: []
+NOT SAVED: the engine's answer doesn't match the captions

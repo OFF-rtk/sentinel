@@ -186,6 +186,7 @@ Somebody who runs their own code as the engine can name any app ([threat model](
 - **Files**: `test_priv20_priv35_takeover.py`, `results/priv20-priv35-takeover-output.txt`, `test_takeover_10_accounts.py`, `results/takeover-10-accounts-output.txt`, the takeover video
 - **After the fix**: **still open** (issue 23). Issue 21, PR 34, commit `8d48b77`, `results/after-issue-21/`. The stranger can no longer name their device in the middle of the session, so it is not saved as known. They just go on without a device: still 10 of 10 allowed.
 - **After issue 23**: closed for a stranger on their own device. Issue 23, code `ea050d1`, `8d59ab9` and `d5e4bb2`, run on `674e179`, `results/after-issue-23/`. 0 of 10 allowed after the 15 questions, 0 of 150 pages allowed, no device saved. The controls: the owner 10 of 10, the stranger straight away CHALLENGE 10 of 10. The owners pass the app's proof once, the strangers don't.
+- **On video after the fixes** (issue 47): `videos/takeover-unknown-device-after.mp4`, on `e5d0640`. 15 of 15 pages CHALLENGE, the withdrawal refused (403) with the device named again and CHALLENGE without it; the stranger's device not known, trust 0. Two takes with the same answers, the second kept; not a rate.
 
 ### PRIV-23: keys pressed but never released count as typing
 - **What we did**: a new user pressed 50 keys without releasing any.
@@ -278,6 +279,7 @@ Somebody who runs their own code as the engine can name any app ([threat model](
 - **Suggested fix**: ban the session or device, not the user ID.
 - **Files**: `test_priv08_ban_locks_out_victim.py`, `results/priv08-output.txt`, `priv08.md`, the lockout video
 - **After the fix**: closed. Issue 22, commit `ca94817`, run on `ea6c8c0`, `results/after-issue-22/`. The owner's answer after someone else's block: BLOCK, mode BANNED, in `before/` (on `2b4f156`); now ALLOW, mode NORMAL. The other session is stopped with a perfectly straight mouse line, because the video's clicks alone are no BLOCK any more, only a CHALLENGE. With those clicks the owner also keeps ALLOW. The review of PR 38 then found two ways that name the owner's device: two blocked sessions, or one that skips batch numbers 20 times. The owner's next 3 logins were BLOCK on `9822a91` (`before/`), and are CHALLENGE on `f68afc1` and `cfcd258`. **Still possible**: someone logged in as the owner who also knows the name of the owner's device can make that device strict for 24 hours (CHALLENGE, not BLOCK).
+- **On video after the fixes** (issue 47): `videos/priv08-owner-locked-out-after.mp4`, on `e5d0640`. The clicks of the first video get CHALLENGE, a straight mouse line after them BLOCK, and the owner ALLOW. One take, not a rate.
 
 ### P-013: people who use the keyboard get banned
 - **What we did**: after an ALLOW, 2 clicks without mouse movement, as a browser reports when someone presses Enter on a button.
